@@ -59,7 +59,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    command: uv run alembic -c infrastructure/alembic.ini upgrade head
+    command: uv run alembic upgrade head
     profiles:
       - migrate
     environment:
