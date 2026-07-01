@@ -35,15 +35,15 @@ services:
       - POSTGRES_PORT=5432
       - POSTGRES_DB=${POSTGRES_DB:-kerykes_db}
 
-  migrations:
+  makemigrations:
     build: ./backend
-    container_name: migrations
+    container_name: makemigrations
     depends_on:
       postgres:
         condition: service_healthy
-    command: uv run alembic revision --autogenerate -m "Initialize tables"
+    command: uv run alembic revision --autogenerate -m "${MIGRATION_MESSAGE:-migration}"
     profiles:
-      - migrations
+      - makemigrations
     environment:
       - POSTGRES_USER=${POSTGRES_USER:-kerykes_user}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-kerykes_pass}
@@ -53,7 +53,21 @@ services:
     volumes:
       - ./backend/infrastructure/alembic/versions:/app/infrastructure/alembic/versions
 
-
+  migrate:
+    build: ./backend
+    container_name: migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: uv run alembic -c infrastructure/alembic.ini upgrade head
+    profiles:
+      - migrate
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-kerykes_user}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-kerykes_pass}
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=${POSTGRES_DB:-kerykes_db}
 
 volumes:
   postgres_data:
