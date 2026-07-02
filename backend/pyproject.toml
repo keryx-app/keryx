@@ -7,10 +7,10 @@ requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.18.5",
     "fastapi[all]>=0.139.0",
-    "psycopg2>=2.9.12",
+    "psycopg[binary]>=3.3.4",
     "requests>=2.34.2",
     "ruff>=0.15.20",
-    "sqlalchemy>=2.0.51",
+    "sqlalchemy[asyncio]>=2.0.51",
 ]
 
 [dependency-groups]
