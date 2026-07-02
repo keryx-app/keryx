@@ -4,7 +4,12 @@ default:
 
 dev:
     just migrate
-    docker compose up --build api_app
+    DEBUG=false docker compose up --build api_app
+
+# Run the API with debugpy enabled, waiting for the VSCode debugger to attach on port 5678
+debug:
+    just migrate
+    DEBUG=true docker compose up --build api_app
 
 # View logs
 logs service="":
