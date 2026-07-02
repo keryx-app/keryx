@@ -11,7 +11,8 @@ COPY . .
 RUN uv sync --frozen
 
 EXPOSE 8000
+EXPOSE 5678
 
 ENV PYTHONPATH="${PYTHONPATH}:/app"
 
-CMD uv run uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+CMD ["sh", "-c", "if [ \"$DEBUG\" = \"true\" ]; then uv run python -m debugpy --listen 0.0.0.0:5678 --wait-for-client -m uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload; else uv run uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload; fi"]

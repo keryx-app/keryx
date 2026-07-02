@@ -12,3 +12,8 @@ dependencies = [
     "ruff>=0.15.20",
     "sqlalchemy>=2.0.51",
 ]
+
+[dependency-groups]
+dev = [
+    "debugpy>=1.8.21",
+]
