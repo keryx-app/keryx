@@ -1,0 +1,38 @@
+"""Database configuration using Pydantic Settings."""
+
+from functools import lru_cache
+from urllib.parse import quote_plus
+from pydantic import Field, computed_field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class DatabaseSettings(BaseSettings):
+    """Database configuration settings."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    postgres_user: str = Field(..., description="PostgreSQL username")
+    postgres_password: str = Field(..., description="PostgreSQL password")
+    postgres_host: str = Field(default="localhost", description="PostgreSQL host")
+    postgres_port: int = Field(default=5432, description="PostgreSQL port")
+    postgres_db: str = Field(
+        default="kerykes_db", description="PostgreSQL database name"
+    )
+
+    @computed_field
+    @property
+    def database_url(self) -> str:
+        """Generate the database URL with URL-encoded password."""
+        encoded_password = quote_plus(self.postgres_password)
+        return f"postgresql://{self.postgres_user}:{encoded_password}@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+
+
+@lru_cache
+def get_settings() -> DatabaseSettings:
+    """Get cached database settings instance."""
+    return DatabaseSettings()
