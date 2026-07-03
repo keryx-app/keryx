@@ -43,7 +43,7 @@ async def create_news_items(
     result = await db.execute(stmt)
     await db.commit()
 
-    created_items = [items_by_external_id[external_id] for external_id, in result]
+    created_items = [items_by_external_id[external_id] for (external_id,) in result]
     logger.info(
         "Created %d new news items (%d skipped due to existing external_id)",
         len(created_items),

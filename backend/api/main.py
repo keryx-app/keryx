@@ -1,7 +1,10 @@
 from fastapi import FastAPI
 import uvicorn
 
+from api.logger import configure_logging
 from api.routers import ingest
+
+configure_logging()
 
 app = FastAPI()
 
