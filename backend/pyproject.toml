@@ -24,3 +24,6 @@ dev = [
 testpaths = ["tests"]
 asyncio_mode = "auto"
 pythonpath = ["."]
+markers = [
+    "integration: tests that hit a real database (run with `pytest tests/integration`, skip with `pytest -m 'not integration'`)",
+]

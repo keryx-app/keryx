@@ -33,11 +33,13 @@ async def test_read_yields_one_item_per_well_formed_entry():
           <title>First Article</title>
           <link>https://example.com/articles/1</link>
           <pubDate>Mon, 01 Jan 2024 10:00:00 GMT</pubDate>
+          <guid>https://example.com/articles/1</guid>
         </item>
         <item>
           <title>Second Article</title>
           <link>https://example.com/articles/2</link>
           <pubDate>Tue, 02 Jan 2024 11:00:00 GMT</pubDate>
+          <guid>https://example.com/articles/2</guid>
         </item>
       </channel>
     </rss>
@@ -51,21 +53,24 @@ async def test_read_yields_one_item_per_well_formed_entry():
             title="First Article",
             link="https://example.com/articles/1",
             pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+            external_id="https://example.com/articles/1",
         ),
         RssNewsItem(
             title="Second Article",
             link="https://example.com/articles/2",
             pub_date="Tue, 02 Jan 2024 11:00:00 GMT",
+            external_id="https://example.com/articles/2",
         ),
     ]
 
 
-@pytest.mark.parametrize("missing_tag", ["title", "link", "pubDate"])
+@pytest.mark.parametrize("missing_tag", ["title", "link", "pubDate", "guid"])
 async def test_read_skips_item_missing_a_required_field(missing_tag, caplog):
     tags = {
         "title": "<title>Only Item</title>",
         "link": "<link>https://example.com/articles/only</link>",
         "pubDate": "<pubDate>Wed, 03 Jan 2024 12:00:00 GMT</pubDate>",
+        "guid": "<guid>https://example.com/articles/only</guid>",
     }
     del tags[missing_tag]
     malformed_item = f"<item>{''.join(tags.values())}</item>"
@@ -93,11 +98,13 @@ async def test_read_continues_yielding_well_formed_items_after_a_malformed_one()
         <item>
           <title>Missing Link</title>
           <pubDate>Wed, 03 Jan 2024 12:00:00 GMT</pubDate>
+          <guid>https://example.com/articles/missing-link</guid>
         </item>
         <item>
           <title>Valid Article</title>
           <link>https://example.com/articles/valid</link>
           <pubDate>Thu, 04 Jan 2024 13:00:00 GMT</pubDate>
+          <guid>https://example.com/articles/valid</guid>
         </item>
       </channel>
     </rss>
@@ -111,6 +118,7 @@ async def test_read_continues_yielding_well_formed_items_after_a_malformed_one()
             title="Valid Article",
             link="https://example.com/articles/valid",
             pub_date="Thu, 04 Jan 2024 13:00:00 GMT",
+            external_id="https://example.com/articles/valid",
         ),
     ]
 
