@@ -19,3 +19,4 @@ class NewsEntryModel(Base):
     date: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    external_id: Mapped[str] = mapped_column(String, nullable=True)
