@@ -29,7 +29,7 @@ class DatabaseSettings(BaseSettings):
     def database_url(self) -> str:
         """Generate the database URL with URL-encoded password."""
         encoded_password = quote_plus(self.postgres_password)
-        return f"postgresql://{self.postgres_user}:{encoded_password}@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+        return f"postgresql+psycopg://{self.postgres_user}:{encoded_password}@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
 
 
 @lru_cache

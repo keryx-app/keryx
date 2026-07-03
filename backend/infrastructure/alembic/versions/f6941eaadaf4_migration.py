@@ -1,8 +1,8 @@
 """migration
 
-Revision ID: ac28a69fa6e7
+Revision ID: f6941eaadaf4
 Revises:
-Create Date: 2026-07-01 21:49:38.220304
+Create Date: 2026-07-03 18:33:22.772685
 
 """
 
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = "ac28a69fa6e7"
+revision: str = "f6941eaadaf4"
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -33,6 +33,7 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
+        sa.Column("external_id", sa.String(), nullable=True),
         sa.PrimaryKeyConstraint("id"),
     )
     # ### end Alembic commands ###

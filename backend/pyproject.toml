@@ -7,13 +7,23 @@ requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.18.5",
     "fastapi[all]>=0.139.0",
-    "psycopg2>=2.9.12",
+    "psycopg[binary]>=3.3.4",
     "requests>=2.34.2",
     "ruff>=0.15.20",
-    "sqlalchemy>=2.0.51",
+    "sqlalchemy[asyncio]>=2.0.51",
 ]
 
 [dependency-groups]
 dev = [
     "debugpy>=1.8.21",
+    "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+pythonpath = ["."]
+markers = [
+    "integration: tests that hit a real database (run with `pytest tests/integration`, skip with `pytest -m 'not integration'`)",
 ]

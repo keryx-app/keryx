@@ -1,12 +1,19 @@
 from fastapi import FastAPI
 import uvicorn
 
+from api.logger import configure_logging
+from api.routers import ingest
+
+configure_logging()
+
 app = FastAPI()
 
+app.include_router(ingest.router, prefix="/ingest", tags=["Ingest"])
 
-@app.get("/")
-async def root():
-    return {"message": "Hello from api!"}
+
+@app.get("/health")
+async def health_check():
+    return {"message": "API is healthy"}
 
 
 def main():

@@ -1,0 +1,152 @@
+"""Unit tests for RssNewsReader.
+
+These tests mock the network call (`_fetch_file`) so no real HTTP request is
+made, and exercise only the parsing/orchestration logic in `RssNewsReader`.
+"""
+
+from unittest.mock import AsyncMock
+
+import httpx
+import pytest
+
+from api.readers.rss_reader import RssNewsItem, RssNewsReader
+
+RSS_URL = "https://example.com/feed.xml"
+
+
+def make_reader(feed_xml: str) -> RssNewsReader:
+    """Build a reader whose `_fetch_file` resolves to the given XML string."""
+    reader = RssNewsReader(RSS_URL)
+    reader._fetch_file = AsyncMock(return_value=feed_xml)
+    return reader
+
+
+async def collect(reader: RssNewsReader) -> list[RssNewsItem]:
+    return [item async for item in reader.read()]
+
+
+async def test_read_yields_one_item_per_well_formed_entry():
+    feed_xml = """<?xml version="1.0"?>
+    <rss version="2.0">
+      <channel>
+        <item>
+          <title>First Article</title>
+          <link>https://example.com/articles/1</link>
+          <pubDate>Mon, 01 Jan 2024 10:00:00 GMT</pubDate>
+          <guid>https://example.com/articles/1</guid>
+        </item>
+        <item>
+          <title>Second Article</title>
+          <link>https://example.com/articles/2</link>
+          <pubDate>Tue, 02 Jan 2024 11:00:00 GMT</pubDate>
+          <guid>https://example.com/articles/2</guid>
+        </item>
+      </channel>
+    </rss>
+    """
+    reader = make_reader(feed_xml)
+
+    items = await collect(reader)
+
+    assert items == [
+        RssNewsItem(
+            title="First Article",
+            link="https://example.com/articles/1",
+            pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+            external_id="https://example.com/articles/1",
+        ),
+        RssNewsItem(
+            title="Second Article",
+            link="https://example.com/articles/2",
+            pub_date="Tue, 02 Jan 2024 11:00:00 GMT",
+            external_id="https://example.com/articles/2",
+        ),
+    ]
+
+
+@pytest.mark.parametrize("missing_tag", ["title", "link", "pubDate", "guid"])
+async def test_read_skips_item_missing_a_required_field(missing_tag, caplog):
+    tags = {
+        "title": "<title>Only Item</title>",
+        "link": "<link>https://example.com/articles/only</link>",
+        "pubDate": "<pubDate>Wed, 03 Jan 2024 12:00:00 GMT</pubDate>",
+        "guid": "<guid>https://example.com/articles/only</guid>",
+    }
+    del tags[missing_tag]
+    malformed_item = f"<item>{''.join(tags.values())}</item>"
+
+    feed_xml = f"""<?xml version="1.0"?>
+    <rss version="2.0">
+      <channel>
+        {malformed_item}
+      </channel>
+    </rss>
+    """
+    reader = make_reader(feed_xml)
+
+    with caplog.at_level("WARNING"):
+        items = await collect(reader)
+
+    assert items == []
+    assert "Skipping malformed RSS item" in caplog.text
+
+
+async def test_read_continues_yielding_well_formed_items_after_a_malformed_one():
+    feed_xml = """<?xml version="1.0"?>
+    <rss version="2.0">
+      <channel>
+        <item>
+          <title>Missing Link</title>
+          <pubDate>Wed, 03 Jan 2024 12:00:00 GMT</pubDate>
+          <guid>https://example.com/articles/missing-link</guid>
+        </item>
+        <item>
+          <title>Valid Article</title>
+          <link>https://example.com/articles/valid</link>
+          <pubDate>Thu, 04 Jan 2024 13:00:00 GMT</pubDate>
+          <guid>https://example.com/articles/valid</guid>
+        </item>
+      </channel>
+    </rss>
+    """
+    reader = make_reader(feed_xml)
+
+    items = await collect(reader)
+
+    assert items == [
+        RssNewsItem(
+            title="Valid Article",
+            link="https://example.com/articles/valid",
+            pub_date="Thu, 04 Jan 2024 13:00:00 GMT",
+            external_id="https://example.com/articles/valid",
+        ),
+    ]
+
+
+async def test_read_yields_nothing_for_empty_feed():
+    feed_xml = """<?xml version="1.0"?>
+    <rss version="2.0">
+      <channel>
+      </channel>
+    </rss>
+    """
+    reader = make_reader(feed_xml)
+
+    items = await collect(reader)
+
+    assert items == []
+
+
+async def test_read_propagates_http_error_from_fetch():
+    reader = RssNewsReader(RSS_URL)
+    request = httpx.Request("GET", RSS_URL)
+    response = httpx.Response(status_code=404, request=request)
+
+    reader._fetch_file = AsyncMock(
+        side_effect=httpx.HTTPStatusError(
+            "Not Found", request=request, response=response
+        )
+    )
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await collect(reader)

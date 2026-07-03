@@ -1,0 +1,141 @@
+from unittest.mock import AsyncMock, patch
+
+import httpx
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
+
+from api.main import app
+from api.readers.rss_reader import RssNewsReader
+from infrastructure.models.news import NewsEntryModel
+
+
+def make_feed_xml(*items: tuple[str, str, str, str]) -> str:
+    """Build a minimal RSS feed with one <item> per (title, link, pub_date, guid) tuple."""
+    items_xml = "".join(
+        f"""
+        <item>
+          <title>{title}</title>
+          <link>{link}</link>
+          <pubDate>{pub_date}</pubDate>
+          <guid>{guid}</guid>
+        </item>
+        """
+        for title, link, pub_date, guid in items
+    )
+    return f"""<?xml version="1.0"?>
+    <rss version="2.0">
+      <channel>
+        {items_xml}
+      </channel>
+    </rss>
+    """
+
+
+def mock_feed(feed_xml: str):
+    """Patch `RssNewsReader._fetch_file` so ingestion never hits the real network.
+
+    The reader instance is constructed inside `ingest_data`, so we patch the
+    method on the class rather than on an instance we don't have access to.
+    """
+    return patch.object(RssNewsReader, "_fetch_file", AsyncMock(return_value=feed_xml))
+
+
+async def post_ingest() -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.post("/ingest")
+
+
+async def fetch_all(db_session) -> list[NewsEntryModel]:
+    result = await db_session.execute(select(NewsEntryModel))
+    return list(result.scalars().all())
+
+
+async def test_ingest_persists_well_formed_items_and_returns_201(db_session):
+    feed_xml = make_feed_xml(
+        (
+            "First Article",
+            "https://example.com/articles/1",
+            "Mon, 01 Jan 2024 10:00:00 GMT",
+            "guid-1",
+        ),
+        (
+            "Second Article",
+            "https://example.com/articles/2",
+            "Tue, 02 Jan 2024 11:00:00 GMT",
+            "guid-2",
+        ),
+    )
+
+    with mock_feed(feed_xml):
+        response = await post_ingest()
+
+    assert response.status_code == 201
+    assert response.json() == {"message": "Data ingested successfully!"}
+
+    rows_by_external_id = {row.external_id: row for row in await fetch_all(db_session)}
+    assert set(rows_by_external_id) == {"guid-1", "guid-2"}
+    assert rows_by_external_id["guid-1"].title == "First Article"
+    assert rows_by_external_id["guid-1"].url == "https://example.com/articles/1"
+    assert rows_by_external_id["guid-2"].title == "Second Article"
+    assert rows_by_external_id["guid-2"].url == "https://example.com/articles/2"
+
+
+async def test_ingest_called_twice_with_same_feed_does_not_duplicate_rows(db_session):
+    feed_xml = make_feed_xml(
+        (
+            "First Article",
+            "https://example.com/articles/1",
+            "Mon, 01 Jan 2024 10:00:00 GMT",
+            "guid-1",
+        ),
+        (
+            "Second Article",
+            "https://example.com/articles/2",
+            "Tue, 02 Jan 2024 11:00:00 GMT",
+            "guid-2",
+        ),
+    )
+
+    with mock_feed(feed_xml):
+        first_response = await post_ingest()
+        second_response = await post_ingest()
+
+    assert first_response.status_code == 201
+    assert second_response.status_code == 201
+    assert second_response.json() == {"message": "Data ingested successfully!"}
+
+    rows = await fetch_all(db_session)
+    assert {row.external_id for row in rows} == {"guid-1", "guid-2"}
+    assert len(rows) == 2
+
+
+async def test_ingest_skips_malformed_item_and_persists_well_formed_ones(db_session):
+    feed_xml = """<?xml version="1.0"?>
+    <rss version="2.0">
+      <channel>
+        <item>
+          <link>https://example.com/articles/missing-title</link>
+          <pubDate>Wed, 03 Jan 2024 12:00:00 GMT</pubDate>
+          <guid>guid-missing-title</guid>
+        </item>
+        <item>
+          <title>Valid Article</title>
+          <link>https://example.com/articles/valid</link>
+          <pubDate>Thu, 04 Jan 2024 13:00:00 GMT</pubDate>
+          <guid>guid-valid</guid>
+        </item>
+      </channel>
+    </rss>
+    """
+
+    with mock_feed(feed_xml):
+        response = await post_ingest()
+
+    assert response.status_code == 201
+    assert response.json() == {"message": "Data ingested successfully!"}
+
+    rows = await fetch_all(db_session)
+    assert {row.external_id for row in rows} == {"guid-valid"}
+    assert rows[0].title == "Valid Article"
+    assert rows[0].url == "https://example.com/articles/valid"
