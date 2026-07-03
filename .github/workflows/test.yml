@@ -6,6 +6,29 @@ on:
 jobs:
   pytest:
     runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: kerykes_user
+          POSTGRES_PASSWORD: kerykes_pass
+          POSTGRES_DB: kerykes_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kerykes_user -d kerykes_db"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      POSTGRES_USER: kerykes_user
+      POSTGRES_PASSWORD: kerykes_pass
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: kerykes_db
+
     steps:
       - uses: actions/checkout@v4
 
@@ -14,6 +37,10 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --frozen
+        working-directory: backend
+
+      - name: Run migrations
+        run: uv run alembic upgrade head
         working-directory: backend
 
       - name: Run tests

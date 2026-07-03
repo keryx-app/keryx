@@ -142,9 +142,11 @@ async def test_read_propagates_http_error_from_fetch():
     request = httpx.Request("GET", RSS_URL)
     response = httpx.Response(status_code=404, request=request)
 
-    reader._fetch_file = AsyncMock(side_effect=httpx.HTTPStatusError(
-        "Not Found", request=request, response=response
-    ))
+    reader._fetch_file = AsyncMock(
+        side_effect=httpx.HTTPStatusError(
+            "Not Found", request=request, response=response
+        )
+    )
 
     with pytest.raises(httpx.HTTPStatusError):
         await collect(reader)
