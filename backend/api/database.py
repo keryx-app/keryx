@@ -1,8 +1,9 @@
-from typing import AsyncGenerator
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
-from sqlalchemy import NullPool
-from api.settings import get_settings
+from collections.abc import AsyncGenerator
 
+from sqlalchemy import NullPool
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+from api.settings import get_settings
 
 SQLALCHEMY_DATABASE_URL = get_settings().database_url
 

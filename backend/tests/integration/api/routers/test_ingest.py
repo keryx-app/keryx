@@ -10,7 +10,7 @@ from infrastructure.models.news import NewsEntryModel
 
 
 def make_feed_xml(*items: tuple[str, str, str, str]) -> str:
-    """Build a minimal RSS feed with one <item> per (title, link, pub_date, guid) tuple."""
+    """Build a minimal RSS feed with one <item> per tuple"""
     items_xml = "".join(
         f"""
         <item>

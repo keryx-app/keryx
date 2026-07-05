@@ -1,6 +1,7 @@
 import logging
 from dataclasses import dataclass
-from xml.etree import ElementTree
+from xml.etree import ElementTree as ET
+
 import httpx
 
 from api.readers.reader import Reader
@@ -27,7 +28,7 @@ class RssNewsReader(Reader):
             return response.text
 
     def _parse_file(self, xml_content):
-        tree = ElementTree.fromstring(xml_content)
+        tree = ET.fromstring(xml_content)
         items = tree.findall(".//item")
         for item in items:
             try:
@@ -39,9 +40,7 @@ class RssNewsReader(Reader):
                     title=title, link=link, pub_date=pub_date, external_id=external_id
                 )
             except AttributeError:
-                logger.warning(
-                    "Skipping malformed RSS item: %s", ElementTree.tostring(item)
-                )
+                logger.warning("Skipping malformed RSS item: %s", ET.tostring(item))
 
     async def read(self):
         file = await self._fetch_file()

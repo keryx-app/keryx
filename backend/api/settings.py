@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from urllib.parse import quote_plus
+
 from pydantic import Field, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
