@@ -1,8 +1,7 @@
-import datetime
 from uuid import uuid4
 
 from sqlalchemy import DateTime, ForeignKey, String, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import mapped_column, relationship
 
 from infrastructure.base import Base
 
