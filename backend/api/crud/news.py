@@ -1,10 +1,10 @@
-from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel
 import logging
 
-from infrastructure.models.news import NewsEntryModel
+from pydantic import BaseModel
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from infrastructure.models.news import NewsEntryModel
 
 logger = logging.getLogger(__name__)
 
