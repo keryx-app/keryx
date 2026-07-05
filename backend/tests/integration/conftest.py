@@ -23,11 +23,12 @@ settings at module import time.
 
 ## Isolation
 
-`create_news_items` calls `db.commit()` internally, so tests can't rely on an
-outer rollback-only transaction for isolation the way one normally would.
-Instead, the `db_session` fixture below deletes every row from
-`news_entries` both before and after each test, so each test starts and ends
-with an empty table regardless of pass/fail/crash.
+`insert_news_entries` and `insert_news_source` call `db.commit()` internally,
+so tests can't rely on an outer rollback-only transaction for isolation the
+way one normally would. Instead, the `db_session` fixture below deletes every
+row from `news_entries` and `news_sources` both before and after each test,
+so each test starts and ends with empty tables regardless of pass/fail/crash.
+`news_entries` is deleted first since it has a foreign key to `news_sources`.
 
 ## Running
 
@@ -38,6 +39,7 @@ with an empty table regardless of pass/fail/crash.
 """
 
 import os
+from pathlib import Path
 
 os.environ.setdefault("POSTGRES_USER", "kerykes_user")
 os.environ.setdefault("POSTGRES_PASSWORD", "kerykes_pass")
@@ -50,33 +52,41 @@ from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.database import SessionLocal
-from infrastructure.models.news import NewsEntryModel
+from infrastructure.models.news import NewsEntryModel, NewsSource
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     """Auto-tag every test collected under tests/integration with `integration`.
 
     Keeps the marker discoverable (`pytest --markers`, `-m "not integration"`)
-    without requiring every test module to remember `pytestmark`.
+    without requiring every test module to remember `pytestmark`. This hook is
+    session-wide once loaded, so it must only mark items actually under this
+    conftest's own directory -- otherwise a full-suite run (which also
+    collects tests/unit) would tag every test as `integration`, breaking
+    `-m "not integration"`.
     """
+    integration_dir = Path(__file__).parent
     for item in items:
-        item.add_marker(pytest.mark.integration)
+        if integration_dir in item.path.parents:
+            item.add_marker(pytest.mark.integration)
 
 
 @pytest.fixture
 async def db_session() -> AsyncSession:
     """A real AsyncSession bound to the live test Postgres instance.
 
-    Clears `news_entries` before and after the test so tests never see rows
-    left over from a previous run and never leave rows behind for the next
-    one.
+    Clears `news_entries` and `news_sources` before and after the test so
+    tests never see rows left over from a previous run and never leave rows
+    behind for the next one.
     """
     async with SessionLocal() as session:
         await session.execute(delete(NewsEntryModel))
+        await session.execute(delete(NewsSource))
         await session.commit()
         try:
             yield session
         finally:
             await session.rollback()
             await session.execute(delete(NewsEntryModel))
+            await session.execute(delete(NewsSource))
             await session.commit()

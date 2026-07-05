@@ -1,4 +1,4 @@
-"""Integration tests for `create_news_items` (api/crud/news.py).
+"""Integration tests for `insert_news_entries` (api/crud/news.py).
 
 These run against a real Postgres instance (see tests/integration/conftest.py
 for connection settings and cleanup) so that the unique-constraint conflict
@@ -6,10 +6,11 @@ behavior enforced by migration `089d733b5ba3` (unique `news_entries.external_id`
 is exercised for real, rather than assumed via a mock.
 """
 
+import pytest
 from sqlalchemy import select
 
-from api.crud.news import NewsItem, create_news_items
-from infrastructure.models.news import NewsEntryModel
+from api.crud.news import NewsItem, insert_news_entries, insert_news_source
+from infrastructure.models.news import FeedType, NewsEntryModel
 
 
 def make_news_item(external_id: str, title: str = "A News Title") -> NewsItem:
@@ -26,10 +27,21 @@ async def fetch_all(db_session) -> list[NewsEntryModel]:
     return list(result.scalars().all())
 
 
-async def test_create_news_items_persists_new_items_and_returns_them(db_session):
+@pytest.fixture
+async def source_id(db_session) -> str:
+    """A persisted `NewsSource` id, since `news_entries.news_source_id` is not null."""
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    return source.id
+
+
+async def test_insert_news_entries_persists_new_items_and_returns_them(
+    db_session, source_id
+):
     items = [make_news_item("ext-1"), make_news_item("ext-2")]
 
-    created = await create_news_items(items, db_session)
+    created = await insert_news_entries(items, source_id, db_session)
 
     assert created == items
 
@@ -37,12 +49,14 @@ async def test_create_news_items_persists_new_items_and_returns_them(db_session)
     assert {row.external_id for row in rows} == {"ext-1", "ext-2"}
 
 
-async def test_create_news_items_skips_item_with_existing_external_id(db_session):
+async def test_insert_news_entries_skips_item_with_existing_external_id(
+    db_session, source_id
+):
     existing = make_news_item("ext-dup", title="Original Title")
-    await create_news_items([existing], db_session)
+    await insert_news_entries([existing], source_id, db_session)
 
     duplicate = make_news_item("ext-dup", title="Attempted Overwrite Title")
-    created = await create_news_items([duplicate], db_session)
+    created = await insert_news_entries([duplicate], source_id, db_session)
 
     assert created == []
 
@@ -52,11 +66,11 @@ async def test_create_news_items_skips_item_with_existing_external_id(db_session
     assert rows[0].title == "Original Title"
 
 
-async def test_create_news_items_with_mixed_new_and_existing_returns_only_new(
-    db_session,
+async def test_insert_news_entries_with_mixed_new_and_existing_returns_only_new(
+    db_session, source_id
 ):
     existing = make_news_item("ext-existing")
-    await create_news_items([existing], db_session)
+    await insert_news_entries([existing], source_id, db_session)
 
     new_item = make_news_item("ext-new")
     mixed_batch = [
@@ -64,7 +78,7 @@ async def test_create_news_items_with_mixed_new_and_existing_returns_only_new(
         new_item,
     ]
 
-    created = await create_news_items(mixed_batch, db_session)
+    created = await insert_news_entries(mixed_batch, source_id, db_session)
 
     assert created == [new_item]
 
@@ -74,8 +88,10 @@ async def test_create_news_items_with_mixed_new_and_existing_returns_only_new(
     assert existing_row.title == "A News Title"
 
 
-async def test_create_news_items_with_empty_list_returns_empty_list(db_session):
-    created = await create_news_items([], db_session)
+async def test_insert_news_entries_with_empty_list_returns_empty_list(
+    db_session, source_id
+):
+    created = await insert_news_entries([], source_id, db_session)
 
     assert created == []
 

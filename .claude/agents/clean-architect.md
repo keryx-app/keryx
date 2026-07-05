@@ -15,6 +15,14 @@ Code MUST be organized into three distinct layers, each with a single responsibi
 
 3. **Data access layer** — Handles all database transactions. This layer owns query construction, session/transaction management, and mapping between persistence models and domain objects. It exposes narrow, intention-revealing functions (e.g. `get_user_by_id`, `create_story`) to the service layer. No business logic belongs here, and it must never depend on the application or service layers.
 
+## Naming conventions
+
+The functions in each layer need to have certain naming conventions (prefixes etc) to keep consistency:
+
+- Router — REST verbs: `create`, `list`, `get`, `update`, `delete` to match the HTTP operation (eg. create_news_source)
+- Service — domain verbs: describes the business action, e.g. register_news_source, ingest_news_entries
+- CRUD — SQL verbs: `insert`, `select`, `update`, `delete` to match the literal DB operation (eg. insert news_source)
+
 ## Async conventions
 
 Because the workload is predominantly IO-bound, concurrency matters:
