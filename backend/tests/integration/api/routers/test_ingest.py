@@ -34,7 +34,7 @@ def make_feed_xml(*items: tuple[str, str, str, str]) -> str:
 def mock_feed(feed_xml: str):
     """Patch `RssNewsReader._fetch_file` so ingestion never hits the real network.
 
-    The reader instance is constructed inside `ingest_data`, so we patch the
+    The reader instance is constructed inside `ingest_news_entries`, so we patch the
     method on the class rather than on an instance we don't have access to.
     """
     return patch.object(RssNewsReader, "_fetch_file", AsyncMock(return_value=feed_xml))

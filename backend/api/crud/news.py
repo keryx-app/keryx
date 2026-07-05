@@ -26,7 +26,7 @@ class NewsSourceItem(BaseModel):
     feed_type: FeedType
 
 
-async def create_news_items(
+async def insert_news_entries(
     news_items: list[NewsItem], db: AsyncSession
 ) -> list[NewsItem]:
     if not news_items:
@@ -63,13 +63,13 @@ async def create_news_items(
     return created_items
 
 
-async def get_filtered_news_sources(db: AsyncSession) -> list[NewsSourceItem]:
+async def select_news_sources(db: AsyncSession) -> list[NewsSourceItem]:
     q = select(NewsSource)
     result = await db.execute(q)
     return [NewsSourceItem.model_validate(row[0]) for row in result.fetchall()]
 
 
-async def create_news_source(
+async def insert_news_source(
     name: str, feed_url: str, feed_type: FeedType, db: AsyncSession
 ) -> NewsSourceItem:
     stmt = (

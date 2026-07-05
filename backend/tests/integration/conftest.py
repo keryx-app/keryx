@@ -23,7 +23,7 @@ settings at module import time.
 
 ## Isolation
 
-`create_news_items` calls `db.commit()` internally, so tests can't rely on an
+`insert_news_entries` calls `db.commit()` internally, so tests can't rely on an
 outer rollback-only transaction for isolation the way one normally would.
 Instead, the `db_session` fixture below deletes every row from
 `news_entries` both before and after each test, so each test starts and ends
