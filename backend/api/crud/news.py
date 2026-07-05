@@ -1,10 +1,11 @@
 import logging
 
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from infrastructure.models.news import NewsEntryModel
+from infrastructure.models.news import FeedType, NewsEntryModel, NewsSource
 
 logger = logging.getLogger(__name__)
 
@@ -14,6 +15,15 @@ class NewsItem(BaseModel):
     link: str
     pub_date: str
     external_id: str
+
+
+class NewsSourceItem(BaseModel):
+    class Config:
+        from_attributes = True
+
+    name: str
+    feed_url: str
+    feed_type: FeedType
 
 
 async def create_news_items(
@@ -51,3 +61,23 @@ async def create_news_items(
     )
 
     return created_items
+
+
+async def get_filtered_news_sources(db: AsyncSession) -> list[NewsSourceItem]:
+    q = select(NewsSource)
+    result = await db.execute(q)
+    return [NewsSourceItem.model_validate(row[0]) for row in result.fetchall()]
+
+
+async def create_news_source(
+    name: str, feed_url: str, feed_type: FeedType, db: AsyncSession
+) -> NewsSourceItem:
+    stmt = (
+        insert(NewsSource)
+        .values(name=name, feed_url=feed_url, feed_type=feed_type)
+        .returning(NewsSource)
+    )
+    result = await db.execute(stmt)
+    await db.commit()
+    created_source = result.fetchone()[0]
+    return NewsSourceItem.model_validate(created_source)

@@ -3,12 +3,14 @@ from fastapi import FastAPI
 
 from api.logger import configure_logging
 from api.routers import ingest
+from api.routers.news_sources import api as news_sources
 
 configure_logging()
 
 app = FastAPI()
 
 app.include_router(ingest.router, prefix="/ingest", tags=["Ingest"])
+app.include_router(news_sources.router, prefix="/news-sources", tags=["News Sources"])
 
 
 @app.get("/health")

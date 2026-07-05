@@ -1,9 +1,16 @@
+import enum
 from uuid import uuid4
 
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import DateTime, Enum, ForeignKey, String, func
 from sqlalchemy.orm import mapped_column, relationship
 
 from infrastructure.base import Base
+
+
+class FeedType(enum.StrEnum):
+    """Enum representing the type of feed."""
+
+    RSS = "rss"
 
 
 class NewsSource(Base):
@@ -13,7 +20,8 @@ class NewsSource(Base):
 
     id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     name = mapped_column(String, nullable=False)
-    rss_feed_url = mapped_column(String, nullable=False)
+    feed_url = mapped_column(String, nullable=False)
+    feed_type = mapped_column(Enum(FeedType), nullable=False, default=FeedType.RSS)
     # relationship to the news entries that belong to this source
     news_entries = relationship("NewsEntryModel", back_populates="news_source")
 
