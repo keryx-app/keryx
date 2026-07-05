@@ -4,6 +4,7 @@ from infrastructure.models.news import FeedType
 
 
 class NewsSourceOut(BaseModel):
+    id: str
     name: str
     feed_url: str
     feed_type: FeedType

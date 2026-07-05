@@ -21,6 +21,7 @@ class NewsSourceItem(BaseModel):
     class Config:
         from_attributes = True
 
+    id: str
     name: str
     feed_url: str
     feed_type: FeedType

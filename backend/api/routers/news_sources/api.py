@@ -26,6 +26,7 @@ async def create_news_source(
         news_source_in.name, news_source_in.feed_url, news_source_in.feed_type, db
     )
     return NewsSourceOut(
+        id=created_news_source.id,
         name=created_news_source.name,
         feed_url=created_news_source.feed_url,
         feed_type=created_news_source.feed_type,
