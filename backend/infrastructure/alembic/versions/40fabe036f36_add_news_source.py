@@ -30,7 +30,8 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
     )
     op.add_column(
-        "news_entries", sa.Column("news_source_id", sa.String(length=36), nullable=True)
+        "news_entries",
+        sa.Column("news_source_id", sa.String(length=36), nullable=False),
     )
     op.create_foreign_key(
         "fk_news_entries_news_source_id_news_sources",

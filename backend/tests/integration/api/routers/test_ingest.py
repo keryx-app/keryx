@@ -4,9 +4,10 @@ import httpx
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
+from api.crud.news import insert_news_source
 from api.main import app
 from api.readers.rss_reader import RssNewsReader
-from infrastructure.models.news import NewsEntryModel
+from infrastructure.models.news import FeedType, NewsEntryModel
 
 
 def make_feed_xml(*items: tuple[str, str, str, str]) -> str:
@@ -51,6 +52,13 @@ async def fetch_all(db_session) -> list[NewsEntryModel]:
     return list(result.scalars().all())
 
 
+async def create_news_source(db_session) -> None:
+    """`ingest_news_entries` iterates persisted news sources, so tests need one."""
+    await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+
+
 async def test_ingest_persists_well_formed_items_and_returns_201(db_session):
     feed_xml = make_feed_xml(
         (
@@ -66,6 +74,7 @@ async def test_ingest_persists_well_formed_items_and_returns_201(db_session):
             "guid-2",
         ),
     )
+    await create_news_source(db_session)
 
     with mock_feed(feed_xml):
         response = await post_ingest()
@@ -96,6 +105,7 @@ async def test_ingest_called_twice_with_same_feed_does_not_duplicate_rows(db_ses
             "guid-2",
         ),
     )
+    await create_news_source(db_session)
 
     with mock_feed(feed_xml):
         first_response = await post_ingest()
@@ -128,6 +138,7 @@ async def test_ingest_skips_malformed_item_and_persists_well_formed_ones(db_sess
       </channel>
     </rss>
     """
+    await create_news_source(db_session)
 
     with mock_feed(feed_xml):
         response = await post_ingest()

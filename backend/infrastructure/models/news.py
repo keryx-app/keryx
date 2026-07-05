@@ -40,5 +40,5 @@ class NewsEntryModel(Base):
     # the id that the news source has in the external system (e.g. RSS feed, API, etc.)
     external_id = mapped_column(String, nullable=True, unique=True)
     # relationship to the news source that this entry belongs to
-    news_source_id = mapped_column(ForeignKey("news_sources.id"))
+    news_source_id = mapped_column(ForeignKey("news_sources.id"), nullable=False)
     news_source = relationship("NewsSource", back_populates="news_entries")

@@ -20,7 +20,7 @@ async def ingest_news_entries(db: AsyncSession):
         logger.info("Ingesting news entries for news source: %s", source.name)
         reader = RssNewsReader(source.feed_url)
         news_items = [item async for item in reader.read()]
-        await insert_news_entries(news_items, db)
+        await insert_news_entries(news_items, source.id, db)
 
 
 async def list_news_sources(db: AsyncSession):

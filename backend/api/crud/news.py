@@ -28,7 +28,7 @@ class NewsSourceItem(BaseModel):
 
 
 async def insert_news_entries(
-    news_items: list[NewsItem], db: AsyncSession
+    news_items: list[NewsItem], source_id: str, db: AsyncSession
 ) -> list[NewsItem]:
     if not news_items:
         return []
@@ -44,6 +44,7 @@ async def insert_news_entries(
                     "url": item.link,
                     "date": item.pub_date,
                     "external_id": item.external_id,
+                    "news_source_id": source_id,
                 }
                 for item in news_items
             ]
