@@ -1,10 +1,22 @@
 import datetime
 from uuid import uuid4
 
-from sqlalchemy import DateTime, String, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from infrastructure.base import Base
+
+
+class NewsSource(Base):
+    """Model representing a news source."""
+
+    __tablename__ = "news_sources"
+
+    id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    name = mapped_column(String, nullable=False)
+    rss_feed_url = mapped_column(String, nullable=False)
+    # relationship to the news entries that belong to this source
+    news_entries = relationship("NewsEntryModel", back_populates="news_source")
 
 
 class NewsEntryModel(Base):
@@ -12,12 +24,14 @@ class NewsEntryModel(Base):
 
     __tablename__ = "news_entries"
 
-    id: Mapped[str] = mapped_column(
-        String(36), primary_key=True, default=lambda: str(uuid4())
-    )
-    title: Mapped[str] = mapped_column(String, nullable=False)
-    url: Mapped[str] = mapped_column(String, nullable=False)
-    date: Mapped[datetime.datetime] = mapped_column(
+    id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    title = mapped_column(String, nullable=False)
+    url = mapped_column(String, nullable=False)
+    date = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    external_id: Mapped[str] = mapped_column(String, nullable=True, unique=True)
+    # the id that the news source has in the external system (e.g. RSS feed, API, etc.)
+    external_id = mapped_column(String, nullable=True, unique=True)
+    # relationship to the news source that this entry belongs to
+    news_source_id = mapped_column(ForeignKey("news_sources.id"))
+    news_source = relationship("NewsSource", back_populates="news_entries")
