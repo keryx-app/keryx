@@ -1,0 +1,12 @@
+[
+    {
+        "name": "Reuters",
+        "feed_url": "https://news.google.com/rss/search?q=site%3Areuters.com&hl=en-US&gl=US&ceid=US%3Aen",
+        "feed_type": "rss"
+    },
+    {
+        "name": "HackerNews",
+        "feed_url": "https://news.google.com/rss/search?q=site%3Anews.ycombinator.com&hl=en-US&gl=US&ceid=US%3Aen",
+        "feed_type": "rss"
+    }
+]

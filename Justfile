@@ -4,11 +4,13 @@ default:
 
 dev:
     just migrate
+    just seed
     DEBUG=false docker compose up --build api_app
 
 # Run the API with debugpy enabled, waiting for the VSCode debugger to attach on port 5678
 debug:
     just migrate
+    just seed
     DEBUG=true docker compose up --build api_app
 
 # View logs
@@ -22,6 +24,10 @@ makemigrations message="migration":
 # Apply migrations
 migrate:
     docker compose --profile migrate run --build --rm migrate
+
+# Seed the database with initial data
+seed:
+    docker compose --profile seed run --build --rm seed
 
 # Rebuild a specific service (usage: just rebuild api_app)
 rebuild service:
