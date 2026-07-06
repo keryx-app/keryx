@@ -2,7 +2,7 @@ import logging
 import uuid
 
 from fastapi import Depends, Request
-from fastapi_users import BaseUserManager, UUIDIDMixin
+from fastapi_users import BaseUserManager, FastAPIUsers, UUIDIDMixin
 from fastapi_users.authentication import (
     AuthenticationBackend,
     CookieTransport,
@@ -11,8 +11,9 @@ from fastapi_users.authentication.strategy.db import (
     AccessTokenDatabase,
     DatabaseStrategy,
 )
+from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
 
-from api.database import AccessToken, User, get_access_token_db
+from api.database import AccessToken, User, get_access_token_db, get_user_db
 
 SECRET = "SECRET"
 
@@ -33,6 +34,10 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         logger.info(f"User {user.id} has forgot their password.")
 
 
+async def get_user_manager(user_db: SQLAlchemyUserDatabase = Depends(get_user_db)):
+    yield UserManager(user_db)
+
+
 cookie_transport = CookieTransport(cookie_max_age=3600)
 
 
@@ -48,3 +53,5 @@ auth_backend = AuthenticationBackend(
     transport=cookie_transport,
     get_strategy=get_database_strategy,
 )
+
+fastapi_users = FastAPIUsers[User, uuid.UUID](get_user_manager, [auth_backend])
