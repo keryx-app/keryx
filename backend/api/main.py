@@ -5,6 +5,7 @@ from api.logger import configure_logging
 from api.routers import ingest
 from api.routers.auth import api as auth
 from api.routers.news_sources import api as news_sources
+from api.routers.users import api as users
 
 configure_logging()
 
@@ -13,6 +14,7 @@ app = FastAPI()
 app.include_router(ingest.router, prefix="/ingest", tags=["Ingest"])
 app.include_router(news_sources.router, prefix="/news-sources", tags=["News Sources"])
 app.include_router(auth.router)
+app.include_router(users.router, prefix="/users/me", tags=["Users"])
 
 
 @app.get("/health")
