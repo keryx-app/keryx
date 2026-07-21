@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.database import get_db
 from api.dependencies import get_current_user
-from api.routers.users.schemas import NewsSourceIdsIn, NewsSourcesOut
+from api.routers.users_me.schemas import NewsSourceIdsIn, NewsSourcesOut
 from api.services.users import (
     UnknownNewsSourcesError,
     list_subscribed_news_sources,
