@@ -174,7 +174,7 @@ async def test_select_news_entries_by_source_ids_excludes_entries_from_other_sou
     items = await select_news_entries_by_source_ids([source_id], 20, 0, db_session)
 
     assert [item.external_id for item in items] == ["ext-mine"]
-    assert items[0].news_source_id == source_id
+    assert items[0].news_source.id == source_id
 
 
 async def test_select_news_entries_by_source_ids_maps_fields_from_the_row(
@@ -190,7 +190,9 @@ async def test_select_news_entries_by_source_ids_maps_fields_from_the_row(
     assert item.title == "Breaking News"
     assert item.url == "https://example.com/articles/ext-1"
     assert item.external_id == "ext-1"
-    assert item.news_source_id == source_id
+    assert item.news_source.id == source_id
+    assert item.news_source.name == "Reuters"
+    assert item.news_source.feed_url == "https://example.com/reuters.xml"
     assert item.date.year == 2024
 
 

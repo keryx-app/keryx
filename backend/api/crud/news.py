@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from infrastructure.models.news import FeedType, NewsEntryModel, NewsSource
 
@@ -37,7 +38,7 @@ class NewsEntryItem(BaseModel):
     url: str
     date: datetime
     external_id: str | None
-    news_source_id: str
+    news_source: NewsSourceItem
 
 
 async def insert_news_entries(
@@ -121,6 +122,7 @@ async def select_news_entries_by_source_ids(
 
     stmt = (
         select(NewsEntryModel)
+        .options(selectinload(NewsEntryModel.news_source))
         .where(NewsEntryModel.news_source_id.in_(source_ids))
         .order_by(NewsEntryModel.date.desc())
         .limit(limit)

@@ -3,13 +3,21 @@ from datetime import datetime
 from pydantic import BaseModel
 
 
+class NewsSourceOut(BaseModel):
+    id: str
+    name: str
+
+    class Config:
+        from_attributes = True
+
+
 class NewsEntryOut(BaseModel):
     id: str
     title: str
     url: str
     date: datetime
     external_id: str | None
-    news_source_id: str
+    news_source: NewsSourceOut
 
     class Config:
         from_attributes = True

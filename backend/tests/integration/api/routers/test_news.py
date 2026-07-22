@@ -98,6 +98,22 @@ async def test_get_news_returns_empty_page_when_user_has_no_selected_sources(
     assert body["pagination"] == {"total": 0, "limit": 20, "offset": 0}
 
 
+async def test_get_news_includes_nested_news_source_without_feed_url_or_feed_type(
+    authenticated_user, reuters_source, create_news_entry, subscribe
+):
+    await create_news_entry(reuters_source.id, "ext-reuters")
+    await subscribe([reuters_source.id])
+
+    response = await get_news()
+
+    assert response.status_code == 200
+    [item] = response.json()["items"]
+    assert item["news_source"] == {
+        "id": reuters_source.id,
+        "name": "Reuters",
+    }
+
+
 async def test_get_news_excludes_entries_from_unselected_sources(
     authenticated_user, reuters_source, ap_source, create_news_entry, subscribe
 ):
