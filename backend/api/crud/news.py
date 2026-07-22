@@ -1,7 +1,8 @@
 import logging
+from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +26,18 @@ class NewsSourceItem(BaseModel):
     name: str
     feed_url: str
     feed_type: FeedType
+
+
+class NewsEntryItem(BaseModel):
+    class Config:
+        from_attributes = True
+
+    id: str
+    title: str
+    url: str
+    date: datetime
+    external_id: str | None
+    news_source_id: str
 
 
 async def insert_news_entries(
@@ -83,3 +96,35 @@ async def insert_news_source(
     await db.commit()
     created_source = result.fetchone()[0]
     return NewsSourceItem.model_validate(created_source)
+
+
+async def count_news_entries_by_source_ids(
+    source_ids: list[str], db: AsyncSession
+) -> int:
+    if not source_ids:
+        return 0
+
+    stmt = (
+        select(func.count())
+        .select_from(NewsEntryModel)
+        .where(NewsEntryModel.news_source_id.in_(source_ids))
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one()
+
+
+async def select_news_entries_by_source_ids(
+    source_ids: list[str], limit: int, offset: int, db: AsyncSession
+) -> list[NewsEntryItem]:
+    if not source_ids:
+        return []
+
+    stmt = (
+        select(NewsEntryModel)
+        .where(NewsEntryModel.news_source_id.in_(source_ids))
+        .order_by(NewsEntryModel.date.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    result = await db.execute(stmt)
+    return [NewsEntryItem.model_validate(row[0]) for row in result.fetchall()]

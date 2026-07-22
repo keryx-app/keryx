@@ -1,8 +1,12 @@
 import logging
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.database import get_db
 from api.dependencies import get_current_user
+from api.routers.news.schemas import PaginatedNewsOut, PaginationOut
+from api.services.news import list_news_for_user
 from infrastructure.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -10,6 +14,15 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-@router.get("")
-async def get_news(user: User = Depends(get_current_user)):
-    pass
+@router.get("", status_code=200, response_model=PaginatedNewsOut)
+async def get_news(
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    items, total = await list_news_for_user(user.id, limit, offset, db)
+    return PaginatedNewsOut(
+        items=items,
+        pagination=PaginationOut(total=total, limit=limit, offset=offset),
+    )
