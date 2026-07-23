@@ -80,7 +80,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    command: uv run python -m scripts.seed_news_sources
+    command: sh -c "uv run python -m scripts.seed_news_sources && uv run python -m scripts.seed_user"
     profiles:
       - seed
     environment:
