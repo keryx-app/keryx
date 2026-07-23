@@ -40,6 +40,17 @@ services:
       - ./backend:/app
       - /app/.venv
 
+  frontend_app:
+    build: ./frontend
+    container_name: frontend_app
+    depends_on:
+      - api_app
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+
   makemigrations:
     build: ./backend
     container_name: makemigrations
