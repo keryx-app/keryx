@@ -7,5 +7,10 @@
     "editor.wordBasedSuggestions": "off",
     "editor.defaultFormatter": "charliermarsh.ruff",
     "editor.formatOnSave": true
+  },
+  "[typescriptreact]": {
+    "editor.wordBasedSuggestions": "off",
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.formatOnSave": true
   }
 }

@@ -5,13 +5,13 @@ default:
 dev:
     just migrate
     just seed
-    DEBUG=false docker compose up --build api_app
+    DEBUG=false docker compose up --build api_app frontend_app
 
 # Run the API with debugpy enabled, waiting for the VSCode debugger to attach on port 5678
 debug:
     just migrate
     just seed
-    DEBUG=true docker compose up --build api_app
+    DEBUG=true docker compose up --build api_app frontend_app
 
 # View logs
 logs service="":
