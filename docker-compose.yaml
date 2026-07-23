@@ -2,6 +2,24 @@ version: "3.9"
 
 services:
 
+  traefik:
+    image: traefik:v3.3
+    container_name: traefik
+    command:
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--api.dashboard=true"
+      - "--api.insecure=true"
+    ports:
+      - "80:80"
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - api_app
+      - frontend_app
+
   postgres:
     image: postgres:16-alpine
     container_name: postgres
@@ -39,6 +57,15 @@ services:
     volumes:
       - ./backend:/app
       - /app/.venv
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.api.rule=PathPrefix(`/api`)"
+      - "traefik.http.routers.api.entrypoints=web"
+      - "traefik.http.routers.api.priority=10"
+      - "traefik.http.middlewares.api-stripprefix.stripprefix.prefixes=/api"
+      - "traefik.http.middlewares.api-forwarded-prefix.headers.customrequestheaders.X-Forwarded-Prefix=/api"
+      - "traefik.http.routers.api.middlewares=api-stripprefix,api-forwarded-prefix"
+      - "traefik.http.services.api.loadbalancer.server.port=8000"
 
   frontend_app:
     build: ./frontend
@@ -50,6 +77,12 @@ services:
     volumes:
       - ./frontend:/app
       - /app/node_modules
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.frontend.rule=PathPrefix(`/`)"
+      - "traefik.http.routers.frontend.entrypoints=web"
+      - "traefik.http.routers.frontend.priority=1"
+      - "traefik.http.services.frontend.loadbalancer.server.port=3000"
 
   makemigrations:
     build: ./backend
