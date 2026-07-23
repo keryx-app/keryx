@@ -1,5 +1,6 @@
 import uvicorn
 from fastapi import FastAPI
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from api.logger import configure_logging
 from api.routers import ingest
@@ -10,7 +11,25 @@ from api.routers.users_me import api as users_me
 
 configure_logging()
 
+
+class ForwardedPrefixMiddleware:
+    """Sets root_path from X-Forwarded-Prefix so docs/openapi URLs are correct behind
+    Traefik's stripprefix."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            headers = dict(scope["headers"])
+            prefix = headers.get(b"x-forwarded-prefix")
+            if prefix:
+                scope["root_path"] = prefix.decode()
+        await self.app(scope, receive, send)
+
+
 app = FastAPI()
+app.add_middleware(ForwardedPrefixMiddleware)
 
 app.include_router(ingest.router, prefix="/ingest", tags=["Ingest"])
 app.include_router(news_sources.router, prefix="/news-sources", tags=["News Sources"])

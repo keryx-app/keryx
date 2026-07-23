@@ -5,13 +5,13 @@ default:
 dev:
     just migrate
     just seed
-    DEBUG=false docker compose up --build api_app frontend_app
+    DEBUG=false docker compose up --build api_app frontend_app traefik
 
 # Run the API with debugpy enabled, waiting for the VSCode debugger to attach on port 5678
 debug:
     just migrate
     just seed
-    DEBUG=true docker compose up --build api_app frontend_app
+    DEBUG=true docker compose up --build api_app frontend_app traefik
 
 # View logs
 logs service="":
