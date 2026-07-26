@@ -8,6 +8,11 @@ import tailwindcss from '@tailwindcss/vite'
 
 const config = defineConfig({
   resolve: { tsconfigPaths: true },
+  server: {
+    // "traefik" is the Host header seen when requests are proxied through the
+    // Traefik container (e.g. from the Playwright e2e suite over the compose network).
+    allowedHosts: ['traefik'],
+  },
   plugins: [
     devtools(),
     tailwindcss(),
