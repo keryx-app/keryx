@@ -35,6 +35,10 @@ We use `bulletproof-react` as our file structure. Respect its rules and do not d
 - Handle loading, empty, and error states for every async view.
 - For data caching we use `tanstack-query (react-query)`.
 
+## Requests
+
+- Requests should be done to the backend using the generated openapi functions and axios
+
 ## Styling
 
 - Use the existing styling system consistently; do not introduce a second approach.
