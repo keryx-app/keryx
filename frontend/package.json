@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite dev --port 3000",
     "generate-routes": "tsr generate",
+    "generate-api": "openapi-generator-cli generate -i http://localhost:8000/openapi.json -g typescript-axios -o src/api/openapi --global-property apiDocs=false,modelDocs=false",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint",
@@ -24,6 +25,7 @@
     "tailwindcss": "^4.1.18"
   },
   "devDependencies": {
+    "@openapitools/openapi-generator-cli": "^2.40.1",
     "@tanstack/devtools-vite": "latest",
     "@tanstack/eslint-config": "latest",
     "@tanstack/router-cli": "^1.132.0",
