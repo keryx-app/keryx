@@ -17,6 +17,7 @@ description: You are a senior frontend engineer with multiple years of experienc
 We use `bulletproof-react` as our file structure. Respect its rules and do not deviate.
 
 - Feature-specific code lives under `features/<feature>/` (with its own `components/`, `api/`, `hooks/`, `types/`, `utils/` as needed). Shared, cross-feature code lives in the top-level equivalents.
+- Routers go under `/routes`, page components should go under `/pages` and shared components should go under `/components`. `Features` should be able to import shared components but **not the other way around**.
 - Do not import across features directly; share via the appropriate shared module or lift the code up.
 - Enforce the unidirectional import flow the structure prescribes: shared → features → app.
 - Follow the existing file naming convention consistently.
