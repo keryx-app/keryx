@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "vite dev --port 3000",
     "generate-routes": "tsr generate",
-    "generate-api": "openapi-generator-cli generate -i http://localhost:8000/openapi.json -g typescript-axios -o src/api/openapi --global-property apiDocs=false,modelDocs=false",
+    "generate-api": "openapi-generator-cli generate -i http://localhost:8000/openapi.json -g typescript-axios -o src/api/openapi --global-property apiDocs=false,modelDocs=false && prettier --write src/api/openapi",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint",
