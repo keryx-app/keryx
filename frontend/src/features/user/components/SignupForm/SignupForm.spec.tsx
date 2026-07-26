@@ -102,4 +102,28 @@ describe('SignupForm', () => {
       await screen.findByText('Something went wrong. Please try again.'),
     ).toBeInTheDocument()
   })
+
+  it('shows a validation error and blocks submission for an invalid email', async () => {
+    render(<SignupForm />)
+
+    await userEvent.type(screen.getByLabelText('Email'), 'not-an-email')
+    await userEvent.tab()
+
+    expect(
+      await screen.findByText('Enter a valid email address'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign up' })).toBeDisabled()
+    expect(registerMock).not.toHaveBeenCalled()
+  })
+
+  it('shows a validation error for a password shorter than 8 characters', async () => {
+    render(<SignupForm />)
+
+    await userEvent.type(screen.getByLabelText('Password'), 'short')
+    await userEvent.tab()
+
+    expect(
+      await screen.findByText('Password must be at least 8 characters'),
+    ).toBeInTheDocument()
+  })
 })

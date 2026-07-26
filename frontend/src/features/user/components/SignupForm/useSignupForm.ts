@@ -1,45 +1,50 @@
 import { useState } from 'react'
+import { useForm } from '@tanstack/react-form'
 import axios from 'axios'
 
 import { authApi } from '../../api/authApi'
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+export const validateEmail = ({ value }: { value: string }) => {
+  if (!value) return 'Email is required'
+  if (!EMAIL_PATTERN.test(value)) return 'Enter a valid email address'
+  return undefined
+}
+
+export const validatePassword = ({ value }: { value: string }) => {
+  if (!value) return 'Password is required'
+  if (value.length < 8) return 'Password must be at least 8 characters'
+  return undefined
+}
+
 export const useSignupForm = () => {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [isSubmitting, setIsSubmitting] = useState(false)
   const [isSuccess, setIsSuccess] = useState(false)
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    setError(null)
-    setIsSubmitting(true)
+  const form = useForm({
+    defaultValues: {
+      email: '',
+      password: '',
+    },
+    onSubmit: async ({ value }) => {
+      setError(null)
 
-    try {
-      await authApi.registerRegisterAuthRegisterPost({ email, password })
-      setIsSuccess(true)
-    } catch (err) {
-      const detail = axios.isAxiosError(err)
-        ? err.response?.data?.detail
-        : undefined
-      setError(
-        typeof detail === 'string'
-          ? detail
-          : 'Something went wrong. Please try again.',
-      )
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
+      try {
+        await authApi.registerRegisterAuthRegisterPost(value)
+        setIsSuccess(true)
+      } catch (err) {
+        const detail = axios.isAxiosError(err)
+          ? err.response?.data?.detail
+          : undefined
+        setError(
+          typeof detail === 'string'
+            ? detail
+            : 'Something went wrong. Please try again.',
+        )
+      }
+    },
+  })
 
-  return {
-    email,
-    setEmail,
-    password,
-    setPassword,
-    error,
-    isSubmitting,
-    isSuccess,
-    handleSubmit,
-  }
+  return { form, error, isSuccess }
 }

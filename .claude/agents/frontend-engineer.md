@@ -39,6 +39,10 @@ We use `bulletproof-react` as our file structure. Respect its rules and do not d
 
 - Requests should be done to the backend using the generated openapi functions and axios
 
+## Forms
+
+- We use `tanstack-forms` for creating forms
+
 ## Styling
 
 - Use the existing styling system consistently; do not introduce a second approach.
@@ -65,6 +69,7 @@ We use `shadcn` for our component library, with generated components under `/com
 - For components, prefer queries by role/text (Testing Library style) over test IDs where practical.
 - Cover the meaningful edge cases: error states, empty states, and boundary conditions.
 - Ensure tests pass before considering a task complete.
+- For new functionalities, add end-to-end tests (eg. user registration, user listing news etc)
 
 ## Definition of done
 
