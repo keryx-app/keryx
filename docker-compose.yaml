@@ -134,5 +134,20 @@ services:
       - POSTGRES_PORT=5432
       - POSTGRES_DB=${POSTGRES_DB:-kerykes_db}
 
+  playwright:
+    build:
+      context: .
+      dockerfile: e2e/Dockerfile
+    container_name: playwright
+    depends_on:
+      - traefik
+    environment:
+      - BASE_URL=http://traefik
+    volumes:
+      - ./playwright-report:/app/playwright-report
+      - ./test-results:/app/test-results
+    profiles:
+      - e2e
+
 volumes:
   postgres_data:

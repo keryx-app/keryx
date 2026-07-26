@@ -36,3 +36,14 @@ rebuild service:
 # Open a shell in a running container (usage: just shell api_app)
 shell service:
     docker exec -it {{service}} /bin/bash
+
+# Run Playwright end-to-end tests against the composed stack
+e2e:
+    just migrate
+    just seed
+    docker compose up --build -d api_app frontend_app traefik
+    docker compose --profile e2e run --build --rm playwright
+
+# Stop and remove all containers
+down:
+    docker compose down
