@@ -1,15 +1,7 @@
 import { useLoginForm, validateEmail, validatePassword } from './useLoginForm'
 
 export const LoginForm = () => {
-  const { form, error, isSuccess } = useLoginForm()
-
-  if (isSuccess) {
-    return (
-      <p className="text-center text-sm text-green-700">
-        Logged in successfully.
-      </p>
-    )
-  }
+  const { form, error } = useLoginForm()
 
   return (
     <form

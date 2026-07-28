@@ -1,9 +1,24 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type * as ReactRouter from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { authApi } from '../../api/authApi'
 import { LoginForm } from './LoginForm'
+
+const { navigateMock, useSearchMock } = vi.hoisted(() => ({
+  navigateMock: vi.fn(),
+  useSearchMock: vi.fn(() => ({ next: undefined as string | undefined })),
+}))
+
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactRouter>()
+  return {
+    ...actual,
+    useNavigate: () => navigateMock,
+    getRouteApi: () => ({ useSearch: useSearchMock }),
+  }
+})
 
 vi.mock('../../api/authApi', () => ({
   authApi: { authCookieLoginAuthLoginPost: vi.fn() },
@@ -20,6 +35,8 @@ const fillAndSubmit = async (email: string, password: string) => {
 describe('LoginForm', () => {
   beforeEach(() => {
     loginMock.mockReset()
+    navigateMock.mockReset()
+    useSearchMock.mockReturnValue({ next: undefined })
   })
 
   it('renders email and password fields', () => {
@@ -40,6 +57,27 @@ describe('LoginForm', () => {
     expect(loginMock).toHaveBeenCalledWith('jane@example.com', 'super-secret')
   })
 
+  it('redirects to / after login when there is no next param', async () => {
+    // @ts-expect-error only the fields the hook reads are relevant here
+    loginMock.mockResolvedValueOnce({ data: {} })
+    render(<LoginForm />)
+
+    await fillAndSubmit('jane@example.com', 'super-secret')
+
+    expect(navigateMock).toHaveBeenCalledWith({ to: '/' })
+  })
+
+  it('redirects to the next param after login when present', async () => {
+    useSearchMock.mockReturnValue({ next: '/dashboard' })
+    // @ts-expect-error only the fields the hook reads are relevant here
+    loginMock.mockResolvedValueOnce({ data: {} })
+    render(<LoginForm />)
+
+    await fillAndSubmit('jane@example.com', 'super-secret')
+
+    expect(navigateMock).toHaveBeenCalledWith({ to: '/dashboard' })
+  })
+
   it('disables the submit button while the request is in flight', async () => {
     type LoginResult = Awaited<
       ReturnType<typeof authApi.authCookieLoginAuthLoginPost>
@@ -58,19 +96,7 @@ describe('LoginForm', () => {
 
     // @ts-expect-error only the fields the hook reads are relevant here
     resolveLogin({ data: {} })
-    await screen.findByText('Logged in successfully.')
-  })
-
-  it('shows a success message once login succeeds', async () => {
-    // @ts-expect-error only the fields the hook reads are relevant here
-    loginMock.mockResolvedValueOnce({ data: {} })
-    render(<LoginForm />)
-
-    await fillAndSubmit('jane@example.com', 'super-secret')
-
-    expect(
-      await screen.findByText('Logged in successfully.'),
-    ).toBeInTheDocument()
+    await vi.waitFor(() => expect(navigateMock).toHaveBeenCalled())
   })
 
   it('shows the backend detail message when login fails', async () => {
@@ -83,6 +109,7 @@ describe('LoginForm', () => {
     await fillAndSubmit('jane@example.com', 'super-secret')
 
     expect(await screen.findByText('LOGIN_BAD_CREDENTIALS')).toBeInTheDocument()
+    expect(navigateMock).not.toHaveBeenCalled()
   })
 
   it('shows a generic error message for unrecognized failures', async () => {

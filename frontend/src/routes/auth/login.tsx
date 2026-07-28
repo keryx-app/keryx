@@ -2,7 +2,15 @@ import { createFileRoute } from '@tanstack/react-router'
 
 import { LoginForm } from '#/features/user/components/LoginForm'
 
-export const Route = createFileRoute('/auth/login')({ component: LoginPage })
+const isSafeRedirect = (value: unknown): value is string =>
+  typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')
+
+export const Route = createFileRoute('/auth/login')({
+  validateSearch: (search: Record<string, unknown>) => ({
+    next: isSafeRedirect(search.next) ? search.next : undefined,
+  }),
+  component: LoginPage,
+})
 
 function LoginPage() {
   return (

@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
+import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import axios from 'axios'
 
 import { authApi } from '../../api/authApi'
+
+const routeApi = getRouteApi('/auth/login')
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -19,7 +22,8 @@ export const validatePassword = ({ value }: { value: string }) => {
 
 export const useLoginForm = () => {
   const [error, setError] = useState<string | null>(null)
-  const [isSuccess, setIsSuccess] = useState(false)
+  const navigate = useNavigate()
+  const { next } = routeApi.useSearch()
 
   const form = useForm({
     defaultValues: {
@@ -31,7 +35,7 @@ export const useLoginForm = () => {
 
       try {
         await authApi.authCookieLoginAuthLoginPost(value.email, value.password)
-        setIsSuccess(true)
+        await navigate({ to: next ?? '/' })
       } catch (err) {
         const detail = axios.isAxiosError(err)
           ? err.response?.data?.detail
@@ -45,5 +49,5 @@ export const useLoginForm = () => {
     },
   })
 
-  return { form, error, isSuccess }
+  return { form, error }
 }
