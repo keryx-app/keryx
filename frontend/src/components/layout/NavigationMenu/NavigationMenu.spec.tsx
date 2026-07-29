@@ -5,7 +5,10 @@ import type * as ReactRouter from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { authApi } from '@/features/user/api/authApi'
-import { useCurrentUser } from '@/features/user/hooks/useCurrentUser'
+import {
+  refreshCurrentUser,
+  useCurrentUser,
+} from '@/features/user/hooks/useCurrentUser'
 import { NavigationMenu } from '.'
 
 const { navigateMock } = vi.hoisted(() => ({
@@ -14,6 +17,7 @@ const { navigateMock } = vi.hoisted(() => ({
 
 vi.mock('@/features/user/hooks/useCurrentUser', () => ({
   useCurrentUser: vi.fn(),
+  refreshCurrentUser: vi.fn(),
 }))
 
 vi.mock('@/features/user/api/authApi', () => ({
@@ -33,12 +37,14 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 
 const currentUserMock = vi.mocked(useCurrentUser)
 const logoutMock = vi.mocked(authApi.authCookieLogoutAuthLogoutPost)
+const refreshCurrentUserMock = vi.mocked(refreshCurrentUser)
 
 describe('NavigationMenu', () => {
   beforeEach(() => {
     currentUserMock.mockReset()
     logoutMock.mockReset()
     navigateMock.mockReset()
+    refreshCurrentUserMock.mockReset()
   })
 
   it('renders the Home link', () => {
@@ -124,6 +130,7 @@ describe('NavigationMenu', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Logout' }))
 
     expect(logoutMock).toHaveBeenCalled()
+    expect(refreshCurrentUserMock).toHaveBeenCalled()
     expect(navigateMock).toHaveBeenCalledWith({ to: '/' })
   })
 })
