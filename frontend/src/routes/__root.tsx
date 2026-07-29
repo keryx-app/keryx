@@ -1,7 +1,13 @@
-import { Outlet, createRootRoute } from '@tanstack/react-router'
-
+import { Link, Outlet, createRootRoute } from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
+
+import { NavigationMenu } from '@/components/layout'
+import {
+  NavigationMenuItem,
+  NavigationMenuLink,
+} from '@/components/ui/navigation-menu'
+import { UserMenu } from '@/features/user/components/UserMenu'
 
 import '../styles.css'
 
@@ -12,6 +18,11 @@ export const Route = createRootRoute({
 function RootComponent() {
   return (
     <>
+      <NavigationMenu end={<UserMenu />}>
+        <NavigationMenuItem>
+          <NavigationMenuLink render={<Link to="/" />}>Home</NavigationMenuLink>
+        </NavigationMenuItem>
+      </NavigationMenu>
       <Outlet />
       <TanStackDevtools
         config={{

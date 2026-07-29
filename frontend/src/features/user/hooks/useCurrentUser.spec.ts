@@ -2,7 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { usersApi } from '../api/usersApi'
-import { useCurrentUser } from './useCurrentUser'
+import { refreshCurrentUser, useCurrentUser } from './useCurrentUser'
 
 vi.mock('../api/usersApi', () => ({
   usersApi: { usersCurrentUserAuthUsersMeGet: vi.fn() },
@@ -44,5 +44,21 @@ describe('useCurrentUser', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false))
     expect(result.current.user).toBeNull()
     expect(result.current.isAuthenticated).toBe(false)
+  })
+
+  it('refetches every mounted instance when refreshCurrentUser is called', async () => {
+    // @ts-expect-error only the fields the hook reads are relevant here
+    currentUserMock.mockResolvedValueOnce({ data: null })
+    const { result } = renderHook(() => useCurrentUser())
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    const user = { id: '1', email: 'jane@example.com' }
+    // @ts-expect-error only the fields the hook reads are relevant here
+    currentUserMock.mockResolvedValueOnce({ data: user })
+    refreshCurrentUser()
+
+    await waitFor(() => expect(result.current.isAuthenticated).toBe(true))
+    expect(result.current.user).toEqual(user)
+    expect(currentUserMock).toHaveBeenCalledTimes(2)
   })
 })

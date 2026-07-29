@@ -1,4 +1,4 @@
-import { Configuration, UsersApi } from '#/api/openapi'
+import { Configuration, UsersApi } from '@/api/openapi'
 
 const configuration = new Configuration({
   basePath: '/api',
