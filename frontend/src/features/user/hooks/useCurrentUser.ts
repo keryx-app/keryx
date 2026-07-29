@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import type { UserRead } from '#/api/openapi'
+import type { UserRead } from '@/api/openapi'
 
 import { usersApi } from '../api/usersApi'
 

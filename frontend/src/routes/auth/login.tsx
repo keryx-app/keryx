@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { LoginForm } from '#/features/user/components/LoginForm'
+import { LoginForm } from '@/features/user/components/LoginForm'
 
 const isSafeRedirect = (value: unknown): value is string =>
   typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')
