@@ -13,9 +13,7 @@ export const NewsNavItem = () => {
 
   return (
     <NavigationMenuItem>
-      <NavigationMenuLink render={<Link to="/news" />}>
-        News
-      </NavigationMenuLink>
+      <NavigationMenuLink render={<Link to="/news" />}>News</NavigationMenuLink>
     </NavigationMenuItem>
   )
 }

@@ -13,6 +13,12 @@ repos:
     -   id: ruff-format
 -   repo: local
     hooks:
+    -   id: prettier
+        name: prettier
+        entry: bash -c 'cd frontend && npx prettier --write .'
+        language: system
+        files: ^frontend/
+        pass_filenames: false
     -   id: eslint
         name: eslint
         entry: bash -c 'cd frontend && npx eslint --fix'

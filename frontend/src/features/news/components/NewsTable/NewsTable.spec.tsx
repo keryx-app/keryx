@@ -16,7 +16,11 @@ describe('NewsTable', () => {
   })
 
   it('renders a loading message while news are being fetched', () => {
-    useUserNewsMock.mockReturnValue({ news: [], isLoading: true, isError: false })
+    useUserNewsMock.mockReturnValue({
+      news: [],
+      isLoading: true,
+      isError: false,
+    })
 
     render(<NewsTable />)
 
@@ -24,7 +28,11 @@ describe('NewsTable', () => {
   })
 
   it('renders an error message when the request fails', () => {
-    useUserNewsMock.mockReturnValue({ news: [], isLoading: false, isError: true })
+    useUserNewsMock.mockReturnValue({
+      news: [],
+      isLoading: false,
+      isError: true,
+    })
 
     render(<NewsTable />)
 
@@ -32,7 +40,11 @@ describe('NewsTable', () => {
   })
 
   it('renders an empty state when there is no news', () => {
-    useUserNewsMock.mockReturnValue({ news: [], isLoading: false, isError: false })
+    useUserNewsMock.mockReturnValue({
+      news: [],
+      isLoading: false,
+      isError: false,
+    })
 
     render(<NewsTable />)
 
@@ -57,9 +69,10 @@ describe('NewsTable', () => {
 
     render(<NewsTable />)
 
-    expect(
-      screen.getByRole('link', { name: 'Breaking news' }),
-    ).toHaveAttribute('href', 'https://example.com/1')
+    expect(screen.getByRole('link', { name: 'Breaking news' })).toHaveAttribute(
+      'href',
+      'https://example.com/1',
+    )
     expect(screen.getByText('Example Source')).toBeInTheDocument()
   })
 })
