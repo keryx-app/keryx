@@ -7,6 +7,7 @@ import {
   NavigationMenuItem,
   NavigationMenuLink,
 } from '@/components/ui/navigation-menu'
+import { NewsNavItem } from '@/features/news/components/NewsNavItem'
 import { UserMenu } from '@/features/user/components/UserMenu'
 
 import '../styles.css'
@@ -22,6 +23,7 @@ function RootComponent() {
         <NavigationMenuItem>
           <NavigationMenuLink render={<Link to="/" />}>Home</NavigationMenuLink>
         </NavigationMenuItem>
+        <NewsNavItem />
       </NavigationMenu>
       <Outlet />
       <TanStackDevtools
