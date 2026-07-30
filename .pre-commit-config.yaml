@@ -11,3 +11,11 @@ repos:
     -   id: ruff-check
         args: [--fix]
     -   id: ruff-format
+-   repo: local
+    hooks:
+    -   id: eslint
+        name: eslint
+        entry: bash -c 'cd frontend && npx eslint --fix'
+        language: system
+        files: ^frontend/.*\.(js|jsx|ts|tsx|cjs|mjs)$
+        pass_filenames: false
