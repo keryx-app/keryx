@@ -18,7 +18,7 @@ vi.mock('../../hooks/useCurrentUser', () => ({
 }))
 
 vi.mock('../../api/authApi', () => ({
-  authApi: { authCookieLogoutAuthLogoutPost: vi.fn() },
+  authApi: { logout: vi.fn() },
 }))
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
@@ -33,7 +33,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 })
 
 const currentUserMock = vi.mocked(useCurrentUser)
-const logoutMock = vi.mocked(authApi.authCookieLogoutAuthLogoutPost)
+const logoutMock = vi.mocked(authApi.logout)
 const refreshCurrentUserMock = vi.mocked(refreshCurrentUser)
 
 describe('UserMenu', () => {

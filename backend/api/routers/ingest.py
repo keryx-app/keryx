@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, operation_id="ingestNews")
 async def ingest(db: AsyncSession = Depends(get_db)):
     logger.info("Starting data ingestion...")
     await ingest_news_entries(db)

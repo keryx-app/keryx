@@ -21,10 +21,10 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 })
 
 vi.mock('../../api/authApi', () => ({
-  authApi: { authCookieLoginAuthLoginPost: vi.fn() },
+  authApi: { login: vi.fn() },
 }))
 
-const loginMock = vi.mocked(authApi.authCookieLoginAuthLoginPost)
+const loginMock = vi.mocked(authApi.login)
 
 const fillAndSubmit = async (email: string, password: string) => {
   await userEvent.type(screen.getByLabelText('Email'), email)
@@ -79,9 +79,7 @@ describe('LoginForm', () => {
   })
 
   it('disables the submit button while the request is in flight', async () => {
-    type LoginResult = Awaited<
-      ReturnType<typeof authApi.authCookieLoginAuthLoginPost>
-    >
+    type LoginResult = Awaited<ReturnType<typeof authApi.login>>
     let resolveLogin!: (value: LoginResult) => void
     loginMock.mockReturnValueOnce(
       new Promise<LoginResult>((resolve) => {

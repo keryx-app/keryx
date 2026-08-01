@@ -6,10 +6,10 @@ import { authApi } from '../../api/authApi'
 import { SignupForm } from './SignupForm'
 
 vi.mock('../../api/authApi', () => ({
-  authApi: { registerRegisterAuthRegisterPost: vi.fn() },
+  authApi: { register: vi.fn() },
 }))
 
-const registerMock = vi.mocked(authApi.registerRegisterAuthRegisterPost)
+const registerMock = vi.mocked(authApi.register)
 
 const fillAndSubmit = async (email: string, password: string) => {
   await userEvent.type(screen.getByLabelText('Email'), email)
@@ -44,9 +44,7 @@ describe('SignupForm', () => {
   })
 
   it('disables the submit button while the request is in flight', async () => {
-    type RegisterResult = Awaited<
-      ReturnType<typeof authApi.registerRegisterAuthRegisterPost>
-    >
+    type RegisterResult = Awaited<ReturnType<typeof authApi.register>>
     let resolveRegister!: (value: RegisterResult) => void
     registerMock.mockReturnValueOnce(
       new Promise<RegisterResult>((resolve) => {

@@ -8,7 +8,7 @@ export const useUserMenu = () => {
   const navigate = useNavigate()
 
   const logout = async () => {
-    await authApi.authCookieLogoutAuthLogoutPost()
+    await authApi.logout()
     refreshCurrentUser()
     await navigate({ to: '/' })
   }
