@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { usersApi } from '@/features/user/api/usersApi'
+import { QueryKeys } from '@/lib/query-keys'
 
 import { newsSourcesApi } from '../../api/newsSourcesApi'
 
@@ -11,7 +12,7 @@ export const useNewsSourceButton = () => {
   const queryClient = useQueryClient()
 
   const { data: sourcesData, isLoading: isSourcesLoading } = useQuery({
-    queryKey: ['news-sources'],
+    queryKey: [QueryKeys.NewsSources],
     queryFn: async () => {
       const response = await newsSourcesApi.getNewsSourcesNewsSourcesGet()
       return response.data
@@ -20,7 +21,7 @@ export const useNewsSourceButton = () => {
   })
 
   const { data: userSourcesData, isLoading: isUserSourcesLoading } = useQuery({
-    queryKey: ['user-news-sources'],
+    queryKey: [QueryKeys.UserNewsSources],
     queryFn: async () => {
       const response = await usersApi.getNewsSourcesUsersMeNewsSourcesGet()
       return response.data
@@ -64,8 +65,8 @@ export const useNewsSourceButton = () => {
       })
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['news'] })
-      queryClient.invalidateQueries({ queryKey: ['user-news-sources'] })
+      queryClient.invalidateQueries({ queryKey: [QueryKeys.News] })
+      queryClient.invalidateQueries({ queryKey: [QueryKeys.UserNewsSources] })
       setOpen(false)
     },
   })
