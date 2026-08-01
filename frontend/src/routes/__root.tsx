@@ -3,6 +3,7 @@ import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 
 import { NavigationMenu } from '@/components/layout'
+import { ThemeToggle } from '@/components/ThemeToggle'
 import {
   NavigationMenuItem,
   NavigationMenuLink,
@@ -19,7 +20,14 @@ export const Route = createRootRoute({
 function RootComponent() {
   return (
     <>
-      <NavigationMenu end={<UserMenu />}>
+      <NavigationMenu
+        end={
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <UserMenu />
+          </div>
+        }
+      >
         <NavigationMenuItem>
           <NavigationMenuLink render={<Link to="/" />}>Home</NavigationMenuLink>
         </NavigationMenuItem>
