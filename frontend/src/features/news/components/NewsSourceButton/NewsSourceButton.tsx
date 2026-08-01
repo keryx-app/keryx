@@ -1,3 +1,5 @@
+import { SlidersHorizontal } from 'lucide-react'
+
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -27,6 +29,7 @@ export const NewsSourceButton = () => {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant="outline" />}>
+        <SlidersHorizontal />
         Sources
       </DialogTrigger>
       <DialogContent>
