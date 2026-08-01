@@ -57,17 +57,17 @@ export interface ApiRoutersNewsSourcesSchemasNewsSourcesOut {
 export interface ApiRoutersUsersMeSchemasNewsSourcesOut {
   news_sources: Array<ApiRoutersNewsSourcesSchemasNewsSourceOut>
 }
-export interface BodyResetForgotPasswordAuthForgotPasswordPost {
+export interface BodyForgotPassword {
   email: string
 }
-export interface BodyResetResetPasswordAuthResetPasswordPost {
+export interface BodyRequestVerifyToken {
+  email: string
+}
+export interface BodyResetPassword {
   token: string
   password: string
 }
-export interface BodyVerifyRequestTokenAuthRequestVerifyTokenPost {
-  email: string
-}
-export interface BodyVerifyVerifyAuthVerifyPost {
+export interface BodyVerifyUser {
   token: string
 }
 export interface Detail {}
@@ -152,6 +152,61 @@ export const AuthenticationApiAxiosParamCreator = function (
   return {
     /**
      *
+     * @summary Reset:Forgot Password
+     * @param {BodyForgotPassword} bodyForgotPassword
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    forgotPassword: async (
+      bodyForgotPassword: BodyForgotPassword,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'bodyForgotPassword' is not null or undefined
+      assertParamExists(
+        'forgotPassword',
+        'bodyForgotPassword',
+        bodyForgotPassword,
+      )
+      const localVarPath = `/auth/forgot-password`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      localVarHeaderParameter['Content-Type'] = 'application/json'
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+      localVarRequestOptions.data = serializeDataIfNeeded(
+        bodyForgotPassword,
+        localVarRequestOptions,
+        configuration,
+      )
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
      * @summary Auth:Cookie.Login
      * @param {string} username
      * @param {string} password
@@ -162,7 +217,7 @@ export const AuthenticationApiAxiosParamCreator = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    authCookieLoginAuthLoginPost: async (
+    login: async (
       username: string,
       password: string,
       grantType?: string | null,
@@ -172,9 +227,9 @@ export const AuthenticationApiAxiosParamCreator = function (
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
       // verify required parameter 'username' is not null or undefined
-      assertParamExists('authCookieLoginAuthLoginPost', 'username', username)
+      assertParamExists('login', 'username', username)
       // verify required parameter 'password' is not null or undefined
-      assertParamExists('authCookieLoginAuthLoginPost', 'password', password)
+      assertParamExists('login', 'password', password)
       const localVarPath = `/auth/login`
       // use dummy base URL string because the URL constructor only accepts absolute URLs.
       const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
@@ -240,7 +295,7 @@ export const AuthenticationApiAxiosParamCreator = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    authCookieLogoutAuthLogoutPost: async (
+    logout: async (
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
       const localVarPath = `/auth/logout`
@@ -284,16 +339,12 @@ export const AuthenticationApiAxiosParamCreator = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    registerRegisterAuthRegisterPost: async (
+    register: async (
       userCreate: UserCreate,
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
       // verify required parameter 'userCreate' is not null or undefined
-      assertParamExists(
-        'registerRegisterAuthRegisterPost',
-        'userCreate',
-        userCreate,
-      )
+      assertParamExists('register', 'userCreate', userCreate)
       const localVarPath = `/auth/register`
       // use dummy base URL string because the URL constructor only accepts absolute URLs.
       const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
@@ -334,130 +385,20 @@ export const AuthenticationApiAxiosParamCreator = function (
     },
     /**
      *
-     * @summary Reset:Forgot Password
-     * @param {BodyResetForgotPasswordAuthForgotPasswordPost} bodyResetForgotPasswordAuthForgotPasswordPost
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    resetForgotPasswordAuthForgotPasswordPost: async (
-      bodyResetForgotPasswordAuthForgotPasswordPost: BodyResetForgotPasswordAuthForgotPasswordPost,
-      options: RawAxiosRequestConfig = {},
-    ): Promise<RequestArgs> => {
-      // verify required parameter 'bodyResetForgotPasswordAuthForgotPasswordPost' is not null or undefined
-      assertParamExists(
-        'resetForgotPasswordAuthForgotPasswordPost',
-        'bodyResetForgotPasswordAuthForgotPasswordPost',
-        bodyResetForgotPasswordAuthForgotPasswordPost,
-      )
-      const localVarPath = `/auth/forgot-password`
-      // use dummy base URL string because the URL constructor only accepts absolute URLs.
-      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
-      let baseOptions
-      if (configuration) {
-        baseOptions = configuration.baseOptions
-      }
-
-      const localVarRequestOptions = {
-        method: 'POST',
-        ...baseOptions,
-        ...options,
-      }
-      const localVarHeaderParameter = {} as any
-      const localVarQueryParameter = {} as any
-
-      localVarHeaderParameter['Content-Type'] = 'application/json'
-      localVarHeaderParameter['Accept'] = 'application/json'
-
-      setSearchParams(localVarUrlObj, localVarQueryParameter)
-      let headersFromBaseOptions =
-        baseOptions && baseOptions.headers ? baseOptions.headers : {}
-      localVarRequestOptions.headers = {
-        ...localVarHeaderParameter,
-        ...headersFromBaseOptions,
-        ...options.headers,
-      }
-      localVarRequestOptions.data = serializeDataIfNeeded(
-        bodyResetForgotPasswordAuthForgotPasswordPost,
-        localVarRequestOptions,
-        configuration,
-      )
-
-      return {
-        url: toPathString(localVarUrlObj),
-        options: localVarRequestOptions,
-      }
-    },
-    /**
-     *
-     * @summary Reset:Reset Password
-     * @param {BodyResetResetPasswordAuthResetPasswordPost} bodyResetResetPasswordAuthResetPasswordPost
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    resetResetPasswordAuthResetPasswordPost: async (
-      bodyResetResetPasswordAuthResetPasswordPost: BodyResetResetPasswordAuthResetPasswordPost,
-      options: RawAxiosRequestConfig = {},
-    ): Promise<RequestArgs> => {
-      // verify required parameter 'bodyResetResetPasswordAuthResetPasswordPost' is not null or undefined
-      assertParamExists(
-        'resetResetPasswordAuthResetPasswordPost',
-        'bodyResetResetPasswordAuthResetPasswordPost',
-        bodyResetResetPasswordAuthResetPasswordPost,
-      )
-      const localVarPath = `/auth/reset-password`
-      // use dummy base URL string because the URL constructor only accepts absolute URLs.
-      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
-      let baseOptions
-      if (configuration) {
-        baseOptions = configuration.baseOptions
-      }
-
-      const localVarRequestOptions = {
-        method: 'POST',
-        ...baseOptions,
-        ...options,
-      }
-      const localVarHeaderParameter = {} as any
-      const localVarQueryParameter = {} as any
-
-      localVarHeaderParameter['Content-Type'] = 'application/json'
-      localVarHeaderParameter['Accept'] = 'application/json'
-
-      setSearchParams(localVarUrlObj, localVarQueryParameter)
-      let headersFromBaseOptions =
-        baseOptions && baseOptions.headers ? baseOptions.headers : {}
-      localVarRequestOptions.headers = {
-        ...localVarHeaderParameter,
-        ...headersFromBaseOptions,
-        ...options.headers,
-      }
-      localVarRequestOptions.data = serializeDataIfNeeded(
-        bodyResetResetPasswordAuthResetPasswordPost,
-        localVarRequestOptions,
-        configuration,
-      )
-
-      return {
-        url: toPathString(localVarUrlObj),
-        options: localVarRequestOptions,
-      }
-    },
-    /**
-     *
      * @summary Verify:Request-Token
-     * @param {BodyVerifyRequestTokenAuthRequestVerifyTokenPost} bodyVerifyRequestTokenAuthRequestVerifyTokenPost
+     * @param {BodyRequestVerifyToken} bodyRequestVerifyToken
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    verifyRequestTokenAuthRequestVerifyTokenPost: async (
-      bodyVerifyRequestTokenAuthRequestVerifyTokenPost: BodyVerifyRequestTokenAuthRequestVerifyTokenPost,
+    requestVerifyToken: async (
+      bodyRequestVerifyToken: BodyRequestVerifyToken,
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
-      // verify required parameter 'bodyVerifyRequestTokenAuthRequestVerifyTokenPost' is not null or undefined
+      // verify required parameter 'bodyRequestVerifyToken' is not null or undefined
       assertParamExists(
-        'verifyRequestTokenAuthRequestVerifyTokenPost',
-        'bodyVerifyRequestTokenAuthRequestVerifyTokenPost',
-        bodyVerifyRequestTokenAuthRequestVerifyTokenPost,
+        'requestVerifyToken',
+        'bodyRequestVerifyToken',
+        bodyRequestVerifyToken,
       )
       const localVarPath = `/auth/request-verify-token`
       // use dummy base URL string because the URL constructor only accepts absolute URLs.
@@ -487,7 +428,58 @@ export const AuthenticationApiAxiosParamCreator = function (
         ...options.headers,
       }
       localVarRequestOptions.data = serializeDataIfNeeded(
-        bodyVerifyRequestTokenAuthRequestVerifyTokenPost,
+        bodyRequestVerifyToken,
+        localVarRequestOptions,
+        configuration,
+      )
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
+     * @summary Reset:Reset Password
+     * @param {BodyResetPassword} bodyResetPassword
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    resetPassword: async (
+      bodyResetPassword: BodyResetPassword,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'bodyResetPassword' is not null or undefined
+      assertParamExists('resetPassword', 'bodyResetPassword', bodyResetPassword)
+      const localVarPath = `/auth/reset-password`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      localVarHeaderParameter['Content-Type'] = 'application/json'
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+      localVarRequestOptions.data = serializeDataIfNeeded(
+        bodyResetPassword,
         localVarRequestOptions,
         configuration,
       )
@@ -500,20 +492,16 @@ export const AuthenticationApiAxiosParamCreator = function (
     /**
      *
      * @summary Verify:Verify
-     * @param {BodyVerifyVerifyAuthVerifyPost} bodyVerifyVerifyAuthVerifyPost
+     * @param {BodyVerifyUser} bodyVerifyUser
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    verifyVerifyAuthVerifyPost: async (
-      bodyVerifyVerifyAuthVerifyPost: BodyVerifyVerifyAuthVerifyPost,
+    verifyUser: async (
+      bodyVerifyUser: BodyVerifyUser,
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
-      // verify required parameter 'bodyVerifyVerifyAuthVerifyPost' is not null or undefined
-      assertParamExists(
-        'verifyVerifyAuthVerifyPost',
-        'bodyVerifyVerifyAuthVerifyPost',
-        bodyVerifyVerifyAuthVerifyPost,
-      )
+      // verify required parameter 'bodyVerifyUser' is not null or undefined
+      assertParamExists('verifyUser', 'bodyVerifyUser', bodyVerifyUser)
       const localVarPath = `/auth/verify`
       // use dummy base URL string because the URL constructor only accepts absolute URLs.
       const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
@@ -542,7 +530,7 @@ export const AuthenticationApiAxiosParamCreator = function (
         ...options.headers,
       }
       localVarRequestOptions.data = serializeDataIfNeeded(
-        bodyVerifyVerifyAuthVerifyPost,
+        bodyVerifyUser,
         localVarRequestOptions,
         configuration,
       )
@@ -564,6 +552,36 @@ export const AuthenticationApiFp = function (configuration?: Configuration) {
   return {
     /**
      *
+     * @summary Reset:Forgot Password
+     * @param {BodyForgotPassword} bodyForgotPassword
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async forgotPassword(
+      bodyForgotPassword: BodyForgotPassword,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<any>
+    > {
+      const localVarAxiosArgs = await localVarAxiosParamCreator.forgotPassword(
+        bodyForgotPassword,
+        options,
+      )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['AuthenticationApi.forgotPassword']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
      * @summary Auth:Cookie.Login
      * @param {string} username
      * @param {string} password
@@ -574,7 +592,7 @@ export const AuthenticationApiFp = function (configuration?: Configuration) {
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async authCookieLoginAuthLoginPost(
+    async login(
       username: string,
       password: string,
       grantType?: string | null,
@@ -585,19 +603,18 @@ export const AuthenticationApiFp = function (configuration?: Configuration) {
     ): Promise<
       (axios?: AxiosInstance, basePath?: string) => AxiosPromise<any>
     > {
-      const localVarAxiosArgs =
-        await localVarAxiosParamCreator.authCookieLoginAuthLoginPost(
-          username,
-          password,
-          grantType,
-          scope,
-          clientId,
-          clientSecret,
-          options,
-        )
+      const localVarAxiosArgs = await localVarAxiosParamCreator.login(
+        username,
+        password,
+        grantType,
+        scope,
+        clientId,
+        clientSecret,
+        options,
+      )
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap['AuthenticationApi.authCookieLoginAuthLoginPost']?.[
+        operationServerMap['AuthenticationApi.login']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -614,18 +631,17 @@ export const AuthenticationApiFp = function (configuration?: Configuration) {
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async authCookieLogoutAuthLogoutPost(
+    async logout(
       options?: RawAxiosRequestConfig,
     ): Promise<
       (axios?: AxiosInstance, basePath?: string) => AxiosPromise<any>
     > {
-      const localVarAxiosArgs =
-        await localVarAxiosParamCreator.authCookieLogoutAuthLogoutPost(options)
+      const localVarAxiosArgs = await localVarAxiosParamCreator.logout(options)
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap[
-          'AuthenticationApi.authCookieLogoutAuthLogoutPost'
-        ]?.[localVarOperationServerIndex]?.url
+        operationServerMap['AuthenticationApi.logout']?.[
+          localVarOperationServerIndex
+        ]?.url
       return (axios, basePath) =>
         createRequestFunction(
           localVarAxiosArgs,
@@ -641,84 +657,21 @@ export const AuthenticationApiFp = function (configuration?: Configuration) {
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async registerRegisterAuthRegisterPost(
+    async register(
       userCreate: UserCreate,
       options?: RawAxiosRequestConfig,
     ): Promise<
       (axios?: AxiosInstance, basePath?: string) => AxiosPromise<UserRead>
     > {
-      const localVarAxiosArgs =
-        await localVarAxiosParamCreator.registerRegisterAuthRegisterPost(
-          userCreate,
-          options,
-        )
+      const localVarAxiosArgs = await localVarAxiosParamCreator.register(
+        userCreate,
+        options,
+      )
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap[
-          'AuthenticationApi.registerRegisterAuthRegisterPost'
-        ]?.[localVarOperationServerIndex]?.url
-      return (axios, basePath) =>
-        createRequestFunction(
-          localVarAxiosArgs,
-          globalAxios,
-          BASE_PATH,
-          configuration,
-        )(axios, localVarOperationServerBasePath || basePath)
-    },
-    /**
-     *
-     * @summary Reset:Forgot Password
-     * @param {BodyResetForgotPasswordAuthForgotPasswordPost} bodyResetForgotPasswordAuthForgotPasswordPost
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    async resetForgotPasswordAuthForgotPasswordPost(
-      bodyResetForgotPasswordAuthForgotPasswordPost: BodyResetForgotPasswordAuthForgotPasswordPost,
-      options?: RawAxiosRequestConfig,
-    ): Promise<
-      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<any>
-    > {
-      const localVarAxiosArgs =
-        await localVarAxiosParamCreator.resetForgotPasswordAuthForgotPasswordPost(
-          bodyResetForgotPasswordAuthForgotPasswordPost,
-          options,
-        )
-      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
-      const localVarOperationServerBasePath =
-        operationServerMap[
-          'AuthenticationApi.resetForgotPasswordAuthForgotPasswordPost'
-        ]?.[localVarOperationServerIndex]?.url
-      return (axios, basePath) =>
-        createRequestFunction(
-          localVarAxiosArgs,
-          globalAxios,
-          BASE_PATH,
-          configuration,
-        )(axios, localVarOperationServerBasePath || basePath)
-    },
-    /**
-     *
-     * @summary Reset:Reset Password
-     * @param {BodyResetResetPasswordAuthResetPasswordPost} bodyResetResetPasswordAuthResetPasswordPost
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    async resetResetPasswordAuthResetPasswordPost(
-      bodyResetResetPasswordAuthResetPasswordPost: BodyResetResetPasswordAuthResetPasswordPost,
-      options?: RawAxiosRequestConfig,
-    ): Promise<
-      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<any>
-    > {
-      const localVarAxiosArgs =
-        await localVarAxiosParamCreator.resetResetPasswordAuthResetPasswordPost(
-          bodyResetResetPasswordAuthResetPasswordPost,
-          options,
-        )
-      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
-      const localVarOperationServerBasePath =
-        operationServerMap[
-          'AuthenticationApi.resetResetPasswordAuthResetPasswordPost'
-        ]?.[localVarOperationServerIndex]?.url
+        operationServerMap['AuthenticationApi.register']?.[
+          localVarOperationServerIndex
+        ]?.url
       return (axios, basePath) =>
         createRequestFunction(
           localVarAxiosArgs,
@@ -730,26 +683,56 @@ export const AuthenticationApiFp = function (configuration?: Configuration) {
     /**
      *
      * @summary Verify:Request-Token
-     * @param {BodyVerifyRequestTokenAuthRequestVerifyTokenPost} bodyVerifyRequestTokenAuthRequestVerifyTokenPost
+     * @param {BodyRequestVerifyToken} bodyRequestVerifyToken
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async verifyRequestTokenAuthRequestVerifyTokenPost(
-      bodyVerifyRequestTokenAuthRequestVerifyTokenPost: BodyVerifyRequestTokenAuthRequestVerifyTokenPost,
+    async requestVerifyToken(
+      bodyRequestVerifyToken: BodyRequestVerifyToken,
       options?: RawAxiosRequestConfig,
     ): Promise<
       (axios?: AxiosInstance, basePath?: string) => AxiosPromise<any>
     > {
       const localVarAxiosArgs =
-        await localVarAxiosParamCreator.verifyRequestTokenAuthRequestVerifyTokenPost(
-          bodyVerifyRequestTokenAuthRequestVerifyTokenPost,
+        await localVarAxiosParamCreator.requestVerifyToken(
+          bodyRequestVerifyToken,
           options,
         )
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap[
-          'AuthenticationApi.verifyRequestTokenAuthRequestVerifyTokenPost'
-        ]?.[localVarOperationServerIndex]?.url
+        operationServerMap['AuthenticationApi.requestVerifyToken']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
+     * @summary Reset:Reset Password
+     * @param {BodyResetPassword} bodyResetPassword
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async resetPassword(
+      bodyResetPassword: BodyResetPassword,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<any>
+    > {
+      const localVarAxiosArgs = await localVarAxiosParamCreator.resetPassword(
+        bodyResetPassword,
+        options,
+      )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['AuthenticationApi.resetPassword']?.[
+          localVarOperationServerIndex
+        ]?.url
       return (axios, basePath) =>
         createRequestFunction(
           localVarAxiosArgs,
@@ -761,24 +744,23 @@ export const AuthenticationApiFp = function (configuration?: Configuration) {
     /**
      *
      * @summary Verify:Verify
-     * @param {BodyVerifyVerifyAuthVerifyPost} bodyVerifyVerifyAuthVerifyPost
+     * @param {BodyVerifyUser} bodyVerifyUser
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async verifyVerifyAuthVerifyPost(
-      bodyVerifyVerifyAuthVerifyPost: BodyVerifyVerifyAuthVerifyPost,
+    async verifyUser(
+      bodyVerifyUser: BodyVerifyUser,
       options?: RawAxiosRequestConfig,
     ): Promise<
       (axios?: AxiosInstance, basePath?: string) => AxiosPromise<UserRead>
     > {
-      const localVarAxiosArgs =
-        await localVarAxiosParamCreator.verifyVerifyAuthVerifyPost(
-          bodyVerifyVerifyAuthVerifyPost,
-          options,
-        )
+      const localVarAxiosArgs = await localVarAxiosParamCreator.verifyUser(
+        bodyVerifyUser,
+        options,
+      )
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap['AuthenticationApi.verifyVerifyAuthVerifyPost']?.[
+        operationServerMap['AuthenticationApi.verifyUser']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -804,6 +786,21 @@ export const AuthenticationApiFactory = function (
   return {
     /**
      *
+     * @summary Reset:Forgot Password
+     * @param {BodyForgotPassword} bodyForgotPassword
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    forgotPassword(
+      bodyForgotPassword: BodyForgotPassword,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<any> {
+      return localVarFp
+        .forgotPassword(bodyForgotPassword, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
      * @summary Auth:Cookie.Login
      * @param {string} username
      * @param {string} password
@@ -814,7 +811,7 @@ export const AuthenticationApiFactory = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    authCookieLoginAuthLoginPost(
+    login(
       username: string,
       password: string,
       grantType?: string | null,
@@ -824,7 +821,7 @@ export const AuthenticationApiFactory = function (
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<any> {
       return localVarFp
-        .authCookieLoginAuthLoginPost(
+        .login(
           username,
           password,
           grantType,
@@ -841,11 +838,9 @@ export const AuthenticationApiFactory = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    authCookieLogoutAuthLogoutPost(
-      options?: RawAxiosRequestConfig,
-    ): AxiosPromise<any> {
+    logout(options?: RawAxiosRequestConfig): AxiosPromise<any> {
       return localVarFp
-        .authCookieLogoutAuthLogoutPost(options)
+        .logout(options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -855,81 +850,57 @@ export const AuthenticationApiFactory = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    registerRegisterAuthRegisterPost(
+    register(
       userCreate: UserCreate,
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<UserRead> {
       return localVarFp
-        .registerRegisterAuthRegisterPost(userCreate, options)
-        .then((request) => request(axios, basePath))
-    },
-    /**
-     *
-     * @summary Reset:Forgot Password
-     * @param {BodyResetForgotPasswordAuthForgotPasswordPost} bodyResetForgotPasswordAuthForgotPasswordPost
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    resetForgotPasswordAuthForgotPasswordPost(
-      bodyResetForgotPasswordAuthForgotPasswordPost: BodyResetForgotPasswordAuthForgotPasswordPost,
-      options?: RawAxiosRequestConfig,
-    ): AxiosPromise<any> {
-      return localVarFp
-        .resetForgotPasswordAuthForgotPasswordPost(
-          bodyResetForgotPasswordAuthForgotPasswordPost,
-          options,
-        )
-        .then((request) => request(axios, basePath))
-    },
-    /**
-     *
-     * @summary Reset:Reset Password
-     * @param {BodyResetResetPasswordAuthResetPasswordPost} bodyResetResetPasswordAuthResetPasswordPost
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    resetResetPasswordAuthResetPasswordPost(
-      bodyResetResetPasswordAuthResetPasswordPost: BodyResetResetPasswordAuthResetPasswordPost,
-      options?: RawAxiosRequestConfig,
-    ): AxiosPromise<any> {
-      return localVarFp
-        .resetResetPasswordAuthResetPasswordPost(
-          bodyResetResetPasswordAuthResetPasswordPost,
-          options,
-        )
+        .register(userCreate, options)
         .then((request) => request(axios, basePath))
     },
     /**
      *
      * @summary Verify:Request-Token
-     * @param {BodyVerifyRequestTokenAuthRequestVerifyTokenPost} bodyVerifyRequestTokenAuthRequestVerifyTokenPost
+     * @param {BodyRequestVerifyToken} bodyRequestVerifyToken
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    verifyRequestTokenAuthRequestVerifyTokenPost(
-      bodyVerifyRequestTokenAuthRequestVerifyTokenPost: BodyVerifyRequestTokenAuthRequestVerifyTokenPost,
+    requestVerifyToken(
+      bodyRequestVerifyToken: BodyRequestVerifyToken,
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<any> {
       return localVarFp
-        .verifyRequestTokenAuthRequestVerifyTokenPost(
-          bodyVerifyRequestTokenAuthRequestVerifyTokenPost,
-          options,
-        )
+        .requestVerifyToken(bodyRequestVerifyToken, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
+     * @summary Reset:Reset Password
+     * @param {BodyResetPassword} bodyResetPassword
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    resetPassword(
+      bodyResetPassword: BodyResetPassword,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<any> {
+      return localVarFp
+        .resetPassword(bodyResetPassword, options)
         .then((request) => request(axios, basePath))
     },
     /**
      *
      * @summary Verify:Verify
-     * @param {BodyVerifyVerifyAuthVerifyPost} bodyVerifyVerifyAuthVerifyPost
+     * @param {BodyVerifyUser} bodyVerifyUser
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    verifyVerifyAuthVerifyPost(
-      bodyVerifyVerifyAuthVerifyPost: BodyVerifyVerifyAuthVerifyPost,
+    verifyUser(
+      bodyVerifyUser: BodyVerifyUser,
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<UserRead> {
       return localVarFp
-        .verifyVerifyAuthVerifyPost(bodyVerifyVerifyAuthVerifyPost, options)
+        .verifyUser(bodyVerifyUser, options)
         .then((request) => request(axios, basePath))
     },
   }
@@ -939,6 +910,22 @@ export const AuthenticationApiFactory = function (
  * AuthenticationApi - object-oriented interface
  */
 export class AuthenticationApi extends BaseAPI {
+  /**
+   *
+   * @summary Reset:Forgot Password
+   * @param {BodyForgotPassword} bodyForgotPassword
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public forgotPassword(
+    bodyForgotPassword: BodyForgotPassword,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return AuthenticationApiFp(this.configuration)
+      .forgotPassword(bodyForgotPassword, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
   /**
    *
    * @summary Auth:Cookie.Login
@@ -951,7 +938,7 @@ export class AuthenticationApi extends BaseAPI {
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public authCookieLoginAuthLoginPost(
+  public login(
     username: string,
     password: string,
     grantType?: string | null,
@@ -961,7 +948,7 @@ export class AuthenticationApi extends BaseAPI {
     options?: RawAxiosRequestConfig,
   ) {
     return AuthenticationApiFp(this.configuration)
-      .authCookieLoginAuthLoginPost(
+      .login(
         username,
         password,
         grantType,
@@ -979,9 +966,9 @@ export class AuthenticationApi extends BaseAPI {
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public authCookieLogoutAuthLogoutPost(options?: RawAxiosRequestConfig) {
+  public logout(options?: RawAxiosRequestConfig) {
     return AuthenticationApiFp(this.configuration)
-      .authCookieLogoutAuthLogoutPost(options)
+      .logout(options)
       .then((request) => request(this.axios, this.basePath))
   }
 
@@ -992,85 +979,57 @@ export class AuthenticationApi extends BaseAPI {
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public registerRegisterAuthRegisterPost(
-    userCreate: UserCreate,
-    options?: RawAxiosRequestConfig,
-  ) {
+  public register(userCreate: UserCreate, options?: RawAxiosRequestConfig) {
     return AuthenticationApiFp(this.configuration)
-      .registerRegisterAuthRegisterPost(userCreate, options)
-      .then((request) => request(this.axios, this.basePath))
-  }
-
-  /**
-   *
-   * @summary Reset:Forgot Password
-   * @param {BodyResetForgotPasswordAuthForgotPasswordPost} bodyResetForgotPasswordAuthForgotPasswordPost
-   * @param {*} [options] Override http request option.
-   * @throws {RequiredError}
-   */
-  public resetForgotPasswordAuthForgotPasswordPost(
-    bodyResetForgotPasswordAuthForgotPasswordPost: BodyResetForgotPasswordAuthForgotPasswordPost,
-    options?: RawAxiosRequestConfig,
-  ) {
-    return AuthenticationApiFp(this.configuration)
-      .resetForgotPasswordAuthForgotPasswordPost(
-        bodyResetForgotPasswordAuthForgotPasswordPost,
-        options,
-      )
-      .then((request) => request(this.axios, this.basePath))
-  }
-
-  /**
-   *
-   * @summary Reset:Reset Password
-   * @param {BodyResetResetPasswordAuthResetPasswordPost} bodyResetResetPasswordAuthResetPasswordPost
-   * @param {*} [options] Override http request option.
-   * @throws {RequiredError}
-   */
-  public resetResetPasswordAuthResetPasswordPost(
-    bodyResetResetPasswordAuthResetPasswordPost: BodyResetResetPasswordAuthResetPasswordPost,
-    options?: RawAxiosRequestConfig,
-  ) {
-    return AuthenticationApiFp(this.configuration)
-      .resetResetPasswordAuthResetPasswordPost(
-        bodyResetResetPasswordAuthResetPasswordPost,
-        options,
-      )
+      .register(userCreate, options)
       .then((request) => request(this.axios, this.basePath))
   }
 
   /**
    *
    * @summary Verify:Request-Token
-   * @param {BodyVerifyRequestTokenAuthRequestVerifyTokenPost} bodyVerifyRequestTokenAuthRequestVerifyTokenPost
+   * @param {BodyRequestVerifyToken} bodyRequestVerifyToken
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public verifyRequestTokenAuthRequestVerifyTokenPost(
-    bodyVerifyRequestTokenAuthRequestVerifyTokenPost: BodyVerifyRequestTokenAuthRequestVerifyTokenPost,
+  public requestVerifyToken(
+    bodyRequestVerifyToken: BodyRequestVerifyToken,
     options?: RawAxiosRequestConfig,
   ) {
     return AuthenticationApiFp(this.configuration)
-      .verifyRequestTokenAuthRequestVerifyTokenPost(
-        bodyVerifyRequestTokenAuthRequestVerifyTokenPost,
-        options,
-      )
+      .requestVerifyToken(bodyRequestVerifyToken, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
+   * @summary Reset:Reset Password
+   * @param {BodyResetPassword} bodyResetPassword
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public resetPassword(
+    bodyResetPassword: BodyResetPassword,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return AuthenticationApiFp(this.configuration)
+      .resetPassword(bodyResetPassword, options)
       .then((request) => request(this.axios, this.basePath))
   }
 
   /**
    *
    * @summary Verify:Verify
-   * @param {BodyVerifyVerifyAuthVerifyPost} bodyVerifyVerifyAuthVerifyPost
+   * @param {BodyVerifyUser} bodyVerifyUser
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public verifyVerifyAuthVerifyPost(
-    bodyVerifyVerifyAuthVerifyPost: BodyVerifyVerifyAuthVerifyPost,
+  public verifyUser(
+    bodyVerifyUser: BodyVerifyUser,
     options?: RawAxiosRequestConfig,
   ) {
     return AuthenticationApiFp(this.configuration)
-      .verifyVerifyAuthVerifyPost(bodyVerifyVerifyAuthVerifyPost, options)
+      .verifyUser(bodyVerifyUser, options)
       .then((request) => request(this.axios, this.basePath))
   }
 }
@@ -1088,7 +1047,7 @@ export const DefaultApiAxiosParamCreator = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    healthCheckHealthGet: async (
+    healthCheck: async (
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
       const localVarPath = `/health`
@@ -1138,16 +1097,16 @@ export const DefaultApiFp = function (configuration?: Configuration) {
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async healthCheckHealthGet(
+    async healthCheck(
       options?: RawAxiosRequestConfig,
     ): Promise<
       (axios?: AxiosInstance, basePath?: string) => AxiosPromise<any>
     > {
       const localVarAxiosArgs =
-        await localVarAxiosParamCreator.healthCheckHealthGet(options)
+        await localVarAxiosParamCreator.healthCheck(options)
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap['DefaultApi.healthCheckHealthGet']?.[
+        operationServerMap['DefaultApi.healthCheck']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -1177,9 +1136,9 @@ export const DefaultApiFactory = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    healthCheckHealthGet(options?: RawAxiosRequestConfig): AxiosPromise<any> {
+    healthCheck(options?: RawAxiosRequestConfig): AxiosPromise<any> {
       return localVarFp
-        .healthCheckHealthGet(options)
+        .healthCheck(options)
         .then((request) => request(axios, basePath))
     },
   }
@@ -1195,9 +1154,9 @@ export class DefaultApi extends BaseAPI {
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public healthCheckHealthGet(options?: RawAxiosRequestConfig) {
+  public healthCheck(options?: RawAxiosRequestConfig) {
     return DefaultApiFp(this.configuration)
-      .healthCheckHealthGet(options)
+      .healthCheck(options)
       .then((request) => request(this.axios, this.basePath))
   }
 }
@@ -1215,7 +1174,7 @@ export const IngestApiAxiosParamCreator = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    ingestIngestPost: async (
+    ingestNews: async (
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
       const localVarPath = `/ingest`
@@ -1265,16 +1224,16 @@ export const IngestApiFp = function (configuration?: Configuration) {
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async ingestIngestPost(
+    async ingestNews(
       options?: RawAxiosRequestConfig,
     ): Promise<
       (axios?: AxiosInstance, basePath?: string) => AxiosPromise<any>
     > {
       const localVarAxiosArgs =
-        await localVarAxiosParamCreator.ingestIngestPost(options)
+        await localVarAxiosParamCreator.ingestNews(options)
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap['IngestApi.ingestIngestPost']?.[
+        operationServerMap['IngestApi.ingestNews']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -1304,9 +1263,9 @@ export const IngestApiFactory = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    ingestIngestPost(options?: RawAxiosRequestConfig): AxiosPromise<any> {
+    ingestNews(options?: RawAxiosRequestConfig): AxiosPromise<any> {
       return localVarFp
-        .ingestIngestPost(options)
+        .ingestNews(options)
         .then((request) => request(axios, basePath))
     },
   }
@@ -1322,9 +1281,9 @@ export class IngestApi extends BaseAPI {
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public ingestIngestPost(options?: RawAxiosRequestConfig) {
+  public ingestNews(options?: RawAxiosRequestConfig) {
     return IngestApiFp(this.configuration)
-      .ingestIngestPost(options)
+      .ingestNews(options)
       .then((request) => request(this.axios, this.basePath))
   }
 }
@@ -1344,7 +1303,7 @@ export const NewsApiAxiosParamCreator = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getNewsNewsGet: async (
+    listNews: async (
       limit?: number,
       offset?: number,
       options: RawAxiosRequestConfig = {},
@@ -1408,7 +1367,7 @@ export const NewsApiFp = function (configuration?: Configuration) {
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async getNewsNewsGet(
+    async listNews(
       limit?: number,
       offset?: number,
       options?: RawAxiosRequestConfig,
@@ -1418,16 +1377,15 @@ export const NewsApiFp = function (configuration?: Configuration) {
         basePath?: string,
       ) => AxiosPromise<PaginatedNewsOut>
     > {
-      const localVarAxiosArgs = await localVarAxiosParamCreator.getNewsNewsGet(
+      const localVarAxiosArgs = await localVarAxiosParamCreator.listNews(
         limit,
         offset,
         options,
       )
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap['NewsApi.getNewsNewsGet']?.[
-          localVarOperationServerIndex
-        ]?.url
+        operationServerMap['NewsApi.listNews']?.[localVarOperationServerIndex]
+          ?.url
       return (axios, basePath) =>
         createRequestFunction(
           localVarAxiosArgs,
@@ -1457,13 +1415,13 @@ export const NewsApiFactory = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getNewsNewsGet(
+    listNews(
       limit?: number,
       offset?: number,
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<PaginatedNewsOut> {
       return localVarFp
-        .getNewsNewsGet(limit, offset, options)
+        .listNews(limit, offset, options)
         .then((request) => request(axios, basePath))
     },
   }
@@ -1481,13 +1439,13 @@ export class NewsApi extends BaseAPI {
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public getNewsNewsGet(
+  public listNews(
     limit?: number,
     offset?: number,
     options?: RawAxiosRequestConfig,
   ) {
     return NewsApiFp(this.configuration)
-      .getNewsNewsGet(limit, offset, options)
+      .listNews(limit, offset, options)
       .then((request) => request(this.axios, this.basePath))
   }
 }
@@ -1506,16 +1464,12 @@ export const NewsSourcesApiAxiosParamCreator = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    createNewsSourceNewsSourcesPost: async (
+    createNewsSource: async (
       newsSourceIn: NewsSourceIn,
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
       // verify required parameter 'newsSourceIn' is not null or undefined
-      assertParamExists(
-        'createNewsSourceNewsSourcesPost',
-        'newsSourceIn',
-        newsSourceIn,
-      )
+      assertParamExists('createNewsSource', 'newsSourceIn', newsSourceIn)
       const localVarPath = `/news-sources`
       // use dummy base URL string because the URL constructor only accepts absolute URLs.
       const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
@@ -1560,7 +1514,7 @@ export const NewsSourcesApiAxiosParamCreator = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getNewsSourcesNewsSourcesGet: async (
+    listNewsSources: async (
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
       const localVarPath = `/news-sources`
@@ -1612,20 +1566,17 @@ export const NewsSourcesApiFp = function (configuration?: Configuration) {
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async createNewsSourceNewsSourcesPost(
+    async createNewsSource(
       newsSourceIn: NewsSourceIn,
       options?: RawAxiosRequestConfig,
     ): Promise<
       (axios?: AxiosInstance, basePath?: string) => AxiosPromise<any>
     > {
       const localVarAxiosArgs =
-        await localVarAxiosParamCreator.createNewsSourceNewsSourcesPost(
-          newsSourceIn,
-          options,
-        )
+        await localVarAxiosParamCreator.createNewsSource(newsSourceIn, options)
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap['NewsSourcesApi.createNewsSourceNewsSourcesPost']?.[
+        operationServerMap['NewsSourcesApi.createNewsSource']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -1642,7 +1593,7 @@ export const NewsSourcesApiFp = function (configuration?: Configuration) {
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async getNewsSourcesNewsSourcesGet(
+    async listNewsSources(
       options?: RawAxiosRequestConfig,
     ): Promise<
       (
@@ -1651,10 +1602,10 @@ export const NewsSourcesApiFp = function (configuration?: Configuration) {
       ) => AxiosPromise<ApiRoutersNewsSourcesSchemasNewsSourcesOut>
     > {
       const localVarAxiosArgs =
-        await localVarAxiosParamCreator.getNewsSourcesNewsSourcesGet(options)
+        await localVarAxiosParamCreator.listNewsSources(options)
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap['NewsSourcesApi.getNewsSourcesNewsSourcesGet']?.[
+        operationServerMap['NewsSourcesApi.listNewsSources']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -1685,12 +1636,12 @@ export const NewsSourcesApiFactory = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    createNewsSourceNewsSourcesPost(
+    createNewsSource(
       newsSourceIn: NewsSourceIn,
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<any> {
       return localVarFp
-        .createNewsSourceNewsSourcesPost(newsSourceIn, options)
+        .createNewsSource(newsSourceIn, options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -1699,11 +1650,11 @@ export const NewsSourcesApiFactory = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getNewsSourcesNewsSourcesGet(
+    listNewsSources(
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<ApiRoutersNewsSourcesSchemasNewsSourcesOut> {
       return localVarFp
-        .getNewsSourcesNewsSourcesGet(options)
+        .listNewsSources(options)
         .then((request) => request(axios, basePath))
     },
   }
@@ -1720,12 +1671,12 @@ export class NewsSourcesApi extends BaseAPI {
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public createNewsSourceNewsSourcesPost(
+  public createNewsSource(
     newsSourceIn: NewsSourceIn,
     options?: RawAxiosRequestConfig,
   ) {
     return NewsSourcesApiFp(this.configuration)
-      .createNewsSourceNewsSourcesPost(newsSourceIn, options)
+      .createNewsSource(newsSourceIn, options)
       .then((request) => request(this.axios, this.basePath))
   }
 
@@ -1735,9 +1686,9 @@ export class NewsSourcesApi extends BaseAPI {
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public getNewsSourcesNewsSourcesGet(options?: RawAxiosRequestConfig) {
+  public listNewsSources(options?: RawAxiosRequestConfig) {
     return NewsSourcesApiFp(this.configuration)
-      .getNewsSourcesNewsSourcesGet(options)
+      .listNewsSources(options)
       .then((request) => request(this.axios, this.basePath))
   }
 }
@@ -1751,11 +1702,154 @@ export const UsersApiAxiosParamCreator = function (
   return {
     /**
      *
+     * @summary Users:Delete User
+     * @param {string} id
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    deleteUser: async (
+      id: string,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'id' is not null or undefined
+      assertParamExists('deleteUser', 'id', id)
+      const localVarPath = `/auth/users/{id}`.replace(
+        '{id}',
+        encodeURIComponent(String(id)),
+      )
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'DELETE',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
+     * @summary Users:Current User
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getCurrentUser: async (
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/auth/users/me`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
+     * @summary Users:User
+     * @param {string} id
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getUser: async (
+      id: string,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'id' is not null or undefined
+      assertParamExists('getUser', 'id', id)
+      const localVarPath = `/auth/users/{id}`.replace(
+        '{id}',
+        encodeURIComponent(String(id)),
+      )
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
      * @summary Get News Sources
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getNewsSourcesUsersMeNewsSourcesGet: async (
+    listMyNewsSources: async (
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
       const localVarPath = `/users/me/news-sources`
@@ -1794,18 +1888,71 @@ export const UsersApiAxiosParamCreator = function (
     },
     /**
      *
+     * @summary Users:Patch Current User
+     * @param {UserUpdate} userUpdate
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    updateCurrentUser: async (
+      userUpdate: UserUpdate,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'userUpdate' is not null or undefined
+      assertParamExists('updateCurrentUser', 'userUpdate', userUpdate)
+      const localVarPath = `/auth/users/me`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'PATCH',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Content-Type'] = 'application/json'
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+      localVarRequestOptions.data = serializeDataIfNeeded(
+        userUpdate,
+        localVarRequestOptions,
+        configuration,
+      )
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
      * @summary Update News Sources
      * @param {NewsSourceIdsIn} newsSourceIdsIn
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    updateNewsSourcesUsersMeNewsSourcesPut: async (
+    updateMyNewsSources: async (
       newsSourceIdsIn: NewsSourceIdsIn,
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
       // verify required parameter 'newsSourceIdsIn' is not null or undefined
       assertParamExists(
-        'updateNewsSourcesUsersMeNewsSourcesPut',
+        'updateMyNewsSources',
         'newsSourceIdsIn',
         newsSourceIdsIn,
       )
@@ -1851,175 +1998,21 @@ export const UsersApiAxiosParamCreator = function (
     },
     /**
      *
-     * @summary Users:Current User
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    usersCurrentUserAuthUsersMeGet: async (
-      options: RawAxiosRequestConfig = {},
-    ): Promise<RequestArgs> => {
-      const localVarPath = `/auth/users/me`
-      // use dummy base URL string because the URL constructor only accepts absolute URLs.
-      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
-      let baseOptions
-      if (configuration) {
-        baseOptions = configuration.baseOptions
-      }
-
-      const localVarRequestOptions = {
-        method: 'GET',
-        ...baseOptions,
-        ...options,
-      }
-      const localVarHeaderParameter = {} as any
-      const localVarQueryParameter = {} as any
-
-      // authentication APIKeyCookie required
-
-      localVarHeaderParameter['Accept'] = 'application/json'
-
-      setSearchParams(localVarUrlObj, localVarQueryParameter)
-      let headersFromBaseOptions =
-        baseOptions && baseOptions.headers ? baseOptions.headers : {}
-      localVarRequestOptions.headers = {
-        ...localVarHeaderParameter,
-        ...headersFromBaseOptions,
-        ...options.headers,
-      }
-
-      return {
-        url: toPathString(localVarUrlObj),
-        options: localVarRequestOptions,
-      }
-    },
-    /**
-     *
-     * @summary Users:Delete User
-     * @param {string} id
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    usersDeleteUserAuthUsersIdDelete: async (
-      id: string,
-      options: RawAxiosRequestConfig = {},
-    ): Promise<RequestArgs> => {
-      // verify required parameter 'id' is not null or undefined
-      assertParamExists('usersDeleteUserAuthUsersIdDelete', 'id', id)
-      const localVarPath = `/auth/users/{id}`.replace(
-        '{id}',
-        encodeURIComponent(String(id)),
-      )
-      // use dummy base URL string because the URL constructor only accepts absolute URLs.
-      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
-      let baseOptions
-      if (configuration) {
-        baseOptions = configuration.baseOptions
-      }
-
-      const localVarRequestOptions = {
-        method: 'DELETE',
-        ...baseOptions,
-        ...options,
-      }
-      const localVarHeaderParameter = {} as any
-      const localVarQueryParameter = {} as any
-
-      // authentication APIKeyCookie required
-
-      localVarHeaderParameter['Accept'] = 'application/json'
-
-      setSearchParams(localVarUrlObj, localVarQueryParameter)
-      let headersFromBaseOptions =
-        baseOptions && baseOptions.headers ? baseOptions.headers : {}
-      localVarRequestOptions.headers = {
-        ...localVarHeaderParameter,
-        ...headersFromBaseOptions,
-        ...options.headers,
-      }
-
-      return {
-        url: toPathString(localVarUrlObj),
-        options: localVarRequestOptions,
-      }
-    },
-    /**
-     *
-     * @summary Users:Patch Current User
-     * @param {UserUpdate} userUpdate
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    usersPatchCurrentUserAuthUsersMePatch: async (
-      userUpdate: UserUpdate,
-      options: RawAxiosRequestConfig = {},
-    ): Promise<RequestArgs> => {
-      // verify required parameter 'userUpdate' is not null or undefined
-      assertParamExists(
-        'usersPatchCurrentUserAuthUsersMePatch',
-        'userUpdate',
-        userUpdate,
-      )
-      const localVarPath = `/auth/users/me`
-      // use dummy base URL string because the URL constructor only accepts absolute URLs.
-      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
-      let baseOptions
-      if (configuration) {
-        baseOptions = configuration.baseOptions
-      }
-
-      const localVarRequestOptions = {
-        method: 'PATCH',
-        ...baseOptions,
-        ...options,
-      }
-      const localVarHeaderParameter = {} as any
-      const localVarQueryParameter = {} as any
-
-      // authentication APIKeyCookie required
-
-      localVarHeaderParameter['Content-Type'] = 'application/json'
-      localVarHeaderParameter['Accept'] = 'application/json'
-
-      setSearchParams(localVarUrlObj, localVarQueryParameter)
-      let headersFromBaseOptions =
-        baseOptions && baseOptions.headers ? baseOptions.headers : {}
-      localVarRequestOptions.headers = {
-        ...localVarHeaderParameter,
-        ...headersFromBaseOptions,
-        ...options.headers,
-      }
-      localVarRequestOptions.data = serializeDataIfNeeded(
-        userUpdate,
-        localVarRequestOptions,
-        configuration,
-      )
-
-      return {
-        url: toPathString(localVarUrlObj),
-        options: localVarRequestOptions,
-      }
-    },
-    /**
-     *
      * @summary Users:Patch User
      * @param {string} id
      * @param {UserUpdate} userUpdate
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    usersPatchUserAuthUsersIdPatch: async (
+    updateUser: async (
       id: string,
       userUpdate: UserUpdate,
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
       // verify required parameter 'id' is not null or undefined
-      assertParamExists('usersPatchUserAuthUsersIdPatch', 'id', id)
+      assertParamExists('updateUser', 'id', id)
       // verify required parameter 'userUpdate' is not null or undefined
-      assertParamExists(
-        'usersPatchUserAuthUsersIdPatch',
-        'userUpdate',
-        userUpdate,
-      )
+      assertParamExists('updateUser', 'userUpdate', userUpdate)
       const localVarPath = `/auth/users/{id}`.replace(
         '{id}',
         encodeURIComponent(String(id)),
@@ -2057,56 +2050,6 @@ export const UsersApiAxiosParamCreator = function (
         localVarRequestOptions,
         configuration,
       )
-
-      return {
-        url: toPathString(localVarUrlObj),
-        options: localVarRequestOptions,
-      }
-    },
-    /**
-     *
-     * @summary Users:User
-     * @param {string} id
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    usersUserAuthUsersIdGet: async (
-      id: string,
-      options: RawAxiosRequestConfig = {},
-    ): Promise<RequestArgs> => {
-      // verify required parameter 'id' is not null or undefined
-      assertParamExists('usersUserAuthUsersIdGet', 'id', id)
-      const localVarPath = `/auth/users/{id}`.replace(
-        '{id}',
-        encodeURIComponent(String(id)),
-      )
-      // use dummy base URL string because the URL constructor only accepts absolute URLs.
-      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
-      let baseOptions
-      if (configuration) {
-        baseOptions = configuration.baseOptions
-      }
-
-      const localVarRequestOptions = {
-        method: 'GET',
-        ...baseOptions,
-        ...options,
-      }
-      const localVarHeaderParameter = {} as any
-      const localVarQueryParameter = {} as any
-
-      // authentication APIKeyCookie required
-
-      localVarHeaderParameter['Accept'] = 'application/json'
-
-      setSearchParams(localVarUrlObj, localVarQueryParameter)
-      let headersFromBaseOptions =
-        baseOptions && baseOptions.headers ? baseOptions.headers : {}
-      localVarRequestOptions.headers = {
-        ...localVarHeaderParameter,
-        ...headersFromBaseOptions,
-        ...options.headers,
-      }
 
       return {
         url: toPathString(localVarUrlObj),
@@ -2124,59 +2067,24 @@ export const UsersApiFp = function (configuration?: Configuration) {
   return {
     /**
      *
-     * @summary Get News Sources
+     * @summary Users:Delete User
+     * @param {string} id
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async getNewsSourcesUsersMeNewsSourcesGet(
+    async deleteUser(
+      id: string,
       options?: RawAxiosRequestConfig,
     ): Promise<
-      (
-        axios?: AxiosInstance,
-        basePath?: string,
-      ) => AxiosPromise<ApiRoutersUsersMeSchemasNewsSourcesOut>
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>
     > {
-      const localVarAxiosArgs =
-        await localVarAxiosParamCreator.getNewsSourcesUsersMeNewsSourcesGet(
-          options,
-        )
+      const localVarAxiosArgs = await localVarAxiosParamCreator.deleteUser(
+        id,
+        options,
+      )
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap['UsersApi.getNewsSourcesUsersMeNewsSourcesGet']?.[
-          localVarOperationServerIndex
-        ]?.url
-      return (axios, basePath) =>
-        createRequestFunction(
-          localVarAxiosArgs,
-          globalAxios,
-          BASE_PATH,
-          configuration,
-        )(axios, localVarOperationServerBasePath || basePath)
-    },
-    /**
-     *
-     * @summary Update News Sources
-     * @param {NewsSourceIdsIn} newsSourceIdsIn
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    async updateNewsSourcesUsersMeNewsSourcesPut(
-      newsSourceIdsIn: NewsSourceIdsIn,
-      options?: RawAxiosRequestConfig,
-    ): Promise<
-      (
-        axios?: AxiosInstance,
-        basePath?: string,
-      ) => AxiosPromise<ApiRoutersUsersMeSchemasNewsSourcesOut>
-    > {
-      const localVarAxiosArgs =
-        await localVarAxiosParamCreator.updateNewsSourcesUsersMeNewsSourcesPut(
-          newsSourceIdsIn,
-          options,
-        )
-      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
-      const localVarOperationServerBasePath =
-        operationServerMap['UsersApi.updateNewsSourcesUsersMeNewsSourcesPut']?.[
+        operationServerMap['UsersApi.deleteUser']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -2193,16 +2101,16 @@ export const UsersApiFp = function (configuration?: Configuration) {
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async usersCurrentUserAuthUsersMeGet(
+    async getCurrentUser(
       options?: RawAxiosRequestConfig,
     ): Promise<
       (axios?: AxiosInstance, basePath?: string) => AxiosPromise<UserRead>
     > {
       const localVarAxiosArgs =
-        await localVarAxiosParamCreator.usersCurrentUserAuthUsersMeGet(options)
+        await localVarAxiosParamCreator.getCurrentUser(options)
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap['UsersApi.usersCurrentUserAuthUsersMeGet']?.[
+        operationServerMap['UsersApi.getCurrentUser']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -2215,25 +2123,52 @@ export const UsersApiFp = function (configuration?: Configuration) {
     },
     /**
      *
-     * @summary Users:Delete User
+     * @summary Users:User
      * @param {string} id
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async usersDeleteUserAuthUsersIdDelete(
+    async getUser(
       id: string,
       options?: RawAxiosRequestConfig,
     ): Promise<
-      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<UserRead>
     > {
-      const localVarAxiosArgs =
-        await localVarAxiosParamCreator.usersDeleteUserAuthUsersIdDelete(
-          id,
-          options,
-        )
+      const localVarAxiosArgs = await localVarAxiosParamCreator.getUser(
+        id,
+        options,
+      )
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap['UsersApi.usersDeleteUserAuthUsersIdDelete']?.[
+        operationServerMap['UsersApi.getUser']?.[localVarOperationServerIndex]
+          ?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
+     * @summary Get News Sources
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async listMyNewsSources(
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<ApiRoutersUsersMeSchemasNewsSourcesOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.listMyNewsSources(options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['UsersApi.listMyNewsSources']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -2251,20 +2186,51 @@ export const UsersApiFp = function (configuration?: Configuration) {
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async usersPatchCurrentUserAuthUsersMePatch(
+    async updateCurrentUser(
       userUpdate: UserUpdate,
       options?: RawAxiosRequestConfig,
     ): Promise<
       (axios?: AxiosInstance, basePath?: string) => AxiosPromise<UserRead>
     > {
       const localVarAxiosArgs =
-        await localVarAxiosParamCreator.usersPatchCurrentUserAuthUsersMePatch(
-          userUpdate,
+        await localVarAxiosParamCreator.updateCurrentUser(userUpdate, options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['UsersApi.updateCurrentUser']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
+     * @summary Update News Sources
+     * @param {NewsSourceIdsIn} newsSourceIdsIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async updateMyNewsSources(
+      newsSourceIdsIn: NewsSourceIdsIn,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<ApiRoutersUsersMeSchemasNewsSourcesOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.updateMyNewsSources(
+          newsSourceIdsIn,
           options,
         )
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap['UsersApi.usersPatchCurrentUserAuthUsersMePatch']?.[
+        operationServerMap['UsersApi.updateMyNewsSources']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -2283,50 +2249,21 @@ export const UsersApiFp = function (configuration?: Configuration) {
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async usersPatchUserAuthUsersIdPatch(
+    async updateUser(
       id: string,
       userUpdate: UserUpdate,
       options?: RawAxiosRequestConfig,
     ): Promise<
       (axios?: AxiosInstance, basePath?: string) => AxiosPromise<UserRead>
     > {
-      const localVarAxiosArgs =
-        await localVarAxiosParamCreator.usersPatchUserAuthUsersIdPatch(
-          id,
-          userUpdate,
-          options,
-        )
+      const localVarAxiosArgs = await localVarAxiosParamCreator.updateUser(
+        id,
+        userUpdate,
+        options,
+      )
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap['UsersApi.usersPatchUserAuthUsersIdPatch']?.[
-          localVarOperationServerIndex
-        ]?.url
-      return (axios, basePath) =>
-        createRequestFunction(
-          localVarAxiosArgs,
-          globalAxios,
-          BASE_PATH,
-          configuration,
-        )(axios, localVarOperationServerBasePath || basePath)
-    },
-    /**
-     *
-     * @summary Users:User
-     * @param {string} id
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    async usersUserAuthUsersIdGet(
-      id: string,
-      options?: RawAxiosRequestConfig,
-    ): Promise<
-      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<UserRead>
-    > {
-      const localVarAxiosArgs =
-        await localVarAxiosParamCreator.usersUserAuthUsersIdGet(id, options)
-      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
-      const localVarOperationServerBasePath =
-        operationServerMap['UsersApi.usersUserAuthUsersIdGet']?.[
+        operationServerMap['UsersApi.updateUser']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -2352,30 +2289,17 @@ export const UsersApiFactory = function (
   return {
     /**
      *
-     * @summary Get News Sources
+     * @summary Users:Delete User
+     * @param {string} id
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getNewsSourcesUsersMeNewsSourcesGet(
+    deleteUser(
+      id: string,
       options?: RawAxiosRequestConfig,
-    ): AxiosPromise<ApiRoutersUsersMeSchemasNewsSourcesOut> {
+    ): AxiosPromise<void> {
       return localVarFp
-        .getNewsSourcesUsersMeNewsSourcesGet(options)
-        .then((request) => request(axios, basePath))
-    },
-    /**
-     *
-     * @summary Update News Sources
-     * @param {NewsSourceIdsIn} newsSourceIdsIn
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    updateNewsSourcesUsersMeNewsSourcesPut(
-      newsSourceIdsIn: NewsSourceIdsIn,
-      options?: RawAxiosRequestConfig,
-    ): AxiosPromise<ApiRoutersUsersMeSchemasNewsSourcesOut> {
-      return localVarFp
-        .updateNewsSourcesUsersMeNewsSourcesPut(newsSourceIdsIn, options)
+        .deleteUser(id, options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -2384,26 +2308,37 @@ export const UsersApiFactory = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    usersCurrentUserAuthUsersMeGet(
-      options?: RawAxiosRequestConfig,
-    ): AxiosPromise<UserRead> {
+    getCurrentUser(options?: RawAxiosRequestConfig): AxiosPromise<UserRead> {
       return localVarFp
-        .usersCurrentUserAuthUsersMeGet(options)
+        .getCurrentUser(options)
         .then((request) => request(axios, basePath))
     },
     /**
      *
-     * @summary Users:Delete User
+     * @summary Users:User
      * @param {string} id
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    usersDeleteUserAuthUsersIdDelete(
+    getUser(
       id: string,
       options?: RawAxiosRequestConfig,
-    ): AxiosPromise<void> {
+    ): AxiosPromise<UserRead> {
       return localVarFp
-        .usersDeleteUserAuthUsersIdDelete(id, options)
+        .getUser(id, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
+     * @summary Get News Sources
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    listMyNewsSources(
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<ApiRoutersUsersMeSchemasNewsSourcesOut> {
+      return localVarFp
+        .listMyNewsSources(options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -2413,12 +2348,27 @@ export const UsersApiFactory = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    usersPatchCurrentUserAuthUsersMePatch(
+    updateCurrentUser(
       userUpdate: UserUpdate,
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<UserRead> {
       return localVarFp
-        .usersPatchCurrentUserAuthUsersMePatch(userUpdate, options)
+        .updateCurrentUser(userUpdate, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
+     * @summary Update News Sources
+     * @param {NewsSourceIdsIn} newsSourceIdsIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    updateMyNewsSources(
+      newsSourceIdsIn: NewsSourceIdsIn,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<ApiRoutersUsersMeSchemasNewsSourcesOut> {
+      return localVarFp
+        .updateMyNewsSources(newsSourceIdsIn, options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -2429,28 +2379,13 @@ export const UsersApiFactory = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    usersPatchUserAuthUsersIdPatch(
+    updateUser(
       id: string,
       userUpdate: UserUpdate,
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<UserRead> {
       return localVarFp
-        .usersPatchUserAuthUsersIdPatch(id, userUpdate, options)
-        .then((request) => request(axios, basePath))
-    },
-    /**
-     *
-     * @summary Users:User
-     * @param {string} id
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    usersUserAuthUsersIdGet(
-      id: string,
-      options?: RawAxiosRequestConfig,
-    ): AxiosPromise<UserRead> {
-      return localVarFp
-        .usersUserAuthUsersIdGet(id, options)
+        .updateUser(id, userUpdate, options)
         .then((request) => request(axios, basePath))
     },
   }
@@ -2462,29 +2397,14 @@ export const UsersApiFactory = function (
 export class UsersApi extends BaseAPI {
   /**
    *
-   * @summary Get News Sources
+   * @summary Users:Delete User
+   * @param {string} id
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public getNewsSourcesUsersMeNewsSourcesGet(options?: RawAxiosRequestConfig) {
+  public deleteUser(id: string, options?: RawAxiosRequestConfig) {
     return UsersApiFp(this.configuration)
-      .getNewsSourcesUsersMeNewsSourcesGet(options)
-      .then((request) => request(this.axios, this.basePath))
-  }
-
-  /**
-   *
-   * @summary Update News Sources
-   * @param {NewsSourceIdsIn} newsSourceIdsIn
-   * @param {*} [options] Override http request option.
-   * @throws {RequiredError}
-   */
-  public updateNewsSourcesUsersMeNewsSourcesPut(
-    newsSourceIdsIn: NewsSourceIdsIn,
-    options?: RawAxiosRequestConfig,
-  ) {
-    return UsersApiFp(this.configuration)
-      .updateNewsSourcesUsersMeNewsSourcesPut(newsSourceIdsIn, options)
+      .deleteUser(id, options)
       .then((request) => request(this.axios, this.basePath))
   }
 
@@ -2494,25 +2414,34 @@ export class UsersApi extends BaseAPI {
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public usersCurrentUserAuthUsersMeGet(options?: RawAxiosRequestConfig) {
+  public getCurrentUser(options?: RawAxiosRequestConfig) {
     return UsersApiFp(this.configuration)
-      .usersCurrentUserAuthUsersMeGet(options)
+      .getCurrentUser(options)
       .then((request) => request(this.axios, this.basePath))
   }
 
   /**
    *
-   * @summary Users:Delete User
+   * @summary Users:User
    * @param {string} id
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public usersDeleteUserAuthUsersIdDelete(
-    id: string,
-    options?: RawAxiosRequestConfig,
-  ) {
+  public getUser(id: string, options?: RawAxiosRequestConfig) {
     return UsersApiFp(this.configuration)
-      .usersDeleteUserAuthUsersIdDelete(id, options)
+      .getUser(id, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
+   * @summary Get News Sources
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public listMyNewsSources(options?: RawAxiosRequestConfig) {
+    return UsersApiFp(this.configuration)
+      .listMyNewsSources(options)
       .then((request) => request(this.axios, this.basePath))
   }
 
@@ -2523,12 +2452,28 @@ export class UsersApi extends BaseAPI {
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public usersPatchCurrentUserAuthUsersMePatch(
+  public updateCurrentUser(
     userUpdate: UserUpdate,
     options?: RawAxiosRequestConfig,
   ) {
     return UsersApiFp(this.configuration)
-      .usersPatchCurrentUserAuthUsersMePatch(userUpdate, options)
+      .updateCurrentUser(userUpdate, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
+   * @summary Update News Sources
+   * @param {NewsSourceIdsIn} newsSourceIdsIn
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public updateMyNewsSources(
+    newsSourceIdsIn: NewsSourceIdsIn,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return UsersApiFp(this.configuration)
+      .updateMyNewsSources(newsSourceIdsIn, options)
       .then((request) => request(this.axios, this.basePath))
   }
 
@@ -2540,26 +2485,13 @@ export class UsersApi extends BaseAPI {
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public usersPatchUserAuthUsersIdPatch(
+  public updateUser(
     id: string,
     userUpdate: UserUpdate,
     options?: RawAxiosRequestConfig,
   ) {
     return UsersApiFp(this.configuration)
-      .usersPatchUserAuthUsersIdPatch(id, userUpdate, options)
-      .then((request) => request(this.axios, this.basePath))
-  }
-
-  /**
-   *
-   * @summary Users:User
-   * @param {string} id
-   * @param {*} [options] Override http request option.
-   * @throws {RequiredError}
-   */
-  public usersUserAuthUsersIdGet(id: string, options?: RawAxiosRequestConfig) {
-    return UsersApiFp(this.configuration)
-      .usersUserAuthUsersIdGet(id, options)
+      .updateUser(id, userUpdate, options)
       .then((request) => request(this.axios, this.basePath))
   }
 }

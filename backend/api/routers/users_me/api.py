@@ -18,7 +18,12 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-@router.get("/news-sources", status_code=200, response_model=NewsSourcesOut)
+@router.get(
+    "/news-sources",
+    status_code=200,
+    response_model=NewsSourcesOut,
+    operation_id="listMyNewsSources",
+)
 async def get_news_sources(
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
@@ -26,7 +31,12 @@ async def get_news_sources(
     return NewsSourcesOut(news_sources=sources)
 
 
-@router.put("/news-sources", status_code=200, response_model=NewsSourcesOut)
+@router.put(
+    "/news-sources",
+    status_code=200,
+    response_model=NewsSourcesOut,
+    operation_id="updateMyNewsSources",
+)
 async def update_news_sources(
     payload: NewsSourceIdsIn,
     user: User = Depends(get_current_user),

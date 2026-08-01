@@ -7,10 +7,10 @@ import { newsApi } from '../api/newsApi'
 import { useUserNews } from './useUserNews'
 
 vi.mock('../api/newsApi', () => ({
-  newsApi: { getNewsNewsGet: vi.fn() },
+  newsApi: { listNews: vi.fn() },
 }))
 
-const getNewsMock = vi.mocked(newsApi.getNewsNewsGet)
+const getNewsMock = vi.mocked(newsApi.listNews)
 
 const createWrapper = () => {
   const queryClient = new QueryClient({

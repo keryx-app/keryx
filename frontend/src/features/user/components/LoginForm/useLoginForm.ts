@@ -35,7 +35,7 @@ export const useLoginForm = () => {
       setError(null)
 
       try {
-        await authApi.authCookieLoginAuthLoginPost(value.email, value.password)
+        await authApi.login(value.email, value.password)
         refreshCurrentUser()
         await navigate({ to: next ?? '/' })
       } catch (err) {

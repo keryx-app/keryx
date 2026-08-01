@@ -14,7 +14,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-@router.get("", status_code=200, response_model=PaginatedNewsOut)
+@router.get(
+    "", status_code=200, response_model=PaginatedNewsOut, operation_id="listNews"
+)
 async def get_news(
     pagination: PaginationParams = Depends(),
     user: User = Depends(get_current_user),

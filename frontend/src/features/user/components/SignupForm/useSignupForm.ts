@@ -31,7 +31,7 @@ export const useSignupForm = () => {
       setError(null)
 
       try {
-        await authApi.registerRegisterAuthRegisterPost(value)
+        await authApi.register(value)
         setIsSuccess(true)
       } catch (err) {
         const detail = axios.isAxiosError(err)

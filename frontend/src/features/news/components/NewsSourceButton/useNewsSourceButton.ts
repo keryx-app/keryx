@@ -14,7 +14,7 @@ export const useNewsSourceButton = () => {
   const { data: sourcesData, isLoading: isSourcesLoading } = useQuery({
     queryKey: [QueryKeys.NewsSources],
     queryFn: async () => {
-      const response = await newsSourcesApi.getNewsSourcesNewsSourcesGet()
+      const response = await newsSourcesApi.listNewsSources()
       return response.data
     },
     enabled: open,
@@ -23,7 +23,7 @@ export const useNewsSourceButton = () => {
   const { data: userSourcesData, isLoading: isUserSourcesLoading } = useQuery({
     queryKey: [QueryKeys.UserNewsSources],
     queryFn: async () => {
-      const response = await usersApi.getNewsSourcesUsersMeNewsSourcesGet()
+      const response = await usersApi.listMyNewsSources()
       return response.data
     },
     enabled: open,
@@ -60,7 +60,7 @@ export const useNewsSourceButton = () => {
 
   const { mutate: save, isPending: isSaving } = useMutation({
     mutationFn: async () => {
-      await usersApi.updateNewsSourcesUsersMeNewsSourcesPut({
+      await usersApi.updateMyNewsSources({
         news_source_ids: Array.from(selectedIds),
       })
     },

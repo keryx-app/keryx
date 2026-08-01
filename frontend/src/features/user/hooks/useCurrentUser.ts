@@ -34,7 +34,7 @@ export const useCurrentUser = () => {
     setIsLoading(true)
 
     usersApi
-      .usersCurrentUserAuthUsersMeGet()
+      .getCurrentUser()
       .then((response) => {
         if (isMounted) setUser(response.data)
       })

@@ -8,7 +8,7 @@ export const useUserNews = () => {
   const { data, isLoading, isError } = useQuery({
     queryKey: [QueryKeys.News],
     queryFn: async () => {
-      const response = await newsApi.getNewsNewsGet()
+      const response = await newsApi.listNews()
       return response.data
     },
   })

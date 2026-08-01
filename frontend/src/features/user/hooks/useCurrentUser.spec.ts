@@ -5,10 +5,10 @@ import { usersApi } from '../api/usersApi'
 import { refreshCurrentUser, useCurrentUser } from './useCurrentUser'
 
 vi.mock('../api/usersApi', () => ({
-  usersApi: { usersCurrentUserAuthUsersMeGet: vi.fn() },
+  usersApi: { getCurrentUser: vi.fn() },
 }))
 
-const currentUserMock = vi.mocked(usersApi.usersCurrentUserAuthUsersMeGet)
+const currentUserMock = vi.mocked(usersApi.getCurrentUser)
 
 describe('useCurrentUser', () => {
   beforeEach(() => {

@@ -38,7 +38,7 @@ app.include_router(auth.router)
 app.include_router(users_me.router, prefix="/users/me", tags=["Users"])
 
 
-@app.get("/health")
+@app.get("/health", operation_id="healthCheck")
 async def health_check():
     return {"message": "API is healthy"}
 
