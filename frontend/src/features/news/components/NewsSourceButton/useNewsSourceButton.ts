@@ -6,7 +6,7 @@ import { usersApi } from '@/features/user/api/usersApi'
 import { newsSourcesApi } from '../../api/newsSourcesApi'
 
 export const useNewsSourceButton = () => {
-  const [open, setOpen] = useState(false)
+  const [open, setOpenState] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const queryClient = useQueryClient()
 
@@ -35,6 +35,15 @@ export const useNewsSourceButton = () => {
       )
     }
   }, [userSourcesData])
+
+  const setOpen = (nextOpen: boolean) => {
+    if (nextOpen && userSourcesData) {
+      setSelectedIds(
+        new Set(userSourcesData.news_sources.map((source) => source.id)),
+      )
+    }
+    setOpenState(nextOpen)
+  }
 
   const toggleSource = (id: string) => {
     setSelectedIds((current) => {
