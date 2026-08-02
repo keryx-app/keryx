@@ -5,6 +5,6 @@
   },
   "deploy": {
     "cronSchedule": "0 * * * *",
-    "startCommand": "echo \"ADMIN_API_KEY length: ${#ADMIN_API_KEY}\" && curl -sSf -X POST http://backend.railway.internal:8000/admin/ingest -H \"X-API-Key: $ADMIN_API_KEY\""
+    "startCommand": "echo \"ADMIN_API_KEY length: $(printf '%s' \"$ADMIN_API_KEY\" | wc -c)\" && curl -sSf -X POST http://backend.railway.internal:8000/admin/ingest -H \"X-API-Key: $ADMIN_API_KEY\""
   }
 }
