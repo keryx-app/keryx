@@ -14,7 +14,9 @@ test.describe('login', () => {
 
     await expect(page).toHaveURL(/\/$/);
     await expect(
-      page.getByRole('heading', { name: 'Welcome to TanStack Start' }),
+      page.getByRole('heading', {
+        name: 'The news that matters to you, all in one feed.',
+      }),
     ).toBeVisible();
   });
 
