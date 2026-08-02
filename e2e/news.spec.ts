@@ -26,7 +26,7 @@ test.describe('news', () => {
     await page.goto('/');
 
     await expect(
-      page.getByRole('link', { name: 'Open your feed' }),
+      page.getByRole('button', { name: 'Open your feed' }),
     ).not.toBeVisible();
   });
 
@@ -35,7 +35,7 @@ test.describe('news', () => {
   }) => {
     await login(page);
 
-    await page.getByRole('link', { name: 'Open your feed' }).click();
+    await page.getByRole('button', { name: 'Open your feed' }).click();
 
     await expect(page).toHaveURL(/\/news$/);
     await expect(page.getByRole('heading', { name: 'News' })).toBeVisible();
