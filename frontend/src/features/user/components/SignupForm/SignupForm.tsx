@@ -5,7 +5,7 @@ export const SignupForm = () => {
 
   if (isSuccess) {
     return (
-      <p className="text-center text-sm text-green-700">
+      <p className="text-center text-sm text-green-600 dark:text-green-400">
         Account created. You can now log in.
       </p>
     )
@@ -25,7 +25,7 @@ export const SignupForm = () => {
           <div className="flex flex-col gap-1">
             <label
               htmlFor={field.name}
-              className="text-sm font-medium text-gray-700"
+              className="text-sm font-medium text-foreground"
             >
               Email
             </label>
@@ -37,10 +37,10 @@ export const SignupForm = () => {
               value={field.state.value}
               onBlur={field.handleBlur}
               onChange={(event) => field.handleChange(event.target.value)}
-              className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none"
+              className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
             />
             {field.state.meta.isTouched && field.state.meta.errors[0] && (
-              <p className="text-sm text-red-600">
+              <p className="text-sm text-destructive">
                 {field.state.meta.errors[0]}
               </p>
             )}
@@ -53,7 +53,7 @@ export const SignupForm = () => {
           <div className="flex flex-col gap-1">
             <label
               htmlFor={field.name}
-              className="text-sm font-medium text-gray-700"
+              className="text-sm font-medium text-foreground"
             >
               Password
             </label>
@@ -65,10 +65,10 @@ export const SignupForm = () => {
               value={field.state.value}
               onBlur={field.handleBlur}
               onChange={(event) => field.handleChange(event.target.value)}
-              className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none"
+              className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
             />
             {field.state.meta.isTouched && field.state.meta.errors[0] && (
-              <p className="text-sm text-red-600">
+              <p className="text-sm text-destructive">
                 {field.state.meta.errors[0]}
               </p>
             )}
@@ -76,7 +76,7 @@ export const SignupForm = () => {
         )}
       </form.Field>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-destructive">{error}</p>}
 
       <form.Subscribe
         selector={(state) => [state.canSubmit, state.isSubmitting] as const}
@@ -85,7 +85,7 @@ export const SignupForm = () => {
           <button
             type="submit"
             disabled={!canSubmit}
-            className="rounded-md bg-gray-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/80 disabled:opacity-50"
           >
             {isSubmitting ? 'Creating account…' : 'Sign up'}
           </button>
