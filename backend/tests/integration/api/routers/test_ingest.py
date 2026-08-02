@@ -41,10 +41,16 @@ def mock_feed(feed_xml: str):
     return patch.object(RssNewsReader, "_fetch_file", AsyncMock(return_value=feed_xml))
 
 
-async def post_ingest() -> httpx.Response:
+ADMIN_API_KEY = "test-admin-api-key"
+
+
+async def post_ingest(headers: dict[str, str] | None = None) -> httpx.Response:
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        return await client.post("/ingest")
+        return await client.post(
+            "/admin/ingest",
+            headers={"X-API-Key": ADMIN_API_KEY} if headers is None else headers,
+        )
 
 
 async def fetch_all(db_session) -> list[NewsEntryModel]:
@@ -150,3 +156,15 @@ async def test_ingest_skips_malformed_item_and_persists_well_formed_ones(db_sess
     assert {row.external_id for row in rows} == {"guid-valid"}
     assert rows[0].title == "Valid Article"
     assert rows[0].url == "https://example.com/articles/valid"
+
+
+async def test_ingest_returns_401_when_api_key_missing(db_session):
+    response = await post_ingest(headers={})
+
+    assert response.status_code == 401
+
+
+async def test_ingest_returns_401_when_api_key_wrong(db_session):
+    response = await post_ingest(headers={"X-API-Key": "wrong-key"})
+
+    assert response.status_code == 401

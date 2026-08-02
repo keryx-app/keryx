@@ -37,3 +37,24 @@ class DatabaseSettings(BaseSettings):
 def get_settings() -> DatabaseSettings:
     """Get cached database settings instance."""
     return DatabaseSettings()
+
+
+class AdminSettings(BaseSettings):
+    """Admin authentication settings."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    admin_api_key: str = Field(
+        ..., description="Static API key required for /admin endpoints"
+    )
+
+
+@lru_cache
+def get_admin_settings() -> AdminSettings:
+    """Get cached admin settings instance."""
+    return AdminSettings()
