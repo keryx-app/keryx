@@ -1,0 +1,48 @@
+# Mirrors the local docker-compose Traefik labels (see ../docker-compose.yaml):
+# PathPrefix(`/api`) -> backend, stripped, with X-Forwarded-Prefix set for FastAPI's
+# root_path handling; everything else -> frontend.
+#
+# Hostnames below are Railway private networking DNS (`<service-name>.railway.internal`).
+# They assume the backend and frontend services are named exactly "backend" and
+# "frontend" in the Railway project. Rename here if the services are named differently.
+
+http:
+  routers:
+    api:
+      rule: "PathPrefix(`/api`)"
+      entryPoints:
+        - web
+      priority: 10
+      service: api
+      middlewares:
+        - api-stripprefix
+        - api-forwarded-prefix
+
+    frontend:
+      rule: "PathPrefix(`/`)"
+      entryPoints:
+        - web
+      priority: 1
+      service: frontend
+
+  middlewares:
+    api-stripprefix:
+      stripPrefix:
+        prefixes:
+          - "/api"
+
+    api-forwarded-prefix:
+      headers:
+        customRequestHeaders:
+          X-Forwarded-Prefix: "/api"
+
+  services:
+    api:
+      loadBalancer:
+        servers:
+          - url: "http://backend.railway.internal:8000"
+
+    frontend:
+      loadBalancer:
+        servers:
+          - url: "http://frontend.railway.internal:3000"
