@@ -1,4 +1,4 @@
-"""Integration tests for the `/news-sources` endpoints (routers/news_sources).
+"""Integration tests for the public `/news-sources` endpoint (routers/news_sources).
 
 These use a real ASGI app instance and a real Postgres instance (see
 tests/integration/conftest.py) -- no mocking -- since the behavior under test
@@ -7,64 +7,16 @@ is the request/response wiring and the persistence it triggers.
 
 import httpx
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
 
+from api.crud.news import insert_news_source
 from api.main import app
-from infrastructure.models.news import FeedType, NewsSource
+from infrastructure.models.news import FeedType
 
 
 async def get_news_sources() -> httpx.Response:
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         return await client.get("/news-sources")
-
-
-async def post_news_source(payload: dict) -> httpx.Response:
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        return await client.post("/news-sources", json=payload)
-
-
-async def fetch_all(db_session) -> list[NewsSource]:
-    result = await db_session.execute(select(NewsSource))
-    return list(result.scalars().all())
-
-
-async def test_create_news_source_persists_row_and_returns_201(db_session):
-    payload = {
-        "name": "Reuters",
-        "feed_url": "https://example.com/reuters.xml",
-        "feed_type": "rss",
-    }
-
-    response = await post_news_source(payload)
-
-    assert response.status_code == 201
-    body = response.json()
-    assert body["name"] == "Reuters"
-    assert body["feed_url"] == "https://example.com/reuters.xml"
-    assert body["feed_type"] == "rss"
-    assert body["id"]
-
-    rows = await fetch_all(db_session)
-    assert len(rows) == 1
-    assert rows[0].id == body["id"]
-    assert rows[0].name == "Reuters"
-    assert rows[0].feed_url == "https://example.com/reuters.xml"
-    assert rows[0].feed_type == FeedType.RSS
-
-
-async def test_create_news_source_with_invalid_feed_type_returns_422(db_session):
-    payload = {
-        "name": "Reuters",
-        "feed_url": "https://example.com/reuters.xml",
-        "feed_type": "atom",
-    }
-
-    response = await post_news_source(payload)
-
-    assert response.status_code == 422
-    assert await fetch_all(db_session) == []
 
 
 async def test_get_news_sources_returns_empty_list_when_none_exist(db_session):
@@ -75,23 +27,15 @@ async def test_get_news_sources_returns_empty_list_when_none_exist(db_session):
 
 
 async def test_get_news_sources_returns_all_created_sources(db_session):
-    created_responses = [
-        await post_news_source(
-            {
-                "name": "Reuters",
-                "feed_url": "https://example.com/reuters.xml",
-                "feed_type": "rss",
-            }
+    created = [
+        await insert_news_source(
+            "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
         ),
-        await post_news_source(
-            {
-                "name": "AP",
-                "feed_url": "https://example.com/ap.xml",
-                "feed_type": "rss",
-            }
+        await insert_news_source(
+            "AP", "https://example.com/ap.xml", FeedType.RSS, db_session
         ),
     ]
-    created_ids = {response.json()["id"] for response in created_responses}
+    created_ids = {source.id for source in created}
 
     response = await get_news_sources()
 
@@ -99,6 +43,19 @@ async def test_get_news_sources_returns_all_created_sources(db_session):
     body = response.json()
     assert {source["id"] for source in body["news_sources"]} == created_ids
     names_by_id = {source["id"]: source["name"] for source in body["news_sources"]}
-    for created in created_responses:
-        created_body = created.json()
-        assert names_by_id[created_body["id"]] == created_body["name"]
+    for source in created:
+        assert names_by_id[source.id] == source.name
+
+
+async def test_post_news_source_not_exposed_on_public_router(db_session):
+    payload = {
+        "name": "Reuters",
+        "feed_url": "https://example.com/reuters.xml",
+        "feed_type": "rss",
+    }
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post("/news-sources", json=payload)
+
+    assert response.status_code == 405
