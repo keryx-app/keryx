@@ -19,4 +19,10 @@ describe('NavigationMenu', () => {
 
     expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
   })
+
+  it('renders the start slot content', () => {
+    render(<NavigationMenu start={<span>Keryx</span>} />)
+
+    expect(screen.getByText('Keryx')).toBeInTheDocument()
+  })
 })

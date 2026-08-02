@@ -7,15 +7,23 @@ import {
 
 export type NavigationMenuProps = {
   children?: ReactNode
+  start?: ReactNode
   end?: ReactNode
 }
 
-export const NavigationMenu = ({ children, end }: NavigationMenuProps) => {
+export const NavigationMenu = ({
+  children,
+  start,
+  end,
+}: NavigationMenuProps) => {
   return (
     <div className="flex items-center justify-between border-b border-border px-4 py-2">
-      <NavigationMenuRoot>
-        <NavigationMenuList>{children}</NavigationMenuList>
-      </NavigationMenuRoot>
+      <div className="flex items-center gap-4">
+        {start}
+        <NavigationMenuRoot>
+          <NavigationMenuList>{children}</NavigationMenuList>
+        </NavigationMenuRoot>
+      </div>
       {end}
     </div>
   )

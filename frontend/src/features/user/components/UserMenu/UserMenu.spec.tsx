@@ -74,6 +74,9 @@ describe('UserMenu', () => {
     render(<UserMenu />)
 
     expect(screen.getByText('J')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Open your feed' }),
+    ).toHaveAttribute('href', '/news')
     expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument()
     expect(
       screen.queryByRole('link', { name: 'Sign In' }),

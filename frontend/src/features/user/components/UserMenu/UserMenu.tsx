@@ -16,6 +16,14 @@ export const UserMenu = () => {
         <Avatar>
           <AvatarFallback>{user?.email.charAt(0).toUpperCase()}</AvatarFallback>
         </Avatar>
+        <Button
+          variant="outline"
+          size="sm"
+          nativeButton={false}
+          render={<Link to="/news" />}
+        >
+          Open your feed
+        </Button>
         <Button variant="outline" size="sm" onClick={logout}>
           Logout
         </Button>
