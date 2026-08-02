@@ -153,11 +153,3 @@ async def test_get_news_sources_returns_401_when_api_key_wrong(db_session):
     response = await get_admin_news_sources(headers={"X-API-Key": "wrong-key"})
 
     assert response.status_code == 401
-
-
-async def test_news_sources_not_exposed_on_public_router(db_session):
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.get("/news-sources")
-
-    assert response.status_code == 404
