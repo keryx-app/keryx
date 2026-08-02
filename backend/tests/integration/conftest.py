@@ -26,9 +26,10 @@ settings at module import time.
 `insert_news_entries` and `insert_news_source` call `db.commit()` internally,
 so tests can't rely on an outer rollback-only transaction for isolation the
 way one normally would. Instead, the `db_session` fixture below deletes every
-row from `news_entries` and `news_sources` both before and after each test,
-so each test starts and ends with empty tables regardless of pass/fail/crash.
-`news_entries` is deleted first since it has a foreign key to `news_sources`.
+row from `news_entries`, `selected_news_sources`, and `news_sources` both
+before and after each test, so each test starts and ends with empty tables
+regardless of pass/fail/crash. `news_entries` and `selected_news_sources` are
+deleted first since both have a foreign key to `news_sources`.
 
 ## Running
 
@@ -54,6 +55,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.database import SessionLocal
 from infrastructure.models.news import NewsEntryModel, NewsSource
+from infrastructure.models.user import selected_news_sources
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -82,6 +84,7 @@ async def db_session() -> AsyncSession:
     """
     async with SessionLocal() as session:
         await session.execute(delete(NewsEntryModel))
+        await session.execute(delete(selected_news_sources))
         await session.execute(delete(NewsSource))
         await session.commit()
         try:
@@ -89,5 +92,6 @@ async def db_session() -> AsyncSession:
         finally:
             await session.rollback()
             await session.execute(delete(NewsEntryModel))
+            await session.execute(delete(selected_news_sources))
             await session.execute(delete(NewsSource))
             await session.commit()

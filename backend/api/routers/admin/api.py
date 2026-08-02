@@ -2,6 +2,8 @@ from fastapi import APIRouter, Depends
 
 from api.dependencies import verify_admin_api_key
 from api.routers.admin.ingest import router as ingest_router
+from api.routers.admin.news_sources import router as news_sources_router
 
 router = APIRouter(dependencies=[Depends(verify_admin_api_key)])
 router.include_router(ingest_router, prefix="/ingest", tags=["Admin"])
+router.include_router(news_sources_router, prefix="/news-sources", tags=["Admin"])

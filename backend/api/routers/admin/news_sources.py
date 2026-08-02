@@ -13,7 +13,10 @@ router = APIRouter()
 
 
 @router.get(
-    "", status_code=200, response_model=NewsSourcesOut, operation_id="listNewsSources"
+    "",
+    status_code=200,
+    response_model=NewsSourcesOut,
+    operation_id="adminListNewsSources",
 )
 async def get_news_sources(db: AsyncSession = Depends(get_db)):
     sources = await list_news_sources(db)
