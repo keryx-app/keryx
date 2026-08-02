@@ -8,6 +8,8 @@ jobs:
   test:
     timeout-minutes: 60
     runs-on: ubuntu-latest
+    env:
+      ADMIN_API_KEY: ci-admin-api-key
     steps:
     - uses: actions/checkout@v4
     - uses: extractions/setup-just@v2
