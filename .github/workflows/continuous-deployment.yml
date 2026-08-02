@@ -43,3 +43,7 @@ jobs:
       run: railway up --service traefik
       env:
         RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+    - name: Deploy cron-ingest
+      run: railway up --service cron-ingest
+      env:
+        RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
