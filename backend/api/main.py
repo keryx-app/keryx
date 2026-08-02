@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from api.logger import configure_logging
-from api.routers import ingest
+from api.routers.admin import api as admin
 from api.routers.auth import api as auth
 from api.routers.news import api as news
 from api.routers.news_sources import api as news_sources
@@ -31,7 +31,7 @@ class ForwardedPrefixMiddleware:
 app = FastAPI()
 app.add_middleware(ForwardedPrefixMiddleware)
 
-app.include_router(ingest.router, prefix="/ingest", tags=["Ingest"])
+app.include_router(admin.router, prefix="/admin")
 app.include_router(news_sources.router, prefix="/news-sources", tags=["News Sources"])
 app.include_router(news.router, prefix="/news", tags=["News"])
 app.include_router(auth.router)

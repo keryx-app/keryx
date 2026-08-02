@@ -46,6 +46,7 @@ os.environ.setdefault("POSTGRES_PASSWORD", "kerykes_pass")
 os.environ.setdefault("POSTGRES_HOST", "localhost")
 os.environ.setdefault("POSTGRES_PORT", "5433")
 os.environ.setdefault("POSTGRES_DB", "kerykes_db")
+os.environ.setdefault("ADMIN_API_KEY", "test-admin-api-key")
 
 import pytest
 from sqlalchemy import delete
