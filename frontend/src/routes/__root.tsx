@@ -19,7 +19,7 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   return (
-    <div className="flex min-h-dvh flex-col">
+    <>
       <NavigationMenu
         end={
           <div className="flex items-center gap-2">
@@ -33,9 +33,7 @@ function RootComponent() {
         </NavigationMenuItem>
         <NewsNavItem />
       </NavigationMenu>
-      <main className="flex-1">
-        <Outlet />
-      </main>
+      <Outlet />
       <TanStackDevtools
         config={{
           position: 'bottom-right',
@@ -47,6 +45,6 @@ function RootComponent() {
           },
         ]}
       />
-    </div>
+    </>
   )
 }

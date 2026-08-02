@@ -6,7 +6,7 @@ export const Route = createFileRoute('/')({ component: Home })
 
 function Home() {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-6 px-4 py-24 text-center">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 text-center">
       <h1 className="max-w-2xl text-4xl font-bold text-foreground">
         The news that matters to you, all in one feed.
       </h1>
