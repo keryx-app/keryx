@@ -32,18 +32,18 @@ jobs:
         node-version: 22
     - run: npm install -g @railway/cli
     - name: Deploy backend
-      run: railway up --service backend
+      run: railway up --service backend --detach
       env:
         RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
     - name: Deploy frontend
-      run: railway up --service frontend
+      run: railway up --service frontend --detach
       env:
         RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
     - name: Deploy traefik
-      run: railway up --service traefik
+      run: railway up --service traefik --detach
       env:
         RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
     - name: Deploy cron-ingest
-      run: railway up --service cron-ingest
+      run: railway up --service cron-ingest --detach
       env:
         RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
