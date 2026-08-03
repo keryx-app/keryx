@@ -5,10 +5,9 @@ on:
     branches: [ main ]
 
 jobs:
-  continuous-deployment:
-    timeout-minutes: 90
+  e2e-tests:
+    timeout-minutes: 60
     runs-on: ubuntu-latest
-    environment: production
     env:
       ADMIN_API_KEY: ci-admin-api-key
     steps:
@@ -26,6 +25,14 @@ jobs:
     - name: Stop application stack
       if: always()
       run: just down
+
+  deploy:
+    needs: e2e-tests
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+    - uses: actions/checkout@v4
 
     - uses: actions/setup-node@v4
       with:
