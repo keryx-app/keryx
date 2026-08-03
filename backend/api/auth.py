@@ -14,6 +14,7 @@ from fastapi_users.authentication.strategy.db import (
 from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
 
 from api.database import AccessToken, User, get_access_token_db, get_user_db
+from api.settings import get_auth_settings
 
 SECRET = "SECRET"
 
@@ -38,7 +39,9 @@ async def get_user_manager(user_db: SQLAlchemyUserDatabase = Depends(get_user_db
     yield UserManager(user_db)
 
 
-cookie_transport = CookieTransport(cookie_max_age=3600, cookie_secure=False)
+cookie_transport = CookieTransport(
+    cookie_max_age=3600, cookie_secure=get_auth_settings().cookie_secure
+)
 
 
 def get_database_strategy(

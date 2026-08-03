@@ -58,3 +58,25 @@ class AdminSettings(BaseSettings):
 def get_admin_settings() -> AdminSettings:
     """Get cached admin settings instance."""
     return AdminSettings()
+
+
+class AuthSettings(BaseSettings):
+    """Authentication settings."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    cookie_secure: bool = Field(
+        default=True,
+        description="Whether the auth cookie requires HTTPS; disable for e2e tests",
+    )
+
+
+@lru_cache
+def get_auth_settings() -> AuthSettings:
+    """Get cached auth settings instance."""
+    return AuthSettings()
