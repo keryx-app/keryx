@@ -14,7 +14,7 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   return (
-    <>
+    <div className="flex min-h-screen flex-col">
       <NavigationMenu
         start={
           <Link to="/" className="text-lg font-bold text-foreground">
@@ -40,6 +40,6 @@ function RootComponent() {
           },
         ]}
       />
-    </>
+    </div>
   )
 }

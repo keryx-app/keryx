@@ -1,1 +1,0 @@
-export { NewsTable } from './NewsTable'
