@@ -42,7 +42,7 @@ e2e:
     just migrate
     just seed
     COOKIE_SECURE=false docker compose up --build -d api_app frontend_app traefik
-    docker compose --profile e2e run --build --rm playwright
+    COOKIE_SECURE=false docker compose --profile e2e run --build --rm playwright
 
 # Open the Playwright UI to run and debug e2e tests interactively against the composed stack
 e2e-ui:
