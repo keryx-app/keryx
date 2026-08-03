@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { RequireAuth } from '@/features/user/components/RequireAuth'
-import { NewsTable } from '@/features/news/components/NewsTable'
+import { NewsList } from '@/features/news/components/NewsList'
 import { NewsSourceButton } from '@/features/news/components/NewsSourceButton'
 
 export const Route = createFileRoute('/news')({
@@ -16,7 +16,7 @@ function NewsPage() {
           <h1 className="text-2xl font-bold">News</h1>
           <NewsSourceButton />
         </div>
-        <NewsTable />
+        <NewsList />
       </div>
     </RequireAuth>
   )

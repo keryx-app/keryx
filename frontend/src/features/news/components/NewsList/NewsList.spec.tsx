@@ -1,0 +1,117 @@
+import { render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { useUserNews } from '../../hooks/useUserNews'
+import { NewsList } from '.'
+
+vi.mock('../../hooks/useUserNews', () => ({
+  useUserNews: vi.fn(),
+}))
+
+const useUserNewsMock = vi.mocked(useUserNews)
+
+const NOW = new Date('2026-08-03T12:00:00Z')
+
+describe('NewsList', () => {
+  beforeEach(() => {
+    useUserNewsMock.mockReset()
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('renders a loading message while news are being fetched', () => {
+    useUserNewsMock.mockReturnValue({
+      news: [],
+      isLoading: true,
+      isError: false,
+    })
+
+    render(<NewsList />)
+
+    expect(screen.getByText('Loading news…')).toBeInTheDocument()
+  })
+
+  it('renders an error message when the request fails', () => {
+    useUserNewsMock.mockReturnValue({
+      news: [],
+      isLoading: false,
+      isError: true,
+    })
+
+    render(<NewsList />)
+
+    expect(screen.getByText('Failed to load news.')).toBeInTheDocument()
+  })
+
+  it('renders an empty state when there is no news', () => {
+    useUserNewsMock.mockReturnValue({
+      news: [],
+      isLoading: false,
+      isError: false,
+    })
+
+    render(<NewsList />)
+
+    expect(screen.getByText('No news to show.')).toBeInTheDocument()
+  })
+
+  it('renders each news item as a title with its source and relative time', () => {
+    useUserNewsMock.mockReturnValue({
+      news: [
+        {
+          id: '1',
+          title: 'Breaking news',
+          url: 'https://example.com/1',
+          date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
+          external_id: null,
+          news_source: { id: 's1', name: 'Reuters' },
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    })
+
+    render(<NewsList />)
+
+    expect(screen.getByRole('link', { name: 'Breaking news' })).toHaveAttribute(
+      'href',
+      'https://example.com/1',
+    )
+    expect(screen.getByText('Reuters | 22 minutes ago')).toBeInTheDocument()
+  })
+
+  it('renders multiple news items as separate list entries', () => {
+    useUserNewsMock.mockReturnValue({
+      news: [
+        {
+          id: '1',
+          title: 'First story',
+          url: 'https://example.com/1',
+          date: new Date(NOW.getTime() - 60 * 60 * 1000).toISOString(),
+          external_id: null,
+          news_source: { id: 's1', name: 'Reuters' },
+        },
+        {
+          id: '2',
+          title: 'Second story',
+          url: 'https://example.com/2',
+          date: new Date(NOW.getTime() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+          external_id: null,
+          news_source: { id: 's2', name: 'AP' },
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    })
+
+    render(<NewsList />)
+
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getByText('Reuters | 1 hour ago')).toBeInTheDocument()
+    expect(screen.getByText('AP | 2 days ago')).toBeInTheDocument()
+  })
+})
