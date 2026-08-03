@@ -5,10 +5,9 @@ on:
     branches: [ main ]
 
 jobs:
-  continuous-deployment:
-    timeout-minutes: 90
+  e2e-tests:
+    timeout-minutes: 60
     runs-on: ubuntu-latest
-    environment: production
     env:
       ADMIN_API_KEY: ci-admin-api-key
     steps:
@@ -27,23 +26,31 @@ jobs:
       if: always()
       run: just down
 
+  deploy:
+    needs: e2e-tests
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+    - uses: actions/checkout@v4
+
     - uses: actions/setup-node@v4
       with:
         node-version: 22
     - run: npm install -g @railway/cli
     - name: Deploy backend
-      run: railway up --service backend
+      run: railway up --service backend --detach
       env:
         RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
     - name: Deploy frontend
-      run: railway up --service frontend
+      run: railway up --service frontend --detach
       env:
         RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
     - name: Deploy traefik
-      run: railway up --service traefik
+      run: railway up --service traefik --detach
       env:
         RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
     - name: Deploy cron-ingest
-      run: railway up --service cron-ingest
+      run: railway up --service cron-ingest --detach
       env:
         RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
