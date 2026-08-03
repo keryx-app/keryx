@@ -39,18 +39,16 @@ shell service:
 
 # Run Playwright end-to-end tests against the composed stack
 e2e:
-    export COOKIE_SECURE=false
     just migrate
     just seed
-    docker compose up --build -d api_app frontend_app traefik
-    docker compose --profile e2e run --build --rm playwright
+    COOKIE_SECURE=false docker compose up --build -d api_app frontend_app traefik
+    COOKIE_SECURE=false docker compose --profile e2e run --build --rm playwright
 
 # Open the Playwright UI to run and debug e2e tests interactively against the composed stack
 e2e-ui:
-    export COOKIE_SECURE=false
     just migrate
     just seed
-    docker compose up --build -d api_app frontend_app traefik
+    COOKIE_SECURE=false docker compose up --build -d api_app frontend_app traefik
     BASE_URL=http://localhost npx playwright test --ui
 
 # Stop and remove all containers
