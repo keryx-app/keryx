@@ -8,6 +8,7 @@ from api.routers.auth import api as auth
 from api.routers.news import api as news
 from api.routers.news_sources import api as news_sources
 from api.routers.users_me import api as users_me
+from api.settings import get_app_settings
 from api.version import get_app_version
 
 configure_logging()
@@ -29,7 +30,15 @@ class ForwardedPrefixMiddleware:
         await self.app(scope, receive, send)
 
 
-app = FastAPI(title="Keryx API", version=get_app_version())
+_docs_enabled = get_app_settings().enable_docs
+
+app = FastAPI(
+    title="Keryx API",
+    version=get_app_version(),
+    docs_url="/docs" if _docs_enabled else None,
+    redoc_url="/redoc" if _docs_enabled else None,
+    openapi_url="/openapi.json" if _docs_enabled else None,
+)
 app.add_middleware(ForwardedPrefixMiddleware)
 
 app.include_router(admin.router, prefix="/admin")
