@@ -74,11 +74,11 @@ jobs:
         node-version: 22
     - run: npm install -g @railway/cli
     - name: Deploy backend
-      run: railway up --service backend --detach
+      run: railway up --service backend --detach --no-gitignore
       env:
         RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
     - name: Deploy frontend
-      run: railway up --service frontend --detach
+      run: railway up --service frontend --detach --no-gitignore
       env:
         RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
     - name: Deploy traefik
