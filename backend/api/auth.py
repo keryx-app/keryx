@@ -18,6 +18,8 @@ from api.settings import get_auth_settings
 
 SECRET = "SECRET"
 
+AUTH_TOKEN_LIFETIME_SECONDS = 60 * 60 * 24 * 7  # 7 days
+
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +42,8 @@ async def get_user_manager(user_db: SQLAlchemyUserDatabase = Depends(get_user_db
 
 
 cookie_transport = CookieTransport(
-    cookie_max_age=3600, cookie_secure=get_auth_settings().cookie_secure
+    cookie_max_age=AUTH_TOKEN_LIFETIME_SECONDS,
+    cookie_secure=get_auth_settings().cookie_secure,
 )
 
 
@@ -48,7 +51,9 @@ def get_database_strategy(
     access_token_db: AccessTokenDatabase[AccessToken] = Depends(get_access_token_db),
 ) -> DatabaseStrategy:
 
-    return DatabaseStrategy(access_token_db, lifetime_seconds=3600)
+    return DatabaseStrategy(
+        access_token_db, lifetime_seconds=AUTH_TOKEN_LIFETIME_SECONDS
+    )
 
 
 auth_backend = AuthenticationBackend(
