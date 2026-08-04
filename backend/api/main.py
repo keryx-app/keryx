@@ -1,5 +1,6 @@
 import uvicorn
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from api.logger import configure_logging
@@ -40,6 +41,7 @@ app = FastAPI(
     openapi_url="/openapi.json" if _docs_enabled else None,
 )
 app.add_middleware(ForwardedPrefixMiddleware)
+app.add_middleware(CORSMiddleware, allow_origins=[])
 
 app.include_router(admin.router, prefix="/admin")
 app.include_router(news_sources.router, prefix="/news-sources", tags=["News Sources"])
