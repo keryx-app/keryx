@@ -80,3 +80,25 @@ class AuthSettings(BaseSettings):
 def get_auth_settings() -> AuthSettings:
     """Get cached auth settings instance."""
     return AuthSettings()
+
+
+class AppSettings(BaseSettings):
+    """General application settings."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    enable_docs: bool = Field(
+        default=True,
+        description="Whether to expose /docs, /redoc and /openapi.json",
+    )
+
+
+@lru_cache
+def get_app_settings() -> AppSettings:
+    """Get cached app settings instance."""
+    return AppSettings()
