@@ -11,3 +11,6 @@ wheels/
 
 # Test artifacts
 .pytest_cache/
+
+# Stamped by CI at deploy time; see api/version.py
+VERSION

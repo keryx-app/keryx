@@ -26,13 +26,48 @@ jobs:
       if: always()
       run: just down
 
-  deploy:
+  version:
     needs: e2e-tests
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: Compute next version
+      id: version
+      uses: paulhatch/semantic-version@v6.0.3
+      with:
+        tag_prefix: "v"
+        # Defaults line up with our commit convention:
+        # minor_pattern matches "feat" / "feat(scope):" commits -> minor bump.
+        # major_pattern matches "!:" / "BREAKING CHANGE:" -> major bump.
+        # Anything else (fix, chore, or any other commit type) falls through
+        # to a patch bump, so every push to main still gets versioned.
+        version_format: "${major}.${minor}.${patch}"
+
+    - name: Tag release
+      run: |
+        git tag "v${{ steps.version.outputs.version }}"
+        git push origin "v${{ steps.version.outputs.version }}"
+
+  deploy:
+    needs: version
     timeout-minutes: 30
     runs-on: ubuntu-latest
     environment: production
     steps:
     - uses: actions/checkout@v4
+
+    - name: Stamp version into build contexts
+      run: |
+        echo "${{ needs.version.outputs.version }}" > backend/VERSION
+        echo "VITE_APP_VERSION=${{ needs.version.outputs.version }}" > frontend/.env.production
 
     - uses: actions/setup-node@v4
       with:

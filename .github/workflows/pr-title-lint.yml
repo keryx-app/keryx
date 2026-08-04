@@ -1,0 +1,41 @@
+name: PR Title Lint
+
+on:
+  pull_request:
+
+jobs:
+  lint-pr-title:
+    name: Validate PR title
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: amannn/action-semantic-pull-request@v6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            chore
+            docs
+            refactor
+            test
+            perf
+            ci
+            build
+            style
+            revert
+          scopes: |
+            backend
+            frontend
+            infra
+            full-stack
+          requireScope: true
+          # Enforces "TYPE(scope): ker-NUMBER description", e.g.
+          # feat(backend): ker-42 add news source pagination
+          subjectPattern: ^ker-\d+\s+.+$
+          subjectPatternError: |
+            The subject "{subject}" found in the pull request title "{title}" didn't match the required pattern.
+            PR titles must follow: TYPE(scope): ker-NUMBER description
+            Example: feat(backend): ker-42 add news source pagination

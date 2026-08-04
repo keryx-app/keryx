@@ -8,6 +8,7 @@ from api.routers.auth import api as auth
 from api.routers.news import api as news
 from api.routers.news_sources import api as news_sources
 from api.routers.users_me import api as users_me
+from api.version import get_app_version
 
 configure_logging()
 
@@ -28,7 +29,7 @@ class ForwardedPrefixMiddleware:
         await self.app(scope, receive, send)
 
 
-app = FastAPI()
+app = FastAPI(title="Keryx API", version=get_app_version())
 app.add_middleware(ForwardedPrefixMiddleware)
 
 app.include_router(admin.router, prefix="/admin")
@@ -40,7 +41,7 @@ app.include_router(users_me.router, prefix="/users/me", tags=["Users"])
 
 @app.get("/health", operation_id="healthCheck")
 async def health_check():
-    return {"message": "API is healthy"}
+    return {"message": "API is healthy", "version": get_app_version()}
 
 
 def main():
