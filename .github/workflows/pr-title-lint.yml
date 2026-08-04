@@ -1,7 +1,7 @@
 name: PR Title Lint
 
 on:
-  pull_request_target:
+  pull_request:
     types:
       - opened
       - edited
@@ -34,6 +34,7 @@ jobs:
             backend
             frontend
             infra
+            full-stack
           requireScope: true
           # Enforces "TYPE(scope): ker-NUMBER description", e.g.
           # feat(backend): ker-42 add news source pagination
