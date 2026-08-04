@@ -15,6 +15,7 @@ http:
       priority: 10
       service: api
       middlewares:
+        - api-cors
         - api-stripprefix
         - api-forwarded-prefix
 
@@ -26,6 +27,17 @@ http:
       service: frontend
 
   middlewares:
+    api-cors:
+      headers:
+        accessControlAllowMethods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+        accessControlMaxAge: 86400
+        addVaryHeader: true
+
     api-stripprefix:
       stripPrefix:
         prefixes:
