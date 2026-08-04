@@ -4,6 +4,8 @@ dist
 dist-ssr
 *.local
 .env
+# Stamped by CI at deploy time with VITE_APP_VERSION; see src/components/AppVersion
+.env.production
 .nitro
 .tanstack
 .wrangler

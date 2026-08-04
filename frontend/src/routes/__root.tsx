@@ -2,6 +2,7 @@ import { Link, Outlet, createRootRoute } from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 
+import { AppVersion } from '@/components/AppVersion'
 import { NavigationMenu } from '@/components/layout'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { UserMenu } from '@/features/user/components/UserMenu'
@@ -29,6 +30,9 @@ function RootComponent() {
         }
       />
       <Outlet />
+      <footer className="mt-auto p-4 text-center text-xs text-muted-foreground">
+        <AppVersion />
+      </footer>
       <TanStackDevtools
         config={{
           position: 'bottom-right',
