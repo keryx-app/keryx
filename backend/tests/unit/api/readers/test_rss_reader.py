@@ -137,16 +137,42 @@ async def test_read_yields_nothing_for_empty_feed():
     assert items == []
 
 
-async def test_read_propagates_http_error_from_fetch():
-    reader = RssNewsReader(RSS_URL)
+async def test_fetch_file_returns_none_and_logs_warning_on_non_200_response(
+    monkeypatch, caplog
+):
     request = httpx.Request("GET", RSS_URL)
     response = httpx.Response(status_code=404, request=request)
 
-    reader._fetch_file = AsyncMock(
-        side_effect=httpx.HTTPStatusError(
-            "Not Found", request=request, response=response
-        )
-    )
+    async def fake_get(self, url, *args, **kwargs):
+        return response
 
-    with pytest.raises(httpx.HTTPStatusError):
-        await collect(reader)
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    reader = RssNewsReader(RSS_URL)
+
+    with caplog.at_level("WARNING"):
+        result = await reader._fetch_file()
+
+    assert result is None
+    assert "could not be fetched" in caplog.text
+    assert "404" in caplog.text
+    assert RSS_URL in caplog.text
+
+
+async def test_read_yields_nothing_without_raising_when_fetch_fails():
+    reader = RssNewsReader(RSS_URL)
+    reader._fetch_file = AsyncMock(return_value=None)
+
+    items = await collect(reader)
+
+    assert items == []
+
+
+async def test_read_yields_nothing_and_logs_warning_for_unparseable_content(caplog):
+    reader = make_reader("this is not valid xml")
+
+    with caplog.at_level("WARNING"):
+        items = await collect(reader)
+
+    assert items == []
+    assert "could not be parsed" in caplog.text
+    assert RSS_URL in caplog.text
