@@ -24,11 +24,23 @@ class RssNewsReader(Reader):
     async def _fetch_file(self):
         async with httpx.AsyncClient() as client:
             response = await client.get(self.url)
-            response.raise_for_status()
+            if response.status_code != 200:
+                logger.warning(
+                    "This source file could not be fetched with response code %s: %s",
+                    response.status_code,
+                    self.url,
+                )
+                return None
             return response.text
 
     def _parse_file(self, xml_content):
-        tree = ET.fromstring(xml_content)
+        try:
+            tree = ET.fromstring(xml_content)
+        except ET.ParseError:
+            logger.warning(
+                "This source file could not be parsed as valid RSS/XML: %s", self.url
+            )
+            return
         items = tree.findall(".//item")
         for item in items:
             try:
@@ -44,5 +56,7 @@ class RssNewsReader(Reader):
 
     async def read(self):
         file = await self._fetch_file()
+        if file is None:
+            return
         for item in self._parse_file(file):
             yield item

@@ -1,12 +1,112 @@
 [
     {
-        "name": "Reuters",
-        "feed_url": "https://news.google.com/rss/search?q=site%3Areuters.com&hl=en-US&gl=US&ceid=US%3Aen",
+        "name": "New York Times - Politics",
+        "feed_url": "https://www.nytimes.com/svc/collections/v1/publish/https://www.nytimes.com/section/politics/rss.xml",
         "feed_type": "rss"
     },
     {
-        "name": "HackerNews",
-        "feed_url": "https://news.google.com/rss/search?q=site%3Anews.ycombinator.com&hl=en-US&gl=US&ceid=US%3Aen",
+        "name": "BBC News - World",
+        "feed_url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+        "feed_type": "rss"
+    },
+    {
+        "name": "Financial Times - International",
+        "feed_url": "https://www.ft.com/rss/home/international",
+        "feed_type": "rss"
+    },
+    {
+        "name": "Wall Street Journal - Business",
+        "feed_url": "https://feeds.content.dowjones.io/public/rss/WSJcomUSBusiness",
+        "feed_type": "rss"
+    },
+    {
+        "name": "Formula 1 - Latest News",
+        "feed_url": "https://www.formula1.com/en/latest/all.xml",
+        "feed_type": "rss"
+    },
+    {
+        "name": "TechCrunch",
+        "feed_url": "https://techcrunch.com/feed/",
+        "feed_type": "rss"
+    },
+    {
+        "name": "Wired",
+        "feed_url": "https://www.wired.com/feed/rss",
+        "feed_type": "rss"
+    },
+    {
+        "name": "The Verge",
+        "feed_url": "https://www.theverge.com/rss/index.xml",
+        "feed_type": "rss"
+    },
+    {
+        "name": "BBC Sport",
+        "feed_url": "https://feeds.bbci.co.uk/sport/rss.xml",
+        "feed_type": "rss"
+    },
+    {
+        "name": "European Parliament News",
+        "feed_url": "https://www.europarl.europa.eu/rss/doc/articles/en.xml",
+        "feed_type": "rss"
+    },
+    {
+        "name": "The Guardian - Sports",
+        "feed_url": "https://www.theguardian.com/uk/sport/rss",
+        "feed_type": "rss"
+    },
+    {
+        "name": "The Guardian - World",
+        "feed_url": "https://www.theguardian.com/world/rss",
+        "feed_type": "rss"
+    },
+    {
+        "name": "The Guardian - Europe",
+        "feed_url": "https://www.theguardian.com/world/europe-news/rss",
+        "feed_type": "rss"
+    },
+    {
+        "name": "The Guardian - US News",
+        "feed_url": "https://www.theguardian.com/us-news/rss",
+        "feed_type": "rss"
+    },
+    {
+        "name": "The Guardian - Americas",
+        "feed_url": "https://www.theguardian.com/world/americas/rss",
+        "feed_type": "rss"
+    },
+    {
+        "name": "The Guardian - Asia",
+        "feed_url": "https://www.theguardian.com/world/asia/rss",
+        "feed_type": "rss"
+    },
+    {
+        "name": "The Guardian - Australia",
+        "feed_url": "https://www.theguardian.com/australia-news/rss",
+        "feed_type": "rss"
+    },
+    {
+        "name": "The Guardian - Middle East",
+        "feed_url": "https://www.theguardian.com/world/middleeast/rss",
+        "feed_type": "rss"
+    },
+    {
+        "name": "The Guardian - Africa",
+        "feed_url": "https://www.theguardian.com/world/africa/rss",
+        "feed_type": "rss"
+    },
+    {
+        "name": "ESPN Top Headlines",
+        "feed_url": "https://www.espn.com/espn/rss/news",
+        "feed_type": "rss"
+    },
+    {
+        "name": "ESPN Football News",
+        "feed_url": "https://www.espn.com/espn/rss/soccer/news",
+        "feed_type": "rss"
+    },
+    {
+        "name": "ESPN NBA",
+        "feed_url": "https://www.espn.com/espn/rss/nba/news",
         "feed_type": "rss"
     }
 ]
