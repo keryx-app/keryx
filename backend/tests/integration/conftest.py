@@ -11,12 +11,20 @@ Connection settings are read the exact same way the app reads them, via
 `api.settings.DatabaseSettings` (`POSTGRES_USER` / `POSTGRES_PASSWORD` /
 `POSTGRES_HOST` / `POSTGRES_PORT` / `POSTGRES_DB`). For local development the
 repo's root `docker-compose.yaml` `postgres` service exposes Postgres on
-`localhost:5433` with `kerykes_user` / `kerykes_pass` / `kerykes_db`. Those
-values are set here via `os.environ.setdefault` so `uv run pytest
+`localhost:5433` with `kerykes_user` / `kerykes_pass`, and integration tests
+target the `kerykes_test_db` database on that *same* server -- a separate
+database from `kerykes_db`, which is what local dev (`just dev`) uses. This
+keeps integration test runs from ever reading, writing, or truncating tables
+your local dev environment is using. `kerykes_test_db` isn't created by
+Postgres on container startup (only `POSTGRES_DB` is), so create and migrate
+it once via `just test-db-setup` before running tests the first time (or
+whenever migrations change).
+
+Those values are set here via `os.environ.setdefault` so `uv run pytest
 tests/integration` works out of the box against `docker compose up -d
-postgres` (with migrations applied: `uv run alembic upgrade head`), while any
-POSTGRES_* variables already present in the environment (e.g. in CI) still
-take precedence.
+postgres`, while any POSTGRES_* variables already present in the environment
+(e.g. in CI, which spins up its own disposable Postgres service) still take
+precedence.
 
 This *must* happen before `api.database` is imported anywhere, since it reads
 settings at module import time.
@@ -33,6 +41,7 @@ deleted first since both have a foreign key to `news_sources`.
 
 ## Running
 
+  One-time setup:         just test-db-setup
   Only integration tests: uv run pytest tests/integration
   Only unit tests:        uv run pytest tests/unit
   Everything except this: uv run pytest -m "not integration"
@@ -46,7 +55,7 @@ os.environ.setdefault("POSTGRES_USER", "kerykes_user")
 os.environ.setdefault("POSTGRES_PASSWORD", "kerykes_pass")
 os.environ.setdefault("POSTGRES_HOST", "localhost")
 os.environ.setdefault("POSTGRES_PORT", "5433")
-os.environ.setdefault("POSTGRES_DB", "kerykes_db")
+os.environ.setdefault("POSTGRES_DB", "kerykes_test_db")
 os.environ.setdefault("ADMIN_API_KEY", "test-admin-api-key")
 
 import pytest
