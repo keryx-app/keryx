@@ -1,0 +1,145 @@
+import logging
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.crud.tags import (
+    TagCategoryItem,
+    TagItem,
+    delete_tag,
+    delete_tag_category,
+    insert_tag,
+    insert_tag_category,
+    select_tag_by_id,
+    select_tag_by_title,
+    select_tag_categories,
+    select_tag_category_by_id,
+    select_tag_category_by_name,
+    select_tags,
+    select_tags_by_category_id,
+    update_tag,
+    update_tag_category,
+)
+
+logger = logging.getLogger(__name__)
+
+
+class TagCategoryNotFoundError(ValueError):
+    def __init__(self, tag_category_id: str):
+        self.tag_category_id = tag_category_id
+        super().__init__(f"Unknown tag category id: {tag_category_id}")
+
+
+class DuplicateTagCategoryNameError(ValueError):
+    def __init__(self, name: str):
+        self.name = name
+        super().__init__(f"Tag category name already exists: {name}")
+
+
+class TagCategoryInUseError(ValueError):
+    def __init__(self, tag_category_id: str):
+        self.tag_category_id = tag_category_id
+        super().__init__(f"Tag category still has tags assigned: {tag_category_id}")
+
+
+class TagNotFoundError(ValueError):
+    def __init__(self, tag_id: str):
+        self.tag_id = tag_id
+        super().__init__(f"Unknown tag id: {tag_id}")
+
+
+class DuplicateTagTitleError(ValueError):
+    def __init__(self, title: str):
+        self.title = title
+        super().__init__(f"Tag title already exists: {title}")
+
+
+async def list_tag_categories(db: AsyncSession) -> list[TagCategoryItem]:
+    return await select_tag_categories(db)
+
+
+async def get_tag_category(tag_category_id: str, db: AsyncSession) -> TagCategoryItem:
+    category = await select_tag_category_by_id(tag_category_id, db)
+    if category is None:
+        raise TagCategoryNotFoundError(tag_category_id)
+    return category
+
+
+async def register_tag_category(name: str, db: AsyncSession) -> TagCategoryItem:
+    existing = await select_tag_category_by_name(name, db)
+    if existing is not None:
+        raise DuplicateTagCategoryNameError(name)
+    return await insert_tag_category(name, db)
+
+
+async def modify_tag_category(
+    tag_category_id: str, name: str, db: AsyncSession
+) -> TagCategoryItem:
+    category = await select_tag_category_by_id(tag_category_id, db)
+    if category is None:
+        raise TagCategoryNotFoundError(tag_category_id)
+
+    existing = await select_tag_category_by_name(name, db)
+    if existing is not None and existing.id != tag_category_id:
+        raise DuplicateTagCategoryNameError(name)
+
+    return await update_tag_category(tag_category_id, name, db)
+
+
+async def remove_tag_category(tag_category_id: str, db: AsyncSession) -> None:
+    category = await select_tag_category_by_id(tag_category_id, db)
+    if category is None:
+        raise TagCategoryNotFoundError(tag_category_id)
+
+    tags_in_category = await select_tags_by_category_id(tag_category_id, db)
+    if tags_in_category:
+        raise TagCategoryInUseError(tag_category_id)
+
+    await delete_tag_category(tag_category_id, db)
+
+
+async def list_tags(db: AsyncSession) -> list[TagItem]:
+    return await select_tags(db)
+
+
+async def get_tag(tag_id: str, db: AsyncSession) -> TagItem:
+    tag = await select_tag_by_id(tag_id, db)
+    if tag is None:
+        raise TagNotFoundError(tag_id)
+    return tag
+
+
+async def register_tag(title: str, category_id: str, db: AsyncSession) -> TagItem:
+    category = await select_tag_category_by_id(category_id, db)
+    if category is None:
+        raise TagCategoryNotFoundError(category_id)
+
+    existing = await select_tag_by_title(title, db)
+    if existing is not None:
+        raise DuplicateTagTitleError(title)
+
+    return await insert_tag(title, category_id, db)
+
+
+async def modify_tag(
+    tag_id: str, title: str, category_id: str, db: AsyncSession
+) -> TagItem:
+    tag = await select_tag_by_id(tag_id, db)
+    if tag is None:
+        raise TagNotFoundError(tag_id)
+
+    category = await select_tag_category_by_id(category_id, db)
+    if category is None:
+        raise TagCategoryNotFoundError(category_id)
+
+    existing = await select_tag_by_title(title, db)
+    if existing is not None and existing.id != tag_id:
+        raise DuplicateTagTitleError(title)
+
+    return await update_tag(tag_id, title, category_id, db)
+
+
+async def remove_tag(tag_id: str, db: AsyncSession) -> None:
+    tag = await select_tag_by_id(tag_id, db)
+    if tag is None:
+        raise TagNotFoundError(tag_id)
+    await delete_tag(tag_id, db)

@@ -63,7 +63,13 @@ from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.database import SessionLocal
-from infrastructure.models.news import NewsEntryModel, NewsSource
+from infrastructure.models.news import (
+    NewsEntryModel,
+    NewsSource,
+    Tag,
+    TagCategory,
+    news_entry_tags,
+)
 from infrastructure.models.user import selected_news_sources
 
 
@@ -87,20 +93,29 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 async def db_session() -> AsyncSession:
     """A real AsyncSession bound to the live test Postgres instance.
 
-    Clears `news_entries` and `news_sources` before and after the test so
-    tests never see rows left over from a previous run and never leave rows
-    behind for the next one.
+    Clears `news_entry_tags`, `news_entries`, `news_sources`, `tags`, and
+    `tag_categories` before and after the test so tests never see rows left
+    over from a previous run and never leave rows behind for the next one.
+    `news_entry_tags` is cleared first since it has foreign keys to both
+    `news_entries` and `tags`; `tags` is cleared before `tag_categories` since
+    it has a foreign key to it.
     """
     async with SessionLocal() as session:
+        await session.execute(delete(news_entry_tags))
         await session.execute(delete(NewsEntryModel))
         await session.execute(delete(selected_news_sources))
+        await session.execute(delete(Tag))
         await session.execute(delete(NewsSource))
+        await session.execute(delete(TagCategory))
         await session.commit()
         try:
             yield session
         finally:
             await session.rollback()
+            await session.execute(delete(news_entry_tags))
             await session.execute(delete(NewsEntryModel))
             await session.execute(delete(selected_news_sources))
+            await session.execute(delete(Tag))
             await session.execute(delete(NewsSource))
+            await session.execute(delete(TagCategory))
             await session.commit()
