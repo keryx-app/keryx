@@ -1,7 +1,7 @@
 import enum
 from uuid import uuid4
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String, func
+from sqlalchemy import Column, DateTime, Enum, ForeignKey, String, Table, func
 from sqlalchemy.orm import mapped_column, relationship
 
 from infrastructure.base import Base
@@ -11,6 +11,43 @@ class FeedType(enum.StrEnum):
     """Enum representing the type of feed."""
 
     RSS = "rss"
+
+
+news_entry_tags = Table(
+    "news_entry_tags",
+    Base.metadata,
+    Column(
+        "news_entry_id", String(36), ForeignKey("news_entries.id"), primary_key=True
+    ),
+    Column("tag_id", String(36), ForeignKey("tags.id"), primary_key=True),
+)
+
+
+class TagCategory(Base):
+    """Model representing the category a tag belongs to (e.g. "sports")."""
+
+    __tablename__ = "tag_categories"
+
+    id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    name = mapped_column(String, nullable=False, unique=True)
+    # relationship to the tags that belong to this category
+    tags = relationship("Tag", back_populates="category")
+
+
+class Tag(Base):
+    """Model representing a tag used to label news entries (e.g. "football")."""
+
+    __tablename__ = "tags"
+
+    id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    title = mapped_column(String, nullable=False, unique=True)
+    # the category that this tag belongs to
+    category_id = mapped_column(ForeignKey("tag_categories.id"), nullable=False)
+    category = relationship("TagCategory", back_populates="tags")
+    # relationship to the news entries labeled with this tag
+    news_entries = relationship(
+        "NewsEntryModel", secondary=news_entry_tags, back_populates="tags"
+    )
 
 
 class NewsSource(Base):
@@ -42,3 +79,5 @@ class NewsEntryModel(Base):
     # relationship to the news source that this entry belongs to
     news_source_id = mapped_column(ForeignKey("news_sources.id"), nullable=False)
     news_source = relationship("NewsSource", back_populates="news_entries")
+    # relationship to the tags used to label this entry
+    tags = relationship("Tag", secondary=news_entry_tags, back_populates="news_entries")
