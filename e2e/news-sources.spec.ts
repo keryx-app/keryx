@@ -31,15 +31,24 @@ test.describe('news sources', () => {
     await expect(
       page.getByRole('heading', { name: 'Your sources' }),
     ).toBeVisible();
+
+    // The seeded admin user starts subscribed to every source (see
+    // backend/scripts/seed_user.py), so the selected count always equals
+    // the total number of sources. Asserted by count rather than a
+    // hardcoded number/name so this doesn't drift as seed data changes.
+    const switches = page.getByRole('switch');
+    // The list populates asynchronously after the dialog opens; count()
+    // doesn't wait/retry like expect() does, so wait for it to render first.
+    await expect(switches.first()).toBeVisible();
+    const total = await switches.count();
+
     await expect(
       page.getByText(
-        'Toggle a source to add or remove it from your feed. 2 selected.',
+        `Toggle a source to add or remove it from your feed. ${total} selected.`,
       ),
     ).toBeVisible();
-    await expect(page.getByRole('switch', { name: 'Reuters' })).toBeChecked();
-    await expect(
-      page.getByRole('switch', { name: 'HackerNews' }),
-    ).toBeChecked();
+    await expect(switches.first()).toBeChecked();
+    await expect(switches.last()).toBeChecked();
   });
 
   test('toggling a source updates the selected count without saving', async ({
@@ -47,14 +56,18 @@ test.describe('news sources', () => {
   }) => {
     await page.getByRole('button', { name: 'Sources' }).click();
 
-    await page.getByRole('switch', { name: 'Reuters' }).click();
+    const switches = page.getByRole('switch');
+    await expect(switches.first()).toBeVisible();
+    const total = await switches.count();
+    const target = switches.first();
+    const targetName = await target.getAttribute('aria-label');
 
-    await expect(
-      page.getByRole('switch', { name: 'Reuters' }),
-    ).not.toBeChecked();
+    await target.click();
+
+    await expect(target).not.toBeChecked();
     await expect(
       page.getByText(
-        'Toggle a source to add or remove it from your feed. 1 selected.',
+        `Toggle a source to add or remove it from your feed. ${total - 1} selected.`,
       ),
     ).toBeVisible();
 
@@ -62,14 +75,23 @@ test.describe('news sources', () => {
     await page.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('button', { name: 'Sources' }).click();
 
-    await expect(page.getByRole('switch', { name: 'Reuters' })).toBeChecked();
+    await expect(
+      page.getByRole('switch', { name: targetName! }),
+    ).toBeChecked();
   });
 
   test('saving persists the change and it survives a reload', async ({
     page,
   }) => {
     await page.getByRole('button', { name: 'Sources' }).click();
-    await page.getByRole('switch', { name: 'Reuters' }).click();
+
+    const switches = page.getByRole('switch');
+    await expect(switches.first()).toBeVisible();
+    const total = await switches.count();
+    const target = switches.first();
+    const targetName = await target.getAttribute('aria-label');
+
+    await target.click();
     await page.getByRole('button', { name: 'Save' }).click();
 
     await expect(
@@ -81,18 +103,15 @@ test.describe('news sources', () => {
 
     await expect(
       page.getByText(
-        'Toggle a source to add or remove it from your feed. 1 selected.',
+        `Toggle a source to add or remove it from your feed. ${total - 1} selected.`,
       ),
     ).toBeVisible();
     await expect(
-      page.getByRole('switch', { name: 'Reuters' }),
+      page.getByRole('switch', { name: targetName! }),
     ).not.toBeChecked();
-    await expect(
-      page.getByRole('switch', { name: 'HackerNews' }),
-    ).toBeChecked();
 
     // Restore the seeded fixture's original subscriptions.
-    await page.getByRole('switch', { name: 'Reuters' }).click();
+    await page.getByRole('switch', { name: targetName! }).click();
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(
       page.getByRole('heading', { name: 'Your sources' }),
