@@ -44,7 +44,7 @@ export const NewsSourceButton = () => {
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Loading sources…</p>
         ) : (
-          <ul className="flex flex-col gap-3">
+          <ul className="flex max-h-[50vh] flex-col gap-3 overflow-y-auto pr-1">
             {sources.map((source) => (
               <li
                 key={source.id}
