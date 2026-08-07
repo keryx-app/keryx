@@ -29,6 +29,25 @@ migrate:
 seed:
     docker compose --profile seed run --build --rm seed
 
+# Create (if missing) and migrate the kerykes_test_db database used by backend
+# integration tests, on the same local postgres instance as dev -- but kept
+# separate from the kerykes_db database local dev uses. Run once, and again
+# whenever migrations change.
+test-db-setup:
+    docker compose up -d --wait postgres
+    docker exec postgres psql -U ${POSTGRES_USER:-kerykes_user} -d ${POSTGRES_DB:-kerykes_db} -tc \
+        "SELECT 1 FROM pg_database WHERE datname = 'kerykes_test_db'" | grep -q 1 || \
+        docker exec postgres psql -U ${POSTGRES_USER:-kerykes_user} -d ${POSTGRES_DB:-kerykes_db} -c \
+        "CREATE DATABASE kerykes_test_db"
+    cd backend && \
+        POSTGRES_HOST=localhost POSTGRES_PORT=5433 POSTGRES_DB=kerykes_test_db \
+        POSTGRES_USER=${POSTGRES_USER:-kerykes_user} POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-kerykes_pass} \
+        uv run alembic upgrade head
+
+# Run backend integration tests against kerykes_test_db (run `just test-db-setup` first)
+test-integration:
+    cd backend && uv run pytest tests/integration
+
 # Rebuild a specific service (usage: just rebuild api_app)
 rebuild service:
     docker compose up --build -d {{service}}
