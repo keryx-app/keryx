@@ -17,7 +17,9 @@ from api.crud.news import (
     count_news_entries_by_source_ids,
     insert_news_entries,
     insert_news_source,
+    select_news_entries_by_ids,
     select_news_entries_by_source_ids,
+    select_news_entry_ids_by_external_ids,
 )
 from infrastructure.models.news import FeedType, NewsEntryModel
 
@@ -242,3 +244,57 @@ async def test_select_news_entries_by_source_ids_applies_limit_and_offset(
     assert [item.external_id for item in second_page] == ["ext-middle"]
     assert [item.external_id for item in third_page] == ["ext-oldest"]
     assert past_the_end == []
+
+
+async def test_select_news_entries_by_ids_returns_only_matching_entries(
+    db_session, source_id
+):
+    await insert_news_entries(
+        [
+            make_news_item("ext-1", title="First"),
+            make_news_item("ext-2", title="Second"),
+        ],
+        source_id,
+        db_session,
+    )
+    rows = await fetch_all(db_session)
+    first_id = next(row.id for row in rows if row.external_id == "ext-1")
+
+    result = await select_news_entries_by_ids([first_id], db_session)
+
+    assert [entry.id for entry in result] == [first_id]
+    assert result[0].title == "First"
+
+
+async def test_select_news_entries_by_ids_with_empty_list_returns_empty_list(
+    db_session, source_id
+):
+    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+
+    result = await select_news_entries_by_ids([], db_session)
+
+    assert result == []
+
+
+async def test_select_news_entry_ids_by_external_ids_returns_matching_ids(
+    db_session, source_id
+):
+    await insert_news_entries(
+        [make_news_item("ext-1"), make_news_item("ext-2")], source_id, db_session
+    )
+    rows = await fetch_all(db_session)
+    expected_id = next(row.id for row in rows if row.external_id == "ext-1")
+
+    result = await select_news_entry_ids_by_external_ids(["ext-1"], db_session)
+
+    assert result == [expected_id]
+
+
+async def test_select_news_entry_ids_by_external_ids_with_empty_list_returns_empty_list(
+    db_session, source_id
+):
+    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+
+    result = await select_news_entry_ids_by_external_ids([], db_session)
+
+    assert result == []

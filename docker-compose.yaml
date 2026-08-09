@@ -57,6 +57,11 @@ services:
       - COOKIE_SECURE=${COOKIE_SECURE:-true}
       - ENABLE_DOCS=${ENABLE_DOCS:-true}
       - ADMIN_API_KEY=${ADMIN_API_KEY:?ADMIN_API_KEY must be set}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY must be set}
+      - INNGEST_APP_ID=${INNGEST_APP_ID:-keryx}
+      - INNGEST_EVENT_KEY=${INNGEST_EVENT_KEY:-}
+      - INNGEST_SIGNING_KEY=${INNGEST_SIGNING_KEY:-}
+      - INNGEST_DEV_SERVER_URL=http://inngest:8288
     volumes:
       - ./backend:/app
       - /app/.venv
@@ -72,6 +77,15 @@ services:
       - "traefik.http.middlewares.api-cors.headers.addvaryheader=true"
       - "traefik.http.routers.api.middlewares=api-cors,api-stripprefix,api-forwarded-prefix"
       - "traefik.http.services.api.loadbalancer.server.port=8000"
+
+  inngest:
+    image: inngest/inngest:latest
+    container_name: inngest
+    command: inngest dev -u http://api_app:8000/inngest
+    depends_on:
+      - api_app
+    ports:
+      - "8288:8288"
 
   frontend_app:
     build:

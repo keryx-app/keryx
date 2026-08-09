@@ -138,3 +138,19 @@ async def delete_tag(tag_id: str, db: AsyncSession) -> None:
     await db.execute(delete(news_entry_tags).where(news_entry_tags.c.tag_id == tag_id))
     await db.execute(delete(Tag).where(Tag.id == tag_id))
     await db.commit()
+
+
+async def set_news_entry_tag(news_entry_id: str, tag_id: str, db: AsyncSession) -> None:
+    """Replaces whatever tag `news_entry_id` currently has with `tag_id`.
+
+    Delete-then-insert in one transaction so a retried caller (e.g. Inngest's
+    automatic step retries) converges on the same single-tag end state
+    instead of accumulating duplicate `news_entry_tags` rows.
+    """
+    await db.execute(
+        delete(news_entry_tags).where(news_entry_tags.c.news_entry_id == news_entry_id)
+    )
+    await db.execute(
+        insert(news_entry_tags).values(news_entry_id=news_entry_id, tag_id=tag_id)
+    )
+    await db.commit()

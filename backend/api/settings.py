@@ -102,3 +102,66 @@ class AppSettings(BaseSettings):
 def get_app_settings() -> AppSettings:
     """Get cached app settings instance."""
     return AppSettings()
+
+
+class AnthropicSettings(BaseSettings):
+    """Anthropic API configuration settings."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    anthropic_api_key: str = Field(
+        ..., description="API key used to call the Anthropic (Claude) API"
+    )
+
+
+@lru_cache
+def get_anthropic_settings() -> AnthropicSettings:
+    """Get cached Anthropic settings instance."""
+    return AnthropicSettings()
+
+
+class InngestSettings(BaseSettings):
+    """Inngest orchestration configuration settings."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    inngest_app_id: str = Field(
+        default="keryx",
+        description=(
+            "Inngest app ID; changing it makes Inngest think this is a different app"
+        ),
+    )
+    inngest_event_key: str | None = Field(
+        default=None,
+        description="Inngest event key;",
+    )
+    inngest_signing_key: str | None = Field(
+        default=None,
+        description="Inngest signing key;",
+    )
+    inngest_dev_server_url: str | None = Field(
+        default=None,
+        description=(
+            "Base URL for a locally-running Inngest Dev Server (e.g. "
+            "http://inngest:8288 inside docker-compose, where the SDK's "
+            "http://127.0.0.1:8288 dev-mode default doesn't resolve since "
+            "the Dev Server runs in its own container). Only used when "
+            "INNGEST_SIGNING_KEY is unset."
+        ),
+    )
+
+
+@lru_cache
+def get_inngest_settings() -> InngestSettings:
+    """Get cached Inngest settings instance."""
+    return InngestSettings()

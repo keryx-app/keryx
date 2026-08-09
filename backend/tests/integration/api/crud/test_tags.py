@@ -24,6 +24,7 @@ from api.crud.tags import (
     select_tag_category_by_name,
     select_tags,
     select_tags_by_category_id,
+    set_news_entry_tag,
     update_tag,
     update_tag_category,
 )
@@ -264,3 +265,61 @@ async def test_delete_tag_removes_its_news_entry_associations_only(db_session):
         )
     ).scalar_one()
     assert remaining_entry.id == news_entry_row.id
+
+
+async def _create_news_entry_row(db_session, external_id: str) -> NewsEntryModel:
+    news_source = NewsSource(
+        name="Reuters",
+        feed_url="https://example.com/reuters.xml",
+        feed_type=FeedType.RSS,
+    )
+    db_session.add(news_source)
+    await db_session.commit()
+    await db_session.refresh(news_source)
+
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="Match report",
+                link=f"https://example.com/reuters/{external_id}",
+                pub_date="2026-01-01T00:00:00Z",
+                external_id=external_id,
+            )
+        ],
+        news_source.id,
+        db_session,
+    )
+    return (
+        await db_session.execute(
+            select(NewsEntryModel).where(NewsEntryModel.external_id == external_id)
+        )
+    ).scalar_one()
+
+
+async def test_set_news_entry_tag_creates_association(db_session):
+    entry = await _create_news_entry_row(db_session, "ext-1")
+    category = await insert_tag_category("Sports", db_session)
+    football = await insert_tag("Football", category.id, db_session)
+
+    await set_news_entry_tag(entry.id, football.id, db_session)
+
+    rows = (await db_session.execute(select(news_entry_tags))).fetchall()
+    assert [(row.news_entry_id, row.tag_id) for row in rows] == [
+        (entry.id, football.id)
+    ]
+
+
+async def test_set_news_entry_tag_replaces_existing_tag(db_session):
+    entry = await _create_news_entry_row(db_session, "ext-1")
+    sports = await insert_tag_category("Sports", db_session)
+    football = await insert_tag("Football", sports.id, db_session)
+    politics = await insert_tag_category("Politics", db_session)
+    elections = await insert_tag("Elections", politics.id, db_session)
+    await set_news_entry_tag(entry.id, football.id, db_session)
+
+    await set_news_entry_tag(entry.id, elections.id, db_session)
+
+    rows = (await db_session.execute(select(news_entry_tags))).fetchall()
+    assert [(row.news_entry_id, row.tag_id) for row in rows] == [
+        (entry.id, elections.id)
+    ]
