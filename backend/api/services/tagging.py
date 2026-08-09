@@ -7,6 +7,7 @@ classification runs as a decoupled background job, not inline with the
 """
 
 import logging
+from collections import Counter
 from functools import lru_cache
 from typing import Literal
 
@@ -104,9 +105,9 @@ async def classify_titles(
     """
     output_type = _build_output_type([tag.title for tag in tags])
     prompt = _build_prompt(entries, tags, category_name_by_id)
-    result = await _get_agent().run(prompt, output_type=output_type)
+    agent_result = await _get_agent().run(prompt, output_type=output_type)
     return ClassificationResult(
-        articles=[article.model_dump() for article in result.output.articles]
+        articles=[article.model_dump() for article in agent_result.output.articles]
     )
 
 
@@ -133,6 +134,8 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
 
     result = await classify_titles(entries, tags, category_name_by_id)
 
+    tagged_by_category: Counter[str] = Counter()
+
     for article in result.articles:
         if article.tag is None:
             continue
@@ -147,3 +150,16 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
             continue
         entry = entries[article.index]
         await set_news_entry_tag(entry.id, tag.id, db)
+        tagged_by_category[category_name_by_id[tag.category_id]] += 1
+
+    untagged_count = len(entries) - sum(tagged_by_category.values())
+    breakdown = ", ".join(
+        f"{category}: {count}" for category, count in tagged_by_category.items()
+    )
+    logger.info(
+        "Classified %d entries (%s%suntagged: %d)",
+        len(entries),
+        breakdown,
+        ", " if breakdown else "",
+        untagged_count,
+    )

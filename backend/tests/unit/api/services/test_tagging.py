@@ -5,6 +5,7 @@ throughout, since exercising it for real means calling the live Anthropic
 API, which unit tests must never do.
 """
 
+import logging
 from unittest.mock import AsyncMock, patch
 
 from api.crud.news import NewsEntryItem, NewsSourceItem
@@ -186,3 +187,60 @@ async def test_classify_and_tag_news_entries_skips_out_of_range_index():
         await classify_and_tag_news_entries(["entry-1"], "db-session")
 
     mock_set.assert_not_awaited()
+
+
+async def test_classify_and_tag_news_entries_logs_per_category_totals(caplog):
+    """Only summary totals are logged -- per-category tagged counts plus how
+    many entries were left untagged -- never the prompt or the raw LLM
+    response, which could contain the full text of every article title."""
+    entries = [
+        make_entry("entry-1", "Local team wins championship"),
+        make_entry("entry-2", "Election results announced"),
+        make_entry("entry-3", "A story about nothing in particular"),
+    ]
+    tags = [
+        make_tag("tag-1", "Football", "cat-sports"),
+        make_tag("tag-2", "Elections", "cat-politics"),
+    ]
+    categories = [
+        make_category("cat-sports", "Sports"),
+        make_category("cat-politics", "Politics"),
+    ]
+    classification = ClassificationResult(
+        articles=[
+            ArticleTag(index=0, tag="Football"),
+            ArticleTag(index=1, tag="Elections"),
+            ArticleTag(index=2, tag=None),
+        ]
+    )
+
+    (
+        patch_select_tags,
+        patch_select_entries,
+        patch_select_categories,
+        patch_classify,
+        patch_set_tag,
+    ) = patch_dependencies(
+        tags=tags, entries=entries, categories=categories, classification=classification
+    )
+    with (
+        patch_select_tags,
+        patch_select_entries,
+        patch_select_categories,
+        patch_classify,
+        patch_set_tag,
+        caplog.at_level(logging.INFO, logger="api.services.tagging"),
+    ):
+        await classify_and_tag_news_entries(
+            ["entry-1", "entry-2", "entry-3"], "db-session"
+        )
+
+    [summary] = [
+        message
+        for record in caplog.records
+        if (message := record.getMessage()).startswith("Classified")
+    ]
+    assert "3 entries" in summary
+    assert "Sports: 1" in summary
+    assert "Politics: 1" in summary
+    assert "untagged: 1" in summary
