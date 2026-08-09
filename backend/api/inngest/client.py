@@ -15,10 +15,18 @@ from api.settings import get_inngest_settings
 
 @lru_cache
 def get_inngest_client() -> inngest.Inngest:
-    """Get the cached Inngest client instance."""
+    """Get the cached Inngest client instance.
+
+    `is_production` is derived from whether a signing key is configured,
+    rather than left to the SDK's own default (Cloud mode) -- without this,
+    serving functions locally or in tests (where `INNGEST_SIGNING_KEY` is
+    unset, matching the local Dev Server's needs) fails fast with
+    `SigningKeyMissingError` the moment `inngest.fast_api.serve` is called.
+    """
     settings = get_inngest_settings()
     return inngest.Inngest(
         app_id="keryx",
         event_key=settings.inngest_event_key,
         signing_key=settings.inngest_signing_key,
+        is_production=settings.inngest_signing_key is not None,
     )

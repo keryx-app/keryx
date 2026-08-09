@@ -6,6 +6,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from api.logger import configure_logging
 from api.routers.admin import api as admin
 from api.routers.auth import api as auth
+from api.routers.inngest import mount_inngest
 from api.routers.news import api as news
 from api.routers.news_sources import api as news_sources
 from api.routers.users_me import api as users_me
@@ -48,6 +49,7 @@ app.include_router(news_sources.router, prefix="/news-sources", tags=["News Sour
 app.include_router(news.router, prefix="/news", tags=["News"])
 app.include_router(auth.router)
 app.include_router(users_me.router, prefix="/users/me", tags=["Users"])
+mount_inngest(app)
 
 
 @app.get("/health", operation_id="healthCheck")
