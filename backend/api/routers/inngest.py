@@ -16,6 +16,21 @@ from api.inngest.functions import tag_news_entries
 
 
 def mount_inngest(app: fastapi.FastAPI) -> None:
+    client = get_inngest_client()
+
+    # In production the app sits behind the edge's Traefik, which strips
+    # `/api` before forwarding (see edge/dynamic.yml) -- so the URL Inngest
+    # Cloud needs to call back is `/api/inngest`, not the internal `/inngest`
+    # path this route is actually served on, or every sync/step-execution
+    # call after the first lands on the frontend's catch-all route instead
+    # of here. Locally, the Inngest Dev Server connects directly to this
+    # container with no proxy in between, so no correction is needed.
+    public_path = "/api/inngest" if client.is_production else None
+
     inngest.fast_api.serve(
-        app, get_inngest_client(), [tag_news_entries], serve_path="/inngest"
+        app,
+        client,
+        [tag_news_entries],
+        serve_path="/inngest",
+        public_path=public_path,
     )
