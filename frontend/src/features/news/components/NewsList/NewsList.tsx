@@ -22,8 +22,16 @@ export const NewsList = () => {
           >
             {item.title}
           </a>
-          <p className="text-sm text-muted-foreground">
-            {item.news_source.name} | {formatRelativeTime(item.date)}
+          <p className="flex flex-wrap items-center text-sm text-muted-foreground">
+            <span>{item.news_source.name}</span>
+            {item.tag && (
+              <>
+                <span aria-hidden="true"> | </span>
+                <span className="px-1">{item.tag.title}</span>
+              </>
+            )}
+            <span aria-hidden="true"> | </span>
+            <span>{formatRelativeTime(item.date)}</span>
           </p>
         </li>
       ))}

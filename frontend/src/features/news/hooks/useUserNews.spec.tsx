@@ -46,6 +46,7 @@ describe('useUserNews', () => {
         date: '2026-07-30T00:00:00Z',
         external_id: null,
         news_source: { id: 's1', name: 'Example Source' },
+        tag: null,
       },
     ]
     // @ts-expect-error only the fields the hook reads are relevant here

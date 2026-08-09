@@ -81,3 +81,17 @@ class NewsEntryModel(Base):
     news_source = relationship("NewsSource", back_populates="news_entries")
     # relationship to the tags used to label this entry
     tags = relationship("Tag", secondary=news_entry_tags, back_populates="news_entries")
+
+    @property
+    def tag(self) -> Tag | None:
+        """The entry's single tag, if the LLM classifier has assigned one.
+
+        `tags` is a many-to-many relationship for schema flexibility, but
+        `set_news_entry_tag` (`api.crud.tags`) enforces at most one tag per
+        entry at write time, so `tags[0]` is always the entry's current tag.
+        Callers must eager-load `tags` (e.g. via `selectinload`) before
+        touching this property -- an unloaded relationship accessed here
+        raises `MissingGreenlet`, since this runs synchronously against an
+        async session.
+        """
+        return self.tags[0] if self.tags else None
