@@ -1,0 +1,72 @@
+[
+    {
+        "name": "Sports",
+        "tags": [
+            "Football",
+            "Cricket",
+            "Motorsport",
+            "US Sports",
+            "Rugby",
+            "Cycling",
+            "Tennis",
+            "Combat Sports",
+            "Other Sports",
+            "Sports Business"
+        ]
+    },
+    {
+        "name": "Politics",
+        "tags": [
+            "US Politics",
+            "UK Politics",
+            "Europe Politics",
+            "Immigration And Borders"
+        ]
+    },
+    {
+        "name": "World",
+        "tags": [
+            "Middle East",
+            "Ukraine Russia",
+            "Asia Pacific",
+            "Africa",
+            "Latin America"
+        ]
+    },
+    {
+        "name": "Business",
+        "tags": [
+            "Markets And Finance",
+            "Corporate Deals",
+            "Energy And Commodities",
+            "Economy And Labour",
+            "Transport And Aviation"
+        ]
+    },
+    {
+        "name": "Technology",
+        "tags": [
+            "AI",
+            "Big Tech",
+            "Cybersecurity",
+            "Startups And VC",
+            "Consumer Tech"
+        ]
+    },
+    {
+        "name": "Science And Health",
+        "tags": [
+            "Health And Medicine",
+            "Science And Space",
+            "Environment And Nature"
+        ]
+    },
+    {
+        "name": "Society",
+        "tags": [
+            "Crime And Justice",
+            "Media And Culture",
+            "Lifestyle And Food"
+        ]
+    }
+]
