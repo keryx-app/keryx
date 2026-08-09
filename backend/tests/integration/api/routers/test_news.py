@@ -13,7 +13,13 @@ import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from api.crud.news import NewsItem, insert_news_entries, insert_news_source
+from api.crud.news import (
+    NewsItem,
+    insert_news_entries,
+    insert_news_source,
+    select_news_entry_ids_by_external_ids,
+)
+from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.users import select_news_sources_by_ids, update_user_news_sources
 from api.main import app
 from infrastructure.models.news import FeedType
@@ -112,6 +118,42 @@ async def test_get_news_includes_nested_news_source_without_feed_url_or_feed_typ
         "id": reuters_source.id,
         "name": "Reuters",
     }
+
+
+async def test_get_news_includes_tag_and_category_when_entry_is_tagged(
+    authenticated_user, reuters_source, create_news_entry, subscribe, db_session
+):
+    await create_news_entry(reuters_source.id, "ext-reuters")
+    await subscribe([reuters_source.id])
+    category = await insert_tag_category("Sports", db_session)
+    tag = await insert_tag("Football", category.id, db_session)
+    [entry_id] = await select_news_entry_ids_by_external_ids(
+        ["ext-reuters"], db_session
+    )
+    await set_news_entry_tag(entry_id, tag.id, db_session)
+
+    response = await get_news()
+
+    assert response.status_code == 200
+    [item] = response.json()["items"]
+    assert item["tag"] == {
+        "id": tag.id,
+        "title": "Football",
+        "category": {"id": category.id, "name": "Sports"},
+    }
+
+
+async def test_get_news_returns_null_tag_when_entry_is_untagged(
+    authenticated_user, reuters_source, create_news_entry, subscribe
+):
+    await create_news_entry(reuters_source.id, "ext-reuters")
+    await subscribe([reuters_source.id])
+
+    response = await get_news()
+
+    assert response.status_code == 200
+    [item] = response.json()["items"]
+    assert item["tag"] is None
 
 
 async def test_get_news_excludes_entries_from_unselected_sources(
