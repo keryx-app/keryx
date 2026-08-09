@@ -130,3 +130,29 @@ async def select_news_entries_by_source_ids(
     )
     result = await db.execute(stmt)
     return [NewsEntryItem.model_validate(row[0]) for row in result.fetchall()]
+
+
+async def select_news_entries_by_ids(
+    entry_ids: list[str], db: AsyncSession
+) -> list[NewsEntryItem]:
+    if not entry_ids:
+        return []
+
+    stmt = (
+        select(NewsEntryModel)
+        .options(selectinload(NewsEntryModel.news_source))
+        .where(NewsEntryModel.id.in_(entry_ids))
+    )
+    result = await db.execute(stmt)
+    return [NewsEntryItem.model_validate(row[0]) for row in result.fetchall()]
+
+
+async def select_news_entry_ids_by_external_ids(
+    external_ids: list[str], db: AsyncSession
+) -> list[str]:
+    if not external_ids:
+        return []
+
+    stmt = select(NewsEntryModel.id).where(NewsEntryModel.external_id.in_(external_ids))
+    result = await db.execute(stmt)
+    return [row[0] for row in result.fetchall()]
