@@ -69,6 +69,7 @@ describe('NewsList', () => {
           date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
           external_id: null,
           news_source: { id: 's1', name: 'Reuters' },
+          tag: null,
         },
       ],
       isLoading: false,
@@ -81,7 +82,38 @@ describe('NewsList', () => {
       'href',
       'https://example.com/1',
     )
-    expect(screen.getByText('Reuters | 22 minutes ago')).toBeInTheDocument()
+    expect(screen.getByText('Reuters').closest('p')).toHaveTextContent(
+      'Reuters | 22 minutes ago',
+    )
+  })
+
+  it('renders the tag as a badge between the source and the relative time when the entry has one', () => {
+    useUserNewsMock.mockReturnValue({
+      news: [
+        {
+          id: '1',
+          title: 'Breaking news',
+          url: 'https://example.com/1',
+          date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
+          external_id: null,
+          news_source: { id: 's1', name: 'Reuters' },
+          tag: {
+            id: 't1',
+            title: 'Football',
+            category: { id: 'c1', name: 'Sports' },
+          },
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    })
+
+    render(<NewsList />)
+
+    expect(screen.getByText('Football')).toBeInTheDocument()
+    expect(screen.getByText('Reuters').closest('p')).toHaveTextContent(
+      'Reuters | Football | 22 minutes ago',
+    )
   })
 
   it('renders multiple news items as separate list entries', () => {
@@ -94,6 +126,7 @@ describe('NewsList', () => {
           date: new Date(NOW.getTime() - 60 * 60 * 1000).toISOString(),
           external_id: null,
           news_source: { id: 's1', name: 'Reuters' },
+          tag: null,
         },
         {
           id: '2',
@@ -102,6 +135,7 @@ describe('NewsList', () => {
           date: new Date(NOW.getTime() - 2 * 24 * 60 * 60 * 1000).toISOString(),
           external_id: null,
           news_source: { id: 's2', name: 'AP' },
+          tag: null,
         },
       ],
       isLoading: false,
@@ -111,7 +145,11 @@ describe('NewsList', () => {
     render(<NewsList />)
 
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
-    expect(screen.getByText('Reuters | 1 hour ago')).toBeInTheDocument()
-    expect(screen.getByText('AP | 2 days ago')).toBeInTheDocument()
+    expect(screen.getByText('Reuters').closest('p')).toHaveTextContent(
+      'Reuters | 1 hour ago',
+    )
+    expect(screen.getByText('AP').closest('p')).toHaveTextContent(
+      'AP | 2 days ago',
+    )
   })
 })
