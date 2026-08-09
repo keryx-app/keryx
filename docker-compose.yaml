@@ -57,6 +57,9 @@ services:
       - COOKIE_SECURE=${COOKIE_SECURE:-true}
       - ENABLE_DOCS=${ENABLE_DOCS:-true}
       - ADMIN_API_KEY=${ADMIN_API_KEY:?ADMIN_API_KEY must be set}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY must be set}
+      - INNGEST_EVENT_KEY=${INNGEST_EVENT_KEY:-}
+      - INNGEST_SIGNING_KEY=${INNGEST_SIGNING_KEY:-}
     volumes:
       - ./backend:/app
       - /app/.venv
