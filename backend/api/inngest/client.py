@@ -22,11 +22,15 @@ def get_inngest_client() -> inngest.Inngest:
     serving functions locally or in tests (where `INNGEST_SIGNING_KEY` is
     unset, matching the local Dev Server's needs) fails fast with
     `SigningKeyMissingError` the moment `inngest.fast_api.serve` is called.
+    Uses `bool(...)` rather than `is not None`: docker-compose passes
+    `INNGEST_SIGNING_KEY=${INNGEST_SIGNING_KEY:-}`, which sets the env var to
+    an empty string (not unset) when no key is configured, and `"" is not
+    None` is `True`.
     """
     settings = get_inngest_settings()
     return inngest.Inngest(
         app_id="keryx",
         event_key=settings.inngest_event_key,
         signing_key=settings.inngest_signing_key,
-        is_production=settings.inngest_signing_key is not None,
+        is_production=bool(settings.inngest_signing_key),
     )

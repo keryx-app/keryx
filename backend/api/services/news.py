@@ -37,9 +37,20 @@ async def ingest_news_entries(db: AsyncSession):
     entry_ids = await select_news_entry_ids_by_external_ids(
         [item.external_id for item in new_items], db
     )
-    await get_inngest_client().send(
-        inngest.Event(name="news/entries.ingested", data={"entry_ids": entry_ids})
-    )
+    try:
+        await get_inngest_client().send(
+            inngest.Event(name="news/entries.ingested", data={"entry_ids": entry_ids})
+        )
+    except Exception:
+        # Tagging is a best-effort follow-on to ingestion, not part of its
+        # contract -- if Inngest is unreachable (Dev Server not running
+        # locally, Cloud outage in production), the entries stay untagged
+        # but ingestion itself must still succeed.
+        logger.exception(
+            "Failed to send news/entries.ingested event for %d entries; "
+            "they will not be tagged",
+            len(entry_ids),
+        )
 
 
 async def list_news_sources(db: AsyncSession):

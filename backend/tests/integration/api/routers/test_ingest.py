@@ -222,3 +222,31 @@ async def test_ingest_skips_inngest_event_when_no_new_entries(db_session):
         await post_ingest()
 
     mock_client.send.assert_not_awaited()
+
+
+async def test_ingest_succeeds_even_when_inngest_send_fails(db_session):
+    """If Inngest is unreachable (Dev Server not running locally, Cloud outage
+    in production), that must not fail the ingest request itself -- tagging
+    is a best-effort follow-on, not part of ingestion's contract."""
+    feed_xml = make_feed_xml(
+        (
+            "First Article",
+            "https://example.com/articles/1",
+            "Mon, 01 Jan 2024 10:00:00 GMT",
+            "guid-1",
+        ),
+    )
+    await create_news_source(db_session)
+    mock_client = Mock()
+    mock_client.send = AsyncMock(side_effect=httpx.ConnectError("connection refused"))
+
+    with (
+        mock_feed(feed_xml),
+        patch("api.services.news.get_inngest_client", return_value=mock_client),
+    ):
+        response = await post_ingest()
+
+    assert response.status_code == 201
+    assert response.json() == {"message": "Data ingested successfully!"}
+    rows = await fetch_all(db_session)
+    assert {row.external_id for row in rows} == {"guid-1"}

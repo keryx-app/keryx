@@ -76,6 +76,15 @@ services:
       - "traefik.http.routers.api.middlewares=api-cors,api-stripprefix,api-forwarded-prefix"
       - "traefik.http.services.api.loadbalancer.server.port=8000"
 
+  inngest:
+    image: inngest/inngest:latest
+    container_name: inngest
+    command: inngest dev -u http://api_app:8000/inngest
+    depends_on:
+      - api_app
+    ports:
+      - "8288:8288"
+
   frontend_app:
     build:
       context: ./frontend
