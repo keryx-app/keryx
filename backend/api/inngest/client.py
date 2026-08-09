@@ -58,7 +58,7 @@ def get_inngest_client() -> inngest.Inngest:
     is_production = bool(signing_key)
     dev_server_url = None if is_production else settings.inngest_dev_server_url
     return inngest.Inngest(
-        app_id="keryx",
+        app_id=settings.inngest_app_id,
         event_key=event_key,
         signing_key=signing_key,
         is_production=is_production,

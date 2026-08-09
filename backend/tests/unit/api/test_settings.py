@@ -41,3 +41,15 @@ def test_inngest_settings_reads_keys_from_environment(monkeypatch):
     assert settings.inngest_event_key == "test-event-key"
     assert settings.inngest_signing_key == "test-signing-key"
     assert settings.inngest_dev_server_url == "http://inngest:8288"
+
+
+def test_inngest_settings_app_id_defaults_to_keryx(monkeypatch):
+    monkeypatch.delenv("INNGEST_APP_ID", raising=False)
+
+    assert InngestSettings().inngest_app_id == "keryx"
+
+
+def test_inngest_settings_app_id_reads_from_environment(monkeypatch):
+    monkeypatch.setenv("INNGEST_APP_ID", "keryx-staging")
+
+    assert InngestSettings().inngest_app_id == "keryx-staging"

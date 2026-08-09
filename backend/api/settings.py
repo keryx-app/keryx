@@ -135,6 +135,12 @@ class InngestSettings(BaseSettings):
         extra="ignore",
     )
 
+    inngest_app_id: str = Field(
+        default="keryx",
+        description=(
+            "Inngest app ID; changing it makes Inngest think this is a different app"
+        ),
+    )
     inngest_event_key: str | None = Field(
         default=None,
         description="Inngest event key;",
