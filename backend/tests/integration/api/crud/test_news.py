@@ -21,6 +21,7 @@ from api.crud.news import (
     select_news_entries_by_source_ids,
     select_news_entry_ids_by_external_ids,
 )
+from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from infrastructure.models.news import FeedType, NewsEntryModel
 
 
@@ -198,6 +199,34 @@ async def test_select_news_entries_by_source_ids_maps_fields_from_the_row(
     assert item.date.year == 2024
 
 
+async def test_select_news_entries_by_source_ids_includes_tag_and_category_when_tagged(
+    db_session, source_id
+):
+    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+    [entry] = await fetch_all(db_session)
+    category = await insert_tag_category("Sports", db_session)
+    tag = await insert_tag("Football", category.id, db_session)
+    await set_news_entry_tag(entry.id, tag.id, db_session)
+
+    [item] = await select_news_entries_by_source_ids([source_id], 20, 0, db_session)
+
+    assert item.tag is not None
+    assert item.tag.id == tag.id
+    assert item.tag.title == "Football"
+    assert item.tag.category.id == category.id
+    assert item.tag.category.name == "Sports"
+
+
+async def test_select_news_entries_by_source_ids_returns_none_tag_when_untagged(
+    db_session, source_id
+):
+    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+
+    [item] = await select_news_entries_by_source_ids([source_id], 20, 0, db_session)
+
+    assert item.tag is None
+
+
 async def test_select_news_entries_by_source_ids_orders_by_date_descending(
     db_session, source_id
 ):
@@ -264,6 +293,33 @@ async def test_select_news_entries_by_ids_returns_only_matching_entries(
 
     assert [entry.id for entry in result] == [first_id]
     assert result[0].title == "First"
+
+
+async def test_select_news_entries_by_ids_includes_tag_and_category_when_tagged(
+    db_session, source_id
+):
+    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+    [entry] = await fetch_all(db_session)
+    category = await insert_tag_category("Sports", db_session)
+    tag = await insert_tag("Football", category.id, db_session)
+    await set_news_entry_tag(entry.id, tag.id, db_session)
+
+    [item] = await select_news_entries_by_ids([entry.id], db_session)
+
+    assert item.tag is not None
+    assert item.tag.title == "Football"
+    assert item.tag.category.name == "Sports"
+
+
+async def test_select_news_entries_by_ids_returns_none_tag_when_untagged(
+    db_session, source_id
+):
+    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+    [entry] = await fetch_all(db_session)
+
+    [item] = await select_news_entries_by_ids([entry.id], db_session)
+
+    assert item.tag is None
 
 
 async def test_select_news_entries_by_ids_with_empty_list_returns_empty_list(

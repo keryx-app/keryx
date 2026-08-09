@@ -7,7 +7,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from infrastructure.models.news import FeedType, NewsEntryModel, NewsSource
+from api.crud.tags import TagCategoryItem
+from infrastructure.models.news import FeedType, NewsEntryModel, NewsSource, Tag
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +30,15 @@ class NewsSourceItem(BaseModel):
     feed_type: FeedType
 
 
+class NewsEntryTagItem(BaseModel):
+    class Config:
+        from_attributes = True
+
+    id: str
+    title: str
+    category: TagCategoryItem
+
+
 class NewsEntryItem(BaseModel):
     class Config:
         from_attributes = True
@@ -39,6 +49,7 @@ class NewsEntryItem(BaseModel):
     date: datetime
     external_id: str | None
     news_source: NewsSourceItem
+    tag: NewsEntryTagItem | None = None
 
 
 async def insert_news_entries(
@@ -122,7 +133,10 @@ async def select_news_entries_by_source_ids(
 
     stmt = (
         select(NewsEntryModel)
-        .options(selectinload(NewsEntryModel.news_source))
+        .options(
+            selectinload(NewsEntryModel.news_source),
+            selectinload(NewsEntryModel.tags).selectinload(Tag.category),
+        )
         .where(NewsEntryModel.news_source_id.in_(source_ids))
         .order_by(NewsEntryModel.date.desc())
         .limit(limit)
@@ -140,7 +154,10 @@ async def select_news_entries_by_ids(
 
     stmt = (
         select(NewsEntryModel)
-        .options(selectinload(NewsEntryModel.news_source))
+        .options(
+            selectinload(NewsEntryModel.news_source),
+            selectinload(NewsEntryModel.tags).selectinload(Tag.category),
+        )
         .where(NewsEntryModel.id.in_(entry_ids))
     )
     result = await db.execute(stmt)
