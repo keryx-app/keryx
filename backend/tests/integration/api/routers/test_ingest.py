@@ -1,4 +1,4 @@
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import httpx
 from httpx import ASGITransport, AsyncClient
@@ -39,6 +39,14 @@ def mock_feed(feed_xml: str):
     method on the class rather than on an instance we don't have access to.
     """
     return patch.object(RssNewsReader, "_fetch_file", AsyncMock(return_value=feed_xml))
+
+
+def mock_inngest_send():
+    """Patch the Inngest client used by `ingest_news_entries` so tests never
+    make a real network call to Inngest's event API."""
+    mock_client = Mock()
+    mock_client.send = AsyncMock(return_value=["event-id"])
+    return patch("api.services.news.get_inngest_client", return_value=mock_client)
 
 
 ADMIN_API_KEY = "test-admin-api-key"
@@ -82,7 +90,7 @@ async def test_ingest_persists_well_formed_items_and_returns_201(db_session):
     )
     await create_news_source(db_session)
 
-    with mock_feed(feed_xml):
+    with mock_feed(feed_xml), mock_inngest_send():
         response = await post_ingest()
 
     assert response.status_code == 201
@@ -113,7 +121,7 @@ async def test_ingest_called_twice_with_same_feed_does_not_duplicate_rows(db_ses
     )
     await create_news_source(db_session)
 
-    with mock_feed(feed_xml):
+    with mock_feed(feed_xml), mock_inngest_send():
         first_response = await post_ingest()
         second_response = await post_ingest()
 
@@ -146,7 +154,7 @@ async def test_ingest_skips_malformed_item_and_persists_well_formed_ones(db_sess
     """
     await create_news_source(db_session)
 
-    with mock_feed(feed_xml):
+    with mock_feed(feed_xml), mock_inngest_send():
         response = await post_ingest()
 
     assert response.status_code == 201
@@ -168,3 +176,49 @@ async def test_ingest_returns_401_when_api_key_wrong(db_session):
     response = await post_ingest(headers={"X-API-Key": "wrong-key"})
 
     assert response.status_code == 401
+
+
+async def test_ingest_sends_inngest_event_with_new_entry_ids(db_session):
+    feed_xml = make_feed_xml(
+        (
+            "First Article",
+            "https://example.com/articles/1",
+            "Mon, 01 Jan 2024 10:00:00 GMT",
+            "guid-1",
+        ),
+    )
+    await create_news_source(db_session)
+    mock_client = Mock()
+    mock_client.send = AsyncMock(return_value=["event-id"])
+
+    with (
+        mock_feed(feed_xml),
+        patch("api.services.news.get_inngest_client", return_value=mock_client),
+    ):
+        await post_ingest()
+
+    [row] = await fetch_all(db_session)
+    mock_client.send.assert_awaited_once()
+    [sent_event] = mock_client.send.call_args.args
+    assert sent_event.name == "news/entries.ingested"
+    assert sent_event.data == {"entry_ids": [row.id]}
+
+
+async def test_ingest_skips_inngest_event_when_no_new_entries(db_session):
+    feed_xml = """<?xml version="1.0"?>
+    <rss version="2.0">
+      <channel>
+      </channel>
+    </rss>
+    """
+    await create_news_source(db_session)
+    mock_client = Mock()
+    mock_client.send = AsyncMock(return_value=["event-id"])
+
+    with (
+        mock_feed(feed_xml),
+        patch("api.services.news.get_inngest_client", return_value=mock_client),
+    ):
+        await post_ingest()
+
+    mock_client.send.assert_not_awaited()
