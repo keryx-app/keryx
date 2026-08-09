@@ -22,18 +22,22 @@ def test_anthropic_settings_reads_api_key_from_environment(monkeypatch):
 def test_inngest_settings_defaults_to_none(monkeypatch):
     monkeypatch.delenv("INNGEST_EVENT_KEY", raising=False)
     monkeypatch.delenv("INNGEST_SIGNING_KEY", raising=False)
+    monkeypatch.delenv("INNGEST_DEV_SERVER_URL", raising=False)
 
     settings = InngestSettings()
 
     assert settings.inngest_event_key is None
     assert settings.inngest_signing_key is None
+    assert settings.inngest_dev_server_url is None
 
 
 def test_inngest_settings_reads_keys_from_environment(monkeypatch):
     monkeypatch.setenv("INNGEST_EVENT_KEY", "test-event-key")
     monkeypatch.setenv("INNGEST_SIGNING_KEY", "test-signing-key")
+    monkeypatch.setenv("INNGEST_DEV_SERVER_URL", "http://inngest:8288")
 
     settings = InngestSettings()
 
     assert settings.inngest_event_key == "test-event-key"
     assert settings.inngest_signing_key == "test-signing-key"
+    assert settings.inngest_dev_server_url == "http://inngest:8288"

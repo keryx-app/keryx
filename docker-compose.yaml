@@ -60,6 +60,7 @@ services:
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY must be set}
       - INNGEST_EVENT_KEY=${INNGEST_EVENT_KEY:-}
       - INNGEST_SIGNING_KEY=${INNGEST_SIGNING_KEY:-}
+      - INNGEST_DEV_SERVER_URL=http://inngest:8288
     volumes:
       - ./backend:/app
       - /app/.venv

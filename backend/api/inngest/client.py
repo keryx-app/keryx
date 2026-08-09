@@ -7,10 +7,30 @@ its own module both of those can import without creating a circular import
 between them.
 """
 
+import os
 from functools import lru_cache
 
 import inngest
 from api.settings import get_inngest_settings
+
+_EMPTY_STRING_ENV_KEYS = ("INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY")
+
+
+def _clear_empty_string_env_vars() -> None:
+    """docker-compose sets these via `${VAR:-}`, which -- when a developer
+    hasn't set a real value -- produces an empty string, not an unset
+    variable. That alone would be harmless if we only read settings through
+    `get_inngest_settings()`, but the Inngest SDK's own constructor falls
+    back to `os.getenv(...)` directly whenever the value we pass it is
+    falsy (`signing_key or os.getenv(...)`), which re-reads the raw empty
+    string straight out of the process environment regardless of what we
+    pass. So `os.environ` itself has to have these genuinely absent, not
+    just falsy, for the SDK's "no key configured" fallback (dev mode,
+    dummy event key) to actually engage.
+    """
+    for key in _EMPTY_STRING_ENV_KEYS:
+        if os.environ.get(key) == "":
+            del os.environ[key]
 
 
 @lru_cache
@@ -19,18 +39,29 @@ def get_inngest_client() -> inngest.Inngest:
 
     `is_production` is derived from whether a signing key is configured,
     rather than left to the SDK's own default (Cloud mode) -- without this,
-    serving functions locally or in tests (where `INNGEST_SIGNING_KEY` is
-    unset, matching the local Dev Server's needs) fails fast with
+    serving functions locally or in tests fails fast with
     `SigningKeyMissingError` the moment `inngest.fast_api.serve` is called.
-    Uses `bool(...)` rather than `is not None`: docker-compose passes
-    `INNGEST_SIGNING_KEY=${INNGEST_SIGNING_KEY:-}`, which sets the env var to
-    an empty string (not unset) when no key is configured, and `"" is not
-    None` is `True`.
+
+    In dev mode, `api_base_url`/`event_api_base_url` are set from
+    `INNGEST_DEV_SERVER_URL` when configured -- the SDK's own dev-mode
+    default (`http://127.0.0.1:8288`) only resolves when both the app and
+    the Dev Server run directly on the host. Inside docker-compose, where
+    the Dev Server runs in its own container, the app needs to be told its
+    actual reachable address (e.g. `http://inngest:8288`, the compose
+    service name) or every registration/event-send call fails to connect.
+    Left `None` in production, so the SDK's real Cloud origins are used.
     """
+    _clear_empty_string_env_vars()
     settings = get_inngest_settings()
+    event_key = settings.inngest_event_key or None
+    signing_key = settings.inngest_signing_key or None
+    is_production = bool(signing_key)
+    dev_server_url = None if is_production else settings.inngest_dev_server_url
     return inngest.Inngest(
         app_id="keryx",
-        event_key=settings.inngest_event_key,
-        signing_key=settings.inngest_signing_key,
-        is_production=bool(settings.inngest_signing_key),
+        event_key=event_key,
+        signing_key=signing_key,
+        is_production=is_production,
+        api_base_url=dev_server_url,
+        event_api_base_url=dev_server_url,
     )
