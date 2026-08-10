@@ -7,14 +7,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.crud.news import (
     NewsEntryItem,
     NewsSourceItem,
-    count_news_entries_by_source_ids,
+    count_news_entries_by_tag_ids,
     insert_news_entries,
     insert_news_source,
-    select_news_entries_by_source_ids,
+    select_news_entries_by_tag_ids,
     select_news_entry_ids_by_external_ids,
     select_news_sources,
 )
-from api.crud.users import select_user_news_sources
+from api.crud.users import select_user_tags
 from api.inngest.client import get_inngest_client
 from api.readers.rss_reader import RssNewsReader
 from infrastructure.models.news import FeedType
@@ -62,10 +62,10 @@ async def register_news_source(
 async def list_news_for_user(
     user_id: uuid.UUID, limit: int, offset: int, db: AsyncSession
 ) -> tuple[list[NewsEntryItem], int]:
-    subscribed_sources = await select_user_news_sources(user_id, db)
-    source_ids = [source.id for source in subscribed_sources]
+    selected_tags = await select_user_tags(user_id, db)
+    tag_ids = [tag.id for tag in selected_tags]
 
-    total = await count_news_entries_by_source_ids(source_ids, db)
-    items = await select_news_entries_by_source_ids(source_ids, limit, offset, db)
+    total = await count_news_entries_by_tag_ids(tag_ids, db)
+    items = await select_news_entries_by_tag_ids(tag_ids, limit, offset, db)
 
     return items, total
