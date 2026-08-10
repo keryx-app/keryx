@@ -61,6 +61,7 @@ export const useTopicsButton = () => {
       })
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [QueryKeys.News] })
       queryClient.invalidateQueries({ queryKey: [QueryKeys.UserTags] })
       setOpen(false)
     },
