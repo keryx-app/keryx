@@ -40,6 +40,14 @@ import {
   operationServerMap,
 } from './base'
 
+export interface ApiRoutersAdminSchemasTagOut {
+  id: string
+  title: string
+  category_id: string
+}
+export interface ApiRoutersAdminSchemasTagsOut {
+  tags: Array<ApiRoutersAdminSchemasTagOut>
+}
 export interface ApiRoutersNewsSchemasNewsSourceOut {
   id: string
   name: string
@@ -54,8 +62,19 @@ export interface ApiRoutersNewsSourcesSchemasNewsSourceOut {
 export interface ApiRoutersNewsSourcesSchemasNewsSourcesOut {
   news_sources: Array<ApiRoutersNewsSourcesSchemasNewsSourceOut>
 }
+export interface ApiRoutersTagsSchemasTagOut {
+  id: string
+  title: string
+  category: TagCategoryOut
+}
+export interface ApiRoutersTagsSchemasTagsOut {
+  tags: Array<ApiRoutersTagsSchemasTagOut>
+}
 export interface ApiRoutersUsersMeSchemasNewsSourcesOut {
   news_sources: Array<ApiRoutersNewsSourcesSchemasNewsSourceOut>
+}
+export interface ApiRoutersUsersMeSchemasTagsOut {
+  tags: Array<ApiRoutersTagsSchemasTagOut>
 }
 export interface BodyForgotPassword {
   email: string
@@ -134,17 +153,12 @@ export interface TagCategoryOut {
   id: string
   name: string
 }
+export interface TagIdsIn {
+  tag_ids: Array<string>
+}
 export interface TagIn {
   title: string
   category_id: string
-}
-export interface TagOut {
-  id: string
-  title: string
-  category_id: string
-}
-export interface TagsOut {
-  tags: Array<TagOut>
 }
 export interface UserCreate {
   email: string
@@ -934,7 +948,10 @@ export const AdminApiFp = function (configuration?: Configuration) {
       tagIn: TagIn,
       options?: RawAxiosRequestConfig,
     ): Promise<
-      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<TagOut>
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<ApiRoutersAdminSchemasTagOut>
     > {
       const localVarAxiosArgs = await localVarAxiosParamCreator.adminCreateTag(
         tagIn,
@@ -1056,7 +1073,10 @@ export const AdminApiFp = function (configuration?: Configuration) {
       tagId: string,
       options?: RawAxiosRequestConfig,
     ): Promise<
-      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<TagOut>
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<ApiRoutersAdminSchemasTagOut>
     > {
       const localVarAxiosArgs = await localVarAxiosParamCreator.adminGetTag(
         tagId,
@@ -1173,7 +1193,10 @@ export const AdminApiFp = function (configuration?: Configuration) {
     async adminListTags(
       options?: RawAxiosRequestConfig,
     ): Promise<
-      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<TagsOut>
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<ApiRoutersAdminSchemasTagsOut>
     > {
       const localVarAxiosArgs =
         await localVarAxiosParamCreator.adminListTags(options)
@@ -1203,7 +1226,10 @@ export const AdminApiFp = function (configuration?: Configuration) {
       tagIn: TagIn,
       options?: RawAxiosRequestConfig,
     ): Promise<
-      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<TagOut>
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<ApiRoutersAdminSchemasTagOut>
     > {
       const localVarAxiosArgs = await localVarAxiosParamCreator.adminUpdateTag(
         tagId,
@@ -1334,7 +1360,7 @@ export const AdminApiFactory = function (
     adminCreateTag(
       tagIn: TagIn,
       options?: RawAxiosRequestConfig,
-    ): AxiosPromise<TagOut> {
+    ): AxiosPromise<ApiRoutersAdminSchemasTagOut> {
       return localVarFp
         .adminCreateTag(tagIn, options)
         .then((request) => request(axios, basePath))
@@ -1394,7 +1420,7 @@ export const AdminApiFactory = function (
     adminGetTag(
       tagId: string,
       options?: RawAxiosRequestConfig,
-    ): AxiosPromise<TagOut> {
+    ): AxiosPromise<ApiRoutersAdminSchemasTagOut> {
       return localVarFp
         .adminGetTag(tagId, options)
         .then((request) => request(axios, basePath))
@@ -1446,7 +1472,9 @@ export const AdminApiFactory = function (
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    adminListTags(options?: RawAxiosRequestConfig): AxiosPromise<TagsOut> {
+    adminListTags(
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<ApiRoutersAdminSchemasTagsOut> {
       return localVarFp
         .adminListTags(options)
         .then((request) => request(axios, basePath))
@@ -1463,7 +1491,7 @@ export const AdminApiFactory = function (
       tagId: string,
       tagIn: TagIn,
       options?: RawAxiosRequestConfig,
-    ): AxiosPromise<TagOut> {
+    ): AxiosPromise<ApiRoutersAdminSchemasTagOut> {
       return localVarFp
         .adminUpdateTag(tagId, tagIn, options)
         .then((request) => request(axios, basePath))
@@ -3296,6 +3324,137 @@ export class NewsSourcesApi extends BaseAPI {
 }
 
 /**
+ * TagsApi - axios parameter creator
+ */
+export const TagsApiAxiosParamCreator = function (
+  configuration?: Configuration,
+) {
+  return {
+    /**
+     *
+     * @summary Get Tags
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    listTags: async (
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/tags`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+  }
+}
+
+/**
+ * TagsApi - functional programming interface
+ */
+export const TagsApiFp = function (configuration?: Configuration) {
+  const localVarAxiosParamCreator = TagsApiAxiosParamCreator(configuration)
+  return {
+    /**
+     *
+     * @summary Get Tags
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async listTags(
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<ApiRoutersTagsSchemasTagsOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.listTags(options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['TagsApi.listTags']?.[localVarOperationServerIndex]
+          ?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+  }
+}
+
+/**
+ * TagsApi - factory interface
+ */
+export const TagsApiFactory = function (
+  configuration?: Configuration,
+  basePath?: string,
+  axios?: AxiosInstance,
+) {
+  const localVarFp = TagsApiFp(configuration)
+  return {
+    /**
+     *
+     * @summary Get Tags
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    listTags(
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<ApiRoutersTagsSchemasTagsOut> {
+      return localVarFp
+        .listTags(options)
+        .then((request) => request(axios, basePath))
+    },
+  }
+}
+
+/**
+ * TagsApi - object-oriented interface
+ */
+export class TagsApi extends BaseAPI {
+  /**
+   *
+   * @summary Get Tags
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public listTags(options?: RawAxiosRequestConfig) {
+    return TagsApiFp(this.configuration)
+      .listTags(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+}
+
+/**
  * UsersApi - axios parameter creator
  */
 export const UsersApiAxiosParamCreator = function (
@@ -3490,6 +3649,49 @@ export const UsersApiAxiosParamCreator = function (
     },
     /**
      *
+     * @summary Get Selected Tags
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    listMyTags: async (
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/users/me/tags`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
      * @summary Users:Patch Current User
      * @param {UserUpdate} userUpdate
      * @param {*} [options] Override http request option.
@@ -3589,6 +3791,59 @@ export const UsersApiAxiosParamCreator = function (
       }
       localVarRequestOptions.data = serializeDataIfNeeded(
         newsSourceIdsIn,
+        localVarRequestOptions,
+        configuration,
+      )
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
+     * @summary Update Selected Tags
+     * @param {TagIdsIn} tagIdsIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    updateMyTags: async (
+      tagIdsIn: TagIdsIn,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'tagIdsIn' is not null or undefined
+      assertParamExists('updateMyTags', 'tagIdsIn', tagIdsIn)
+      const localVarPath = `/users/me/tags`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'PUT',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Content-Type'] = 'application/json'
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+      localVarRequestOptions.data = serializeDataIfNeeded(
+        tagIdsIn,
         localVarRequestOptions,
         configuration,
       )
@@ -3783,6 +4038,35 @@ export const UsersApiFp = function (configuration?: Configuration) {
     },
     /**
      *
+     * @summary Get Selected Tags
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async listMyTags(
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<ApiRoutersUsersMeSchemasTagsOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.listMyTags(options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['UsersApi.listMyTags']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
      * @summary Users:Patch Current User
      * @param {UserUpdate} userUpdate
      * @param {*} [options] Override http request option.
@@ -3833,6 +4117,39 @@ export const UsersApiFp = function (configuration?: Configuration) {
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
         operationServerMap['UsersApi.updateMyNewsSources']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
+     * @summary Update Selected Tags
+     * @param {TagIdsIn} tagIdsIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async updateMyTags(
+      tagIdsIn: TagIdsIn,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<ApiRoutersUsersMeSchemasTagsOut>
+    > {
+      const localVarAxiosArgs = await localVarAxiosParamCreator.updateMyTags(
+        tagIdsIn,
+        options,
+      )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['UsersApi.updateMyTags']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -3945,6 +4262,19 @@ export const UsersApiFactory = function (
     },
     /**
      *
+     * @summary Get Selected Tags
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    listMyTags(
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<ApiRoutersUsersMeSchemasTagsOut> {
+      return localVarFp
+        .listMyTags(options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
      * @summary Users:Patch Current User
      * @param {UserUpdate} userUpdate
      * @param {*} [options] Override http request option.
@@ -3971,6 +4301,21 @@ export const UsersApiFactory = function (
     ): AxiosPromise<ApiRoutersUsersMeSchemasNewsSourcesOut> {
       return localVarFp
         .updateMyNewsSources(newsSourceIdsIn, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
+     * @summary Update Selected Tags
+     * @param {TagIdsIn} tagIdsIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    updateMyTags(
+      tagIdsIn: TagIdsIn,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<ApiRoutersUsersMeSchemasTagsOut> {
+      return localVarFp
+        .updateMyTags(tagIdsIn, options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -4049,6 +4394,18 @@ export class UsersApi extends BaseAPI {
 
   /**
    *
+   * @summary Get Selected Tags
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public listMyTags(options?: RawAxiosRequestConfig) {
+    return UsersApiFp(this.configuration)
+      .listMyTags(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
    * @summary Users:Patch Current User
    * @param {UserUpdate} userUpdate
    * @param {*} [options] Override http request option.
@@ -4076,6 +4433,19 @@ export class UsersApi extends BaseAPI {
   ) {
     return UsersApiFp(this.configuration)
       .updateMyNewsSources(newsSourceIdsIn, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
+   * @summary Update Selected Tags
+   * @param {TagIdsIn} tagIdsIn
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public updateMyTags(tagIdsIn: TagIdsIn, options?: RawAxiosRequestConfig) {
+    return UsersApiFp(this.configuration)
+      .updateMyTags(tagIdsIn, options)
       .then((request) => request(this.axios, this.basePath))
   }
 
