@@ -5,8 +5,7 @@ tests/integration/conftest.py and tests/integration/api/conftest.py for the
 `authenticated_user` fixture) -- no mocking -- since the behavior under test
 is the request/response wiring, the authentication requirement, and the
 filtering/ordering/pagination behavior that spans the router, service, and
-crud layers down to the real `news_entries` and `selected_news_sources`
-tables.
+crud layers down to the real `news_entries` and `selected_tags` tables.
 """
 
 import httpx
@@ -20,7 +19,7 @@ from api.crud.news import (
     select_news_entry_ids_by_external_ids,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
-from api.crud.users import select_news_sources_by_ids, update_user_news_sources
+from api.crud.users import select_tags_by_ids, update_user_tags
 from api.main import app
 from infrastructure.models.news import FeedType
 
@@ -35,7 +34,7 @@ async def get_news(params: dict | None = None) -> httpx.Response:
 
 @pytest.fixture
 async def reuters_source(db_session):
-    """A persisted `NewsSource` a test can subscribe the `authenticated_user` to."""
+    """A persisted `NewsSource` a test can create news entries under."""
     return await insert_news_source(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
@@ -43,11 +42,29 @@ async def reuters_source(db_session):
 
 @pytest.fixture
 async def ap_source(db_session):
-    """A second persisted `NewsSource`, distinct from `reuters_source`, so tests
-    can assert that entries from a source the user hasn't selected are excluded."""
+    """A second persisted `NewsSource`, distinct from `reuters_source`, so a
+    test can assert that a tagged entry is included regardless of which
+    source it belongs to -- the endpoint no longer filters by source."""
     return await insert_news_source(
         "AP", "https://example.com/ap.xml", FeedType.RSS, db_session
     )
+
+
+@pytest.fixture
+async def football_tag(db_session):
+    """A persisted `Tag` (under a "Sports" category) a test can subscribe the
+    `authenticated_user` to."""
+    category = await insert_tag_category("Sports", db_session)
+    return await insert_tag("Football", category.id, db_session)
+
+
+@pytest.fixture
+async def ai_tag(db_session):
+    """A second persisted `Tag` (under a "Technology" category), distinct
+    from `football_tag`, so tests can assert that entries tagged with a tag
+    the user hasn't selected are excluded."""
+    category = await insert_tag_category("Technology", db_session)
+    return await insert_tag("AI", category.id, db_session)
 
 
 @pytest.fixture
@@ -74,15 +91,29 @@ def create_news_entry(db_session):
 
 
 @pytest.fixture
-def subscribe(db_session, authenticated_user):
-    """Factory fixture for subscribing `authenticated_user` to a set of
-    news sources, since each test needs a different combination of sources."""
+def tag_news_entry(db_session):
+    """Factory fixture for assigning a tag to a persisted news entry, looked
+    up by the `external_id` it was created with."""
 
-    async def _subscribe(source_ids: list[str]) -> None:
-        news_sources = await select_news_sources_by_ids(source_ids, db_session)
-        await update_user_news_sources(authenticated_user.id, news_sources, db_session)
+    async def _tag_news_entry(external_id: str, tag_id: str) -> None:
+        [entry_id] = await select_news_entry_ids_by_external_ids(
+            [external_id], db_session
+        )
+        await set_news_entry_tag(entry_id, tag_id, db_session)
 
-    return _subscribe
+    return _tag_news_entry
+
+
+@pytest.fixture
+def subscribe_tags(db_session, authenticated_user):
+    """Factory fixture for subscribing `authenticated_user` to a set of tags,
+    since each test needs a different combination of tags."""
+
+    async def _subscribe_tags(tag_ids: list[str]) -> None:
+        tags = await select_tags_by_ids(tag_ids, db_session)
+        await update_user_tags(authenticated_user.id, tags, db_session)
+
+    return _subscribe_tags
 
 
 async def test_get_news_returns_401_when_unauthenticated():
@@ -91,10 +122,15 @@ async def test_get_news_returns_401_when_unauthenticated():
     assert response.status_code == 401
 
 
-async def test_get_news_returns_empty_page_when_user_has_no_selected_sources(
-    authenticated_user, reuters_source, create_news_entry
+async def test_get_news_returns_empty_page_when_user_has_no_selected_tags(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    football_tag,
 ):
     await create_news_entry(reuters_source.id, "ext-1")
+    await tag_news_entry("ext-1", football_tag.id)
 
     response = await get_news()
 
@@ -104,11 +140,31 @@ async def test_get_news_returns_empty_page_when_user_has_no_selected_sources(
     assert body["pagination"] == {"total": 0, "limit": 20, "offset": 0}
 
 
+async def test_get_news_excludes_untagged_entries_even_when_user_has_selected_tags(
+    authenticated_user, reuters_source, create_news_entry, subscribe_tags, football_tag
+):
+    await create_news_entry(reuters_source.id, "ext-untagged")
+    await subscribe_tags([football_tag.id])
+
+    response = await get_news()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["items"] == []
+    assert body["pagination"]["total"] == 0
+
+
 async def test_get_news_includes_nested_news_source_without_feed_url_or_feed_type(
-    authenticated_user, reuters_source, create_news_entry, subscribe
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    subscribe_tags,
+    football_tag,
 ):
     await create_news_entry(reuters_source.id, "ext-reuters")
-    await subscribe([reuters_source.id])
+    await tag_news_entry("ext-reuters", football_tag.id)
+    await subscribe_tags([football_tag.id])
 
     response = await get_news()
 
@@ -121,76 +177,106 @@ async def test_get_news_includes_nested_news_source_without_feed_url_or_feed_typ
 
 
 async def test_get_news_includes_tag_and_category_when_entry_is_tagged(
-    authenticated_user, reuters_source, create_news_entry, subscribe, db_session
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    subscribe_tags,
+    football_tag,
 ):
     await create_news_entry(reuters_source.id, "ext-reuters")
-    await subscribe([reuters_source.id])
-    category = await insert_tag_category("Sports", db_session)
-    tag = await insert_tag("Football", category.id, db_session)
-    [entry_id] = await select_news_entry_ids_by_external_ids(
-        ["ext-reuters"], db_session
-    )
-    await set_news_entry_tag(entry_id, tag.id, db_session)
+    await tag_news_entry("ext-reuters", football_tag.id)
+    await subscribe_tags([football_tag.id])
 
     response = await get_news()
 
     assert response.status_code == 200
     [item] = response.json()["items"]
     assert item["tag"] == {
-        "id": tag.id,
+        "id": football_tag.id,
         "title": "Football",
-        "category": {"id": category.id, "name": "Sports"},
+        "category": {"id": football_tag.category_id, "name": "Sports"},
     }
 
 
-async def test_get_news_returns_null_tag_when_entry_is_untagged(
-    authenticated_user, reuters_source, create_news_entry, subscribe
+async def test_get_news_excludes_entries_with_unselected_tags(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    subscribe_tags,
+    football_tag,
+    ai_tag,
 ):
-    await create_news_entry(reuters_source.id, "ext-reuters")
-    await subscribe([reuters_source.id])
-
-    response = await get_news()
-
-    assert response.status_code == 200
-    [item] = response.json()["items"]
-    assert item["tag"] is None
-
-
-async def test_get_news_excludes_entries_from_unselected_sources(
-    authenticated_user, reuters_source, ap_source, create_news_entry, subscribe
-):
-    await create_news_entry(reuters_source.id, "ext-reuters")
-    await create_news_entry(ap_source.id, "ext-ap")
-    await subscribe([reuters_source.id])
+    await create_news_entry(reuters_source.id, "ext-football")
+    await create_news_entry(reuters_source.id, "ext-ai")
+    await tag_news_entry("ext-football", football_tag.id)
+    await tag_news_entry("ext-ai", ai_tag.id)
+    await subscribe_tags([football_tag.id])
 
     response = await get_news()
 
     assert response.status_code == 200
     body = response.json()
-    assert [item["external_id"] for item in body["items"]] == ["ext-reuters"]
+    assert [item["external_id"] for item in body["items"]] == ["ext-football"]
     assert body["pagination"]["total"] == 1
 
 
-async def test_get_news_includes_entries_from_all_selected_sources(
-    authenticated_user, reuters_source, ap_source, create_news_entry, subscribe
+async def test_get_news_includes_entries_with_any_selected_tag(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    subscribe_tags,
+    football_tag,
+    ai_tag,
 ):
-    await create_news_entry(reuters_source.id, "ext-reuters")
-    await create_news_entry(ap_source.id, "ext-ap")
-    await subscribe([reuters_source.id, ap_source.id])
+    await create_news_entry(reuters_source.id, "ext-football")
+    await create_news_entry(reuters_source.id, "ext-ai")
+    await tag_news_entry("ext-football", football_tag.id)
+    await tag_news_entry("ext-ai", ai_tag.id)
+    await subscribe_tags([football_tag.id, ai_tag.id])
 
     response = await get_news()
 
     assert response.status_code == 200
     body = response.json()
     assert {item["external_id"] for item in body["items"]} == {
-        "ext-reuters",
-        "ext-ap",
+        "ext-football",
+        "ext-ai",
     }
     assert body["pagination"]["total"] == 2
 
 
+async def test_get_news_includes_entries_regardless_of_news_source(
+    authenticated_user,
+    reuters_source,
+    ap_source,
+    create_news_entry,
+    tag_news_entry,
+    subscribe_tags,
+    football_tag,
+):
+    """The endpoint filters by the user's selected tags only -- which news
+    source an entry came from no longer matters, unlike before this change."""
+    await create_news_entry(ap_source.id, "ext-ap")
+    await tag_news_entry("ext-ap", football_tag.id)
+    await subscribe_tags([football_tag.id])
+
+    response = await get_news()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [item["external_id"] for item in body["items"]] == ["ext-ap"]
+
+
 async def test_get_news_orders_items_by_date_descending(
-    authenticated_user, reuters_source, create_news_entry, subscribe
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    subscribe_tags,
+    football_tag,
 ):
     await create_news_entry(
         reuters_source.id, "ext-oldest", pub_date="Mon, 01 Jan 2024 10:00:00 GMT"
@@ -201,7 +287,9 @@ async def test_get_news_orders_items_by_date_descending(
     await create_news_entry(
         reuters_source.id, "ext-middle", pub_date="Tue, 02 Jan 2024 10:00:00 GMT"
     )
-    await subscribe([reuters_source.id])
+    for external_id in ("ext-oldest", "ext-newest", "ext-middle"):
+        await tag_news_entry(external_id, football_tag.id)
+    await subscribe_tags([football_tag.id])
 
     response = await get_news()
 
@@ -215,7 +303,12 @@ async def test_get_news_orders_items_by_date_descending(
 
 
 async def test_get_news_pages_through_results_with_limit_and_offset(
-    authenticated_user, reuters_source, create_news_entry, subscribe
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    subscribe_tags,
+    football_tag,
 ):
     await create_news_entry(
         reuters_source.id, "ext-oldest", pub_date="Mon, 01 Jan 2024 10:00:00 GMT"
@@ -226,7 +319,9 @@ async def test_get_news_pages_through_results_with_limit_and_offset(
     await create_news_entry(
         reuters_source.id, "ext-middle", pub_date="Tue, 02 Jan 2024 10:00:00 GMT"
     )
-    await subscribe([reuters_source.id])
+    for external_id in ("ext-oldest", "ext-newest", "ext-middle"):
+        await tag_news_entry(external_id, football_tag.id)
+    await subscribe_tags([football_tag.id])
 
     response = await get_news(params={"limit": 1, "offset": 1})
 
@@ -237,13 +332,19 @@ async def test_get_news_pages_through_results_with_limit_and_offset(
 
 
 async def test_get_news_total_reflects_full_count_not_page_size(
-    authenticated_user, reuters_source, create_news_entry, subscribe
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    subscribe_tags,
+    football_tag,
 ):
     for i in range(5):
         await create_news_entry(
             reuters_source.id, f"ext-{i}", pub_date=f"2024-01-0{i + 1} 10:00:00+00"
         )
-    await subscribe([reuters_source.id])
+        await tag_news_entry(f"ext-{i}", football_tag.id)
+    await subscribe_tags([football_tag.id])
 
     response = await get_news(params={"limit": 2, "offset": 0})
 
