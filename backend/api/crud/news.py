@@ -146,6 +146,40 @@ async def select_news_entries_by_source_ids(
     return [NewsEntryItem.model_validate(row[0]) for row in result.fetchall()]
 
 
+async def count_news_entries_by_tag_ids(tag_ids: list[str], db: AsyncSession) -> int:
+    if not tag_ids:
+        return 0
+
+    stmt = (
+        select(func.count())
+        .select_from(NewsEntryModel)
+        .where(NewsEntryModel.tags.any(Tag.id.in_(tag_ids)))
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one()
+
+
+async def select_news_entries_by_tag_ids(
+    tag_ids: list[str], limit: int, offset: int, db: AsyncSession
+) -> list[NewsEntryItem]:
+    if not tag_ids:
+        return []
+
+    stmt = (
+        select(NewsEntryModel)
+        .options(
+            selectinload(NewsEntryModel.news_source),
+            selectinload(NewsEntryModel.tags).selectinload(Tag.category),
+        )
+        .where(NewsEntryModel.tags.any(Tag.id.in_(tag_ids)))
+        .order_by(NewsEntryModel.date.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    result = await db.execute(stmt)
+    return [NewsEntryItem.model_validate(row[0]) for row in result.fetchall()]
+
+
 async def select_news_entries_by_ids(
     entry_ids: list[str], db: AsyncSession
 ) -> list[NewsEntryItem]:
