@@ -3,6 +3,7 @@ import logging
 from pydantic import BaseModel
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from infrastructure.models.news import Tag, TagCategory, news_entry_tags
 
@@ -24,6 +25,15 @@ class TagItem(BaseModel):
     id: str
     title: str
     category_id: str
+
+
+class TagWithCategoryItem(BaseModel):
+    class Config:
+        from_attributes = True
+
+    id: str
+    title: str
+    category: TagCategoryItem
 
 
 async def insert_tag_category(name: str, db: AsyncSession) -> TagCategoryItem:
@@ -98,6 +108,12 @@ async def select_tags(db: AsyncSession) -> list[TagItem]:
     q = select(Tag)
     result = await db.execute(q)
     return [TagItem.model_validate(row[0]) for row in result.fetchall()]
+
+
+async def select_tags_with_category(db: AsyncSession) -> list[TagWithCategoryItem]:
+    q = select(Tag).options(selectinload(Tag.category))
+    result = await db.execute(q)
+    return [TagWithCategoryItem.model_validate(row[0]) for row in result.fetchall()]
 
 
 async def select_tag_by_id(tag_id: str, db: AsyncSession) -> TagItem | None:

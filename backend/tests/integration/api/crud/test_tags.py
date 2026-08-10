@@ -13,6 +13,7 @@ from api.crud.news import NewsItem, insert_news_entries
 from api.crud.tags import (
     TagCategoryItem,
     TagItem,
+    TagWithCategoryItem,
     delete_tag,
     delete_tag_category,
     insert_tag,
@@ -24,6 +25,7 @@ from api.crud.tags import (
     select_tag_category_by_name,
     select_tags,
     select_tags_by_category_id,
+    select_tags_with_category,
     set_news_entry_tag,
     update_tag,
     update_tag_category,
@@ -323,3 +325,28 @@ async def test_set_news_entry_tag_replaces_existing_tag(db_session):
     assert [(row.news_entry_id, row.tag_id) for row in rows] == [
         (entry.id, elections.id)
     ]
+
+
+async def test_select_tags_with_category_returns_all_tags_with_category_eager_loaded(
+    db_session,
+):
+    sports = await insert_tag_category("Sports", db_session)
+    politics = await insert_tag_category("Politics", db_session)
+    football = await insert_tag("Football", sports.id, db_session)
+    elections = await insert_tag("Elections", politics.id, db_session)
+
+    tags = await select_tags_with_category(db_session)
+
+    assert all(isinstance(tag, TagWithCategoryItem) for tag in tags)
+    assert {tag.id for tag in tags} == {football.id, elections.id}
+    by_id = {tag.id: tag for tag in tags}
+    assert by_id[football.id].title == "Football"
+    assert by_id[football.id].category == sports
+    assert by_id[elections.id].title == "Elections"
+    assert by_id[elections.id].category == politics
+
+
+async def test_select_tags_with_category_returns_empty_list_when_no_tags_exist(
+    db_session,
+):
+    assert await select_tags_with_category(db_session) == []
