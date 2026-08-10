@@ -16,12 +16,13 @@ database layers below it exercised for real -- no mocking of the DB.
 ## Isolation
 
 `selected_news_sources` (the many-to-many table between `users` and
-`news_sources`) has foreign keys to both `users` and `news_sources`, so it
-must be cleared before either of those tables to avoid violating those
+`news_sources`) and `selected_tags` (the many-to-many table between `users`
+and `tags`) each have foreign keys to both `users` and their other side, so
+they must be cleared before either of those tables to avoid violating those
 constraints. `test_user`'s teardown does this and runs *before* the parent
 `tests/integration/conftest.py` `db_session` fixture's own teardown (which
-clears `news_sources`), since pytest tears fixtures down in the reverse of
-their setup order and `test_user` depends on `db_session`.
+clears `news_sources`/`tags`), since pytest tears fixtures down in the
+reverse of their setup order and `test_user` depends on `db_session`.
 """
 
 import pytest
@@ -31,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies import get_current_user
 from api.main import app
-from infrastructure.models.user import User, selected_news_sources
+from infrastructure.models.user import User, selected_news_sources, selected_tags
 
 _password_helper = PasswordHelper()
 
@@ -59,6 +60,7 @@ async def test_user(db_session: AsyncSession) -> User:
         yield user
     finally:
         await db_session.execute(delete(selected_news_sources))
+        await db_session.execute(delete(selected_tags))
         await db_session.execute(delete(User))
         await db_session.commit()
 
