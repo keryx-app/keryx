@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from api.crud.tags import TagCategoryItem, TagItem
+from api.crud.tags import TagCategoryItem, TagItem, TagWithCategoryItem
 from api.services.tags import (
     DuplicateTagCategoryNameError,
     DuplicateTagTitleError,
@@ -21,6 +21,7 @@ from api.services.tags import (
     get_tag_category,
     list_tag_categories,
     list_tags,
+    list_tags_with_category,
     modify_tag,
     modify_tag_category,
     register_tag,
@@ -36,6 +37,12 @@ def make_category(id_: str, name: str) -> TagCategoryItem:
 
 def make_tag(id_: str, title: str, category_id: str) -> TagItem:
     return TagItem(id=id_, title=title, category_id=category_id)
+
+
+def make_tag_with_category(
+    id_: str, title: str, category: TagCategoryItem
+) -> TagWithCategoryItem:
+    return TagWithCategoryItem(id=id_, title=title, category=category)
 
 
 async def test_list_tag_categories_returns_all_categories():
@@ -242,6 +249,18 @@ async def test_list_tags_returns_all_tags():
         "api.services.tags.select_tags", AsyncMock(return_value=tags)
     ) as mock_select:
         result = await list_tags("db-session")
+
+    assert result == tags
+    mock_select.assert_awaited_once_with("db-session")
+
+
+async def test_list_tags_with_category_returns_all_tags():
+    category = make_category("cat-1", "Sports")
+    tags = [make_tag_with_category("tag-1", "Football", category)]
+    with patch(
+        "api.services.tags.select_tags_with_category", AsyncMock(return_value=tags)
+    ) as mock_select:
+        result = await list_tags_with_category("db-session")
 
     assert result == tags
     mock_select.assert_awaited_once_with("db-session")
