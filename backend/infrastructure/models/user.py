@@ -19,6 +19,13 @@ selected_news_sources = Table(
     Column("user_id", GUID, ForeignKey("users.id"), primary_key=True),
 )
 
+selected_tags = Table(
+    "selected_tags",
+    Base.metadata,
+    Column("tag_id", String(36), ForeignKey("tags.id"), primary_key=True),
+    Column("user_id", GUID, ForeignKey("users.id"), primary_key=True),
+)
+
 
 class User(SQLAlchemyBaseUserTableUUID, Base):
     """Model representing an authenticated user."""
@@ -28,6 +35,7 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
     news_sources = relationship(
         "NewsSource", secondary=selected_news_sources, backref="users"
     )
+    tags = relationship("Tag", secondary=selected_tags, backref="users")
 
 
 class AccessToken(SQLAlchemyBaseAccessTokenTableUUID, Base):
