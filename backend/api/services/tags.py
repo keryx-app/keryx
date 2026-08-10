@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.crud.tags import (
     TagCategoryItem,
     TagItem,
+    TagWithCategoryItem,
     delete_tag,
     delete_tag_category,
     insert_tag,
@@ -16,6 +17,7 @@ from api.crud.tags import (
     select_tag_category_by_name,
     select_tags,
     select_tags_by_category_id,
+    select_tags_with_category,
     update_tag,
     update_tag_category,
 )
@@ -99,6 +101,10 @@ async def remove_tag_category(tag_category_id: str, db: AsyncSession) -> None:
 
 async def list_tags(db: AsyncSession) -> list[TagItem]:
     return await select_tags(db)
+
+
+async def list_tags_with_category(db: AsyncSession) -> list[TagWithCategoryItem]:
+    return await select_tags_with_category(db)
 
 
 async def get_tag(tag_id: str, db: AsyncSession) -> TagItem:
