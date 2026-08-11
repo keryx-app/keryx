@@ -108,5 +108,40 @@
         "name": "ESPN NBA",
         "feed_url": "https://www.espn.com/espn/rss/nba/news",
         "feed_type": "rss"
+    },
+    {
+        "name": "Euronews - World",
+        "feed_url": "https://www.euronews.com/rss?format=mrss&level=theme&name=news",
+        "feed_type": "rss"
+    },
+    {
+        "name": "Euronews - Europe",
+        "feed_url": "https://www.euronews.com/rss?format=mrss&level=vertical&name=my-europe",
+        "feed_type": "rss"
+    },
+    {
+        "name": "Euronews - Culture",
+        "feed_url": "https://www.euronews.com/rss?format=mrss&level=vertical&name=culture",
+        "feed_type": "rss"
+    },
+    {
+        "name": "Euronews - No Comment",
+        "feed_url": "https://www.euronews.com/rss?format=mrss&level=program&name=nocomment",
+        "feed_type": "rss"
+    },
+    {
+        "name": "Euronews - Sport",
+        "feed_url": "https://www.euronews.com/rss?format=mrss&level=theme&name=sport",
+        "feed_type": "rss"
+    },
+    {
+        "name": "Euronews - Travel",
+        "feed_url": "https://www.euronews.com/rss?format=mrss&level=vertical&name=travel",
+        "feed_type": "rss"
+    },
+    {
+        "name": "Euronews - Next",
+        "feed_url": "https://www.euronews.com/rss?format=mrss&level=vertical&name=next",
+        "feed_type": "rss"
     }
 ]
