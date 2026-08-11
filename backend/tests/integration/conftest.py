@@ -34,11 +34,10 @@ settings at module import time.
 `insert_news_entries` and `insert_news_source` call `db.commit()` internally,
 so tests can't rely on an outer rollback-only transaction for isolation the
 way one normally would. Instead, the `db_session` fixture below deletes every
-row from `news_entries`, `selected_news_sources`, `selected_tags`, and
-`news_sources` both before and after each test, so each test starts and ends
-with empty tables regardless of pass/fail/crash. `news_entries`,
-`selected_news_sources`, and `selected_tags` are deleted first since they
-have foreign keys to `news_sources`/`tags`.
+row from `news_entries`, `selected_tags`, and `news_sources` both before and
+after each test, so each test starts and ends with empty tables regardless of
+pass/fail/crash. `news_entries` and `selected_tags` are deleted first since
+they have foreign keys to `news_sources`/`tags`.
 
 ## Running
 
@@ -71,7 +70,7 @@ from infrastructure.models.news import (
     TagCategory,
     news_entry_tags,
 )
-from infrastructure.models.user import selected_news_sources, selected_tags
+from infrastructure.models.user import selected_tags
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -94,17 +93,16 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 async def db_session() -> AsyncSession:
     """A real AsyncSession bound to the live test Postgres instance.
 
-    Clears `news_entry_tags`, `news_entries`, `selected_news_sources`,
-    `selected_tags`, `tags`, `news_sources`, and `tag_categories` before and
-    after the test so tests never see rows left over from a previous run and
-    never leave rows behind for the next one. `news_entry_tags` is cleared
-    first since it has foreign keys to both `news_entries` and `tags`; `tags`
-    is cleared before `tag_categories` since it has a foreign key to it.
+    Clears `news_entry_tags`, `news_entries`, `selected_tags`, `tags`,
+    `news_sources`, and `tag_categories` before and after the test so tests
+    never see rows left over from a previous run and never leave rows behind
+    for the next one. `news_entry_tags` is cleared first since it has foreign
+    keys to both `news_entries` and `tags`; `tags` is cleared before
+    `tag_categories` since it has a foreign key to it.
     """
     async with SessionLocal() as session:
         await session.execute(delete(news_entry_tags))
         await session.execute(delete(NewsEntryModel))
-        await session.execute(delete(selected_news_sources))
         await session.execute(delete(selected_tags))
         await session.execute(delete(Tag))
         await session.execute(delete(NewsSource))
@@ -116,7 +114,6 @@ async def db_session() -> AsyncSession:
             await session.rollback()
             await session.execute(delete(news_entry_tags))
             await session.execute(delete(NewsEntryModel))
-            await session.execute(delete(selected_news_sources))
             await session.execute(delete(selected_tags))
             await session.execute(delete(Tag))
             await session.execute(delete(NewsSource))

@@ -7,18 +7,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from infrastructure.base import Base
 
-selected_news_sources = Table(
-    "selected_news_sources",
-    Base.metadata,
-    Column(
-        "news_source_id",
-        String(36),
-        ForeignKey("news_sources.id"),
-        primary_key=True,
-    ),
-    Column("user_id", GUID, ForeignKey("users.id"), primary_key=True),
-)
-
 selected_tags = Table(
     "selected_tags",
     Base.metadata,
@@ -32,9 +20,6 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
 
     __tablename__ = "users"
 
-    news_sources = relationship(
-        "NewsSource", secondary=selected_news_sources, backref="users"
-    )
     tags = relationship("Tag", secondary=selected_tags, backref="users")
 
 
