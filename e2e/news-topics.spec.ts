@@ -40,9 +40,8 @@ test.describe('news topics', () => {
       page.getByRole('heading', { name: 'Technology' }),
     ).toBeVisible();
 
-    // The seeded admin user starts with no tag selections (only news-source
-    // subscriptions are seeded, see backend/scripts/seed_user.py), so every
-    // switch starts unchecked.
+    // The seeded admin user starts with no tag selections (see
+    // backend/scripts/seed_user.py), so every switch starts unchecked.
     const switches = page.getByRole('switch');
     // The list populates asynchronously after the dialog opens; count()
     // doesn't wait/retry like expect() does, so wait for it to render first.
