@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 from api.crud.news import NewsEntryItem, NewsSourceItem
 from api.crud.tags import TagCategoryItem, TagItem
 from api.services.tagging import (
+    _MAX_ENTRIES_PER_CLASSIFICATION_CALL,
     ArticleTag,
     ClassificationResult,
     classify_and_tag_news_entries,
@@ -244,3 +245,96 @@ async def test_classify_and_tag_news_entries_logs_per_category_totals(caplog):
     assert "Sports: 1" in summary
     assert "Politics: 1" in summary
     assert "untagged: 1" in summary
+
+
+async def test_classify_and_tag_news_entries_splits_large_batches_into_chunks():
+    """A batch larger than the per-call cap must be split into multiple
+    `classify_titles` calls, each no larger than the cap. An unbounded
+    single call risks the LLM's JSON response exceeding its max_tokens
+    budget, which truncates the tool call and fails structured-output
+    validation for the *entire* batch -- this is the bug this test guards
+    against."""
+    entry_count = _MAX_ENTRIES_PER_CLASSIFICATION_CALL + 1
+    entries = [make_entry(f"entry-{i}", f"Title {i}") for i in range(entry_count)]
+    tags = [make_tag("tag-1", "Football", "cat-1")]
+    categories = [make_category("cat-1", "Sports")]
+
+    async def classify_titles_side_effect(chunk_entries, _tags, _category_name_by_id):
+        return ClassificationResult(
+            articles=[
+                ArticleTag(index=i, tag="Football") for i in range(len(chunk_entries))
+            ]
+        )
+
+    entry_ids = [entry.id for entry in entries]
+    with (
+        patch("api.services.tagging.select_tags", AsyncMock(return_value=tags)),
+        patch(
+            "api.services.tagging.select_news_entries_by_ids",
+            AsyncMock(return_value=entries),
+        ),
+        patch(
+            "api.services.tagging.select_tag_categories",
+            AsyncMock(return_value=categories),
+        ),
+        patch(
+            "api.services.tagging.classify_titles",
+            AsyncMock(side_effect=classify_titles_side_effect),
+        ) as mock_classify,
+        patch("api.services.tagging.set_news_entry_tag", AsyncMock()) as mock_set,
+    ):
+        await classify_and_tag_news_entries(entry_ids, "db-session")
+
+    assert mock_classify.await_count == 2
+    call_sizes = [len(call.args[0]) for call in mock_classify.await_args_list]
+    assert call_sizes == [_MAX_ENTRIES_PER_CLASSIFICATION_CALL, 1]
+
+    tagged_entry_ids = {call.args[0] for call in mock_set.await_args_list}
+    assert tagged_entry_ids == set(entry_ids)
+
+
+async def test_classify_and_tag_news_entries_continues_after_a_chunk_fails():
+    """One chunk's `classify_titles` call failing (e.g. the LLM's response
+    was truncated and failed structured-output validation) must not stop
+    other chunks from being classified -- otherwise a single oversized or
+    unlucky batch could leave every other, unrelated entry untagged too."""
+    entry_count = _MAX_ENTRIES_PER_CLASSIFICATION_CALL + 1
+    entries = [make_entry(f"entry-{i}", f"Title {i}") for i in range(entry_count)]
+    tags = [make_tag("tag-1", "Football", "cat-1")]
+    categories = [make_category("cat-1", "Sports")]
+
+    call_count = 0
+
+    async def classify_titles_side_effect(chunk_entries, _tags, _category_name_by_id):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            raise ValueError("simulated validation failure")
+        return ClassificationResult(
+            articles=[
+                ArticleTag(index=i, tag="Football") for i in range(len(chunk_entries))
+            ]
+        )
+
+    entry_ids = [entry.id for entry in entries]
+    with (
+        patch("api.services.tagging.select_tags", AsyncMock(return_value=tags)),
+        patch(
+            "api.services.tagging.select_news_entries_by_ids",
+            AsyncMock(return_value=entries),
+        ),
+        patch(
+            "api.services.tagging.select_tag_categories",
+            AsyncMock(return_value=categories),
+        ),
+        patch(
+            "api.services.tagging.classify_titles",
+            AsyncMock(side_effect=classify_titles_side_effect),
+        ),
+        patch("api.services.tagging.set_news_entry_tag", AsyncMock()) as mock_set,
+    ):
+        await classify_and_tag_news_entries(entry_ids, "db-session")
+
+    # Only the second chunk's single entry got tagged -- the first,
+    # cap-sized chunk was left untagged rather than crashing the whole run.
+    assert mock_set.await_count == 1

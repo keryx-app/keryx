@@ -9,6 +9,7 @@ classification runs as a decoupled background job, not inline with the
 import logging
 from collections import Counter
 from functools import lru_cache
+from itertools import batched
 from typing import Literal
 
 from pydantic import BaseModel
@@ -29,6 +30,20 @@ from api.settings import get_anthropic_settings
 logger = logging.getLogger(__name__)
 
 _MODEL_NAME = "claude-haiku-4-5"
+
+_MAX_ENTRIES_PER_CLASSIFICATION_CALL = 50
+"""Caps how many entries go into a single `classify_titles` call.
+
+`classify_titles` asks the LLM to return one `{index, tag}` object per
+entry as a single tool call, bounded by the model's max_tokens (4096 by
+default, unset here). An unbounded batch -- e.g. the first ingestion run
+across every configured news source -- can require a JSON response too
+large to finish inside that budget; the tool call gets truncated mid-JSON
+and fails Pydantic validation for the *entire* batch, leaving every entry
+in it permanently untagged. 50 entries keeps the expected response (a few
+hundred tokens) comfortably inside the default budget regardless of total
+ingestion volume, and confines a single failed call to just its chunk
+(see `classify_and_tag_news_entries`)."""
 
 _SYSTEM_PROMPT = (
     "You are a news classification assistant. You will be given a list of "
@@ -132,25 +147,40 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
     category_name_by_id = {category.id: category.name for category in categories}
     tags_by_title = {tag.title: tag for tag in tags}
 
-    result = await classify_titles(entries, tags, category_name_by_id)
-
     tagged_by_category: Counter[str] = Counter()
 
-    for article in result.articles:
-        if article.tag is None:
-            continue
-        if not 0 <= article.index < len(entries):
-            logger.warning(
-                "LLM returned out-of-range article index %d; skipping", article.index
+    for chunk in batched(entries, _MAX_ENTRIES_PER_CLASSIFICATION_CALL):
+        chunk = list(chunk)
+        try:
+            result = await classify_titles(chunk, tags, category_name_by_id)
+        except Exception:
+            # Best-effort, same as an unconfident match below: leave this
+            # chunk's entries untagged rather than letting one bad chunk
+            # (oversized response, transient LLM error) take down the rest
+            # of an otherwise-healthy batch.
+            logger.exception(
+                "Classification failed for a batch of %d entries; leaving "
+                "them untagged",
+                len(chunk),
             )
             continue
-        tag = tags_by_title.get(article.tag)
-        if tag is None:
-            logger.warning("LLM returned unknown tag %r; skipping", article.tag)
-            continue
-        entry = entries[article.index]
-        await set_news_entry_tag(entry.id, tag.id, db)
-        tagged_by_category[category_name_by_id[tag.category_id]] += 1
+
+        for article in result.articles:
+            if article.tag is None:
+                continue
+            if not 0 <= article.index < len(chunk):
+                logger.warning(
+                    "LLM returned out-of-range article index %d; skipping",
+                    article.index,
+                )
+                continue
+            tag = tags_by_title.get(article.tag)
+            if tag is None:
+                logger.warning("LLM returned unknown tag %r; skipping", article.tag)
+                continue
+            entry = chunk[article.index]
+            await set_news_entry_tag(entry.id, tag.id, db)
+            tagged_by_category[category_name_by_id[tag.category_id]] += 1
 
     untagged_count = len(entries) - sum(tagged_by_category.values())
     breakdown = ", ".join(
