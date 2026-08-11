@@ -59,9 +59,6 @@ export interface ApiRoutersNewsSourcesSchemasNewsSourceOut {
   feed_type: FeedType
 }
 
-export interface ApiRoutersNewsSourcesSchemasNewsSourcesOut {
-  news_sources: Array<ApiRoutersNewsSourcesSchemasNewsSourceOut>
-}
 export interface ApiRoutersTagsSchemasTagOut {
   id: string
   title: string
@@ -69,9 +66,6 @@ export interface ApiRoutersTagsSchemasTagOut {
 }
 export interface ApiRoutersTagsSchemasTagsOut {
   tags: Array<ApiRoutersTagsSchemasTagOut>
-}
-export interface ApiRoutersUsersMeSchemasNewsSourcesOut {
-  news_sources: Array<ApiRoutersNewsSourcesSchemasNewsSourceOut>
 }
 export interface ApiRoutersUsersMeSchemasTagsOut {
   tags: Array<ApiRoutersTagsSchemasTagOut>
@@ -125,15 +119,15 @@ export interface NewsEntryTagOut {
   title: string
   category: NewsEntryTagCategoryOut
 }
-export interface NewsSourceIdsIn {
-  news_source_ids: Array<string>
-}
 export interface NewsSourceIn {
   name: string
   feed_url: string
   feed_type: FeedType
 }
 
+export interface NewsSourcesOut {
+  news_sources: Array<ApiRoutersNewsSourcesSchemasNewsSourceOut>
+}
 export interface PaginatedNewsOut {
   items: Array<NewsEntryOut>
   pagination: PaginationOut
@@ -1135,10 +1129,7 @@ export const AdminApiFp = function (configuration?: Configuration) {
     async adminListNewsSources(
       options?: RawAxiosRequestConfig,
     ): Promise<
-      (
-        axios?: AxiosInstance,
-        basePath?: string,
-      ) => AxiosPromise<ApiRoutersNewsSourcesSchemasNewsSourcesOut>
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<NewsSourcesOut>
     > {
       const localVarAxiosArgs =
         await localVarAxiosParamCreator.adminListNewsSources(options)
@@ -1448,7 +1439,7 @@ export const AdminApiFactory = function (
      */
     adminListNewsSources(
       options?: RawAxiosRequestConfig,
-    ): AxiosPromise<ApiRoutersNewsSourcesSchemasNewsSourcesOut> {
+    ): AxiosPromise<NewsSourcesOut> {
       return localVarFp
         .adminListNewsSources(options)
         .then((request) => request(axios, basePath))
@@ -3257,10 +3248,7 @@ export const NewsSourcesApiFp = function (configuration?: Configuration) {
     async listNewsSources(
       options?: RawAxiosRequestConfig,
     ): Promise<
-      (
-        axios?: AxiosInstance,
-        basePath?: string,
-      ) => AxiosPromise<ApiRoutersNewsSourcesSchemasNewsSourcesOut>
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<NewsSourcesOut>
     > {
       const localVarAxiosArgs =
         await localVarAxiosParamCreator.listNewsSources(options)
@@ -3298,7 +3286,7 @@ export const NewsSourcesApiFactory = function (
      */
     listNewsSources(
       options?: RawAxiosRequestConfig,
-    ): AxiosPromise<ApiRoutersNewsSourcesSchemasNewsSourcesOut> {
+    ): AxiosPromise<NewsSourcesOut> {
       return localVarFp
         .listNewsSources(options)
         .then((request) => request(axios, basePath))
@@ -3606,49 +3594,6 @@ export const UsersApiAxiosParamCreator = function (
     },
     /**
      *
-     * @summary Get News Sources
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    listMyNewsSources: async (
-      options: RawAxiosRequestConfig = {},
-    ): Promise<RequestArgs> => {
-      const localVarPath = `/users/me/news-sources`
-      // use dummy base URL string because the URL constructor only accepts absolute URLs.
-      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
-      let baseOptions
-      if (configuration) {
-        baseOptions = configuration.baseOptions
-      }
-
-      const localVarRequestOptions = {
-        method: 'GET',
-        ...baseOptions,
-        ...options,
-      }
-      const localVarHeaderParameter = {} as any
-      const localVarQueryParameter = {} as any
-
-      // authentication APIKeyCookie required
-
-      localVarHeaderParameter['Accept'] = 'application/json'
-
-      setSearchParams(localVarUrlObj, localVarQueryParameter)
-      let headersFromBaseOptions =
-        baseOptions && baseOptions.headers ? baseOptions.headers : {}
-      localVarRequestOptions.headers = {
-        ...localVarHeaderParameter,
-        ...headersFromBaseOptions,
-        ...options.headers,
-      }
-
-      return {
-        url: toPathString(localVarUrlObj),
-        options: localVarRequestOptions,
-      }
-    },
-    /**
-     *
      * @summary Get Selected Tags
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -3734,63 +3679,6 @@ export const UsersApiAxiosParamCreator = function (
       }
       localVarRequestOptions.data = serializeDataIfNeeded(
         userUpdate,
-        localVarRequestOptions,
-        configuration,
-      )
-
-      return {
-        url: toPathString(localVarUrlObj),
-        options: localVarRequestOptions,
-      }
-    },
-    /**
-     *
-     * @summary Update News Sources
-     * @param {NewsSourceIdsIn} newsSourceIdsIn
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    updateMyNewsSources: async (
-      newsSourceIdsIn: NewsSourceIdsIn,
-      options: RawAxiosRequestConfig = {},
-    ): Promise<RequestArgs> => {
-      // verify required parameter 'newsSourceIdsIn' is not null or undefined
-      assertParamExists(
-        'updateMyNewsSources',
-        'newsSourceIdsIn',
-        newsSourceIdsIn,
-      )
-      const localVarPath = `/users/me/news-sources`
-      // use dummy base URL string because the URL constructor only accepts absolute URLs.
-      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
-      let baseOptions
-      if (configuration) {
-        baseOptions = configuration.baseOptions
-      }
-
-      const localVarRequestOptions = {
-        method: 'PUT',
-        ...baseOptions,
-        ...options,
-      }
-      const localVarHeaderParameter = {} as any
-      const localVarQueryParameter = {} as any
-
-      // authentication APIKeyCookie required
-
-      localVarHeaderParameter['Content-Type'] = 'application/json'
-      localVarHeaderParameter['Accept'] = 'application/json'
-
-      setSearchParams(localVarUrlObj, localVarQueryParameter)
-      let headersFromBaseOptions =
-        baseOptions && baseOptions.headers ? baseOptions.headers : {}
-      localVarRequestOptions.headers = {
-        ...localVarHeaderParameter,
-        ...headersFromBaseOptions,
-        ...options.headers,
-      }
-      localVarRequestOptions.data = serializeDataIfNeeded(
-        newsSourceIdsIn,
         localVarRequestOptions,
         configuration,
       )
@@ -4009,35 +3897,6 @@ export const UsersApiFp = function (configuration?: Configuration) {
     },
     /**
      *
-     * @summary Get News Sources
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    async listMyNewsSources(
-      options?: RawAxiosRequestConfig,
-    ): Promise<
-      (
-        axios?: AxiosInstance,
-        basePath?: string,
-      ) => AxiosPromise<ApiRoutersUsersMeSchemasNewsSourcesOut>
-    > {
-      const localVarAxiosArgs =
-        await localVarAxiosParamCreator.listMyNewsSources(options)
-      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
-      const localVarOperationServerBasePath =
-        operationServerMap['UsersApi.listMyNewsSources']?.[
-          localVarOperationServerIndex
-        ]?.url
-      return (axios, basePath) =>
-        createRequestFunction(
-          localVarAxiosArgs,
-          globalAxios,
-          BASE_PATH,
-          configuration,
-        )(axios, localVarOperationServerBasePath || basePath)
-    },
-    /**
-     *
      * @summary Get Selected Tags
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -4083,40 +3942,6 @@ export const UsersApiFp = function (configuration?: Configuration) {
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
         operationServerMap['UsersApi.updateCurrentUser']?.[
-          localVarOperationServerIndex
-        ]?.url
-      return (axios, basePath) =>
-        createRequestFunction(
-          localVarAxiosArgs,
-          globalAxios,
-          BASE_PATH,
-          configuration,
-        )(axios, localVarOperationServerBasePath || basePath)
-    },
-    /**
-     *
-     * @summary Update News Sources
-     * @param {NewsSourceIdsIn} newsSourceIdsIn
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    async updateMyNewsSources(
-      newsSourceIdsIn: NewsSourceIdsIn,
-      options?: RawAxiosRequestConfig,
-    ): Promise<
-      (
-        axios?: AxiosInstance,
-        basePath?: string,
-      ) => AxiosPromise<ApiRoutersUsersMeSchemasNewsSourcesOut>
-    > {
-      const localVarAxiosArgs =
-        await localVarAxiosParamCreator.updateMyNewsSources(
-          newsSourceIdsIn,
-          options,
-        )
-      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
-      const localVarOperationServerBasePath =
-        operationServerMap['UsersApi.updateMyNewsSources']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -4249,19 +4074,6 @@ export const UsersApiFactory = function (
     },
     /**
      *
-     * @summary Get News Sources
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    listMyNewsSources(
-      options?: RawAxiosRequestConfig,
-    ): AxiosPromise<ApiRoutersUsersMeSchemasNewsSourcesOut> {
-      return localVarFp
-        .listMyNewsSources(options)
-        .then((request) => request(axios, basePath))
-    },
-    /**
-     *
      * @summary Get Selected Tags
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -4286,21 +4098,6 @@ export const UsersApiFactory = function (
     ): AxiosPromise<UserRead> {
       return localVarFp
         .updateCurrentUser(userUpdate, options)
-        .then((request) => request(axios, basePath))
-    },
-    /**
-     *
-     * @summary Update News Sources
-     * @param {NewsSourceIdsIn} newsSourceIdsIn
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    updateMyNewsSources(
-      newsSourceIdsIn: NewsSourceIdsIn,
-      options?: RawAxiosRequestConfig,
-    ): AxiosPromise<ApiRoutersUsersMeSchemasNewsSourcesOut> {
-      return localVarFp
-        .updateMyNewsSources(newsSourceIdsIn, options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -4382,18 +4179,6 @@ export class UsersApi extends BaseAPI {
 
   /**
    *
-   * @summary Get News Sources
-   * @param {*} [options] Override http request option.
-   * @throws {RequiredError}
-   */
-  public listMyNewsSources(options?: RawAxiosRequestConfig) {
-    return UsersApiFp(this.configuration)
-      .listMyNewsSources(options)
-      .then((request) => request(this.axios, this.basePath))
-  }
-
-  /**
-   *
    * @summary Get Selected Tags
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
@@ -4417,22 +4202,6 @@ export class UsersApi extends BaseAPI {
   ) {
     return UsersApiFp(this.configuration)
       .updateCurrentUser(userUpdate, options)
-      .then((request) => request(this.axios, this.basePath))
-  }
-
-  /**
-   *
-   * @summary Update News Sources
-   * @param {NewsSourceIdsIn} newsSourceIdsIn
-   * @param {*} [options] Override http request option.
-   * @throws {RequiredError}
-   */
-  public updateMyNewsSources(
-    newsSourceIdsIn: NewsSourceIdsIn,
-    options?: RawAxiosRequestConfig,
-  ) {
-    return UsersApiFp(this.configuration)
-      .updateMyNewsSources(newsSourceIdsIn, options)
       .then((request) => request(this.axios, this.basePath))
   }
 
