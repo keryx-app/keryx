@@ -2,7 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { usersApi } from '../api/usersApi'
-import { AUTH_HINT_STORAGE_KEY } from './authHint'
+import { AUTH_HINT_STORAGE_KEY, setAuthHint } from './authHint'
 import { refreshCurrentUser, useCurrentUser } from './useCurrentUser'
 
 vi.mock('../api/usersApi', () => ({
@@ -62,6 +62,23 @@ describe('useCurrentUser', () => {
     await waitFor(() => expect(result.current.isAuthenticated).toBe(true))
     expect(result.current.user).toEqual(user)
     expect(currentUserMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('flips isAuthenticated as soon as refreshCurrentUser runs after the hint changes, without waiting for the request to resolve', async () => {
+    currentUserMock.mockReturnValue(new Promise(() => {}))
+    const { result } = renderHook(() => useCurrentUser())
+    expect(result.current.isAuthenticated).toBe(false)
+
+    // Mimics useLoginForm: write the hint, then trigger every mounted
+    // instance to re-run its effect, without the getCurrentUser() request
+    // ever resolving in this test.
+    setAuthHint(true)
+    currentUserMock.mockReturnValue(new Promise(() => {}))
+    refreshCurrentUser()
+
+    await waitFor(() => expect(result.current.isAuthenticated).toBe(true))
+    expect(result.current.isLoading).toBe(true)
+    expect(result.current.user).toBeNull()
   })
 
   it('starts authenticated when a previous session left an auth hint', () => {

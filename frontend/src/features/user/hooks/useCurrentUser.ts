@@ -36,6 +36,11 @@ export const useCurrentUser = () => {
   useEffect(() => {
     let isMounted = true
     setIsLoading(true)
+    // Re-read the hint on every effect run (not just initial mount) so an
+    // already-mounted instance (e.g. the root layout's UserMenu) picks up a
+    // hint just written by setAuthHint() in the same tick refreshCurrentUser()
+    // was called, instead of waiting for this request to resolve.
+    setIsAuthenticated(getAuthHint())
 
     usersApi
       .getCurrentUser()
