@@ -23,22 +23,49 @@ describe('NewsList', () => {
     vi.useRealTimers()
   })
 
-  it('renders a loading message while news are being fetched', () => {
+  it('renders a loading message and spinner while news are being fetched for the first time', () => {
     useUserNewsMock.mockReturnValue({
       news: [],
       isLoading: true,
+      isFetching: true,
       isError: false,
     })
 
     render(<NewsList />)
 
     expect(screen.getByText('Loading news…')).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
+  })
+
+  it('renders the loading message while a cached list is being refetched after invalidation', () => {
+    useUserNewsMock.mockReturnValue({
+      news: [
+        {
+          id: '1',
+          title: 'Breaking news',
+          url: 'https://example.com/1',
+          date: NOW.toISOString(),
+          external_id: null,
+          news_source: { id: 's1', name: 'Reuters' },
+          tag: null,
+        },
+      ],
+      isLoading: false,
+      isFetching: true,
+      isError: false,
+    })
+
+    render(<NewsList />)
+
+    expect(screen.getByText('Loading news…')).toBeInTheDocument()
+    expect(screen.queryByText('Breaking news')).not.toBeInTheDocument()
   })
 
   it('renders an error message when the request fails', () => {
     useUserNewsMock.mockReturnValue({
       news: [],
       isLoading: false,
+      isFetching: false,
       isError: true,
     })
 
@@ -51,6 +78,7 @@ describe('NewsList', () => {
     useUserNewsMock.mockReturnValue({
       news: [],
       isLoading: false,
+      isFetching: false,
       isError: false,
     })
 
@@ -73,6 +101,7 @@ describe('NewsList', () => {
         },
       ],
       isLoading: false,
+      isFetching: false,
       isError: false,
     })
 
@@ -105,6 +134,7 @@ describe('NewsList', () => {
         },
       ],
       isLoading: false,
+      isFetching: false,
       isError: false,
     })
 
@@ -139,6 +169,7 @@ describe('NewsList', () => {
         },
       ],
       isLoading: false,
+      isFetching: false,
       isError: false,
     })
 

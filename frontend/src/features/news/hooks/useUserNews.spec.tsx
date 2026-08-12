@@ -74,4 +74,51 @@ describe('useUserNews', () => {
     expect(result.current.news).toEqual([])
     expect(result.current.isError).toBe(true)
   })
+
+  it('reports isFetching while a refetch is in flight after invalidation, without flagging isLoading', async () => {
+    const items = [
+      {
+        id: '1',
+        title: 'Breaking news',
+        url: 'https://example.com/1',
+        date: '2026-07-30T00:00:00Z',
+        external_id: null,
+        news_source: { id: 's1', name: 'Example Source' },
+        tag: null,
+      },
+    ]
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getNewsMock.mockResolvedValueOnce({
+      data: { items, pagination: { total: 1, limit: 10, offset: 0 } },
+    })
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    )
+
+    const { result } = renderHook(() => useUserNews(), { wrapper })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.isFetching).toBe(false)
+
+    type ListNewsResult = Awaited<ReturnType<typeof getNewsMock>>
+    let resolveRefetch!: (value: ListNewsResult) => void
+    getNewsMock.mockReturnValueOnce(
+      new Promise<ListNewsResult>((resolve) => {
+        resolveRefetch = resolve
+      }),
+    )
+    queryClient.invalidateQueries({ queryKey: ['news'] })
+
+    await waitFor(() => expect(result.current.isFetching).toBe(true))
+    expect(result.current.isLoading).toBe(false)
+
+    // @ts-expect-error only the fields the hook reads are relevant here
+    resolveRefetch({
+      data: { items, pagination: { total: 1, limit: 10, offset: 0 } },
+    })
+    await waitFor(() => expect(result.current.isFetching).toBe(false))
+  })
 })

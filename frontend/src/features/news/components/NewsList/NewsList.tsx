@@ -1,10 +1,12 @@
+import { LoadingIndicator } from '@/components/LoadingIndicator'
+
 import { useUserNews } from '../../hooks/useUserNews'
 import { formatRelativeTime } from './utils'
 
 export const NewsList = () => {
-  const { news, isLoading, isError } = useUserNews()
+  const { news, isLoading, isFetching, isError } = useUserNews()
 
-  if (isLoading) return <p>Loading news…</p>
+  if (isLoading || isFetching) return <LoadingIndicator label="Loading news…" />
 
   if (isError) return <p>Failed to load news.</p>
 
