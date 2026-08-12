@@ -5,6 +5,7 @@ import type * as ReactRouter from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { authApi } from '../../api/authApi'
+import { AUTH_HINT_STORAGE_KEY } from '../../hooks/authHint'
 import { refreshCurrentUser, useCurrentUser } from '../../hooks/useCurrentUser'
 import { UserMenu } from '.'
 
@@ -42,6 +43,7 @@ describe('UserMenu', () => {
     logoutMock.mockReset()
     navigateMock.mockReset()
     refreshCurrentUserMock.mockReset()
+    localStorage.clear()
   })
 
   it('renders sign in and register links when logged out', () => {
@@ -83,16 +85,32 @@ describe('UserMenu', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('renders nothing while the auth check is in flight', () => {
+  it('renders sign in and register links while loading, if there is no auth hint yet', () => {
     currentUserMock.mockReturnValue({
       user: null,
       isLoading: true,
       isAuthenticated: false,
     })
 
-    const { container } = render(<UserMenu />)
+    render(<UserMenu />)
 
-    expect(container).toBeEmptyDOMElement()
+    expect(screen.getByRole('link', { name: 'Sign In' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Register' })).toBeInTheDocument()
+  })
+
+  it('renders the logged-in buttons while loading, when the auth hint says the user was signed in', () => {
+    currentUserMock.mockReturnValue({
+      user: null,
+      isLoading: true,
+      isAuthenticated: true,
+    })
+
+    render(<UserMenu />)
+
+    expect(
+      screen.getByRole('link', { name: 'Open your feed' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument()
   })
 
   it('logs out and redirects to / when the logout button is clicked', async () => {
@@ -112,5 +130,23 @@ describe('UserMenu', () => {
     expect(logoutMock).toHaveBeenCalled()
     expect(refreshCurrentUserMock).toHaveBeenCalled()
     expect(navigateMock).toHaveBeenCalledWith({ to: '/' })
+  })
+
+  it('clears the auth hint before refreshing the current user on logout', async () => {
+    localStorage.setItem(AUTH_HINT_STORAGE_KEY, 'true')
+    currentUserMock.mockReturnValue({
+      user: { id: '1', email: 'jane@example.com' },
+      isLoading: false,
+      isAuthenticated: true,
+    })
+    logoutMock.mockResolvedValueOnce(
+      // @ts-expect-error only the resolution matters here
+      { data: {} },
+    )
+
+    render(<UserMenu />)
+    await userEvent.click(screen.getByRole('button', { name: 'Logout' }))
+
+    expect(localStorage.getItem(AUTH_HINT_STORAGE_KEY)).toBeNull()
   })
 })
