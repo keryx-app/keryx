@@ -4,6 +4,7 @@ import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import axios from 'axios'
 
 import { authApi } from '../../api/authApi'
+import { setAuthHint } from '../../hooks/authHint'
 import { refreshCurrentUser } from '../../hooks/useCurrentUser'
 
 const routeApi = getRouteApi('/auth/login')
@@ -36,6 +37,7 @@ export const useLoginForm = () => {
 
       try {
         await authApi.login(value.email, value.password)
+        setAuthHint(true)
         refreshCurrentUser()
         await navigate({ to: next ?? '/' })
       } catch (err) {

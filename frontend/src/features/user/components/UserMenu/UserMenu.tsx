@@ -6,9 +6,7 @@ import { Button } from '@/components/ui/button'
 import { useUserMenu } from './useUserMenu'
 
 export const UserMenu = () => {
-  const { user, isLoading, isAuthenticated, logout } = useUserMenu()
-
-  if (isLoading) return null
+  const { user, isAuthenticated, logout } = useUserMenu()
 
   if (isAuthenticated) {
     return (

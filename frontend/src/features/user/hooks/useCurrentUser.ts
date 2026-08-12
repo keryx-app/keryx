@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { UserRead } from '@/api/openapi'
 
 import { usersApi } from '../api/usersApi'
+import { getAuthHint, setAuthHint } from './authHint'
 
 let version = 0
 const listeners = new Set<() => void>()
@@ -27,19 +28,39 @@ export const refreshCurrentUser = () => {
 export const useCurrentUser = () => {
   const currentVersion = useSyncExternalStore(subscribe, getVersion, getVersion)
   const [user, setUser] = useState<UserRead | null>(null)
+  // Seeded from the last confirmed auth state so consumers like the navbar
+  // can render the right buttons before this request resolves.
+  const [isAuthenticated, setIsAuthenticated] = useState(getAuthHint)
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
     let isMounted = true
     setIsLoading(true)
+    // Re-read the hint on every effect run (not just initial mount) so an
+    // already-mounted instance (e.g. the root layout's UserMenu) picks up a
+    // hint just written by setAuthHint() in the same tick refreshCurrentUser()
+    // was called, instead of waiting for this request to resolve.
+    setIsAuthenticated(getAuthHint())
 
     usersApi
       .getCurrentUser()
       .then((response) => {
-        if (isMounted) setUser(response.data)
+        if (!isMounted) return
+        const userData = response.data as UserRead | null
+        setUser(userData)
+        if (userData != null) {
+          setIsAuthenticated(true)
+          setAuthHint(true)
+        } else {
+          setIsAuthenticated(false)
+          setAuthHint(false)
+        }
       })
       .catch(() => {
-        if (isMounted) setUser(null)
+        if (!isMounted) return
+        setUser(null)
+        setIsAuthenticated(false)
+        setAuthHint(false)
       })
       .finally(() => {
         if (isMounted) setIsLoading(false)
@@ -50,5 +71,5 @@ export const useCurrentUser = () => {
     }
   }, [currentVersion])
 
-  return { user, isLoading, isAuthenticated: user !== null }
+  return { user, isLoading, isAuthenticated }
 }

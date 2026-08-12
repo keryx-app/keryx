@@ -4,6 +4,7 @@ import type * as ReactRouter from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { authApi } from '../../api/authApi'
+import { AUTH_HINT_STORAGE_KEY } from '../../hooks/authHint'
 import { LoginForm } from './LoginForm'
 
 const { navigateMock, useSearchMock } = vi.hoisted(() => ({
@@ -37,6 +38,7 @@ describe('LoginForm', () => {
     loginMock.mockReset()
     navigateMock.mockReset()
     useSearchMock.mockReturnValue({ next: undefined })
+    localStorage.clear()
   })
 
   it('renders email and password fields', () => {
@@ -141,5 +143,15 @@ describe('LoginForm', () => {
     await userEvent.type(screen.getByLabelText('Password'), '{backspace}')
 
     expect(await screen.findByText('Password is required')).toBeInTheDocument()
+  })
+
+  it('marks the auth hint as authenticated before navigating away', async () => {
+    // @ts-expect-error only the fields the hook reads are relevant here
+    loginMock.mockResolvedValueOnce({ data: {} })
+    render(<LoginForm />)
+
+    await fillAndSubmit('jane@example.com', 'super-secret')
+
+    expect(localStorage.getItem(AUTH_HINT_STORAGE_KEY)).toBe('true')
   })
 })
