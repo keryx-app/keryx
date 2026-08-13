@@ -1,0 +1,126 @@
+"""Seed the database with a fixed set of pre-labelled news entries.
+
+Real news entries only ever arrive via RSS ingestion (`ingest_news_entries`),
+followed by an async LLM classification pass that assigns each entry's tag
+(see `api.services.tagging`). Both are non-deterministic (network-dependent,
+and the classifier can leave entries untagged) and the e2e stack doesn't even
+run the ingestion/classification pipeline (no `inngest`/cron-ingest service
+in the e2e docker-compose profile) -- so without this script, `/news` has
+nothing to show for local dev's or e2e's fixture user to select topics
+against.
+
+This script inserts entries directly (bypassing RSS/HTTP) and labels them
+immediately, so a known topic always yields a known, deterministic set of
+news. It reuses the existing `insert_news_entries` `on_conflict_do_nothing`
+behavior on `external_id`, and re-applies the tag on every run the same way
+`seed_user.py` resets tag selections -- so re-seeding always converges to the
+same state instead of layering stale tags from a previous run.
+"""
+
+import asyncio
+import logging
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
+
+from api.crud.news import (
+    NewsItem,
+    insert_news_entries,
+    select_news_entry_ids_by_external_ids,
+)
+from api.crud.tags import select_tag_by_title, set_news_entry_tag
+from api.database import SessionLocal
+from api.services.news import list_news_sources
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+# tag_title -> (source_name, entry_count). source_name must match an entry in
+# scripts/data/news_sources.json (seeded by seed_news_sources.py, which must
+# run before this script). One tag per tag_categories.json category is
+# seeded so every category has at least one topic with news to show; Football
+# and Cricket (Sports) additionally have deliberate, e2e-relied-upon counts
+# (see e2e/news-topics.spec.ts):
+#  - Football: more than useUserNews.ts's PAGE_SIZE (10), so selecting it
+#    alone spans multiple pages and exercises infinite scroll.
+#  - Cricket: fewer than PAGE_SIZE and clearly separate from Football, so
+#    switching between the two topics produces a visibly different list.
+SEED_NEWS_ENTRIES: dict[str, tuple[str, int]] = {
+    # Sports
+    "Football": ("ESPN Football News", 25),
+    "Cricket": ("BBC Sport", 4),
+    "Motorsport": ("Formula 1 - Latest News", 6),
+    # Politics
+    "US Politics": ("New York Times - Politics", 6),
+    # World
+    "Middle East": ("The Guardian - Middle East", 6),
+    # Business
+    "Markets And Finance": ("Wall Street Journal - Business", 6),
+    # Technology
+    "AI": ("TechCrunch", 8),
+    # Science And Health
+    "Health And Medicine": ("BBC News - World", 5),
+    # Society
+    "Media And Culture": ("Euronews - Culture", 5),
+}
+
+EXTERNAL_ID_PREFIX = "e2e-seed"
+
+
+async def seed_news() -> None:
+    async with SessionLocal() as db:
+        sources = await list_news_sources(db)
+        sources_by_name = {source.name: source for source in sources}
+
+        for tag_title, (source_name, count) in SEED_NEWS_ENTRIES.items():
+            source = sources_by_name.get(source_name)
+            if source is None:
+                logger.warning(
+                    "Skipping seed news for tag %s: unknown news source %s "
+                    "(has seed_news_sources run?)",
+                    tag_title,
+                    source_name,
+                )
+                continue
+
+            tag = await select_tag_by_title(tag_title, db)
+            if tag is None:
+                logger.warning(
+                    "Skipping seed news for tag %s: tag not found (has seed_tags run?)",
+                    tag_title,
+                )
+                continue
+
+            slug = tag_title.lower().replace(" ", "-")
+            news_items = [
+                NewsItem(
+                    title=f"{tag_title} update {n}",
+                    link=f"https://example.com/e2e-seed/{slug}/{n}",
+                    pub_date=format_datetime(datetime.now(UTC) - timedelta(hours=n)),
+                    external_id=f"{EXTERNAL_ID_PREFIX}:{slug}:{n}",
+                )
+                for n in range(1, count + 1)
+            ]
+            external_ids = [item.external_id for item in news_items]
+
+            created = await insert_news_entries(news_items, source.id, db)
+            logger.info(
+                "Seeded %d new news entries for tag %s (%d already existed)",
+                len(created),
+                tag_title,
+                len(news_items) - len(created),
+            )
+
+            entry_ids = await select_news_entry_ids_by_external_ids(external_ids, db)
+            for entry_id in entry_ids:
+                await set_news_entry_tag(entry_id, tag.id, db)
+            logger.info(
+                "Labelled %d news entries with tag %s", len(entry_ids), tag_title
+            )
+
+
+def main() -> None:
+    asyncio.run(seed_news())
+
+
+if __name__ == "__main__":
+    main()
