@@ -21,6 +21,16 @@ const createWrapper = () => {
   )
 }
 
+const buildItem = (id: string) => ({
+  id,
+  title: `Story ${id}`,
+  url: `https://example.com/${id}`,
+  date: '2026-07-30T00:00:00Z',
+  external_id: null,
+  news_source: { id: 's1', name: 'Example Source' },
+  tag: null,
+})
+
 describe('useUserNews', () => {
   beforeEach(() => {
     getNewsMock.mockReset()
@@ -37,18 +47,16 @@ describe('useUserNews', () => {
     expect(result.current.news).toEqual([])
   })
 
-  it('exposes the news items once the request resolves', async () => {
-    const items = [
-      {
-        id: '1',
-        title: 'Breaking news',
-        url: 'https://example.com/1',
-        date: '2026-07-30T00:00:00Z',
-        external_id: null,
-        news_source: { id: 's1', name: 'Example Source' },
-        tag: null,
-      },
-    ]
+  it('requests the first page with a page size of 10', () => {
+    getNewsMock.mockReturnValue(new Promise(() => {}))
+
+    renderHook(() => useUserNews(), { wrapper: createWrapper() })
+
+    expect(getNewsMock).toHaveBeenCalledWith(10, 0)
+  })
+
+  it('exposes the first page of news once the request resolves', async () => {
+    const items = [buildItem('1')]
     // @ts-expect-error only the fields the hook reads are relevant here
     getNewsMock.mockResolvedValueOnce({
       data: { items, pagination: { total: 1, limit: 10, offset: 0 } },
@@ -61,6 +69,7 @@ describe('useUserNews', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false))
     expect(result.current.news).toEqual(items)
     expect(result.current.isError).toBe(false)
+    expect(result.current.hasNextPage).toBe(false)
   })
 
   it('reports an error when the request fails', async () => {
@@ -75,18 +84,90 @@ describe('useUserNews', () => {
     expect(result.current.isError).toBe(true)
   })
 
-  it('reports isFetching while a refetch is in flight after invalidation, without flagging isLoading', async () => {
-    const items = [
-      {
-        id: '1',
-        title: 'Breaking news',
-        url: 'https://example.com/1',
-        date: '2026-07-30T00:00:00Z',
-        external_id: null,
-        news_source: { id: 's1', name: 'Example Source' },
-        tag: null,
+  it('exposes hasNextPage when more items remain beyond the loaded page', async () => {
+    const items = Array.from({ length: 10 }, (_, i) => buildItem(String(i)))
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getNewsMock.mockResolvedValueOnce({
+      data: { items, pagination: { total: 25, limit: 10, offset: 0 } },
+    })
+
+    const { result } = renderHook(() => useUserNews(), {
+      wrapper: createWrapper(),
+    })
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.hasNextPage).toBe(true)
+  })
+
+  it('fetches the next page at the next offset and appends it to the flattened list', async () => {
+    const firstPage = Array.from({ length: 10 }, (_, i) => buildItem(String(i)))
+    const secondPage = Array.from({ length: 5 }, (_, i) =>
+      buildItem(String(i + 10)),
+    )
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getNewsMock.mockResolvedValueOnce({
+      data: {
+        items: firstPage,
+        pagination: { total: 15, limit: 10, offset: 0 },
       },
-    ]
+    })
+
+    const { result } = renderHook(() => useUserNews(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getNewsMock.mockResolvedValueOnce({
+      data: {
+        items: secondPage,
+        pagination: { total: 15, limit: 10, offset: 10 },
+      },
+    })
+    result.current.fetchNextPage()
+
+    await waitFor(() => expect(result.current.news).toHaveLength(15))
+    expect(getNewsMock).toHaveBeenLastCalledWith(10, 10)
+    expect(result.current.news).toEqual([...firstPage, ...secondPage])
+    expect(result.current.hasNextPage).toBe(false)
+  })
+
+  it('reports isFetchingNextPage while fetching the next page, without flagging isFetching', async () => {
+    const firstPage = Array.from({ length: 10 }, (_, i) => buildItem(String(i)))
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getNewsMock.mockResolvedValueOnce({
+      data: {
+        items: firstPage,
+        pagination: { total: 15, limit: 10, offset: 0 },
+      },
+    })
+
+    const { result } = renderHook(() => useUserNews(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    type ListNewsResult = Awaited<ReturnType<typeof getNewsMock>>
+    let resolveNextPage!: (value: ListNewsResult) => void
+    getNewsMock.mockReturnValueOnce(
+      new Promise<ListNewsResult>((resolve) => {
+        resolveNextPage = resolve
+      }),
+    )
+    result.current.fetchNextPage()
+
+    await waitFor(() => expect(result.current.isFetchingNextPage).toBe(true))
+    expect(result.current.isFetching).toBe(false)
+
+    // @ts-expect-error only the fields the hook reads are relevant here
+    resolveNextPage({
+      data: { items: [], pagination: { total: 15, limit: 10, offset: 10 } },
+    })
+    await waitFor(() => expect(result.current.isFetchingNextPage).toBe(false))
+  })
+
+  it('reports isFetching while a refetch is in flight after invalidation, without flagging isLoading or isFetchingNextPage', async () => {
+    const items = [buildItem('1')]
     // @ts-expect-error only the fields the hook reads are relevant here
     getNewsMock.mockResolvedValueOnce({
       data: { items, pagination: { total: 1, limit: 10, offset: 0 } },
@@ -114,6 +195,7 @@ describe('useUserNews', () => {
 
     await waitFor(() => expect(result.current.isFetching).toBe(true))
     expect(result.current.isLoading).toBe(false)
+    expect(result.current.isFetchingNextPage).toBe(false)
 
     // @ts-expect-error only the fields the hook reads are relevant here
     resolveRefetch({

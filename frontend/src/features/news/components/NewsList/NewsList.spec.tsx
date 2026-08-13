@@ -1,20 +1,29 @@
 import { render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useUserNews } from '../../hooks/useUserNews'
+import { useNewsList } from './useNewsList'
 import { NewsList } from '.'
 
-vi.mock('../../hooks/useUserNews', () => ({
-  useUserNews: vi.fn(),
+vi.mock('./useNewsList', () => ({
+  useNewsList: vi.fn(),
 }))
 
-const useUserNewsMock = vi.mocked(useUserNews)
+const useNewsListMock = vi.mocked(useNewsList)
 
 const NOW = new Date('2026-08-03T12:00:00Z')
 
+const baseState = {
+  isLoading: false,
+  isFetching: false,
+  isFetchingNextPage: false,
+  isError: false,
+  hasNextPage: false,
+  sentinelRef: { current: null },
+}
+
 describe('NewsList', () => {
   beforeEach(() => {
-    useUserNewsMock.mockReset()
+    useNewsListMock.mockReset()
     vi.useFakeTimers()
     vi.setSystemTime(NOW)
   })
@@ -24,11 +33,11 @@ describe('NewsList', () => {
   })
 
   it('renders a loading message and spinner while news are being fetched for the first time', () => {
-    useUserNewsMock.mockReturnValue({
+    useNewsListMock.mockReturnValue({
+      ...baseState,
       news: [],
       isLoading: true,
       isFetching: true,
-      isError: false,
     })
 
     render(<NewsList />)
@@ -38,7 +47,8 @@ describe('NewsList', () => {
   })
 
   it('renders the loading message while a cached list is being refetched after invalidation', () => {
-    useUserNewsMock.mockReturnValue({
+    useNewsListMock.mockReturnValue({
+      ...baseState,
       news: [
         {
           id: '1',
@@ -50,9 +60,7 @@ describe('NewsList', () => {
           tag: null,
         },
       ],
-      isLoading: false,
       isFetching: true,
-      isError: false,
     })
 
     render(<NewsList />)
@@ -62,10 +70,9 @@ describe('NewsList', () => {
   })
 
   it('renders an error message when the request fails', () => {
-    useUserNewsMock.mockReturnValue({
+    useNewsListMock.mockReturnValue({
+      ...baseState,
       news: [],
-      isLoading: false,
-      isFetching: false,
       isError: true,
     })
 
@@ -75,11 +82,9 @@ describe('NewsList', () => {
   })
 
   it('renders an empty state when there is no news', () => {
-    useUserNewsMock.mockReturnValue({
+    useNewsListMock.mockReturnValue({
+      ...baseState,
       news: [],
-      isLoading: false,
-      isFetching: false,
-      isError: false,
     })
 
     render(<NewsList />)
@@ -88,7 +93,8 @@ describe('NewsList', () => {
   })
 
   it('renders each news item as a title with its source and relative time', () => {
-    useUserNewsMock.mockReturnValue({
+    useNewsListMock.mockReturnValue({
+      ...baseState,
       news: [
         {
           id: '1',
@@ -100,9 +106,6 @@ describe('NewsList', () => {
           tag: null,
         },
       ],
-      isLoading: false,
-      isFetching: false,
-      isError: false,
     })
 
     render(<NewsList />)
@@ -117,7 +120,8 @@ describe('NewsList', () => {
   })
 
   it('renders the tag as a badge between the source and the relative time when the entry has one', () => {
-    useUserNewsMock.mockReturnValue({
+    useNewsListMock.mockReturnValue({
+      ...baseState,
       news: [
         {
           id: '1',
@@ -133,9 +137,6 @@ describe('NewsList', () => {
           },
         },
       ],
-      isLoading: false,
-      isFetching: false,
-      isError: false,
     })
 
     render(<NewsList />)
@@ -147,7 +148,8 @@ describe('NewsList', () => {
   })
 
   it('renders multiple news items as separate list entries', () => {
-    useUserNewsMock.mockReturnValue({
+    useNewsListMock.mockReturnValue({
+      ...baseState,
       news: [
         {
           id: '1',
@@ -168,9 +170,6 @@ describe('NewsList', () => {
           tag: null,
         },
       ],
-      isLoading: false,
-      isFetching: false,
-      isError: false,
     })
 
     render(<NewsList />)
@@ -182,5 +181,79 @@ describe('NewsList', () => {
     expect(screen.getByText('AP').closest('p')).toHaveTextContent(
       'AP | 2 days ago',
     )
+  })
+
+  it('renders a spinner at the bottom of the list while fetching the next page', () => {
+    useNewsListMock.mockReturnValue({
+      ...baseState,
+      news: [
+        {
+          id: '1',
+          title: 'Breaking news',
+          url: 'https://example.com/1',
+          date: NOW.toISOString(),
+          external_id: null,
+          news_source: { id: 's1', name: 'Reuters' },
+          tag: null,
+        },
+      ],
+      hasNextPage: true,
+      isFetchingNextPage: true,
+    })
+
+    render(<NewsList />)
+
+    expect(screen.getByText('Breaking news')).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
+  })
+
+  it('does not render a bottom spinner while waiting for the user to scroll further, before a next page fetch has started', () => {
+    useNewsListMock.mockReturnValue({
+      ...baseState,
+      news: [
+        {
+          id: '1',
+          title: 'Breaking news',
+          url: 'https://example.com/1',
+          date: NOW.toISOString(),
+          external_id: null,
+          news_source: { id: 's1', name: 'Reuters' },
+          tag: null,
+        },
+      ],
+      hasNextPage: true,
+      isFetchingNextPage: false,
+    })
+
+    render(<NewsList />)
+
+    expect(
+      screen.queryByRole('status', { name: 'Loading' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('does not render a bottom spinner once there is no next page', () => {
+    useNewsListMock.mockReturnValue({
+      ...baseState,
+      news: [
+        {
+          id: '1',
+          title: 'Breaking news',
+          url: 'https://example.com/1',
+          date: NOW.toISOString(),
+          external_id: null,
+          news_source: { id: 's1', name: 'Reuters' },
+          tag: null,
+        },
+      ],
+      hasNextPage: false,
+      isFetchingNextPage: false,
+    })
+
+    render(<NewsList />)
+
+    expect(
+      screen.queryByRole('status', { name: 'Loading' }),
+    ).not.toBeInTheDocument()
   })
 })
