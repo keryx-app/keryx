@@ -56,18 +56,35 @@ rebuild service:
 shell service:
     docker exec -it {{service}} /bin/bash
 
-# Run Playwright end-to-end tests against the composed stack
+# Reset (drop + recreate) and migrate+seed kerykes_e2e_db, on the same local
+# postgres instance as dev but kept separate from kerykes_db -- so e2e's
+# seeded news (see backend/scripts/seed_news.py) stays static across runs
+# regardless of anything you've RSS-ingested into kerykes_db via `just dev`.
+# Dropped and recreated (not just created once, unlike test-db-setup) so
+# every e2e run starts from the same clean state migrate+seed produces.
+e2e-db-reset:
+    docker compose up -d --wait postgres
+    docker exec postgres psql -U ${POSTGRES_USER:-kerykes_user} -d ${POSTGRES_DB:-kerykes_db} -c \
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'kerykes_e2e_db'"
+    docker exec postgres psql -U ${POSTGRES_USER:-kerykes_user} -d ${POSTGRES_DB:-kerykes_db} -c \
+        "DROP DATABASE IF EXISTS kerykes_e2e_db"
+    docker exec postgres psql -U ${POSTGRES_USER:-kerykes_user} -d ${POSTGRES_DB:-kerykes_db} -c \
+        "CREATE DATABASE kerykes_e2e_db"
+    POSTGRES_DB=kerykes_e2e_db docker compose --profile migrate run --build --rm migrate
+    POSTGRES_DB=kerykes_e2e_db docker compose --profile seed run --build --rm seed
+
+# Run Playwright end-to-end tests against the composed stack, using a
+# freshly-reset, dedicated e2e database (see e2e-db-reset) instead of the
+# kerykes_db `just dev` uses.
 e2e:
-    just migrate
-    just seed
-    COOKIE_SECURE=false docker compose up --build -d api_app frontend_app traefik
+    just e2e-db-reset
+    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db docker compose up --build -d api_app frontend_app traefik
     COOKIE_SECURE=false docker compose --profile e2e run --build --rm playwright
 
 # Open the Playwright UI to run and debug e2e tests interactively against the composed stack
 e2e-ui:
-    just migrate
-    just seed
-    COOKIE_SECURE=false docker compose up --build -d api_app frontend_app traefik
+    just e2e-db-reset
+    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db docker compose up --build -d api_app frontend_app traefik
     BASE_URL=http://localhost npx playwright test --ui
 
 # Stop and remove all containers
