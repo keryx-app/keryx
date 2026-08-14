@@ -13,6 +13,16 @@ class FeedType(enum.StrEnum):
     RSS = "rss"
 
 
+class ClassificationStatus(enum.StrEnum):
+    """Outcome of the most recent LLM classification attempt for a news
+    entry (see api.services.tagging.classify_and_tag_news_entries)."""
+
+    PENDING = "pending"
+    CLASSIFIED = "classified"
+    UNCATEGORIZED = "uncategorized"
+    FAILED = "failed"
+
+
 news_entry_tags = Table(
     "news_entry_tags",
     Base.metadata,
@@ -81,6 +91,18 @@ class NewsEntryModel(Base):
     news_source = relationship("NewsSource", back_populates="news_entries")
     # relationship to the tags used to label this entry
     tags = relationship("Tag", secondary=news_entry_tags, back_populates="news_entries")
+    # outcome of the most recent LLM classification attempt
+    classification_status = mapped_column(
+        Enum(
+            ClassificationStatus,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
+        default=ClassificationStatus.PENDING,
+        server_default=ClassificationStatus.PENDING.value,
+    )
+    # identifier of the model that produced classification_status
+    classification_model = mapped_column(String, nullable=True)
 
     @property
     def tag(self) -> Tag | None:
