@@ -20,9 +20,10 @@ from api.crud.news import (
     select_news_entries_by_ids,
     select_news_entries_by_tag_ids,
     select_news_entry_ids_by_external_ids,
+    set_news_entries_classification_status,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
-from infrastructure.models.news import FeedType, NewsEntryModel
+from infrastructure.models.news import ClassificationStatus, FeedType, NewsEntryModel
 
 
 def make_news_item(
@@ -394,3 +395,43 @@ async def test_select_news_entries_by_tag_ids_applies_limit_and_offset(
     assert [item.external_id for item in second_page] == ["ext-middle"]
     assert [item.external_id for item in third_page] == ["ext-oldest"]
     assert past_the_end == []
+
+
+async def test_set_news_entries_classification_status_updates_all_given_ids(
+    db_session, source_id
+):
+    await insert_news_entries(
+        [make_news_item("ext-1"), make_news_item("ext-2"), make_news_item("ext-3")],
+        source_id,
+        db_session,
+    )
+    rows = await fetch_all(db_session)
+    target_ids = [row.id for row in rows if row.external_id in ("ext-1", "ext-2")]
+    other_id = next(row.id for row in rows if row.external_id == "ext-3")
+
+    await set_news_entries_classification_status(
+        target_ids, ClassificationStatus.CLASSIFIED, "claude-haiku-4-5", db_session
+    )
+
+    updated = {row.id: row for row in await fetch_all(db_session)}
+    for entry_id in target_ids:
+        assert (
+            updated[entry_id].classification_status == ClassificationStatus.CLASSIFIED
+        )
+        assert updated[entry_id].classification_model == "claude-haiku-4-5"
+    assert updated[other_id].classification_status == ClassificationStatus.PENDING
+    assert updated[other_id].classification_model is None
+
+
+async def test_set_news_entries_classification_status_with_empty_list_is_a_noop(
+    db_session, source_id
+):
+    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+
+    await set_news_entries_classification_status(
+        [], ClassificationStatus.FAILED, "claude-haiku-4-5", db_session
+    )
+
+    [unchanged] = await fetch_all(db_session)
+    assert unchanged.classification_status == ClassificationStatus.PENDING
+    assert unchanged.classification_model is None
