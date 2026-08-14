@@ -165,6 +165,14 @@ services:
       - traefik
     environment:
       - BASE_URL=http://traefik
+      # Forwarded from the host so playwright.config.ts's CI-only settings
+      # (workers: 1, retries: 2) actually activate inside this container
+      # when GitHub Actions sets CI=true on the runner -- without this,
+      # `docker compose run` never passes it through, so playwright always
+      # runs in its local-style full-parallelism, zero-retry mode, even in
+      # CI, which is prone to timing-sensitive flakes (e.g. signup/login
+      # requests) under a CI runner's more limited resources.
+      - CI=${CI:-}
     volumes:
       - ./playwright-report:/app/playwright-report
       - ./test-results:/app/test-results
