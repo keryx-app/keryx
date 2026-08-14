@@ -48,10 +48,25 @@ _DOWN_REVISION = "d70c22a4fe40"  # the revision immediately before this migratio
 
 
 def _alembic_config() -> Config:
-    """Assumes the test process's cwd is `backend/` (where alembic.ini
-    lives) -- true for every way this repo runs pytest (see Justfile's
-    `test-integration` target and this package's own conftest.py)."""
-    return Config("alembic.ini")
+    """Builds the Alembic config without loading alembic.ini as a file.
+
+    `Config("alembic.ini")` sets `config_file_name`, which makes
+    `infrastructure/alembic/env.py` call `logging.config.fileConfig(...)`.
+    That defaults to `disable_existing_loggers=True`, which silences every
+    logger not explicitly listed in alembic.ini's [loggers] section (just
+    root/sqlalchemy/alembic) -- including api.services.tagging and
+    api.readers.rss_reader -- for the rest of the pytest process. That
+    broke unrelated caplog-based tests whenever they ran after this one.
+    Setting script_location directly leaves config_file_name as None, so
+    env.py's `if config.config_file_name is not None` guard skips
+    fileConfig() entirely. Assumes the test process's cwd is `backend/`
+    (true for every way this repo runs pytest -- see Justfile's
+    `test-integration` target and this package's own conftest.py), since
+    `script_location` is resolved relative to it.
+    """
+    config = Config()
+    config.set_main_option("script_location", "infrastructure/alembic")
+    return config
 
 
 async def _entry_id(external_id: str, db_session) -> str:
