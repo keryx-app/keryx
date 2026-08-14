@@ -12,11 +12,12 @@ from api.crud.news import NewsEntryItem, NewsSourceItem
 from api.crud.tags import TagCategoryItem, TagItem
 from api.services.tagging import (
     _MAX_ENTRIES_PER_CLASSIFICATION_CALL,
+    _MODEL_NAME,
     ArticleTag,
     ClassificationResult,
     classify_and_tag_news_entries,
 )
-from infrastructure.models.news import FeedType
+from infrastructure.models.news import ClassificationStatus, FeedType
 
 
 def make_entry(id_: str, title: str) -> NewsEntryItem:
@@ -59,6 +60,9 @@ def patch_dependencies(*, tags, entries, categories, classification):
             AsyncMock(return_value=classification),
         ),
         patch("api.services.tagging.set_news_entry_tag", AsyncMock()),
+        patch(
+            "api.services.tagging.set_news_entries_classification_status", AsyncMock()
+        ),
     )
 
 
@@ -76,6 +80,7 @@ async def test_classify_and_tag_news_entries_tags_confident_matches():
         patch_select_categories,
         patch_classify,
         patch_set_tag,
+        patch_set_status,
     ) = patch_dependencies(
         tags=tags, entries=entries, categories=categories, classification=classification
     )
@@ -85,10 +90,16 @@ async def test_classify_and_tag_news_entries_tags_confident_matches():
         patch_select_categories,
         patch_classify,
         patch_set_tag as mock_set,
+        patch_set_status as mock_status,
     ):
         await classify_and_tag_news_entries(["entry-1"], "db-session")
 
     mock_set.assert_awaited_once_with("entry-1", "tag-1", "db-session")
+    # Last call wins: the chunk-wide default-to-FAILED sweep (see Step 3)
+    # fires first, then this per-entry overwrite once the match is confirmed.
+    mock_status.assert_awaited_with(
+        ["entry-1"], ClassificationStatus.CLASSIFIED, _MODEL_NAME, "db-session"
+    )
 
 
 async def test_classify_and_tag_news_entries_leaves_unmatched_entries_untagged():
@@ -103,6 +114,7 @@ async def test_classify_and_tag_news_entries_leaves_unmatched_entries_untagged()
         patch_select_categories,
         patch_classify,
         patch_set_tag,
+        patch_set_status,
     ) = patch_dependencies(
         tags=tags, entries=entries, categories=categories, classification=classification
     )
@@ -112,10 +124,14 @@ async def test_classify_and_tag_news_entries_leaves_unmatched_entries_untagged()
         patch_select_categories,
         patch_classify,
         patch_set_tag as mock_set,
+        patch_set_status as mock_status,
     ):
         await classify_and_tag_news_entries(["entry-1"], "db-session")
 
     mock_set.assert_not_awaited()
+    mock_status.assert_awaited_with(
+        ["entry-1"], ClassificationStatus.UNCATEGORIZED, _MODEL_NAME, "db-session"
+    )
 
 
 async def test_classify_and_tag_news_entries_skips_llm_call_when_no_tags_configured():
@@ -125,14 +141,20 @@ async def test_classify_and_tag_news_entries_skips_llm_call_when_no_tags_configu
             "api.services.tagging.select_news_entries_by_ids", AsyncMock()
         ) as mock_select_entries,
         patch("api.services.tagging.classify_titles", AsyncMock()) as mock_classify,
+        patch(
+            "api.services.tagging.set_news_entries_classification_status", AsyncMock()
+        ) as mock_status,
     ):
         await classify_and_tag_news_entries(["entry-1"], "db-session")
 
     mock_select_entries.assert_not_awaited()
     mock_classify.assert_not_awaited()
+    # No tags configured means no attempt was made at all -- entries must be
+    # left exactly as they were (PENDING), not touched.
+    mock_status.assert_not_awaited()
 
 
-async def test_classify_and_tag_news_entries_skips_unknown_tag_from_llm():
+async def test_classify_and_tag_news_entries_marks_unknown_tag_from_llm_as_failed():
     entries = [make_entry("entry-1", "Local team wins championship")]
     tags = [make_tag("tag-1", "Football", "cat-1")]
     categories = [make_category("cat-1", "Sports")]
@@ -146,6 +168,7 @@ async def test_classify_and_tag_news_entries_skips_unknown_tag_from_llm():
         patch_select_categories,
         patch_classify,
         patch_set_tag,
+        patch_set_status,
     ) = patch_dependencies(
         tags=tags, entries=entries, categories=categories, classification=classification
     )
@@ -155,13 +178,19 @@ async def test_classify_and_tag_news_entries_skips_unknown_tag_from_llm():
         patch_select_categories,
         patch_classify,
         patch_set_tag as mock_set,
+        patch_set_status as mock_status,
     ):
         await classify_and_tag_news_entries(["entry-1"], "db-session")
 
     mock_set.assert_not_awaited()
+    # Only the chunk-wide default-to-FAILED sweep fires -- an unrecognized
+    # tag title is never overwritten to anything else.
+    mock_status.assert_awaited_once_with(
+        ["entry-1"], ClassificationStatus.FAILED, _MODEL_NAME, "db-session"
+    )
 
 
-async def test_classify_and_tag_news_entries_skips_out_of_range_index():
+async def test_classify_and_tag_news_entries_marks_out_of_range_index_as_failed():
     entries = [make_entry("entry-1", "Local team wins championship")]
     tags = [make_tag("tag-1", "Football", "cat-1")]
     categories = [make_category("cat-1", "Sports")]
@@ -175,6 +204,7 @@ async def test_classify_and_tag_news_entries_skips_out_of_range_index():
         patch_select_categories,
         patch_classify,
         patch_set_tag,
+        patch_set_status,
     ) = patch_dependencies(
         tags=tags, entries=entries, categories=categories, classification=classification
     )
@@ -184,10 +214,59 @@ async def test_classify_and_tag_news_entries_skips_out_of_range_index():
         patch_select_categories,
         patch_classify,
         patch_set_tag as mock_set,
+        patch_set_status as mock_status,
     ):
         await classify_and_tag_news_entries(["entry-1"], "db-session")
 
     mock_set.assert_not_awaited()
+    # An out-of-range index can't be tied back to a specific entry, so only
+    # the chunk-wide default-to-FAILED sweep fires.
+    mock_status.assert_awaited_once_with(
+        ["entry-1"], ClassificationStatus.FAILED, _MODEL_NAME, "db-session"
+    )
+
+
+async def test_classify_and_tag_news_entries_marks_uncovered_entry_as_failed():
+    """If the LLM's response simply never mentions an entry's index (fewer
+    articles than requested, not just an out-of-range one), that entry must
+    still end up FAILED rather than silently keeping whatever status it had
+    before this run."""
+    entries = [
+        make_entry("entry-1", "Local team wins championship"),
+        make_entry("entry-2", "A story about nothing in particular"),
+    ]
+    tags = [make_tag("tag-1", "Football", "cat-1")]
+    categories = [make_category("cat-1", "Sports")]
+    classification = ClassificationResult(
+        articles=[ArticleTag(index=0, tag="Football")]  # entry-2 never mentioned
+    )
+
+    (
+        patch_select_tags,
+        patch_select_entries,
+        patch_select_categories,
+        patch_classify,
+        patch_set_tag,
+        patch_set_status,
+    ) = patch_dependencies(
+        tags=tags, entries=entries, categories=categories, classification=classification
+    )
+    with (
+        patch_select_tags,
+        patch_select_entries,
+        patch_select_categories,
+        patch_classify,
+        patch_set_tag,
+        patch_set_status as mock_status,
+    ):
+        await classify_and_tag_news_entries(["entry-1", "entry-2"], "db-session")
+
+    mock_status.assert_any_await(
+        ["entry-1", "entry-2"], ClassificationStatus.FAILED, _MODEL_NAME, "db-session"
+    )
+    mock_status.assert_awaited_with(
+        ["entry-1"], ClassificationStatus.CLASSIFIED, _MODEL_NAME, "db-session"
+    )
 
 
 async def test_classify_and_tag_news_entries_logs_per_category_totals(caplog):
@@ -221,6 +300,7 @@ async def test_classify_and_tag_news_entries_logs_per_category_totals(caplog):
         patch_select_categories,
         patch_classify,
         patch_set_tag,
+        patch_set_status,
     ) = patch_dependencies(
         tags=tags, entries=entries, categories=categories, classification=classification
     )
@@ -230,6 +310,7 @@ async def test_classify_and_tag_news_entries_logs_per_category_totals(caplog):
         patch_select_categories,
         patch_classify,
         patch_set_tag,
+        patch_set_status,
         caplog.at_level(logging.INFO, logger="api.services.tagging"),
     ):
         await classify_and_tag_news_entries(
@@ -282,6 +363,9 @@ async def test_classify_and_tag_news_entries_splits_large_batches_into_chunks():
             AsyncMock(side_effect=classify_titles_side_effect),
         ) as mock_classify,
         patch("api.services.tagging.set_news_entry_tag", AsyncMock()) as mock_set,
+        patch(
+            "api.services.tagging.set_news_entries_classification_status", AsyncMock()
+        ) as mock_status,
     ):
         await classify_and_tag_news_entries(entry_ids, "db-session")
 
@@ -291,6 +375,13 @@ async def test_classify_and_tag_news_entries_splits_large_batches_into_chunks():
 
     tagged_entry_ids = {call.args[0] for call in mock_set.await_args_list}
     assert tagged_entry_ids == set(entry_ids)
+
+    classified_entry_ids = {
+        call.args[0][0]
+        for call in mock_status.await_args_list
+        if call.args[1] == ClassificationStatus.CLASSIFIED
+    }
+    assert classified_entry_ids == set(entry_ids)
 
 
 async def test_classify_and_tag_news_entries_continues_after_a_chunk_fails():
@@ -332,9 +423,29 @@ async def test_classify_and_tag_news_entries_continues_after_a_chunk_fails():
             AsyncMock(side_effect=classify_titles_side_effect),
         ),
         patch("api.services.tagging.set_news_entry_tag", AsyncMock()) as mock_set,
+        patch(
+            "api.services.tagging.set_news_entries_classification_status", AsyncMock()
+        ) as mock_status,
     ):
         await classify_and_tag_news_entries(entry_ids, "db-session")
 
     # Only the second chunk's single entry got tagged -- the first,
     # cap-sized chunk was left untagged rather than crashing the whole run.
     assert mock_set.await_count == 1
+
+    failed_chunk_ids = entry_ids[:_MAX_ENTRIES_PER_CLASSIFICATION_CALL]
+    succeeded_chunk_ids = entry_ids[_MAX_ENTRIES_PER_CLASSIFICATION_CALL:]
+
+    failed_calls = [
+        call.args[0]
+        for call in mock_status.await_args_list
+        if call.args[1] == ClassificationStatus.FAILED
+    ]
+    assert any(set(ids) == set(failed_chunk_ids) for ids in failed_calls)
+
+    classified_entry_ids = {
+        call.args[0][0]
+        for call in mock_status.await_args_list
+        if call.args[1] == ClassificationStatus.CLASSIFIED
+    }
+    assert classified_entry_ids == set(succeeded_chunk_ids)

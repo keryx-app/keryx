@@ -2,13 +2,19 @@ import logging
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from api.crud.tags import TagCategoryItem
-from infrastructure.models.news import FeedType, NewsEntryModel, NewsSource, Tag
+from infrastructure.models.news import (
+    ClassificationStatus,
+    FeedType,
+    NewsEntryModel,
+    NewsSource,
+    Tag,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -171,3 +177,23 @@ async def select_news_entry_ids_by_external_ids(
     stmt = select(NewsEntryModel.id).where(NewsEntryModel.external_id.in_(external_ids))
     result = await db.execute(stmt)
     return [row[0] for row in result.fetchall()]
+
+
+async def set_news_entries_classification_status(
+    entry_ids: list[str],
+    status: ClassificationStatus,
+    model: str,
+    db: AsyncSession,
+) -> None:
+    """Sets `classification_status` and `classification_model` to the same
+    values for every id in `entry_ids`, in one UPDATE. No-ops on an empty
+    list, consistent with this module's other bulk-id functions (e.g.
+    `count_news_entries_by_tag_ids`)."""
+    if not entry_ids:
+        return
+    await db.execute(
+        update(NewsEntryModel)
+        .where(NewsEntryModel.id.in_(entry_ids))
+        .values(classification_status=status, classification_model=model)
+    )
+    await db.commit()
