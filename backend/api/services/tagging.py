@@ -18,7 +18,11 @@ from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.providers.anthropic import AnthropicProvider
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.news import NewsEntryItem, select_news_entries_by_ids
+from api.crud.news import (
+    NewsEntryItem,
+    select_news_entries_by_ids,
+    set_news_entries_classification_status,
+)
 from api.crud.tags import (
     TagItem,
     select_tag_categories,
@@ -26,6 +30,7 @@ from api.crud.tags import (
     set_news_entry_tag,
 )
 from api.settings import get_anthropic_settings
+from infrastructure.models.news import ClassificationStatus
 
 logger = logging.getLogger(__name__)
 
@@ -127,9 +132,14 @@ async def classify_titles(
 
 
 async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) -> None:
-    """Classifies each of `entry_ids` against the current `Tag` list and
-    persists the chosen tag. Entries the LLM has no confident match for are
-    left untagged rather than falling back to any default."""
+    """Classifies each of `entry_ids` against the current `Tag` list,
+    persists the chosen tag, and records the outcome via
+    `classification_status`/`classification_model` on every entry. Entries
+    the LLM has no confident match for are left untagged but marked
+    `UNCATEGORIZED` -- distinct from `FAILED`, which covers everything that
+    went wrong rather than settled on "no match" (a chunk-level exception,
+    a response that never covers a given entry, or a malformed individual
+    response)."""
 
     tags = await select_tags(db)
     if not tags:
@@ -151,6 +161,7 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
 
     for chunk in batched(entries, _MAX_ENTRIES_PER_CLASSIFICATION_CALL):
         chunk = list(chunk)
+        chunk_ids = [entry.id for entry in chunk]
         try:
             result = await classify_titles(chunk, tags, category_name_by_id)
         except Exception:
@@ -163,23 +174,45 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
                 "them untagged",
                 len(chunk),
             )
+            await set_news_entries_classification_status(
+                chunk_ids, ClassificationStatus.FAILED, _MODEL_NAME, db
+            )
             continue
 
+        # Default every entry in this chunk to FAILED before processing
+        # individual results below -- covers an LLM response that never
+        # mentions a given entry's index at all, or references an
+        # out-of-range one, neither of which can otherwise be tied back to
+        # a specific entry. Entries the loop below successfully processes
+        # overwrite this with their real outcome.
+        await set_news_entries_classification_status(
+            chunk_ids, ClassificationStatus.FAILED, _MODEL_NAME, db
+        )
+
         for article in result.articles:
-            if article.tag is None:
-                continue
             if not 0 <= article.index < len(chunk):
                 logger.warning(
                     "LLM returned out-of-range article index %d; skipping",
                     article.index,
                 )
                 continue
+            entry = chunk[article.index]
+
+            if article.tag is None:
+                await set_news_entries_classification_status(
+                    [entry.id], ClassificationStatus.UNCATEGORIZED, _MODEL_NAME, db
+                )
+                continue
+
             tag = tags_by_title.get(article.tag)
             if tag is None:
                 logger.warning("LLM returned unknown tag %r; skipping", article.tag)
                 continue
-            entry = chunk[article.index]
+
             await set_news_entry_tag(entry.id, tag.id, db)
+            await set_news_entries_classification_status(
+                [entry.id], ClassificationStatus.CLASSIFIED, _MODEL_NAME, db
+            )
             tagged_by_category[category_name_by_id[tag.category_id]] += 1
 
     untagged_count = len(entries) - sum(tagged_by_category.values())
