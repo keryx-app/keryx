@@ -78,13 +78,36 @@ e2e-db-reset:
 # kerykes_db `just dev` uses.
 e2e:
     just e2e-db-reset
-    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db docker compose up --build -d api_app frontend_app traefik
-    COOKIE_SECURE=false docker compose --profile e2e run --build --rm playwright
+    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db docker compose up --build --force-recreate -d api_app frontend_app traefik
+    # POSTGRES_DB=kerykes_e2e_db is required here too, not just on the line
+    # above -- playwright depends_on traefik, which depends_on [api_app,
+    # frontend_app], so `run playwright` re-resolves api_app's desired
+    # config as part of satisfying that chain. Without this, that
+    # resolution falls back to the default kerykes_db, which differs from
+    # what api_app was just started with above, so Compose recreates
+    # api_app against kerykes_db right before the tests run -- confirmed
+    # via `docker exec api_app env` showing POSTGRES_DB flip from
+    # kerykes_e2e_db to kerykes_db between the previous line and this one.
+    # kerykes_db is never migrated as part of e2e, so every request that
+    # touches the DB then fails with e.g. `relation "users" does not
+    # exist`. --force-recreate above is a second line of defense in case
+    # api_app's own config resolution is ever similarly inconsistent.
+    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db docker compose --profile e2e run --build --rm playwright
 
 # Open the Playwright UI to run and debug e2e tests interactively against the composed stack
 e2e-ui:
     just e2e-db-reset
-    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db docker compose up --build -d api_app frontend_app traefik
+    # --force-recreate: without it, api_app has intermittently come up
+    # still pointed at the default kerykes_db instead of kerykes_e2e_db
+    # (POSTGRES_DB below), even freshly after `docker compose down -v` --
+    # confirmed by directly inspecting `docker exec api_app env`, which
+    # showed POSTGRES_DB=kerykes_db on an affected run despite this exact
+    # command line specifying kerykes_e2e_db. Since kerykes_db is never
+    # migrated as part of e2e, that leaves api_app unable to query any
+    # table (e.g. login fails with `relation "users" does not exist`).
+    # Forcing recreation removes whatever timing/caching decision was
+    # producing that stale value.
+    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db docker compose up --build --force-recreate -d api_app frontend_app traefik
     BASE_URL=http://localhost npx playwright test --ui
 
 # Stop and remove all containers

@@ -28,12 +28,28 @@ services:
     environment:
       - POSTGRES_USER=${POSTGRES_USER:-kerykes_user}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-kerykes_pass}
-      - POSTGRES_DB=${POSTGRES_DB:-kerykes_db}
+      # Deliberately NOT ${POSTGRES_DB:-kerykes_db} like the services below.
+      # This is only the database the postgres image auto-creates on first
+      # init -- every real consumer (migrate/seed/api_app/etc.) explicitly
+      # creates or targets its own named database regardless, so nothing
+      # depends on this value. Keeping it fixed matters because callers
+      # like `just e2e-db-reset` set POSTGRES_DB=kerykes_e2e_db ambiently
+      # for their own `docker compose run migrate/seed` invocations; since
+      # `postgres` is those services' dependency, Compose re-resolves its
+      # desired config too on every such call, and if this line read from
+      # the same ambient variable, that resolution would differ from
+      # postgres's already-running config -- forcing Compose to recreate
+      # (restart) the postgres container mid-pipeline, right after
+      # `e2e-db-reset` creates kerykes_e2e_db but before migrate runs
+      # against it. Harmless with the named volume (data persists across
+      # the restart), but an unnecessary race window on a slower/more
+      # contended runner -- keeping this fixed avoids it outright.
+      - POSTGRES_DB=kerykes_db
     volumes:
       - postgres_data:/var/lib/postgresql/data
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kerykes_user} -d ${POSTGRES_DB:-kerykes_db}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kerykes_user} -d kerykes_db"]
       interval: 10s
       timeout: 5s
       retries: 5
