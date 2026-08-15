@@ -3,6 +3,12 @@ name: Continuous Deployment
 on:
   push:
     branches: [ main ]
+  # Lets e2e-tests run against a PR's own branch before merging, without
+  # tagging a release or deploying -- version/deploy below are guarded to
+  # push-to-main only (see their `if:` conditions), since pull_request
+  # events would otherwise also make them eligible to run.
+  pull_request:
+    branches: [ main ]
 
 jobs:
   e2e-tests:
@@ -17,6 +23,14 @@ jobs:
     - uses: extractions/setup-just@v2
     - name: Run e2e tests
       run: just e2e
+    - name: Dump application logs (on failure)
+      # api_app runs detached (docker compose up -d), so its own runtime
+      # output never appears in the "Run e2e tests" step above -- only the
+      # Playwright container's stdout does. This surfaces the actual
+      # backend traceback for a 500 (or startup failure) directly in the
+      # job log, instead of only seeing the frontend-side symptom.
+      if: failure()
+      run: docker compose logs api_app postgres frontend_app traefik
     - uses: actions/upload-artifact@v4
       if: ${{ !cancelled() }}
       with:
@@ -29,6 +43,7 @@ jobs:
 
   version:
     needs: e2e-tests
+    if: github.event_name == 'push'
     timeout-minutes: 5
     runs-on: ubuntu-latest
     permissions:
@@ -59,6 +74,7 @@ jobs:
 
   deploy:
     needs: version
+    if: github.event_name == 'push'
     timeout-minutes: 30
     runs-on: ubuntu-latest
     environment: production
