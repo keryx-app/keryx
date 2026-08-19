@@ -4,10 +4,15 @@ import httpx
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
-from api.crud.news import insert_news_source
+from api.crud.news import (
+    insert_news_source,
+    select_news_entry_ids_by_external_ids,
+    set_news_entries_classification_status,
+)
+from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.main import app
 from api.readers.rss_reader import RssNewsReader
-from infrastructure.models.news import FeedType, NewsEntryModel
+from infrastructure.models.news import ClassificationStatus, FeedType, NewsEntryModel
 
 
 def make_feed_xml(*items: tuple[str, str, str, str]) -> str:
@@ -250,3 +255,109 @@ async def test_ingest_succeeds_even_when_inngest_send_fails(db_session):
     assert response.json() == {"message": "Data ingested successfully!"}
     rows = await fetch_all(db_session)
     assert {row.external_id for row in rows} == {"guid-1"}
+
+
+STATS_URL = "/admin/ingest/stats"
+
+
+async def get_ingest_stats(params: dict | None = None) -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.get(
+            STATS_URL, params=params, headers={"X-API-Key": ADMIN_API_KEY}
+        )
+
+
+async def test_ingest_stats_returns_401_when_api_key_missing(db_session):
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get(STATS_URL)
+
+    assert response.status_code == 401
+
+
+async def test_ingest_stats_defaults_to_last_30_days_and_includes_every_tag(db_session):
+    category = await insert_tag_category("Sports", db_session)
+    await insert_tag("Football", category.id, db_session)
+
+    response = await get_ingest_stats()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["start_date"] and body["end_date"]
+    [entry] = body["distribution"]
+    assert entry["tag_title"] == "Football"
+    assert entry["count"] == 0
+    assert body["uncategorized_count"] == 0
+
+
+async def test_ingest_stats_uncategorized_count_reflects_entries_left_uncategorized(
+    db_session,
+):
+    await create_news_source(db_session)
+    feed_xml = make_feed_xml(
+        (
+            "Unclear story",
+            "https://example.com/unclear",
+            "Thu, 15 Jan 2026 10:00:00 GMT",
+            "ext-uncategorized",
+        ),
+        (
+            "Clear story",
+            "https://example.com/clear",
+            "Thu, 15 Jan 2026 10:00:00 GMT",
+            "ext-pending",
+        ),
+    )
+    with mock_feed(feed_xml), mock_inngest_send():
+        await post_ingest()
+    [uncategorized_id] = await select_news_entry_ids_by_external_ids(
+        ["ext-uncategorized"], db_session
+    )
+    await set_news_entries_classification_status(
+        [uncategorized_id], ClassificationStatus.UNCATEGORIZED, "test-model", db_session
+    )
+
+    response = await get_ingest_stats(
+        params={"start_date": "2026-01-01", "end_date": "2026-01-31"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["uncategorized_count"] == 1
+
+
+async def test_ingest_stats_counts_entries_within_explicit_range(db_session):
+    category = await insert_tag_category("Sports", db_session)
+    football = await insert_tag("Football", category.id, db_session)
+    await create_news_source(db_session)
+    feed_xml = make_feed_xml(
+        (
+            "A goal",
+            "https://example.com/a-goal",
+            "Thu, 15 Jan 2026 10:00:00 GMT",
+            "ext-1",
+        )
+    )
+    with mock_feed(feed_xml), mock_inngest_send():
+        await post_ingest()
+    [entry_id] = await select_news_entry_ids_by_external_ids(["ext-1"], db_session)
+    await set_news_entry_tag(entry_id, football.id, db_session)
+
+    response = await get_ingest_stats(
+        params={"start_date": "2026-01-01", "end_date": "2026-01-31"}
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["start_date"] == "2026-01-01"
+    assert body["end_date"] == "2026-01-31"
+    [entry] = body["distribution"]
+    assert entry["count"] == 1
+
+
+async def test_ingest_stats_returns_422_when_start_date_after_end_date(db_session):
+    response = await get_ingest_stats(
+        params={"start_date": "2026-02-01", "end_date": "2026-01-01"}
+    )
+
+    assert response.status_code == 422

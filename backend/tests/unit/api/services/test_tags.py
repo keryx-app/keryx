@@ -6,19 +6,27 @@ too, but the crud (data-access) layer is mocked throughout since the
 behavior under test is the service's own branching logic, not the database.
 """
 
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from api.crud.tags import TagCategoryItem, TagItem, TagWithCategoryItem
+from api.crud.tags import (
+    TagCategoryItem,
+    TagDistributionItem,
+    TagItem,
+    TagWithCategoryItem,
+)
 from api.services.tags import (
     DuplicateTagCategoryNameError,
     DuplicateTagTitleError,
+    InvalidDateRangeError,
     TagCategoryInUseError,
     TagCategoryNotFoundError,
     TagNotFoundError,
     get_tag,
     get_tag_category,
+    get_tagging_health,
     list_tag_categories,
     list_tags,
     list_tags_with_category,
@@ -29,6 +37,7 @@ from api.services.tags import (
     remove_tag,
     remove_tag_category,
 )
+from infrastructure.models.news import ClassificationStatus
 
 
 def make_category(id_: str, name: str) -> TagCategoryItem:
@@ -448,3 +457,83 @@ async def test_remove_tag_raises_when_missing():
 
     assert exc_info.value.tag_id == "tag-1"
     mock_delete.assert_not_awaited()
+
+
+def make_distribution_item(tag_id: str, title: str, count: int) -> TagDistributionItem:
+    return TagDistributionItem(
+        tag_id=tag_id,
+        tag_title=title,
+        category_id="cat-1",
+        category_name="Sports",
+        count=count,
+    )
+
+
+async def test_get_tagging_health_defaults_to_last_30_days_when_dates_omitted():
+    distribution = [make_distribution_item("tag-1", "Football", 3)]
+    with (
+        patch(
+            "api.services.tags.select_tag_distribution",
+            AsyncMock(return_value=distribution),
+        ) as mock_select,
+        patch(
+            "api.services.tags.count_news_entries_by_classification_status",
+            AsyncMock(return_value=2),
+        ) as mock_count,
+    ):
+        (
+            resolved_start,
+            resolved_end,
+            result,
+            uncategorized_count,
+        ) = await get_tagging_health(None, None, "db-session")
+
+    today = date.today()
+    assert resolved_end == today
+    assert resolved_start == today - timedelta(days=30)
+    assert result == distribution
+    assert uncategorized_count == 2
+    called_start, called_end, called_db = mock_select.call_args.args
+    assert called_start == datetime.combine(
+        resolved_start, datetime.min.time(), tzinfo=UTC
+    )
+    assert called_end == datetime.combine(resolved_end, datetime.max.time(), tzinfo=UTC)
+    assert called_db == "db-session"
+    mock_count.assert_awaited_once_with(
+        ClassificationStatus.UNCATEGORIZED, called_start, called_end, "db-session"
+    )
+
+
+async def test_get_tagging_health_uses_explicit_dates_when_given():
+    distribution = [make_distribution_item("tag-1", "Football", 1)]
+    explicit_start = date(2026, 1, 1)
+    explicit_end = date(2026, 1, 31)
+    with (
+        patch(
+            "api.services.tags.select_tag_distribution",
+            AsyncMock(return_value=distribution),
+        ),
+        patch(
+            "api.services.tags.count_news_entries_by_classification_status",
+            AsyncMock(return_value=0),
+        ),
+    ):
+        (
+            resolved_start,
+            resolved_end,
+            result,
+            uncategorized_count,
+        ) = await get_tagging_health(explicit_start, explicit_end, "db-session")
+
+    assert resolved_start == explicit_start
+    assert resolved_end == explicit_end
+    assert result == distribution
+    assert uncategorized_count == 0
+
+
+async def test_get_tagging_health_raises_when_start_after_end():
+    with pytest.raises(InvalidDateRangeError) as exc_info:
+        await get_tagging_health(date(2026, 2, 1), date(2026, 1, 1), "db-session")
+
+    assert exc_info.value.start_date == date(2026, 2, 1)
+    assert exc_info.value.end_date == date(2026, 1, 1)

@@ -1,8 +1,10 @@
 """Shared fixtures for tests under `tests/integration/api/crud` and
 `tests/integration/api/routers` that need a real, persisted user:
 `test_user` for crud-layer tests that call `api/crud/users.py` functions
-directly, and `authenticated_user` for router-layer tests that go through
-the ASGI app.
+directly, `authenticated_user` for router-layer tests that go through
+the ASGI app, and `superuser`/`authenticated_superuser`/
+`authenticated_non_superuser` for `/admin/*` cookie-auth tests (see
+api/dependencies.py::verify_admin_access).
 
 ## Why a dependency override instead of a real login
 
@@ -12,15 +14,19 @@ flow is its own concern (not part of the features under test here, and not
 covered by an existing integration test to mirror), and overriding only the
 dependency still leaves the endpoint, service, crud, and database layers
 below it exercised for real -- no mocking of the DB.
+`authenticated_superuser`/`authenticated_non_superuser` do the same thing
+but override `get_current_user_optional`, the dependency `verify_admin_access`
+actually depends on.
 
 ## Isolation
 
 `selected_tags` (the many-to-many table between `users` and `tags`) has a
 foreign key to `users`, so it must be cleared before the `users` table to
-avoid violating that constraint. `test_user`'s teardown does this and runs
-*before* the parent `tests/integration/conftest.py` `db_session` fixture's
-own teardown (which clears `tags`), since pytest tears fixtures down in the
-reverse of their setup order and `test_user` depends on `db_session`.
+avoid violating that constraint. `test_user`'s and `superuser`'s teardown
+does this and runs *before* the parent `tests/integration/conftest.py`
+`db_session` fixture's own teardown (which clears `tags`), since pytest
+tears fixtures down in the reverse of their setup order and both depend on
+`db_session`.
 """
 
 import pytest
@@ -28,7 +34,7 @@ from fastapi_users.password import PasswordHelper
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.dependencies import get_current_user
+from api.dependencies import get_current_user, get_current_user_optional
 from api.main import app
 from infrastructure.models.user import User, selected_tags
 
@@ -70,3 +76,49 @@ def authenticated_user(test_user: User) -> User:
         yield test_user
     finally:
         del app.dependency_overrides[get_current_user]
+
+
+@pytest.fixture
+async def superuser(db_session: AsyncSession) -> User:
+    """A real, persisted `User` row with `is_superuser=True`, distinct from
+    `test_user`, for `/admin/*` cookie-auth tests."""
+    user = User(
+        email="admin@example.com",
+        hashed_password=_password_helper.hash("s3cr3t-password"),
+        is_active=True,
+        is_superuser=True,
+        is_verified=True,
+    )
+    db_session.add(user)
+    await db_session.commit()
+    await db_session.refresh(user)
+    try:
+        yield user
+    finally:
+        await db_session.execute(delete(selected_tags))
+        await db_session.execute(delete(User))
+        await db_session.commit()
+
+
+@pytest.fixture
+def authenticated_superuser(superuser: User) -> User:
+    """`superuser`, wired up as the current cookie-authenticated request
+    user -- used to assert `/admin/*` accepts a superuser session in place
+    of the API key."""
+    app.dependency_overrides[get_current_user_optional] = lambda: superuser
+    try:
+        yield superuser
+    finally:
+        del app.dependency_overrides[get_current_user_optional]
+
+
+@pytest.fixture
+def authenticated_non_superuser(test_user: User) -> User:
+    """`test_user` (`is_superuser=False`), wired up as the current
+    cookie-authenticated request user -- used to assert `/admin/*` returns
+    403 (not 401) for a logged-in user who isn't a superuser."""
+    app.dependency_overrides[get_current_user_optional] = lambda: test_user
+    try:
+        yield test_user
+    finally:
+        del app.dependency_overrides[get_current_user_optional]

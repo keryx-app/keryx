@@ -7,9 +7,16 @@ key and unique constraints -- is exercised for real, rather than assumed via
 a mock.
 """
 
+from datetime import UTC, datetime
+
 from sqlalchemy import select
 
-from api.crud.news import NewsItem, insert_news_entries
+from api.crud.news import (
+    NewsItem,
+    insert_news_entries,
+    insert_news_source,
+    select_news_entry_ids_by_external_ids,
+)
 from api.crud.tags import (
     TagCategoryItem,
     TagItem,
@@ -23,6 +30,7 @@ from api.crud.tags import (
     select_tag_categories,
     select_tag_category_by_id,
     select_tag_category_by_name,
+    select_tag_distribution,
     select_tags,
     select_tags_by_category_id,
     select_tags_with_category,
@@ -350,3 +358,70 @@ async def test_select_tags_with_category_returns_empty_list_when_no_tags_exist(
     db_session,
 ):
     assert await select_tags_with_category(db_session) == []
+
+
+async def test_select_tag_distribution_counts_entries_dated_within_range(db_session):
+    category = await insert_tag_category("Sports", db_session)
+    football = await insert_tag("Football", category.id, db_session)
+    [entry_in_range] = await insert_news_entries(
+        [
+            NewsItem(
+                title="In range",
+                link="https://example.com/in-range",
+                pub_date="2026-01-15T10:00:00Z",
+                external_id="in-range",
+            )
+        ],
+        (await _make_source(db_session)).id,
+        db_session,
+    )
+    [entry_out_of_range] = await insert_news_entries(
+        [
+            NewsItem(
+                title="Out of range",
+                link="https://example.com/out-of-range",
+                pub_date="2026-02-15T10:00:00Z",
+                external_id="out-of-range",
+            )
+        ],
+        (await _make_source(db_session)).id,
+        db_session,
+    )
+    entry_ids = await select_news_entry_ids_by_external_ids(
+        ["in-range", "out-of-range"], db_session
+    )
+    for entry_id in entry_ids:
+        await set_news_entry_tag(entry_id, football.id, db_session)
+
+    result = await select_tag_distribution(
+        datetime(2026, 1, 1, tzinfo=UTC),
+        datetime(2026, 1, 31, 23, 59, 59, tzinfo=UTC),
+        db_session,
+    )
+
+    [item] = result
+    assert item.tag_id == football.id
+    assert item.tag_title == "Football"
+    assert item.category_id == category.id
+    assert item.category_name == "Sports"
+    assert item.count == 1
+
+
+async def test_select_tag_distribution_includes_tags_with_zero_matches_in_range(
+    db_session,
+):
+    category = await insert_tag_category("Sports", db_session)
+    await insert_tag("Football", category.id, db_session)
+
+    result = await select_tag_distribution(
+        datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 1, 31, tzinfo=UTC), db_session
+    )
+
+    [item] = result
+    assert item.count == 0
+
+
+async def _make_source(db_session):
+    return await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )

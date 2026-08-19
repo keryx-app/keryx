@@ -1,9 +1,12 @@
 import logging
+from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.crud.news import count_news_entries_by_classification_status
 from api.crud.tags import (
     TagCategoryItem,
+    TagDistributionItem,
     TagItem,
     TagWithCategoryItem,
     delete_tag,
@@ -15,14 +18,18 @@ from api.crud.tags import (
     select_tag_categories,
     select_tag_category_by_id,
     select_tag_category_by_name,
+    select_tag_distribution,
     select_tags,
     select_tags_by_category_id,
     select_tags_with_category,
     update_tag,
     update_tag_category,
 )
+from infrastructure.models.news import ClassificationStatus
 
 logger = logging.getLogger(__name__)
+
+_TAGGING_HEALTH_DEFAULT_WINDOW_DAYS = 30
 
 
 class TagCategoryNotFoundError(ValueError):
@@ -53,6 +60,13 @@ class DuplicateTagTitleError(ValueError):
     def __init__(self, title: str):
         self.title = title
         super().__init__(f"Tag title already exists: {title}")
+
+
+class InvalidDateRangeError(ValueError):
+    def __init__(self, start_date: date, end_date: date):
+        self.start_date = start_date
+        self.end_date = end_date
+        super().__init__(f"start_date {start_date} is after end_date {end_date}")
 
 
 async def list_tag_categories(db: AsyncSession) -> list[TagCategoryItem]:
@@ -149,3 +163,31 @@ async def remove_tag(tag_id: str, db: AsyncSession) -> None:
     if tag is None:
         raise TagNotFoundError(tag_id)
     await delete_tag(tag_id, db)
+
+
+async def get_tagging_health(
+    start_date: date | None, end_date: date | None, db: AsyncSession
+) -> tuple[date, date, list[TagDistributionItem], int]:
+    """Resolves the (possibly omitted) date range -- defaulting to the last
+    `_TAGGING_HEALTH_DEFAULT_WINDOW_DAYS` days ending today when either side
+    is missing -- then returns it alongside the per-tag distribution and the
+    count of entries left `UNCATEGORIZED` within that range, both computed
+    against the same resolved range so the two numbers always describe the
+    same window. `date`/`news_entries.date` are both calendar dates; the
+    range is widened to the full first/last day (00:00:00 to 23:59:59.999999
+    UTC) before querying, since `news_entries.date` is a timestamp.
+    """
+    resolved_end = end_date or date.today()
+    resolved_start = start_date or resolved_end - timedelta(
+        days=_TAGGING_HEALTH_DEFAULT_WINDOW_DAYS
+    )
+    if resolved_start > resolved_end:
+        raise InvalidDateRangeError(resolved_start, resolved_end)
+
+    range_start = datetime.combine(resolved_start, time.min, tzinfo=UTC)
+    range_end = datetime.combine(resolved_end, time.max, tzinfo=UTC)
+    distribution = await select_tag_distribution(range_start, range_end, db)
+    uncategorized_count = await count_news_entries_by_classification_status(
+        ClassificationStatus.UNCATEGORIZED, range_start, range_end, db
+    )
+    return resolved_start, resolved_end, distribution, uncategorized_count

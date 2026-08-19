@@ -9,17 +9,23 @@ filtering, `ORDER BY date DESC`, and `LIMIT`/`OFFSET` behavior -- is
 exercised for real, rather than assumed via a mock.
 """
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from api.crud.news import (
     NewsItem,
+    count_news_entries_by_classification_status,
     count_news_entries_by_tag_ids,
+    count_news_entries_filtered,
     insert_news_entries,
     insert_news_source,
     select_news_entries_by_ids,
     select_news_entries_by_tag_ids,
+    select_news_entries_filtered,
     select_news_entry_ids_by_external_ids,
+    select_news_source_stats,
     set_news_entries_classification_status,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
@@ -435,3 +441,170 @@ async def test_set_news_entries_classification_status_with_empty_list_is_a_noop(
     [unchanged] = await fetch_all(db_session)
     assert unchanged.classification_status == ClassificationStatus.PENDING
     assert unchanged.classification_model is None
+
+
+async def test_count_news_entries_by_classification_status_filters_by_status_and_date(
+    db_session, source_id
+):
+    await insert_news_entries(
+        [
+            make_news_item("ext-in-range", pub_date="Mon, 15 Jan 2024 10:00:00 GMT"),
+            make_news_item(
+                "ext-out-of-range", pub_date="Thu, 15 Feb 2024 10:00:00 GMT"
+            ),
+        ],
+        source_id,
+        db_session,
+    )
+    rows = await fetch_all(db_session)
+    in_range_id = next(row.id for row in rows if row.external_id == "ext-in-range")
+    out_of_range_id = next(
+        row.id for row in rows if row.external_id == "ext-out-of-range"
+    )
+    await set_news_entries_classification_status(
+        [in_range_id, out_of_range_id],
+        ClassificationStatus.UNCATEGORIZED,
+        "test-model",
+        db_session,
+    )
+
+    count = await count_news_entries_by_classification_status(
+        ClassificationStatus.UNCATEGORIZED,
+        datetime(2024, 1, 1, tzinfo=UTC),
+        datetime(2024, 1, 31, 23, 59, 59, tzinfo=UTC),
+        db_session,
+    )
+
+    assert count == 1
+
+
+async def test_count_news_entries_by_classification_status_excludes_other_statuses(
+    db_session, source_id
+):
+    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+
+    count = await count_news_entries_by_classification_status(
+        ClassificationStatus.UNCATEGORIZED,
+        datetime(2024, 1, 1, tzinfo=UTC),
+        datetime(2024, 1, 31, tzinfo=UTC),
+        db_session,
+    )
+
+    assert count == 0
+
+
+async def test_classification_status_defaults_to_pending_on_new_entry(
+    db_session, source_id
+):
+    [created] = await insert_news_entries(
+        [make_news_item("ext-1")], source_id, db_session
+    )
+
+    [item] = await select_news_entries_by_ids(
+        (await select_news_entry_ids_by_external_ids(["ext-1"], db_session)), db_session
+    )
+
+    assert item.classification_status == ClassificationStatus.PENDING
+
+
+async def test_select_news_entries_filtered_by_tag_id(db_session, source_id):
+    category = await insert_tag_category("Sports", db_session)
+    football = await insert_tag("Football", category.id, db_session)
+    ai = await insert_tag("AI", category.id, db_session)
+    await insert_news_entries(
+        [make_news_item("ext-football"), make_news_item("ext-ai")],
+        source_id,
+        db_session,
+    )
+    entry_ids = await select_news_entry_ids_by_external_ids(
+        ["ext-football", "ext-ai"], db_session
+    )
+    football_id, ai_id = entry_ids
+    await set_news_entry_tag(football_id, football.id, db_session)
+    await set_news_entry_tag(ai_id, ai.id, db_session)
+
+    total = await count_news_entries_filtered(football.id, None, False, db_session)
+    items = await select_news_entries_filtered(
+        football.id, None, False, 20, 0, db_session
+    )
+
+    assert total == 1
+    assert [item.id for item in items] == [football_id]
+
+
+async def test_select_news_entries_filtered_by_source_id(db_session, source_id):
+    other_source = await insert_news_source(
+        "AP", "https://example.com/ap.xml", FeedType.RSS, db_session
+    )
+    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+    await insert_news_entries([make_news_item("ext-2")], other_source.id, db_session)
+
+    total = await count_news_entries_filtered(None, source_id, False, db_session)
+    items = await select_news_entries_filtered(
+        None, source_id, False, 20, 0, db_session
+    )
+
+    assert total == 1
+    assert items[0].news_source.id == source_id
+
+
+async def test_select_news_entries_filtered_uncategorized_only(db_session, source_id):
+    await insert_news_entries(
+        [make_news_item("ext-pending"), make_news_item("ext-uncategorized")],
+        source_id,
+        db_session,
+    )
+    entry_ids = await select_news_entry_ids_by_external_ids(
+        ["ext-pending", "ext-uncategorized"], db_session
+    )
+    _, uncategorized_id = entry_ids
+    await set_news_entries_classification_status(
+        [uncategorized_id], ClassificationStatus.UNCATEGORIZED, "test-model", db_session
+    )
+
+    total = await count_news_entries_filtered(None, None, True, db_session)
+    items = await select_news_entries_filtered(None, None, True, 20, 0, db_session)
+
+    assert total == 1
+    assert items[0].id == uncategorized_id
+
+
+async def test_ingested_at_defaults_to_now_on_insert(db_session, source_id):
+    before = datetime.now(UTC)
+
+    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+
+    rows = await fetch_all(db_session)
+    after = datetime.now(UTC)
+    [row] = rows
+    assert before <= row.ingested_at <= after
+
+
+async def test_select_news_source_stats_counts_total_and_last_24h(db_session):
+    reuters = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    empty_source = await insert_news_source(
+        "AP", "https://example.com/ap.xml", FeedType.RSS, db_session
+    )
+    await insert_news_entries(
+        [make_news_item("ext-1"), make_news_item("ext-2")], reuters.id, db_session
+    )
+    old_entry_id = (await select_news_entry_ids_by_external_ids(["ext-1"], db_session))[
+        0
+    ]
+    await db_session.execute(
+        update(NewsEntryModel)
+        .where(NewsEntryModel.id == old_entry_id)
+        .values(ingested_at=datetime.now(UTC) - timedelta(days=2))
+    )
+    await db_session.commit()
+
+    stats = await select_news_source_stats(
+        datetime.now(UTC) - timedelta(hours=24), db_session
+    )
+
+    assert stats[reuters.id].total_ingested == 2
+    assert stats[reuters.id].ingested_last_24h == 1
+    assert stats[empty_source.id].total_ingested == 0
+    assert stats[empty_source.id].ingested_last_24h == 0

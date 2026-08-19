@@ -2,7 +2,7 @@ import logging
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -36,6 +36,15 @@ class NewsSourceItem(BaseModel):
     feed_type: FeedType
 
 
+class NewsSourceStatsItem(BaseModel):
+    total_ingested: int
+    ingested_last_24h: int
+
+
+class NewsSourceWithStatsItem(NewsSourceItem):
+    stats: NewsSourceStatsItem
+
+
 class NewsEntryTagItem(BaseModel):
     class Config:
         from_attributes = True
@@ -56,6 +65,17 @@ class NewsEntryItem(BaseModel):
     external_id: str | None
     news_source: NewsSourceItem
     tag: NewsEntryTagItem | None = None
+    # Defaults to PENDING (matching the column's own DB default) rather
+    # than being required, since `tests/unit/api/services/test_tagging.py`
+    # constructs `NewsEntryItem` directly without it (see that file's
+    # `make_entry` helper) -- a required field would break that existing
+    # test. Every real construction path (`select_news_entries_by_tag_ids`,
+    # `select_news_entries_by_ids`, and the new `select_news_entries_filtered`
+    # below) goes through `.model_validate()` against the ORM object, which
+    # always has this column populated, so the default never actually masks
+    # a real value here -- it only keeps pre-existing hand-built test
+    # fixtures working.
+    classification_status: ClassificationStatus = ClassificationStatus.PENDING
 
 
 async def insert_news_entries(
@@ -197,3 +217,104 @@ async def set_news_entries_classification_status(
         .values(classification_status=status, classification_model=model)
     )
     await db.commit()
+
+
+async def count_news_entries_by_classification_status(
+    status: ClassificationStatus,
+    range_start: datetime,
+    range_end: datetime,
+    db: AsyncSession,
+) -> int:
+    """Count of entries with the given `classification_status`, dated within
+    [range_start, range_end]. Used by tagging health's "uncategorized" stat
+    (see api.services.tags.get_tagging_health), which reports how many
+    entries the LLM classifier left `UNCATEGORIZED` in the requested range."""
+    stmt = (
+        select(func.count())
+        .select_from(NewsEntryModel)
+        .where(
+            NewsEntryModel.classification_status == status,
+            NewsEntryModel.date >= range_start,
+            NewsEntryModel.date <= range_end,
+        )
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one()
+
+
+def _apply_news_entry_filters(
+    stmt, tag_id: str | None, source_id: str | None, uncategorized_only: bool
+):
+    """Shared WHERE-clause builder for the two functions below, so the
+    filter semantics used for the paginated `items` query and its matching
+    `total` count can never drift apart."""
+    if tag_id is not None:
+        stmt = stmt.where(NewsEntryModel.tags.any(Tag.id == tag_id))
+    if source_id is not None:
+        stmt = stmt.where(NewsEntryModel.news_source_id == source_id)
+    if uncategorized_only:
+        stmt = stmt.where(
+            NewsEntryModel.classification_status == ClassificationStatus.UNCATEGORIZED
+        )
+    return stmt
+
+
+async def count_news_entries_filtered(
+    tag_id: str | None,
+    source_id: str | None,
+    uncategorized_only: bool,
+    db: AsyncSession,
+) -> int:
+    stmt = select(func.count()).select_from(NewsEntryModel)
+    stmt = _apply_news_entry_filters(stmt, tag_id, source_id, uncategorized_only)
+    result = await db.execute(stmt)
+    return result.scalar_one()
+
+
+async def select_news_entries_filtered(
+    tag_id: str | None,
+    source_id: str | None,
+    uncategorized_only: bool,
+    limit: int,
+    offset: int,
+    db: AsyncSession,
+) -> list[NewsEntryItem]:
+    stmt = (
+        select(NewsEntryModel)
+        .options(
+            selectinload(NewsEntryModel.news_source),
+            selectinload(NewsEntryModel.tags).selectinload(Tag.category),
+        )
+        .order_by(NewsEntryModel.date.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    stmt = _apply_news_entry_filters(stmt, tag_id, source_id, uncategorized_only)
+    result = await db.execute(stmt)
+    return [NewsEntryItem.model_validate(row[0]) for row in result.fetchall()]
+
+
+async def select_news_source_stats(
+    cutoff: datetime, db: AsyncSession
+) -> dict[str, NewsSourceStatsItem]:
+    """Per-source total and last-24h ingestion counts, keyed by source id.
+
+    Left-joins from NewsSource so every source appears even with zero
+    entries -- func.count(NewsEntryModel.id) skips the resulting NULL row
+    in that case, giving 0 rather than 1.
+    """
+    recent_case = case((NewsEntryModel.ingested_at >= cutoff, 1))
+    stmt = (
+        select(
+            NewsSource.id,
+            func.count(NewsEntryModel.id),
+            func.count(recent_case),
+        )
+        .outerjoin(NewsEntryModel, NewsEntryModel.news_source_id == NewsSource.id)
+        .group_by(NewsSource.id)
+    )
+    result = await db.execute(stmt)
+    return {
+        source_id: NewsSourceStatsItem(total_ingested=total, ingested_last_24h=recent)
+        for source_id, total, recent in result.all()
+    }

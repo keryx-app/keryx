@@ -9,6 +9,7 @@ import httpx
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
+from api.crud.news import NewsItem, insert_news_entries
 from api.main import app
 from infrastructure.models.news import FeedType, NewsSource
 
@@ -153,3 +154,52 @@ async def test_get_news_sources_returns_401_when_api_key_wrong(db_session):
     response = await get_admin_news_sources(headers={"X-API-Key": "wrong-key"})
 
     assert response.status_code == 401
+
+
+async def test_get_news_sources_includes_stats_with_zero_counts_for_new_source(
+    db_session,
+):
+    created = await post_admin_news_source(
+        {
+            "name": "Reuters",
+            "feed_url": "https://example.com/reuters.xml",
+            "feed_type": "rss",
+        }
+    )
+    created_id = created.json()["id"]
+
+    response = await get_admin_news_sources()
+
+    assert response.status_code == 200
+    [source] = response.json()["news_sources"]
+    assert source["id"] == created_id
+    assert source["stats"] == {"total_ingested": 0, "ingested_last_24h": 0}
+
+
+async def test_get_news_sources_stats_reflect_ingested_entries(db_session):
+    created = await post_admin_news_source(
+        {
+            "name": "Reuters",
+            "feed_url": "https://example.com/reuters.xml",
+            "feed_type": "rss",
+        }
+    )
+    created_id = created.json()["id"]
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="A",
+                link="https://example.com/a",
+                pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+                external_id="ext-a",
+            )
+        ],
+        created_id,
+        db_session,
+    )
+
+    response = await get_admin_news_sources()
+
+    [source] = response.json()["news_sources"]
+    assert source["stats"]["total_ingested"] == 1
+    assert source["stats"]["ingested_last_24h"] == 1

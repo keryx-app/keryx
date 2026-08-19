@@ -1,10 +1,13 @@
 import logging
+from datetime import date
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.database import get_db
+from api.routers.admin.schemas import TaggingHealthOut
 from api.services.news import ingest_news_entries
+from api.services.tags import InvalidDateRangeError, get_tagging_health
 
 logger = logging.getLogger(__name__)
 
@@ -17,3 +20,33 @@ async def ingest(db: AsyncSession = Depends(get_db)):
     await ingest_news_entries(db)
     logger.info("Data ingestion completed successfully.")
     return {"message": "Data ingested successfully!"}
+
+
+@router.get(
+    "/stats",
+    status_code=200,
+    response_model=TaggingHealthOut,
+    operation_id="adminGetTaggingHealth",
+)
+async def get_tagging_health_endpoint(
+    start_date: date | None = Query(
+        None, description="Defaults to 30 days before end_date"
+    ),
+    end_date: date | None = Query(None, description="Defaults to today"),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        (
+            resolved_start,
+            resolved_end,
+            distribution,
+            uncategorized_count,
+        ) = await get_tagging_health(start_date, end_date, db)
+    except InvalidDateRangeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return TaggingHealthOut(
+        start_date=resolved_start,
+        end_date=resolved_end,
+        distribution=distribution,
+        uncategorized_count=uncategorized_count,
+    )
