@@ -1,6 +1,9 @@
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel
+
+from api.routers.news.schemas import NewsEntryTagOut, NewsSourceOut, PaginationOut
+from infrastructure.models.news import ClassificationStatus
 
 
 class TagCategoryOut(BaseModel):
@@ -53,3 +56,22 @@ class TaggingHealthOut(BaseModel):
     end_date: date
     distribution: list[TagDistributionEntryOut]
     uncategorized_count: int
+
+
+class AdminNewsEntryOut(BaseModel):
+    id: str
+    title: str
+    url: str
+    date: datetime
+    external_id: str | None
+    news_source: NewsSourceOut
+    tag: NewsEntryTagOut | None
+    classification_status: ClassificationStatus
+
+    class Config:
+        from_attributes = True
+
+
+class AdminNewsEntriesOut(BaseModel):
+    items: list[AdminNewsEntryOut]
+    pagination: PaginationOut

@@ -56,6 +56,17 @@ class NewsEntryItem(BaseModel):
     external_id: str | None
     news_source: NewsSourceItem
     tag: NewsEntryTagItem | None = None
+    # Defaults to PENDING (matching the column's own DB default) rather
+    # than being required, since `tests/unit/api/services/test_tagging.py`
+    # constructs `NewsEntryItem` directly without it (see that file's
+    # `make_entry` helper) -- a required field would break that existing
+    # test. Every real construction path (`select_news_entries_by_tag_ids`,
+    # `select_news_entries_by_ids`, and the new `select_news_entries_filtered`
+    # below) goes through `.model_validate()` against the ORM object, which
+    # always has this column populated, so the default never actually masks
+    # a real value here -- it only keeps pre-existing hand-built test
+    # fixtures working.
+    classification_status: ClassificationStatus = ClassificationStatus.PENDING
 
 
 async def insert_news_entries(
@@ -220,3 +231,55 @@ async def count_news_entries_by_classification_status(
     )
     result = await db.execute(stmt)
     return result.scalar_one()
+
+
+def _apply_news_entry_filters(
+    stmt, tag_id: str | None, source_id: str | None, uncategorized_only: bool
+):
+    """Shared WHERE-clause builder for the two functions below, so the
+    filter semantics used for the paginated `items` query and its matching
+    `total` count can never drift apart."""
+    if tag_id is not None:
+        stmt = stmt.where(NewsEntryModel.tags.any(Tag.id == tag_id))
+    if source_id is not None:
+        stmt = stmt.where(NewsEntryModel.news_source_id == source_id)
+    if uncategorized_only:
+        stmt = stmt.where(
+            NewsEntryModel.classification_status == ClassificationStatus.UNCATEGORIZED
+        )
+    return stmt
+
+
+async def count_news_entries_filtered(
+    tag_id: str | None,
+    source_id: str | None,
+    uncategorized_only: bool,
+    db: AsyncSession,
+) -> int:
+    stmt = select(func.count()).select_from(NewsEntryModel)
+    stmt = _apply_news_entry_filters(stmt, tag_id, source_id, uncategorized_only)
+    result = await db.execute(stmt)
+    return result.scalar_one()
+
+
+async def select_news_entries_filtered(
+    tag_id: str | None,
+    source_id: str | None,
+    uncategorized_only: bool,
+    limit: int,
+    offset: int,
+    db: AsyncSession,
+) -> list[NewsEntryItem]:
+    stmt = (
+        select(NewsEntryModel)
+        .options(
+            selectinload(NewsEntryModel.news_source),
+            selectinload(NewsEntryModel.tags).selectinload(Tag.category),
+        )
+        .order_by(NewsEntryModel.date.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    stmt = _apply_news_entry_filters(stmt, tag_id, source_id, uncategorized_only)
+    result = await db.execute(stmt)
+    return [NewsEntryItem.model_validate(row[0]) for row in result.fetchall()]

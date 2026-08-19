@@ -8,9 +8,11 @@ from api.crud.news import (
     NewsEntryItem,
     NewsSourceItem,
     count_news_entries_by_tag_ids,
+    count_news_entries_filtered,
     insert_news_entries,
     insert_news_source,
     select_news_entries_by_tag_ids,
+    select_news_entries_filtered,
     select_news_entry_ids_by_external_ids,
     select_news_sources,
 )
@@ -20,6 +22,17 @@ from api.readers.rss_reader import RssNewsReader
 from infrastructure.models.news import FeedType
 
 logger = logging.getLogger(__name__)
+
+
+class IncompatibleFilterError(ValueError):
+    """Raised when a caller asks for uncategorized-only entries and a
+    specific tag at the same time -- an uncategorized entry has no tag by
+    definition (see infrastructure.models.news.ClassificationStatus), so
+    that combination can never match anything and almost certainly signals
+    a caller bug rather than an intentionally empty result."""
+
+    def __init__(self):
+        super().__init__("uncategorized cannot be combined with tag_id")
 
 
 async def ingest_news_entries(db: AsyncSession):
@@ -68,4 +81,22 @@ async def list_news_for_user(
     total = await count_news_entries_by_tag_ids(tag_ids, db)
     items = await select_news_entries_by_tag_ids(tag_ids, limit, offset, db)
 
+    return items, total
+
+
+async def list_news_entries_admin(
+    tag_id: str | None,
+    source_id: str | None,
+    uncategorized_only: bool,
+    limit: int,
+    offset: int,
+    db: AsyncSession,
+) -> tuple[list[NewsEntryItem], int]:
+    if uncategorized_only and tag_id is not None:
+        raise IncompatibleFilterError()
+
+    total = await count_news_entries_filtered(tag_id, source_id, uncategorized_only, db)
+    items = await select_news_entries_filtered(
+        tag_id, source_id, uncategorized_only, limit, offset, db
+    )
     return items, total
