@@ -9,10 +9,10 @@ filtering, `ORDER BY date DESC`, and `LIMIT`/`OFFSET` behavior -- is
 exercised for real, rather than assumed via a mock.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from api.crud.news import (
     NewsItem,
@@ -25,6 +25,7 @@ from api.crud.news import (
     select_news_entries_by_tag_ids,
     select_news_entries_filtered,
     select_news_entry_ids_by_external_ids,
+    select_news_source_stats,
     set_news_entries_classification_status,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
@@ -566,3 +567,44 @@ async def test_select_news_entries_filtered_uncategorized_only(db_session, sourc
 
     assert total == 1
     assert items[0].id == uncategorized_id
+
+
+async def test_ingested_at_defaults_to_now_on_insert(db_session, source_id):
+    before = datetime.now(UTC)
+
+    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+
+    rows = await fetch_all(db_session)
+    after = datetime.now(UTC)
+    [row] = rows
+    assert before <= row.ingested_at <= after
+
+
+async def test_select_news_source_stats_counts_total_and_last_24h(db_session):
+    reuters = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    empty_source = await insert_news_source(
+        "AP", "https://example.com/ap.xml", FeedType.RSS, db_session
+    )
+    await insert_news_entries(
+        [make_news_item("ext-1"), make_news_item("ext-2")], reuters.id, db_session
+    )
+    old_entry_id = (await select_news_entry_ids_by_external_ids(["ext-1"], db_session))[
+        0
+    ]
+    await db_session.execute(
+        update(NewsEntryModel)
+        .where(NewsEntryModel.id == old_entry_id)
+        .values(ingested_at=datetime.now(UTC) - timedelta(days=2))
+    )
+    await db_session.commit()
+
+    stats = await select_news_source_stats(
+        datetime.now(UTC) - timedelta(hours=24), db_session
+    )
+
+    assert stats[reuters.id].total_ingested == 2
+    assert stats[reuters.id].ingested_last_24h == 1
+    assert stats[empty_source.id].total_ingested == 0
+    assert stats[empty_source.id].ingested_last_24h == 0

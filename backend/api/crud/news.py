@@ -2,7 +2,7 @@ import logging
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -34,6 +34,15 @@ class NewsSourceItem(BaseModel):
     name: str
     feed_url: str
     feed_type: FeedType
+
+
+class NewsSourceStatsItem(BaseModel):
+    total_ingested: int
+    ingested_last_24h: int
+
+
+class NewsSourceWithStatsItem(NewsSourceItem):
+    stats: NewsSourceStatsItem
 
 
 class NewsEntryTagItem(BaseModel):
@@ -283,3 +292,29 @@ async def select_news_entries_filtered(
     stmt = _apply_news_entry_filters(stmt, tag_id, source_id, uncategorized_only)
     result = await db.execute(stmt)
     return [NewsEntryItem.model_validate(row[0]) for row in result.fetchall()]
+
+
+async def select_news_source_stats(
+    cutoff: datetime, db: AsyncSession
+) -> dict[str, NewsSourceStatsItem]:
+    """Per-source total and last-24h ingestion counts, keyed by source id.
+
+    Left-joins from NewsSource so every source appears even with zero
+    entries -- func.count(NewsEntryModel.id) skips the resulting NULL row
+    in that case, giving 0 rather than 1.
+    """
+    recent_case = case((NewsEntryModel.ingested_at >= cutoff, 1))
+    stmt = (
+        select(
+            NewsSource.id,
+            func.count(NewsEntryModel.id),
+            func.count(recent_case),
+        )
+        .outerjoin(NewsEntryModel, NewsEntryModel.news_source_id == NewsSource.id)
+        .group_by(NewsSource.id)
+    )
+    result = await db.execute(stmt)
+    return {
+        source_id: NewsSourceStatsItem(total_ingested=total, ingested_last_24h=recent)
+        for source_id, total, recent in result.all()
+    }

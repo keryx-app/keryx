@@ -84,6 +84,14 @@ class NewsEntryModel(Base):
     date = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    # timestamp this row was inserted into the database -- distinct from
+    # `date`, which is the article's *published* date as reported by the
+    # feed (see insert_news_entries in api/crud/news.py, which sets `date`
+    # from the feed's pub_date). Source-health "ingested in the last 24h"
+    # stats use this column, not `date`.
+    ingested_at = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), index=True
+    )
     # the id that the news source has in the external system (e.g. RSS feed, API, etc.)
     external_id = mapped_column(String, nullable=True, unique=True)
     # relationship to the news source that this entry belongs to
