@@ -1,3 +1,5 @@
+from datetime import date
+
 from pydantic import BaseModel
 
 
@@ -33,3 +35,21 @@ class TagIn(BaseModel):
 
 class TagsOut(BaseModel):
     tags: list[TagOut]
+
+
+class TagDistributionEntryOut(BaseModel):
+    tag_id: str
+    tag_title: str
+    category_id: str
+    category_name: str
+    count: int
+
+    class Config:
+        from_attributes = True
+
+
+class TaggingHealthOut(BaseModel):
+    start_date: date
+    end_date: date
+    distribution: list[TagDistributionEntryOut]
+    uncategorized_count: int

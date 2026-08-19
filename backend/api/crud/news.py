@@ -197,3 +197,26 @@ async def set_news_entries_classification_status(
         .values(classification_status=status, classification_model=model)
     )
     await db.commit()
+
+
+async def count_news_entries_by_classification_status(
+    status: ClassificationStatus,
+    range_start: datetime,
+    range_end: datetime,
+    db: AsyncSession,
+) -> int:
+    """Count of entries with the given `classification_status`, dated within
+    [range_start, range_end]. Used by tagging health's "uncategorized" stat
+    (see api.services.tags.get_tagging_health), which reports how many
+    entries the LLM classifier left `UNCATEGORIZED` in the requested range."""
+    stmt = (
+        select(func.count())
+        .select_from(NewsEntryModel)
+        .where(
+            NewsEntryModel.classification_status == status,
+            NewsEntryModel.date >= range_start,
+            NewsEntryModel.date <= range_end,
+        )
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one()

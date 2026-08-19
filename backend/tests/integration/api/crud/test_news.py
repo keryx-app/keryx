@@ -9,11 +9,14 @@ filtering, `ORDER BY date DESC`, and `LIMIT`/`OFFSET` behavior -- is
 exercised for real, rather than assumed via a mock.
 """
 
+from datetime import UTC, datetime
+
 import pytest
 from sqlalchemy import select
 
 from api.crud.news import (
     NewsItem,
+    count_news_entries_by_classification_status,
     count_news_entries_by_tag_ids,
     insert_news_entries,
     insert_news_source,
@@ -435,3 +438,53 @@ async def test_set_news_entries_classification_status_with_empty_list_is_a_noop(
     [unchanged] = await fetch_all(db_session)
     assert unchanged.classification_status == ClassificationStatus.PENDING
     assert unchanged.classification_model is None
+
+
+async def test_count_news_entries_by_classification_status_filters_by_status_and_date(
+    db_session, source_id
+):
+    await insert_news_entries(
+        [
+            make_news_item("ext-in-range", pub_date="Mon, 15 Jan 2024 10:00:00 GMT"),
+            make_news_item(
+                "ext-out-of-range", pub_date="Thu, 15 Feb 2024 10:00:00 GMT"
+            ),
+        ],
+        source_id,
+        db_session,
+    )
+    rows = await fetch_all(db_session)
+    in_range_id = next(row.id for row in rows if row.external_id == "ext-in-range")
+    out_of_range_id = next(
+        row.id for row in rows if row.external_id == "ext-out-of-range"
+    )
+    await set_news_entries_classification_status(
+        [in_range_id, out_of_range_id],
+        ClassificationStatus.UNCATEGORIZED,
+        "test-model",
+        db_session,
+    )
+
+    count = await count_news_entries_by_classification_status(
+        ClassificationStatus.UNCATEGORIZED,
+        datetime(2024, 1, 1, tzinfo=UTC),
+        datetime(2024, 1, 31, 23, 59, 59, tzinfo=UTC),
+        db_session,
+    )
+
+    assert count == 1
+
+
+async def test_count_news_entries_by_classification_status_excludes_other_statuses(
+    db_session, source_id
+):
+    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+
+    count = await count_news_entries_by_classification_status(
+        ClassificationStatus.UNCATEGORIZED,
+        datetime(2024, 1, 1, tzinfo=UTC),
+        datetime(2024, 1, 31, tzinfo=UTC),
+        db_session,
+    )
+
+    assert count == 0

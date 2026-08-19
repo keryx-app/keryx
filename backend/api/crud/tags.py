@@ -1,11 +1,12 @@
 import logging
+from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import and_, delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from infrastructure.models.news import Tag, TagCategory, news_entry_tags
+from infrastructure.models.news import NewsEntryModel, Tag, TagCategory, news_entry_tags
 
 logger = logging.getLogger(__name__)
 
@@ -170,3 +171,56 @@ async def set_news_entry_tag(news_entry_id: str, tag_id: str, db: AsyncSession) 
         insert(news_entry_tags).values(news_entry_id=news_entry_id, tag_id=tag_id)
     )
     await db.commit()
+
+
+class TagDistributionItem(BaseModel):
+    tag_id: str
+    tag_title: str
+    category_id: str
+    category_name: str
+    count: int
+
+
+async def select_tag_distribution(
+    range_start: datetime, range_end: datetime, db: AsyncSession
+) -> list[TagDistributionItem]:
+    """Per-tag count of news entries dated within [range_start, range_end].
+
+    The date filter lives in the outer join's ON clause, not a WHERE clause
+    -- a WHERE would silently drop tags with zero matching entries in the
+    range (an inner-join-like effect), which defeats the point of a
+    "distribution" view that's meant to show every tag, including quiet
+    ones.
+    """
+    stmt = (
+        select(
+            Tag.id,
+            Tag.title,
+            TagCategory.id,
+            TagCategory.name,
+            func.count(NewsEntryModel.id),
+        )
+        .join(TagCategory, Tag.category_id == TagCategory.id)
+        .outerjoin(news_entry_tags, news_entry_tags.c.tag_id == Tag.id)
+        .outerjoin(
+            NewsEntryModel,
+            and_(
+                NewsEntryModel.id == news_entry_tags.c.news_entry_id,
+                NewsEntryModel.date >= range_start,
+                NewsEntryModel.date <= range_end,
+            ),
+        )
+        .group_by(Tag.id, Tag.title, TagCategory.id, TagCategory.name)
+        .order_by(TagCategory.name, Tag.title)
+    )
+    result = await db.execute(stmt)
+    return [
+        TagDistributionItem(
+            tag_id=tag_id,
+            tag_title=tag_title,
+            category_id=category_id,
+            category_name=category_name,
+            count=count,
+        )
+        for tag_id, tag_title, category_id, category_name, count in result.all()
+    ]
