@@ -165,6 +165,35 @@ async def remove_tag(tag_id: str, db: AsyncSession) -> None:
     await delete_tag(tag_id, db)
 
 
+def _attach_category_percentages(
+    distribution: list[TagDistributionItem],
+) -> list[TagDistributionItem]:
+    """Sets each item's `category_percentage` to its category's share of
+    `total` (the sum of every item's `count`), rounded to 1 decimal place.
+    All tags in the same category get the same value. `total == 0` (an
+    empty or all-zero distribution) sets every percentage to 0.0 rather
+    than dividing by zero.
+    """
+    total = sum(item.count for item in distribution)
+    category_totals: dict[str, int] = {}
+    for item in distribution:
+        category_totals[item.category_id] = (
+            category_totals.get(item.category_id, 0) + item.count
+        )
+    return [
+        item.model_copy(
+            update={
+                "category_percentage": (
+                    round(category_totals[item.category_id] / total * 100, 1)
+                    if total > 0
+                    else 0.0
+                )
+            }
+        )
+        for item in distribution
+    ]
+
+
 async def get_tagging_health(
     start_date: date | None,
     end_date: date | None,
@@ -182,7 +211,11 @@ async def get_tagging_health(
     UTC) before querying, since `news_entries.date` is a timestamp.
 
     `sort_by`/`sort_dir` are forwarded to `select_tag_distribution`
-    unchanged -- see its docstring for the accepted values.
+    unchanged -- see its docstring for the accepted values. Each returned
+    item's `category_percentage` is filled in afterward, by
+    `_attach_category_percentages` -- it needs the full distribution to
+    compute a category's share of the total, which no single SQL row has
+    access to.
     """
     resolved_end = end_date or date.today()
     resolved_start = start_date or resolved_end - timedelta(
@@ -196,6 +229,7 @@ async def get_tagging_health(
     distribution = await select_tag_distribution(
         range_start, range_end, db, sort_by=sort_by, sort_dir=sort_dir
     )
+    distribution = _attach_category_percentages(distribution)
     uncategorized_count = await count_news_entries_by_classification_status(
         ClassificationStatus.UNCATEGORIZED, range_start, range_end, db
     )

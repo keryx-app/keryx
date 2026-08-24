@@ -459,12 +459,18 @@ async def test_remove_tag_raises_when_missing():
     mock_delete.assert_not_awaited()
 
 
-def make_distribution_item(tag_id: str, title: str, count: int) -> TagDistributionItem:
+def make_distribution_item(
+    tag_id: str,
+    title: str,
+    count: int,
+    category_id: str = "cat-1",
+    category_name: str = "Sports",
+) -> TagDistributionItem:
     return TagDistributionItem(
         tag_id=tag_id,
         tag_title=title,
-        category_id="cat-1",
-        category_name="Sports",
+        category_id=category_id,
+        category_name=category_name,
         count=count,
     )
 
@@ -491,7 +497,8 @@ async def test_get_tagging_health_defaults_to_last_30_days_when_dates_omitted():
     today = date.today()
     assert resolved_end == today
     assert resolved_start == today - timedelta(days=30)
-    assert result == distribution
+    # The single tag is its category's whole 3-entry total, so its share is 100%.
+    assert result == [distribution[0].model_copy(update={"category_percentage": 100.0})]
     assert uncategorized_count == 2
     called_start, called_end, called_db = mock_select.call_args.args
     assert called_start == datetime.combine(
@@ -527,7 +534,8 @@ async def test_get_tagging_health_uses_explicit_dates_when_given():
 
     assert resolved_start == explicit_start
     assert resolved_end == explicit_end
-    assert result == distribution
+    # The single tag is its category's whole 1-entry total, so its share is 100%.
+    assert result == [distribution[0].model_copy(update={"category_percentage": 100.0})]
     assert uncategorized_count == 0
 
 
@@ -573,3 +581,70 @@ async def test_get_tagging_health_defaults_sort_params_when_omitted():
         await get_tagging_health(None, None, "db-session")
 
     assert mock_select.call_args.kwargs == {"sort_by": None, "sort_dir": "asc"}
+
+
+async def test_get_tagging_health_computes_category_percentage_across_categories():
+    distribution = [
+        make_distribution_item("tag-1", "Football", 10, "cat-1", "Sports"),
+        make_distribution_item("tag-2", "Basketball", 20, "cat-1", "Sports"),
+        make_distribution_item("tag-3", "Elections", 70, "cat-2", "Politics"),
+    ]
+    with (
+        patch(
+            "api.services.tags.select_tag_distribution",
+            AsyncMock(return_value=distribution),
+        ),
+        patch(
+            "api.services.tags.count_news_entries_by_classification_status",
+            AsyncMock(return_value=0),
+        ),
+    ):
+        (_, _, result, _) = await get_tagging_health(None, None, "db-session")
+
+    percentages_by_tag_id = {item.tag_id: item.category_percentage for item in result}
+    # Sports = (10 + 20) / 100 * 100 = 30.0, shared by both of its tags.
+    assert percentages_by_tag_id["tag-1"] == 30.0
+    assert percentages_by_tag_id["tag-2"] == 30.0
+    # Politics = 70 / 100 * 100 = 70.0.
+    assert percentages_by_tag_id["tag-3"] == 70.0
+
+
+async def test_get_tagging_health_rounds_category_percentage_to_one_decimal():
+    distribution = [
+        make_distribution_item("tag-1", "Football", 1, "cat-1", "Sports"),
+        make_distribution_item("tag-2", "Elections", 2, "cat-2", "Politics"),
+    ]
+    with (
+        patch(
+            "api.services.tags.select_tag_distribution",
+            AsyncMock(return_value=distribution),
+        ),
+        patch(
+            "api.services.tags.count_news_entries_by_classification_status",
+            AsyncMock(return_value=0),
+        ),
+    ):
+        (_, _, result, _) = await get_tagging_health(None, None, "db-session")
+
+    percentages_by_tag_id = {item.tag_id: item.category_percentage for item in result}
+    # 1 / 3 * 100 = 33.333... -> rounded to 33.3.
+    assert percentages_by_tag_id["tag-1"] == 33.3
+    # 2 / 3 * 100 = 66.666... -> rounded to 66.7.
+    assert percentages_by_tag_id["tag-2"] == 66.7
+
+
+async def test_get_tagging_health_sets_zero_percentage_when_total_is_zero():
+    distribution = [make_distribution_item("tag-1", "Football", 0)]
+    with (
+        patch(
+            "api.services.tags.select_tag_distribution",
+            AsyncMock(return_value=distribution),
+        ),
+        patch(
+            "api.services.tags.count_news_entries_by_classification_status",
+            AsyncMock(return_value=0),
+        ),
+    ):
+        (_, _, result, _) = await get_tagging_health(None, None, "db-session")
+
+    assert result[0].category_percentage == 0.0

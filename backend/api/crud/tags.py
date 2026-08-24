@@ -179,6 +179,11 @@ class TagDistributionItem(BaseModel):
     category_id: str
     category_name: str
     count: int
+    # Set by api.services.tags.get_tagging_health, which needs the full
+    # distribution to compute a category's share of the total -- a single
+    # row's own SQL aggregate has no access to that. Defaults to 0.0 so
+    # nothing else constructing a TagDistributionItem needs to care.
+    category_percentage: float = 0.0
 
 
 async def select_tag_distribution(
