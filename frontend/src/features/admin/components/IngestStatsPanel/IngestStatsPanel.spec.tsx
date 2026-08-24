@@ -23,6 +23,9 @@ const baseState = {
   isLoading: false,
   isFetching: false,
   isError: false,
+  sortBy: null,
+  sortDir: 'asc' as const,
+  toggleSort: vi.fn(),
 }
 
 describe('IngestStatsPanel', () => {
@@ -31,6 +34,7 @@ describe('IngestStatsPanel', () => {
     baseState.setStartDate.mockReset()
     baseState.setEndDate.mockReset()
     baseState.reset.mockReset()
+    baseState.toggleSort.mockReset()
   })
 
   it('renders a loading message while tagging health is being fetched', () => {
@@ -75,6 +79,7 @@ describe('IngestStatsPanel', () => {
           category_id: 'c1',
           category_name: 'Sports',
           count: 5,
+          tag_percentage: 62.5,
         },
       ],
     })
@@ -84,6 +89,31 @@ describe('IngestStatsPanel', () => {
     expect(screen.getByText('Football')).toBeInTheDocument()
     expect(screen.getByText('Sports')).toBeInTheDocument()
     expect(screen.getByText('5')).toBeInTheDocument()
+    expect(screen.getByText('62.5%')).toBeInTheDocument()
+  })
+
+  it('renders the % of Total header and formats the percentage to one decimal', () => {
+    useIngestStatsPanelMock.mockReturnValue({
+      ...baseState,
+      distribution: [
+        {
+          tag_id: 't1',
+          tag_title: 'Football',
+          category_id: 'c1',
+          category_name: 'Sports',
+          count: 5,
+          // A whole-number percentage should still render with one decimal.
+          tag_percentage: 25,
+        },
+      ],
+    })
+
+    render(<IngestStatsPanel />)
+
+    expect(
+      screen.getByRole('columnheader', { name: '% of Total' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('25.0%')).toBeInTheDocument()
   })
 
   it('renders an empty state when there is no tagged distribution', () => {
@@ -123,5 +153,143 @@ describe('IngestStatsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
 
     expect(baseState.reset).toHaveBeenCalled()
+  })
+
+  it('marks the Count header as unsorted by default', () => {
+    useIngestStatsPanelMock.mockReturnValue({
+      ...baseState,
+      distribution: [
+        {
+          tag_id: 't1',
+          tag_title: 'Football',
+          category_id: 'c1',
+          category_name: 'Sports',
+          count: 5,
+          tag_percentage: 62.5,
+        },
+      ],
+    })
+
+    render(<IngestStatsPanel />)
+
+    expect(screen.getByRole('columnheader', { name: 'Count' })).toHaveAttribute(
+      'aria-sort',
+      'none',
+    )
+  })
+
+  it('marks the Count header with the active sort direction', () => {
+    useIngestStatsPanelMock.mockReturnValue({
+      ...baseState,
+      sortBy: 'count',
+      sortDir: 'desc',
+      distribution: [
+        {
+          tag_id: 't1',
+          tag_title: 'Football',
+          category_id: 'c1',
+          category_name: 'Sports',
+          count: 5,
+          tag_percentage: 62.5,
+        },
+      ],
+    })
+
+    render(<IngestStatsPanel />)
+
+    expect(screen.getByRole('columnheader', { name: 'Count' })).toHaveAttribute(
+      'aria-sort',
+      'descending',
+    )
+  })
+
+  it('calls toggleSort with "count" when the Count header is clicked', () => {
+    useIngestStatsPanelMock.mockReturnValue({
+      ...baseState,
+      distribution: [
+        {
+          tag_id: 't1',
+          tag_title: 'Football',
+          category_id: 'c1',
+          category_name: 'Sports',
+          count: 5,
+          tag_percentage: 62.5,
+        },
+      ],
+    })
+
+    render(<IngestStatsPanel />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Count' }))
+
+    expect(baseState.toggleSort).toHaveBeenCalledWith('count')
+  })
+
+  it('marks the % of Total header as unsorted by default', () => {
+    useIngestStatsPanelMock.mockReturnValue({
+      ...baseState,
+      distribution: [
+        {
+          tag_id: 't1',
+          tag_title: 'Football',
+          category_id: 'c1',
+          category_name: 'Sports',
+          count: 5,
+          tag_percentage: 62.5,
+        },
+      ],
+    })
+
+    render(<IngestStatsPanel />)
+
+    expect(
+      screen.getByRole('columnheader', { name: '% of Total' }),
+    ).toHaveAttribute('aria-sort', 'none')
+  })
+
+  it('marks the % of Total header with the active sort direction', () => {
+    useIngestStatsPanelMock.mockReturnValue({
+      ...baseState,
+      sortBy: 'tag_percentage',
+      sortDir: 'desc',
+      distribution: [
+        {
+          tag_id: 't1',
+          tag_title: 'Football',
+          category_id: 'c1',
+          category_name: 'Sports',
+          count: 5,
+          tag_percentage: 62.5,
+        },
+      ],
+    })
+
+    render(<IngestStatsPanel />)
+
+    expect(
+      screen.getByRole('columnheader', { name: '% of Total' }),
+    ).toHaveAttribute('aria-sort', 'descending')
+  })
+
+  it('calls toggleSort with "tag_percentage" when the % of Total header is clicked', () => {
+    useIngestStatsPanelMock.mockReturnValue({
+      ...baseState,
+      distribution: [
+        {
+          tag_id: 't1',
+          tag_title: 'Football',
+          category_id: 'c1',
+          category_name: 'Sports',
+          count: 5,
+          tag_percentage: 62.5,
+        },
+      ],
+    })
+
+    render(<IngestStatsPanel />)
+
+    fireEvent.click(screen.getByRole('button', { name: '% of Total' }))
+
+    expect(baseState.toggleSort).toHaveBeenCalledWith('tag_percentage')
   })
 })

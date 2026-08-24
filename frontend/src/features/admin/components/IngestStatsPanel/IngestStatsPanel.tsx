@@ -1,4 +1,5 @@
 import { LoadingIndicator } from '@/components/LoadingIndicator'
+import { SortableTableHead } from '@/components/SortableTableHead'
 import { Button } from '@/components/ui/button'
 import {
   Table,
@@ -25,6 +26,9 @@ export const IngestStatsPanel = () => {
     isLoading,
     isFetching,
     isError,
+    sortBy,
+    sortDir,
+    toggleSort,
   } = useIngestStatsPanel()
 
   return (
@@ -86,7 +90,18 @@ export const IngestStatsPanel = () => {
                 <TableRow>
                   <TableHead>Category</TableHead>
                   <TableHead>Tag</TableHead>
-                  <TableHead>Count</TableHead>
+                  <SortableTableHead
+                    direction={sortBy === 'count' ? sortDir : null}
+                    onSort={() => toggleSort('count')}
+                  >
+                    Count
+                  </SortableTableHead>
+                  <SortableTableHead
+                    direction={sortBy === 'tag_percentage' ? sortDir : null}
+                    onSort={() => toggleSort('tag_percentage')}
+                  >
+                    % of Total
+                  </SortableTableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -95,6 +110,7 @@ export const IngestStatsPanel = () => {
                     <TableCell>{entry.category_name}</TableCell>
                     <TableCell>{entry.tag_title}</TableCell>
                     <TableCell>{entry.count}</TableCell>
+                    <TableCell>{entry.tag_percentage.toFixed(1)}%</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

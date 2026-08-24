@@ -1,4 +1,5 @@
 import { LoadingIndicator } from '@/components/LoadingIndicator'
+import { SortableTableHead } from '@/components/SortableTableHead'
 import {
   Table,
   TableBody,
@@ -11,7 +12,8 @@ import {
 import { useNewsSourceStatsTable } from './useNewsSourceStatsTable'
 
 export const NewsSourceStatsTable = () => {
-  const { newsSources, isLoading, isError } = useNewsSourceStatsTable()
+  const { newsSources, isLoading, isError, sortBy, sortDir, toggleSort } =
+    useNewsSourceStatsTable()
 
   if (isLoading) return <LoadingIndicator label="Loading news sources…" />
 
@@ -26,8 +28,18 @@ export const NewsSourceStatsTable = () => {
           <TableHead>Name</TableHead>
           <TableHead>Feed URL</TableHead>
           <TableHead>Feed type</TableHead>
-          <TableHead>Total ingested</TableHead>
-          <TableHead>Ingested last 24h</TableHead>
+          <SortableTableHead
+            direction={sortBy === 'total_ingested' ? sortDir : null}
+            onSort={() => toggleSort('total_ingested')}
+          >
+            Total ingested
+          </SortableTableHead>
+          <SortableTableHead
+            direction={sortBy === 'ingested_last_24h' ? sortDir : null}
+            onSort={() => toggleSort('ingested_last_24h')}
+          >
+            Ingested last 24h
+          </SortableTableHead>
         </TableRow>
       </TableHeader>
       <TableBody>

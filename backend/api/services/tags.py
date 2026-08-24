@@ -165,8 +165,38 @@ async def remove_tag(tag_id: str, db: AsyncSession) -> None:
     await delete_tag(tag_id, db)
 
 
+def _attach_tag_percentages(
+    distribution: list[TagDistributionItem],
+) -> list[TagDistributionItem]:
+    """Sets each item's `tag_percentage` to that tag's own `count` as a
+    share of `total` (the sum of every item's `count` in the distribution),
+    rounded to 1 decimal place. This is deliberately per-tag, not
+    per-category -- an earlier version aggregated by category so every tag
+    in a category shared its category's combined percentage, which meant a
+    tag with `count=0` in an otherwise-active category displayed a
+    misleadingly non-zero percentage. `total == 0` (an empty or all-zero
+    distribution) sets every percentage to 0.0 rather than dividing by
+    zero.
+    """
+    total = sum(item.count for item in distribution)
+    return [
+        item.model_copy(
+            update={
+                "tag_percentage": (
+                    round(item.count / total * 100, 1) if total > 0 else 0.0
+                )
+            }
+        )
+        for item in distribution
+    ]
+
+
 async def get_tagging_health(
-    start_date: date | None, end_date: date | None, db: AsyncSession
+    start_date: date | None,
+    end_date: date | None,
+    db: AsyncSession,
+    sort_by: str | None = None,
+    sort_dir: str = "asc",
 ) -> tuple[date, date, list[TagDistributionItem], int]:
     """Resolves the (possibly omitted) date range -- defaulting to the last
     `_TAGGING_HEALTH_DEFAULT_WINDOW_DAYS` days ending today when either side
@@ -176,6 +206,15 @@ async def get_tagging_health(
     same window. `date`/`news_entries.date` are both calendar dates; the
     range is widened to the full first/last day (00:00:00 to 23:59:59.999999
     UTC) before querying, since `news_entries.date` is a timestamp.
+
+    `sort_by="count"` is forwarded to `select_tag_distribution` and sorted
+    in SQL -- see its docstring. `sort_by="tag_percentage"` can't be: the
+    percentage is only known after `_attach_tag_percentages` runs on the
+    full distribution, so that case fetches the default (category/tag
+    alphabetical) order from `select_tag_distribution` and is sorted by
+    percentage afterward, in Python, here. Either way `sort_dir`
+    ("asc"/"desc") controls direction, and any other `sort_by` (including
+    the default `None`) leaves the alphabetical order untouched.
     """
     resolved_end = end_date or date.today()
     resolved_start = start_date or resolved_end - timedelta(
@@ -186,7 +225,17 @@ async def get_tagging_health(
 
     range_start = datetime.combine(resolved_start, time.min, tzinfo=UTC)
     range_end = datetime.combine(resolved_end, time.max, tzinfo=UTC)
-    distribution = await select_tag_distribution(range_start, range_end, db)
+    sql_sort_by = sort_by if sort_by == "count" else None
+    distribution = await select_tag_distribution(
+        range_start, range_end, db, sort_by=sql_sort_by, sort_dir=sort_dir
+    )
+    distribution = _attach_tag_percentages(distribution)
+    if sort_by == "tag_percentage":
+        distribution = sorted(
+            distribution,
+            key=lambda item: item.tag_percentage,
+            reverse=sort_dir == "desc",
+        )
     uncategorized_count = await count_news_entries_by_classification_status(
         ClassificationStatus.UNCATEGORIZED, range_start, range_end, db
     )

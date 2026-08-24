@@ -1,12 +1,17 @@
 import logging
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.database import get_db
 from api.routers.admin.schemas import AdminNewsSourcesOut
 from api.routers.news_sources.schemas import NewsSourceIn, NewsSourceOut
-from api.services.news import list_news_sources_with_stats, register_news_source
+from api.services.news import (
+    NewsSourceSortField,
+    SortDirection,
+    list_news_sources_with_stats,
+    register_news_source,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -19,8 +24,16 @@ router = APIRouter()
     response_model=AdminNewsSourcesOut,
     operation_id="adminListNewsSources",
 )
-async def get_news_sources(db: AsyncSession = Depends(get_db)):
-    sources = await list_news_sources_with_stats(db)
+async def get_news_sources(
+    sort_by: NewsSourceSortField | None = Query(
+        None, description="Sort news sources by an ingestion stat"
+    ),
+    sort_dir: SortDirection = Query(
+        SortDirection.ASC, description="Sort direction, ignored when sort_by is unset"
+    ),
+    db: AsyncSession = Depends(get_db),
+):
+    sources = await list_news_sources_with_stats(db, sort_by=sort_by, sort_dir=sort_dir)
     return AdminNewsSourcesOut(news_sources=sources)
 
 

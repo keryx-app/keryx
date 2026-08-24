@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -79,5 +79,83 @@ describe('useNewsSourceStatsTable', () => {
     })
 
     await waitFor(() => expect(result.current.isError).toBe(true))
+  })
+
+  it('fetches without sort params on mount', async () => {
+    // @ts-expect-error only the fields the hook reads are relevant here
+    adminListNewsSourcesMock.mockResolvedValue({ data: { news_sources: [] } })
+
+    renderHook(() => useNewsSourceStatsTable(), { wrapper: createWrapper() })
+
+    await waitFor(() =>
+      expect(adminListNewsSourcesMock).toHaveBeenCalledWith(
+        undefined,
+        undefined,
+      ),
+    )
+  })
+
+  it('sorts ascending on the first toggle of a field, then descending on the next', async () => {
+    // @ts-expect-error only the fields the hook reads are relevant here
+    adminListNewsSourcesMock.mockResolvedValue({ data: { news_sources: [] } })
+
+    const { result } = renderHook(() => useNewsSourceStatsTable(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(adminListNewsSourcesMock).toHaveBeenCalled())
+    adminListNewsSourcesMock.mockClear()
+
+    act(() => {
+      result.current.toggleSort('total_ingested')
+    })
+    await waitFor(() =>
+      expect(adminListNewsSourcesMock).toHaveBeenCalledWith(
+        'total_ingested',
+        'asc',
+      ),
+    )
+    expect(result.current.sortBy).toBe('total_ingested')
+    expect(result.current.sortDir).toBe('asc')
+
+    adminListNewsSourcesMock.mockClear()
+    act(() => {
+      result.current.toggleSort('total_ingested')
+    })
+    await waitFor(() =>
+      expect(adminListNewsSourcesMock).toHaveBeenCalledWith(
+        'total_ingested',
+        'desc',
+      ),
+    )
+    expect(result.current.sortDir).toBe('desc')
+  })
+
+  it('resets to ascending when switching to a different sort field', async () => {
+    // @ts-expect-error only the fields the hook reads are relevant here
+    adminListNewsSourcesMock.mockResolvedValue({ data: { news_sources: [] } })
+
+    const { result } = renderHook(() => useNewsSourceStatsTable(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(adminListNewsSourcesMock).toHaveBeenCalled())
+
+    act(() => {
+      result.current.toggleSort('total_ingested')
+    })
+    await waitFor(() => expect(result.current.sortBy).toBe('total_ingested'))
+
+    adminListNewsSourcesMock.mockClear()
+    act(() => {
+      result.current.toggleSort('ingested_last_24h')
+    })
+
+    await waitFor(() =>
+      expect(adminListNewsSourcesMock).toHaveBeenCalledWith(
+        'ingested_last_24h',
+        'asc',
+      ),
+    )
+    expect(result.current.sortBy).toBe('ingested_last_24h')
+    expect(result.current.sortDir).toBe('asc')
   })
 })

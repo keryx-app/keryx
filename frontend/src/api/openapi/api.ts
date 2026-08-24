@@ -165,6 +165,18 @@ export interface NewsSourceIn {
   feed_type: FeedType
 }
 
+/**
+ * Which per-source ingestion stat `list_news_sources_with_stats` can sort by -- matches the attribute names on `NewsSourceStatsItem`, since `sort_by` is used directly as a `getattr` key below.
+ */
+
+export const NewsSourceSortField = {
+  TotalIngested: 'total_ingested',
+  IngestedLast24h: 'ingested_last_24h',
+} as const
+
+export type NewsSourceSortField =
+  (typeof NewsSourceSortField)[keyof typeof NewsSourceSortField]
+
 export interface NewsSourceStatsOut {
   total_ingested: number
   ingested_last_24h: number
@@ -181,6 +193,14 @@ export interface PaginationOut {
   limit: number
   offset: number
 }
+
+export const SortDirection = {
+  Asc: 'asc',
+  Desc: 'desc',
+} as const
+
+export type SortDirection = (typeof SortDirection)[keyof typeof SortDirection]
+
 export interface TagCategoriesOut {
   tag_categories: Array<TagCategoryOut>
 }
@@ -197,6 +217,7 @@ export interface TagDistributionEntryOut {
   category_id: string
   category_name: string
   count: number
+  tag_percentage: number
 }
 export interface TagIdsIn {
   tag_ids: Array<string>
@@ -608,12 +629,16 @@ export const AdminApiAxiosParamCreator = function (
      * @summary Get Tagging Health Endpoint
      * @param {string | null} [startDate] Defaults to 30 days before end_date
      * @param {string | null} [endDate] Defaults to today
+     * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count or tag percentage
+     * @param {AdminGetTaggingHealthSortDirEnum} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     adminGetTaggingHealth: async (
       startDate?: string | null,
       endDate?: string | null,
+      sortBy?: AdminGetTaggingHealthSortByEnum,
+      sortDir?: AdminGetTaggingHealthSortDirEnum,
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
       const localVarPath = `/admin/ingest/stats`
@@ -653,6 +678,14 @@ export const AdminApiAxiosParamCreator = function (
           (endDate as any) instanceof Date
             ? (endDate as any).toISOString().substring(0, 10)
             : endDate
+      }
+
+      if (sortBy !== undefined) {
+        localVarQueryParameter['sort_by'] = sortBy
+      }
+
+      if (sortDir !== undefined) {
+        localVarQueryParameter['sort_dir'] = sortDir
       }
 
       localVarHeaderParameter['Accept'] = 'application/json'
@@ -754,10 +787,14 @@ export const AdminApiAxiosParamCreator = function (
     /**
      *
      * @summary Get News Sources
+     * @param {NewsSourceSortField | null} [sortBy] Sort news sources by an ingestion stat
+     * @param {SortDirection} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     adminListNewsSources: async (
+      sortBy?: NewsSourceSortField | null,
+      sortDir?: SortDirection,
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
       const localVarPath = `/admin/news-sources`
@@ -784,6 +821,14 @@ export const AdminApiAxiosParamCreator = function (
       )
 
       // authentication APIKeyCookie required
+
+      if (sortBy !== undefined) {
+        localVarQueryParameter['sort_by'] = sortBy
+      }
+
+      if (sortDir !== undefined) {
+        localVarQueryParameter['sort_dir'] = sortDir
+      }
 
       localVarHeaderParameter['Accept'] = 'application/json'
 
@@ -1356,12 +1401,16 @@ export const AdminApiFp = function (configuration?: Configuration) {
      * @summary Get Tagging Health Endpoint
      * @param {string | null} [startDate] Defaults to 30 days before end_date
      * @param {string | null} [endDate] Defaults to today
+     * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count or tag percentage
+     * @param {AdminGetTaggingHealthSortDirEnum} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     async adminGetTaggingHealth(
       startDate?: string | null,
       endDate?: string | null,
+      sortBy?: AdminGetTaggingHealthSortByEnum,
+      sortDir?: AdminGetTaggingHealthSortDirEnum,
       options?: RawAxiosRequestConfig,
     ): Promise<
       (
@@ -1373,6 +1422,8 @@ export const AdminApiFp = function (configuration?: Configuration) {
         await localVarAxiosParamCreator.adminGetTaggingHealth(
           startDate,
           endDate,
+          sortBy,
+          sortDir,
           options,
         )
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
@@ -1437,10 +1488,14 @@ export const AdminApiFp = function (configuration?: Configuration) {
     /**
      *
      * @summary Get News Sources
+     * @param {NewsSourceSortField | null} [sortBy] Sort news sources by an ingestion stat
+     * @param {SortDirection} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     async adminListNewsSources(
+      sortBy?: NewsSourceSortField | null,
+      sortDir?: SortDirection,
       options?: RawAxiosRequestConfig,
     ): Promise<
       (
@@ -1449,7 +1504,11 @@ export const AdminApiFp = function (configuration?: Configuration) {
       ) => AxiosPromise<AdminNewsSourcesOut>
     > {
       const localVarAxiosArgs =
-        await localVarAxiosParamCreator.adminListNewsSources(options)
+        await localVarAxiosParamCreator.adminListNewsSources(
+          sortBy,
+          sortDir,
+          options,
+        )
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
         operationServerMap['AdminApi.adminListNewsSources']?.[
@@ -1753,16 +1812,20 @@ export const AdminApiFactory = function (
      * @summary Get Tagging Health Endpoint
      * @param {string | null} [startDate] Defaults to 30 days before end_date
      * @param {string | null} [endDate] Defaults to today
+     * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count or tag percentage
+     * @param {AdminGetTaggingHealthSortDirEnum} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     adminGetTaggingHealth(
       startDate?: string | null,
       endDate?: string | null,
+      sortBy?: AdminGetTaggingHealthSortByEnum,
+      sortDir?: AdminGetTaggingHealthSortDirEnum,
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<TaggingHealthOut> {
       return localVarFp
-        .adminGetTaggingHealth(startDate, endDate, options)
+        .adminGetTaggingHealth(startDate, endDate, sortBy, sortDir, options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -1798,14 +1861,18 @@ export const AdminApiFactory = function (
     /**
      *
      * @summary Get News Sources
+     * @param {NewsSourceSortField | null} [sortBy] Sort news sources by an ingestion stat
+     * @param {SortDirection} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     adminListNewsSources(
+      sortBy?: NewsSourceSortField | null,
+      sortDir?: SortDirection,
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<AdminNewsSourcesOut> {
       return localVarFp
-        .adminListNewsSources(options)
+        .adminListNewsSources(sortBy, sortDir, options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -1993,16 +2060,20 @@ export class AdminApi extends BaseAPI {
    * @summary Get Tagging Health Endpoint
    * @param {string | null} [startDate] Defaults to 30 days before end_date
    * @param {string | null} [endDate] Defaults to today
+   * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count or tag percentage
+   * @param {AdminGetTaggingHealthSortDirEnum} [sortDir] Sort direction, ignored when sort_by is unset
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
   public adminGetTaggingHealth(
     startDate?: string | null,
     endDate?: string | null,
+    sortBy?: AdminGetTaggingHealthSortByEnum,
+    sortDir?: AdminGetTaggingHealthSortDirEnum,
     options?: RawAxiosRequestConfig,
   ) {
     return AdminApiFp(this.configuration)
-      .adminGetTaggingHealth(startDate, endDate, options)
+      .adminGetTaggingHealth(startDate, endDate, sortBy, sortDir, options)
       .then((request) => request(this.axios, this.basePath))
   }
 
@@ -2040,12 +2111,18 @@ export class AdminApi extends BaseAPI {
   /**
    *
    * @summary Get News Sources
+   * @param {NewsSourceSortField | null} [sortBy] Sort news sources by an ingestion stat
+   * @param {SortDirection} [sortDir] Sort direction, ignored when sort_by is unset
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public adminListNewsSources(options?: RawAxiosRequestConfig) {
+  public adminListNewsSources(
+    sortBy?: NewsSourceSortField | null,
+    sortDir?: SortDirection,
+    options?: RawAxiosRequestConfig,
+  ) {
     return AdminApiFp(this.configuration)
-      .adminListNewsSources(options)
+      .adminListNewsSources(sortBy, sortDir, options)
       .then((request) => request(this.axios, this.basePath))
   }
 
@@ -2137,6 +2214,19 @@ export class AdminApi extends BaseAPI {
       .then((request) => request(this.axios, this.basePath))
   }
 }
+
+export const AdminGetTaggingHealthSortByEnum = {
+  Count: 'count',
+  TagPercentage: 'tag_percentage',
+} as const
+export type AdminGetTaggingHealthSortByEnum =
+  (typeof AdminGetTaggingHealthSortByEnum)[keyof typeof AdminGetTaggingHealthSortByEnum]
+export const AdminGetTaggingHealthSortDirEnum = {
+  Asc: 'asc',
+  Desc: 'desc',
+} as const
+export type AdminGetTaggingHealthSortDirEnum =
+  (typeof AdminGetTaggingHealthSortDirEnum)[keyof typeof AdminGetTaggingHealthSortDirEnum]
 
 /**
  * AuthenticationApi - axios parameter creator

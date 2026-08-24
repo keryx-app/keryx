@@ -132,4 +132,50 @@ test.describe('admin dashboard', () => {
       page.getByText('Showing 2020-01-01 to 2020-01-31'),
     ).toBeVisible();
   });
+
+  test('sorts the tagging health table by count when the Count header is clicked', async ({
+    page,
+  }) => {
+    await login(page, SUPERUSER_EMAIL, SUPERUSER_PASSWORD);
+    await page.goto('/admin/tags');
+    await expect(
+      page.getByRole('heading', { name: 'Tagging health' }),
+    ).toBeVisible();
+
+    const countHeader = page.getByRole('columnheader', { name: 'Count' });
+    await expect(countHeader).toHaveAttribute('aria-sort', 'none');
+
+    await countHeader.getByRole('button').click();
+    await expect(countHeader).toHaveAttribute('aria-sort', 'ascending');
+
+    await countHeader.getByRole('button').click();
+    await expect(countHeader).toHaveAttribute('aria-sort', 'descending');
+  });
+
+  test('sorts the news sources table by total ingested when the header is clicked', async ({
+    page,
+  }) => {
+    await login(page, SUPERUSER_EMAIL, SUPERUSER_PASSWORD);
+    await page.goto('/admin/sources');
+    await expect(
+      page.getByRole('heading', { name: 'News sources' }),
+    ).toBeVisible();
+
+    const totalIngestedHeader = page.getByRole('columnheader', {
+      name: 'Total ingested',
+    });
+    await expect(totalIngestedHeader).toHaveAttribute('aria-sort', 'none');
+
+    await totalIngestedHeader.getByRole('button').click();
+    await expect(totalIngestedHeader).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    );
+
+    await totalIngestedHeader.getByRole('button').click();
+    await expect(totalIngestedHeader).toHaveAttribute(
+      'aria-sort',
+      'descending',
+    );
+  });
 });

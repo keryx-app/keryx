@@ -1,20 +1,27 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
+import type { SortDirection } from '@/components/SortableTableHead'
 import { QueryKeys } from '@/lib/query-keys'
 
 import { adminApi } from '../../api/adminApi'
 
+export type TagDistributionSortField = 'count' | 'tag_percentage'
+
 export const useIngestStatsPanel = () => {
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
+  const [sortBy, setSortBy] = useState<TagDistributionSortField | null>(null)
+  const [sortDir, setSortDir] = useState<SortDirection>('asc')
 
   const { data, isLoading, isFetching, isError } = useQuery({
-    queryKey: [QueryKeys.AdminIngestStats, startDate, endDate],
+    queryKey: [QueryKeys.AdminIngestStats, startDate, endDate, sortBy, sortDir],
     queryFn: async () => {
       const response = await adminApi.adminGetTaggingHealth(
         startDate || undefined,
         endDate || undefined,
+        sortBy ?? undefined,
+        sortBy ? sortDir : undefined,
       )
       return response.data
     },
@@ -27,6 +34,15 @@ export const useIngestStatsPanel = () => {
   const reset = () => {
     setStartDate('')
     setEndDate('')
+  }
+
+  const toggleSort = (field: TagDistributionSortField) => {
+    if (sortBy !== field) {
+      setSortBy(field)
+      setSortDir('asc')
+      return
+    }
+    setSortDir((current) => (current === 'asc' ? 'desc' : 'asc'))
   }
 
   return {
@@ -42,5 +58,8 @@ export const useIngestStatsPanel = () => {
     isLoading,
     isFetching,
     isError,
+    sortBy,
+    sortDir,
+    toggleSort,
   }
 }

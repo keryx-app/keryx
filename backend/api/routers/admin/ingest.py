@@ -1,5 +1,6 @@
 import logging
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,6 +34,12 @@ async def get_tagging_health_endpoint(
         None, description="Defaults to 30 days before end_date"
     ),
     end_date: date | None = Query(None, description="Defaults to today"),
+    sort_by: Literal["count", "tag_percentage"] | None = Query(
+        None, description="Sort the distribution by entry count or tag percentage"
+    ),
+    sort_dir: Literal["asc", "desc"] = Query(
+        "asc", description="Sort direction, ignored when sort_by is unset"
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     try:
@@ -41,7 +48,9 @@ async def get_tagging_health_endpoint(
             resolved_end,
             distribution,
             uncategorized_count,
-        ) = await get_tagging_health(start_date, end_date, db)
+        ) = await get_tagging_health(
+            start_date, end_date, db, sort_by=sort_by, sort_dir=sort_dir
+        )
     except InvalidDateRangeError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return TaggingHealthOut(

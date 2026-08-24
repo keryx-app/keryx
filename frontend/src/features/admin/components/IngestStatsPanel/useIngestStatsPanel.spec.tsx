@@ -43,6 +43,8 @@ describe('useIngestStatsPanel', () => {
       expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
         undefined,
         undefined,
+        undefined,
+        undefined,
       ),
     )
   })
@@ -64,6 +66,8 @@ describe('useIngestStatsPanel', () => {
       expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
         '2026-08-01',
         '2026-08-15',
+        undefined,
+        undefined,
       ),
     )
   })
@@ -93,6 +97,8 @@ describe('useIngestStatsPanel', () => {
       expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
         undefined,
         undefined,
+        undefined,
+        undefined,
       ),
     )
   })
@@ -111,6 +117,7 @@ describe('useIngestStatsPanel', () => {
             category_id: 'c1',
             category_name: 'Sports',
             count: 5,
+            tag_percentage: 62.5,
           },
         ],
         uncategorized_count: 3,
@@ -133,7 +140,95 @@ describe('useIngestStatsPanel', () => {
         category_id: 'c1',
         category_name: 'Sports',
         count: 5,
+        tag_percentage: 62.5,
       },
     ])
+  })
+
+  it('sorts ascending on the first toggle of a field, then descending on the next', async () => {
+    const { result } = renderHook(() => useIngestStatsPanel(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(adminGetTaggingHealthMock).toHaveBeenCalled())
+    adminGetTaggingHealthMock.mockClear()
+
+    act(() => {
+      result.current.toggleSort('count')
+    })
+    await waitFor(() =>
+      expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
+        undefined,
+        undefined,
+        'count',
+        'asc',
+      ),
+    )
+    expect(result.current.sortBy).toBe('count')
+    expect(result.current.sortDir).toBe('asc')
+
+    adminGetTaggingHealthMock.mockClear()
+    act(() => {
+      result.current.toggleSort('count')
+    })
+    await waitFor(() =>
+      expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
+        undefined,
+        undefined,
+        'count',
+        'desc',
+      ),
+    )
+    expect(result.current.sortDir).toBe('desc')
+  })
+
+  it('sorts by tag_percentage when toggled', async () => {
+    const { result } = renderHook(() => useIngestStatsPanel(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(adminGetTaggingHealthMock).toHaveBeenCalled())
+    adminGetTaggingHealthMock.mockClear()
+
+    act(() => {
+      result.current.toggleSort('tag_percentage')
+    })
+
+    await waitFor(() =>
+      expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
+        undefined,
+        undefined,
+        'tag_percentage',
+        'asc',
+      ),
+    )
+    expect(result.current.sortBy).toBe('tag_percentage')
+    expect(result.current.sortDir).toBe('asc')
+  })
+
+  it('resets to ascending when switching to a different sort field', async () => {
+    const { result } = renderHook(() => useIngestStatsPanel(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(adminGetTaggingHealthMock).toHaveBeenCalled())
+
+    act(() => {
+      result.current.toggleSort('count')
+    })
+    await waitFor(() => expect(result.current.sortBy).toBe('count'))
+
+    adminGetTaggingHealthMock.mockClear()
+    act(() => {
+      result.current.toggleSort('tag_percentage')
+    })
+
+    await waitFor(() =>
+      expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
+        undefined,
+        undefined,
+        'tag_percentage',
+        'asc',
+      ),
+    )
+    expect(result.current.sortBy).toBe('tag_percentage')
+    expect(result.current.sortDir).toBe('asc')
   })
 })

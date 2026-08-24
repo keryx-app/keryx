@@ -421,6 +421,89 @@ async def test_select_tag_distribution_includes_tags_with_zero_matches_in_range(
     assert item.count == 0
 
 
+async def test_select_tag_distribution_sorts_by_count_descending_when_requested(
+    db_session,
+):
+    category = await insert_tag_category("Sports", db_session)
+    football = await insert_tag("Football", category.id, db_session)
+    await insert_tag("Basketball", category.id, db_session)
+    source = await _make_source(db_session)
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="A goal",
+                link="https://example.com/a-goal",
+                pub_date="2026-01-15T10:00:00Z",
+                external_id="ext-goal",
+            )
+        ],
+        source.id,
+        db_session,
+    )
+    [entry_id] = await select_news_entry_ids_by_external_ids(["ext-goal"], db_session)
+    await set_news_entry_tag(entry_id, football.id, db_session)
+
+    result = await select_tag_distribution(
+        datetime(2026, 1, 1, tzinfo=UTC),
+        datetime(2026, 1, 31, 23, 59, 59, tzinfo=UTC),
+        db_session,
+        sort_by="count",
+        sort_dir="desc",
+    )
+
+    assert [item.tag_title for item in result] == ["Football", "Basketball"]
+
+
+async def test_select_tag_distribution_sorts_by_count_ascending_when_requested(
+    db_session,
+):
+    category = await insert_tag_category("Sports", db_session)
+    football = await insert_tag("Football", category.id, db_session)
+    await insert_tag("Basketball", category.id, db_session)
+    source = await _make_source(db_session)
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="A goal",
+                link="https://example.com/a-goal",
+                pub_date="2026-01-15T10:00:00Z",
+                external_id="ext-goal",
+            )
+        ],
+        source.id,
+        db_session,
+    )
+    [entry_id] = await select_news_entry_ids_by_external_ids(["ext-goal"], db_session)
+    await set_news_entry_tag(entry_id, football.id, db_session)
+
+    result = await select_tag_distribution(
+        datetime(2026, 1, 1, tzinfo=UTC),
+        datetime(2026, 1, 31, 23, 59, 59, tzinfo=UTC),
+        db_session,
+        sort_by="count",
+        sort_dir="asc",
+    )
+
+    assert [item.tag_title for item in result] == ["Basketball", "Football"]
+
+
+async def test_select_tag_distribution_ignores_sort_dir_when_sort_by_is_unset(
+    db_session,
+):
+    category = await insert_tag_category("Sports", db_session)
+    await insert_tag("Zebra", category.id, db_session)
+    await insert_tag("Alpha", category.id, db_session)
+
+    result = await select_tag_distribution(
+        datetime(2026, 1, 1, tzinfo=UTC),
+        datetime(2026, 1, 31, tzinfo=UTC),
+        db_session,
+        sort_dir="desc",
+    )
+
+    assert [item.tag_title for item in result] == ["Alpha", "Zebra"]
+
+
 async def _make_source(db_session):
     return await insert_news_source(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
