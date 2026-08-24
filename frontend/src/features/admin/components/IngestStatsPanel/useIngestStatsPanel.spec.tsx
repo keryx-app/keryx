@@ -117,6 +117,7 @@ describe('useIngestStatsPanel', () => {
             category_id: 'c1',
             category_name: 'Sports',
             count: 5,
+            category_percentage: 62.5,
           },
         ],
         uncategorized_count: 3,
@@ -139,6 +140,7 @@ describe('useIngestStatsPanel', () => {
         category_id: 'c1',
         category_name: 'Sports',
         count: 5,
+        category_percentage: 62.5,
       },
     ])
   })

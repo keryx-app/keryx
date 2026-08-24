@@ -96,6 +96,7 @@ export const IngestStatsPanel = () => {
                   >
                     Count
                   </SortableTableHead>
+                  <TableHead>Category %</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -104,6 +105,9 @@ export const IngestStatsPanel = () => {
                     <TableCell>{entry.category_name}</TableCell>
                     <TableCell>{entry.tag_title}</TableCell>
                     <TableCell>{entry.count}</TableCell>
+                    <TableCell>
+                      {entry.category_percentage.toFixed(1)}%
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

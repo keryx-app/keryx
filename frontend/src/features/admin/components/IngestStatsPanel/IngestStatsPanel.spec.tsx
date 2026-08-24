@@ -79,6 +79,7 @@ describe('IngestStatsPanel', () => {
           category_id: 'c1',
           category_name: 'Sports',
           count: 5,
+          category_percentage: 62.5,
         },
       ],
     })
@@ -88,6 +89,31 @@ describe('IngestStatsPanel', () => {
     expect(screen.getByText('Football')).toBeInTheDocument()
     expect(screen.getByText('Sports')).toBeInTheDocument()
     expect(screen.getByText('5')).toBeInTheDocument()
+    expect(screen.getByText('62.5%')).toBeInTheDocument()
+  })
+
+  it('renders the Category % header and formats the percentage to one decimal', () => {
+    useIngestStatsPanelMock.mockReturnValue({
+      ...baseState,
+      distribution: [
+        {
+          tag_id: 't1',
+          tag_title: 'Football',
+          category_id: 'c1',
+          category_name: 'Sports',
+          count: 5,
+          // A whole-number percentage should still render with one decimal.
+          category_percentage: 25,
+        },
+      ],
+    })
+
+    render(<IngestStatsPanel />)
+
+    expect(
+      screen.getByRole('columnheader', { name: 'Category %' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('25.0%')).toBeInTheDocument()
   })
 
   it('renders an empty state when there is no tagged distribution', () => {
@@ -139,6 +165,7 @@ describe('IngestStatsPanel', () => {
           category_id: 'c1',
           category_name: 'Sports',
           count: 5,
+          category_percentage: 62.5,
         },
       ],
     })
@@ -163,6 +190,7 @@ describe('IngestStatsPanel', () => {
           category_id: 'c1',
           category_name: 'Sports',
           count: 5,
+          category_percentage: 62.5,
         },
       ],
     })
@@ -185,6 +213,7 @@ describe('IngestStatsPanel', () => {
           category_id: 'c1',
           category_name: 'Sports',
           count: 5,
+          category_percentage: 62.5,
         },
       ],
     })

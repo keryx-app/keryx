@@ -197,6 +197,7 @@ export interface TagDistributionEntryOut {
   category_id: string
   category_name: string
   count: number
+  category_percentage: number
 }
 export interface TagIdsIn {
   tag_ids: Array<string>
