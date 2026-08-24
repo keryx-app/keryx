@@ -117,7 +117,7 @@ describe('useIngestStatsPanel', () => {
             category_id: 'c1',
             category_name: 'Sports',
             count: 5,
-            category_percentage: 62.5,
+            tag_percentage: 62.5,
           },
         ],
         uncategorized_count: 3,
@@ -140,7 +140,7 @@ describe('useIngestStatsPanel', () => {
         category_id: 'c1',
         category_name: 'Sports',
         count: 5,
-        category_percentage: 62.5,
+        tag_percentage: 62.5,
       },
     ])
   })
@@ -181,7 +181,7 @@ describe('useIngestStatsPanel', () => {
     expect(result.current.sortDir).toBe('desc')
   })
 
-  it('sorts by category_percentage when toggled', async () => {
+  it('sorts by tag_percentage when toggled', async () => {
     const { result } = renderHook(() => useIngestStatsPanel(), {
       wrapper: createWrapper(),
     })
@@ -189,18 +189,18 @@ describe('useIngestStatsPanel', () => {
     adminGetTaggingHealthMock.mockClear()
 
     act(() => {
-      result.current.toggleSort('category_percentage')
+      result.current.toggleSort('tag_percentage')
     })
 
     await waitFor(() =>
       expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
         undefined,
         undefined,
-        'category_percentage',
+        'tag_percentage',
         'asc',
       ),
     )
-    expect(result.current.sortBy).toBe('category_percentage')
+    expect(result.current.sortBy).toBe('tag_percentage')
     expect(result.current.sortDir).toBe('asc')
   })
 
@@ -217,18 +217,18 @@ describe('useIngestStatsPanel', () => {
 
     adminGetTaggingHealthMock.mockClear()
     act(() => {
-      result.current.toggleSort('category_percentage')
+      result.current.toggleSort('tag_percentage')
     })
 
     await waitFor(() =>
       expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
         undefined,
         undefined,
-        'category_percentage',
+        'tag_percentage',
         'asc',
       ),
     )
-    expect(result.current.sortBy).toBe('category_percentage')
+    expect(result.current.sortBy).toBe('tag_percentage')
     expect(result.current.sortDir).toBe('asc')
   })
 })

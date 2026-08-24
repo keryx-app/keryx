@@ -5,11 +5,12 @@ import type { SortDirection } from '@/components/SortableTableHead'
 import { QueryKeys } from '@/lib/query-keys'
 
 import { adminApi } from '../../api/adminApi'
-
-export type NewsSourceSortField = 'total_ingested' | 'ingested_last_24h'
+import type { AdminListNewsSourcesSortByEnum } from '@/api/openapi'
 
 export const useNewsSourceStatsTable = () => {
-  const [sortBy, setSortBy] = useState<NewsSourceSortField | null>(null)
+  const [sortBy, setSortBy] = useState<AdminListNewsSourcesSortByEnum | null>(
+    null,
+  )
   const [sortDir, setSortDir] = useState<SortDirection>('asc')
 
   const { data, isLoading, isError } = useQuery({
@@ -24,7 +25,7 @@ export const useNewsSourceStatsTable = () => {
     refetchOnWindowFocus: false,
   })
 
-  const toggleSort = (field: NewsSourceSortField) => {
+  const toggleSort = (field: AdminListNewsSourcesSortByEnum) => {
     if (sortBy !== field) {
       setSortBy(field)
       setSortDir('asc')

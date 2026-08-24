@@ -46,7 +46,7 @@ class TagDistributionEntryOut(BaseModel):
     category_id: str
     category_name: str
     count: int
-    category_percentage: float
+    tag_percentage: float
 
     class Config:
         from_attributes = True

@@ -6,7 +6,7 @@ import { QueryKeys } from '@/lib/query-keys'
 
 import { adminApi } from '../../api/adminApi'
 
-export type TagDistributionSortField = 'count' | 'category_percentage'
+export type TagDistributionSortField = 'count' | 'tag_percentage'
 
 export const useIngestStatsPanel = () => {
   const [startDate, setStartDate] = useState('')

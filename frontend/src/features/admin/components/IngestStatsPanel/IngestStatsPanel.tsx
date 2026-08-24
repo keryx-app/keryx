@@ -97,12 +97,10 @@ export const IngestStatsPanel = () => {
                     Count
                   </SortableTableHead>
                   <SortableTableHead
-                    direction={
-                      sortBy === 'category_percentage' ? sortDir : null
-                    }
-                    onSort={() => toggleSort('category_percentage')}
+                    direction={sortBy === 'tag_percentage' ? sortDir : null}
+                    onSort={() => toggleSort('tag_percentage')}
                   >
-                    Category %
+                    % of Total
                   </SortableTableHead>
                 </TableRow>
               </TableHeader>
@@ -112,9 +110,7 @@ export const IngestStatsPanel = () => {
                     <TableCell>{entry.category_name}</TableCell>
                     <TableCell>{entry.tag_title}</TableCell>
                     <TableCell>{entry.count}</TableCell>
-                    <TableCell>
-                      {entry.category_percentage.toFixed(1)}%
-                    </TableCell>
+                    <TableCell>{entry.tag_percentage.toFixed(1)}%</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

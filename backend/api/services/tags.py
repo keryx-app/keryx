@@ -165,28 +165,25 @@ async def remove_tag(tag_id: str, db: AsyncSession) -> None:
     await delete_tag(tag_id, db)
 
 
-def _attach_category_percentages(
+def _attach_tag_percentages(
     distribution: list[TagDistributionItem],
 ) -> list[TagDistributionItem]:
-    """Sets each item's `category_percentage` to its category's share of
-    `total` (the sum of every item's `count`), rounded to 1 decimal place.
-    All tags in the same category get the same value. `total == 0` (an
-    empty or all-zero distribution) sets every percentage to 0.0 rather
-    than dividing by zero.
+    """Sets each item's `tag_percentage` to that tag's own `count` as a
+    share of `total` (the sum of every item's `count` in the distribution),
+    rounded to 1 decimal place. This is deliberately per-tag, not
+    per-category -- an earlier version aggregated by category so every tag
+    in a category shared its category's combined percentage, which meant a
+    tag with `count=0` in an otherwise-active category displayed a
+    misleadingly non-zero percentage. `total == 0` (an empty or all-zero
+    distribution) sets every percentage to 0.0 rather than dividing by
+    zero.
     """
     total = sum(item.count for item in distribution)
-    category_totals: dict[str, int] = {}
-    for item in distribution:
-        category_totals[item.category_id] = (
-            category_totals.get(item.category_id, 0) + item.count
-        )
     return [
         item.model_copy(
             update={
-                "category_percentage": (
-                    round(category_totals[item.category_id] / total * 100, 1)
-                    if total > 0
-                    else 0.0
+                "tag_percentage": (
+                    round(item.count / total * 100, 1) if total > 0 else 0.0
                 )
             }
         )
@@ -211,11 +208,11 @@ async def get_tagging_health(
     UTC) before querying, since `news_entries.date` is a timestamp.
 
     `sort_by="count"` is forwarded to `select_tag_distribution` and sorted
-    in SQL -- see its docstring. `sort_by="category_percentage"` can't be:
-    the percentage is only known after `_attach_category_percentages` runs
-    on the full distribution, so that case fetches the default
-    (category/tag alphabetical) order from `select_tag_distribution` and is
-    sorted by percentage afterward, in Python, here. Either way `sort_dir`
+    in SQL -- see its docstring. `sort_by="tag_percentage"` can't be: the
+    percentage is only known after `_attach_tag_percentages` runs on the
+    full distribution, so that case fetches the default (category/tag
+    alphabetical) order from `select_tag_distribution` and is sorted by
+    percentage afterward, in Python, here. Either way `sort_dir`
     ("asc"/"desc") controls direction, and any other `sort_by` (including
     the default `None`) leaves the alphabetical order untouched.
     """
@@ -232,11 +229,11 @@ async def get_tagging_health(
     distribution = await select_tag_distribution(
         range_start, range_end, db, sort_by=sql_sort_by, sort_dir=sort_dir
     )
-    distribution = _attach_category_percentages(distribution)
-    if sort_by == "category_percentage":
+    distribution = _attach_tag_percentages(distribution)
+    if sort_by == "tag_percentage":
         distribution = sorted(
             distribution,
-            key=lambda item: item.category_percentage,
+            key=lambda item: item.tag_percentage,
             reverse=sort_dir == "desc",
         )
     uncategorized_count = await count_news_entries_by_classification_status(

@@ -407,11 +407,13 @@ async def test_ingest_stats_returns_422_for_invalid_sort_dir(db_session):
     assert response.status_code == 422
 
 
-async def test_ingest_stats_includes_category_percentage_per_entry(db_session):
+async def test_ingest_stats_includes_tag_percentage_per_entry(db_session):
     sports = await insert_tag_category("Sports", db_session)
     politics = await insert_tag_category("Politics", db_session)
     football = await insert_tag("Football", sports.id, db_session)
-    basketball = await insert_tag("Basketball", sports.id, db_session)
+    # Left untagged -- Basketball has 0 entries even though it shares the
+    # Sports category with Football, which has 1.
+    await insert_tag("Basketball", sports.id, db_session)
     elections = await insert_tag("Elections", politics.id, db_session)
     await create_news_source(db_session)
     feed_xml = make_feed_xml(
@@ -422,16 +424,16 @@ async def test_ingest_stats_includes_category_percentage_per_entry(db_session):
             "ext-football",
         ),
         (
-            "A dunk",
-            "https://example.com/a-dunk",
-            "Thu, 15 Jan 2026 10:00:00 GMT",
-            "ext-basketball",
-        ),
-        (
             "A vote",
             "https://example.com/a-vote",
             "Thu, 15 Jan 2026 10:00:00 GMT",
             "ext-elections",
+        ),
+        (
+            "Another vote",
+            "https://example.com/another-vote",
+            "Thu, 15 Jan 2026 10:00:00 GMT",
+            "ext-elections-2",
         ),
     )
     with mock_feed(feed_xml), mock_inngest_send():
@@ -439,15 +441,15 @@ async def test_ingest_stats_includes_category_percentage_per_entry(db_session):
     [football_entry_id] = await select_news_entry_ids_by_external_ids(
         ["ext-football"], db_session
     )
-    [basketball_entry_id] = await select_news_entry_ids_by_external_ids(
-        ["ext-basketball"], db_session
-    )
     [elections_entry_id] = await select_news_entry_ids_by_external_ids(
         ["ext-elections"], db_session
     )
+    [elections_entry_id_2] = await select_news_entry_ids_by_external_ids(
+        ["ext-elections-2"], db_session
+    )
     await set_news_entry_tag(football_entry_id, football.id, db_session)
-    await set_news_entry_tag(basketball_entry_id, basketball.id, db_session)
     await set_news_entry_tag(elections_entry_id, elections.id, db_session)
+    await set_news_entry_tag(elections_entry_id_2, elections.id, db_session)
 
     response = await get_ingest_stats(
         params={"start_date": "2026-01-01", "end_date": "2026-01-31"}
@@ -455,17 +457,20 @@ async def test_ingest_stats_includes_category_percentage_per_entry(db_session):
 
     assert response.status_code == 200
     percentages_by_tag = {
-        entry["tag_title"]: entry["category_percentage"]
+        entry["tag_title"]: entry["tag_percentage"]
         for entry in response.json()["distribution"]
     }
-    # Sports = (Football + Basketball) / 3 entries total * 100 = 66.7%.
-    assert percentages_by_tag["Football"] == 66.7
-    assert percentages_by_tag["Basketball"] == 66.7
-    # Politics = Elections / 3 entries total * 100 = 33.3%.
-    assert percentages_by_tag["Elections"] == 33.3
+    # Football = 1 / 3 entries total * 100 = 33.3%.
+    assert percentages_by_tag["Football"] == 33.3
+    # Basketball has no tagged entries -- it must get 0%, not Sports'
+    # combined share (which is what a category-level percentage would give
+    # it, and is the bug this per-tag definition fixes).
+    assert percentages_by_tag["Basketball"] == 0.0
+    # Elections = 2 / 3 entries total * 100 = 66.7%.
+    assert percentages_by_tag["Elections"] == 66.7
 
 
-async def test_ingest_stats_sorts_distribution_by_category_percentage_descending(
+async def test_ingest_stats_sorts_distribution_by_tag_percentage_descending(
     db_session,
 ):
     sports = await insert_tag_category("Sports", db_session)
@@ -512,7 +517,7 @@ async def test_ingest_stats_sorts_distribution_by_category_percentage_descending
         params={
             "start_date": "2026-01-01",
             "end_date": "2026-01-31",
-            "sort_by": "category_percentage",
+            "sort_by": "tag_percentage",
             "sort_dir": "desc",
         }
     )
@@ -522,9 +527,9 @@ async def test_ingest_stats_sorts_distribution_by_category_percentage_descending
     assert titles == ["Elections", "Football"]
 
 
-async def test_ingest_stats_returns_422_for_invalid_category_percentage_sort_by(
+async def test_ingest_stats_returns_422_for_invalid_tag_percentage_sort_by(
     db_session,
 ):
-    response = await get_ingest_stats(params={"sort_by": "category_percentage_typo"})
+    response = await get_ingest_stats(params={"sort_by": "tag_percentage_typo"})
 
     assert response.status_code == 422

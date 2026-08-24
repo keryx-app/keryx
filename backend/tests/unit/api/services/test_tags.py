@@ -497,8 +497,8 @@ async def test_get_tagging_health_defaults_to_last_30_days_when_dates_omitted():
     today = date.today()
     assert resolved_end == today
     assert resolved_start == today - timedelta(days=30)
-    # The single tag is its category's whole 3-entry total, so its share is 100%.
-    assert result == [distribution[0].model_copy(update={"category_percentage": 100.0})]
+    # The single tag is the whole 3-entry total, so its own share is 100%.
+    assert result == [distribution[0].model_copy(update={"tag_percentage": 100.0})]
     assert uncategorized_count == 2
     called_start, called_end, called_db = mock_select.call_args.args
     assert called_start == datetime.combine(
@@ -534,8 +534,8 @@ async def test_get_tagging_health_uses_explicit_dates_when_given():
 
     assert resolved_start == explicit_start
     assert resolved_end == explicit_end
-    # The single tag is its category's whole 1-entry total, so its share is 100%.
-    assert result == [distribution[0].model_copy(update={"category_percentage": 100.0})]
+    # The single tag is the whole 1-entry total, so its own share is 100%.
+    assert result == [distribution[0].model_copy(update={"tag_percentage": 100.0})]
     assert uncategorized_count == 0
 
 
@@ -583,7 +583,13 @@ async def test_get_tagging_health_defaults_sort_params_when_omitted():
     assert mock_select.call_args.kwargs == {"sort_by": None, "sort_dir": "asc"}
 
 
-async def test_get_tagging_health_computes_category_percentage_across_categories():
+async def test_get_tagging_health_computes_each_tags_own_share_of_the_total():
+    """`tag_percentage` is each tag's own count as a share of the grand
+    total -- not its category's combined share. Two tags in the same
+    category with different counts must get different percentages (this
+    is what distinguishes it from the earlier category-aggregate design:
+    a 0-count tag in an active category no longer inherits that category's
+    non-zero percentage, which read as nonsensical)."""
     distribution = [
         make_distribution_item("tag-1", "Football", 10, "cat-1", "Sports"),
         make_distribution_item("tag-2", "Basketball", 20, "cat-1", "Sports"),
@@ -601,15 +607,35 @@ async def test_get_tagging_health_computes_category_percentage_across_categories
     ):
         (_, _, result, _) = await get_tagging_health(None, None, "db-session")
 
-    percentages_by_tag_id = {item.tag_id: item.category_percentage for item in result}
-    # Sports = (10 + 20) / 100 * 100 = 30.0, shared by both of its tags.
-    assert percentages_by_tag_id["tag-1"] == 30.0
-    assert percentages_by_tag_id["tag-2"] == 30.0
-    # Politics = 70 / 100 * 100 = 70.0.
+    percentages_by_tag_id = {item.tag_id: item.tag_percentage for item in result}
+    assert percentages_by_tag_id["tag-1"] == 10.0
+    assert percentages_by_tag_id["tag-2"] == 20.0
     assert percentages_by_tag_id["tag-3"] == 70.0
 
 
-async def test_get_tagging_health_rounds_category_percentage_to_one_decimal():
+async def test_get_tagging_health_zero_count_tag_gets_zero_percent_in_active_category():
+    distribution = [
+        make_distribution_item("tag-1", "Football", 0, "cat-1", "Sports"),
+        make_distribution_item("tag-2", "Basketball", 20, "cat-1", "Sports"),
+    ]
+    with (
+        patch(
+            "api.services.tags.select_tag_distribution",
+            AsyncMock(return_value=distribution),
+        ),
+        patch(
+            "api.services.tags.count_news_entries_by_classification_status",
+            AsyncMock(return_value=0),
+        ),
+    ):
+        (_, _, result, _) = await get_tagging_health(None, None, "db-session")
+
+    percentages_by_tag_id = {item.tag_id: item.tag_percentage for item in result}
+    assert percentages_by_tag_id["tag-1"] == 0.0
+    assert percentages_by_tag_id["tag-2"] == 100.0
+
+
+async def test_get_tagging_health_rounds_tag_percentage_to_one_decimal():
     distribution = [
         make_distribution_item("tag-1", "Football", 1, "cat-1", "Sports"),
         make_distribution_item("tag-2", "Elections", 2, "cat-2", "Politics"),
@@ -626,7 +652,7 @@ async def test_get_tagging_health_rounds_category_percentage_to_one_decimal():
     ):
         (_, _, result, _) = await get_tagging_health(None, None, "db-session")
 
-    percentages_by_tag_id = {item.tag_id: item.category_percentage for item in result}
+    percentages_by_tag_id = {item.tag_id: item.tag_percentage for item in result}
     # 1 / 3 * 100 = 33.333... -> rounded to 33.3.
     assert percentages_by_tag_id["tag-1"] == 33.3
     # 2 / 3 * 100 = 66.666... -> rounded to 66.7.
@@ -647,12 +673,12 @@ async def test_get_tagging_health_sets_zero_percentage_when_total_is_zero():
     ):
         (_, _, result, _) = await get_tagging_health(None, None, "db-session")
 
-    assert result[0].category_percentage == 0.0
+    assert result[0].tag_percentage == 0.0
 
 
-async def test_get_tagging_health_does_not_forward_category_percentage_sort_to_crud():
-    """`select_tag_distribution` has no idea what `category_percentage` is
-    -- it's computed afterward, from the full distribution. So when the
+async def test_get_tagging_health_does_not_forward_tag_percentage_sort_to_crud():
+    """`select_tag_distribution` has no idea what `tag_percentage` is --
+    it's computed afterward, from the full distribution. So when the
     caller asks to sort by it, `get_tagging_health` must fetch the default
     (category/tag alphabetical) order from the CRUD layer and do the
     percentage sort itself in Python."""
@@ -668,13 +694,13 @@ async def test_get_tagging_health_does_not_forward_category_percentage_sort_to_c
         ),
     ):
         await get_tagging_health(
-            None, None, "db-session", sort_by="category_percentage", sort_dir="desc"
+            None, None, "db-session", sort_by="tag_percentage", sort_dir="desc"
         )
 
     assert mock_select.call_args.kwargs == {"sort_by": None, "sort_dir": "desc"}
 
 
-async def test_get_tagging_health_sorts_by_category_percentage_descending():
+async def test_get_tagging_health_sorts_by_tag_percentage_descending():
     distribution = [
         make_distribution_item("tag-1", "Football", 10, "cat-1", "Sports"),
         make_distribution_item("tag-2", "Basketball", 20, "cat-1", "Sports"),
@@ -691,19 +717,17 @@ async def test_get_tagging_health_sorts_by_category_percentage_descending():
         ),
     ):
         (_, _, result, _) = await get_tagging_health(
-            None, None, "db-session", sort_by="category_percentage", sort_dir="desc"
+            None, None, "db-session", sort_by="tag_percentage", sort_dir="desc"
         )
 
-    # Politics (70%) first, then both Sports tags (30%) -- their relative
-    # order (Football before Basketball) is preserved from the input.
     assert [item.tag_title for item in result] == [
         "Elections",
-        "Football",
         "Basketball",
+        "Football",
     ]
 
 
-async def test_get_tagging_health_sorts_by_category_percentage_ascending():
+async def test_get_tagging_health_sorts_by_tag_percentage_ascending():
     distribution = [
         make_distribution_item("tag-1", "Football", 10, "cat-1", "Sports"),
         make_distribution_item("tag-2", "Basketball", 20, "cat-1", "Sports"),
@@ -720,7 +744,7 @@ async def test_get_tagging_health_sorts_by_category_percentage_ascending():
         ),
     ):
         (_, _, result, _) = await get_tagging_health(
-            None, None, "db-session", sort_by="category_percentage", sort_dir="asc"
+            None, None, "db-session", sort_by="tag_percentage", sort_dir="asc"
         )
 
     assert [item.tag_title for item in result] == [

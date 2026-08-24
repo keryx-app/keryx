@@ -165,6 +165,18 @@ export interface NewsSourceIn {
   feed_type: FeedType
 }
 
+/**
+ * Which per-source ingestion stat `list_news_sources_with_stats` can sort by -- matches the attribute names on `NewsSourceStatsItem`, since `sort_by` is used directly as a `getattr` key below.
+ */
+
+export const NewsSourceSortField = {
+  TotalIngested: 'total_ingested',
+  IngestedLast24h: 'ingested_last_24h',
+} as const
+
+export type NewsSourceSortField =
+  (typeof NewsSourceSortField)[keyof typeof NewsSourceSortField]
+
 export interface NewsSourceStatsOut {
   total_ingested: number
   ingested_last_24h: number
@@ -181,6 +193,14 @@ export interface PaginationOut {
   limit: number
   offset: number
 }
+
+export const SortDirection = {
+  Asc: 'asc',
+  Desc: 'desc',
+} as const
+
+export type SortDirection = (typeof SortDirection)[keyof typeof SortDirection]
+
 export interface TagCategoriesOut {
   tag_categories: Array<TagCategoryOut>
 }
@@ -197,7 +217,7 @@ export interface TagDistributionEntryOut {
   category_id: string
   category_name: string
   count: number
-  category_percentage: number
+  tag_percentage: number
 }
 export interface TagIdsIn {
   tag_ids: Array<string>
@@ -609,7 +629,7 @@ export const AdminApiAxiosParamCreator = function (
      * @summary Get Tagging Health Endpoint
      * @param {string | null} [startDate] Defaults to 30 days before end_date
      * @param {string | null} [endDate] Defaults to today
-     * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count or category percentage
+     * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count or tag percentage
      * @param {AdminGetTaggingHealthSortDirEnum} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -767,14 +787,14 @@ export const AdminApiAxiosParamCreator = function (
     /**
      *
      * @summary Get News Sources
-     * @param {AdminListNewsSourcesSortByEnum} [sortBy] Sort news sources by an ingestion stat
-     * @param {AdminListNewsSourcesSortDirEnum} [sortDir] Sort direction, ignored when sort_by is unset
+     * @param {NewsSourceSortField | null} [sortBy] Sort news sources by an ingestion stat
+     * @param {SortDirection} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     adminListNewsSources: async (
-      sortBy?: AdminListNewsSourcesSortByEnum,
-      sortDir?: AdminListNewsSourcesSortDirEnum,
+      sortBy?: NewsSourceSortField | null,
+      sortDir?: SortDirection,
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
       const localVarPath = `/admin/news-sources`
@@ -1381,7 +1401,7 @@ export const AdminApiFp = function (configuration?: Configuration) {
      * @summary Get Tagging Health Endpoint
      * @param {string | null} [startDate] Defaults to 30 days before end_date
      * @param {string | null} [endDate] Defaults to today
-     * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count or category percentage
+     * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count or tag percentage
      * @param {AdminGetTaggingHealthSortDirEnum} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -1468,14 +1488,14 @@ export const AdminApiFp = function (configuration?: Configuration) {
     /**
      *
      * @summary Get News Sources
-     * @param {AdminListNewsSourcesSortByEnum} [sortBy] Sort news sources by an ingestion stat
-     * @param {AdminListNewsSourcesSortDirEnum} [sortDir] Sort direction, ignored when sort_by is unset
+     * @param {NewsSourceSortField | null} [sortBy] Sort news sources by an ingestion stat
+     * @param {SortDirection} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     async adminListNewsSources(
-      sortBy?: AdminListNewsSourcesSortByEnum,
-      sortDir?: AdminListNewsSourcesSortDirEnum,
+      sortBy?: NewsSourceSortField | null,
+      sortDir?: SortDirection,
       options?: RawAxiosRequestConfig,
     ): Promise<
       (
@@ -1792,7 +1812,7 @@ export const AdminApiFactory = function (
      * @summary Get Tagging Health Endpoint
      * @param {string | null} [startDate] Defaults to 30 days before end_date
      * @param {string | null} [endDate] Defaults to today
-     * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count or category percentage
+     * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count or tag percentage
      * @param {AdminGetTaggingHealthSortDirEnum} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -1841,14 +1861,14 @@ export const AdminApiFactory = function (
     /**
      *
      * @summary Get News Sources
-     * @param {AdminListNewsSourcesSortByEnum} [sortBy] Sort news sources by an ingestion stat
-     * @param {AdminListNewsSourcesSortDirEnum} [sortDir] Sort direction, ignored when sort_by is unset
+     * @param {NewsSourceSortField | null} [sortBy] Sort news sources by an ingestion stat
+     * @param {SortDirection} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     adminListNewsSources(
-      sortBy?: AdminListNewsSourcesSortByEnum,
-      sortDir?: AdminListNewsSourcesSortDirEnum,
+      sortBy?: NewsSourceSortField | null,
+      sortDir?: SortDirection,
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<AdminNewsSourcesOut> {
       return localVarFp
@@ -2040,7 +2060,7 @@ export class AdminApi extends BaseAPI {
    * @summary Get Tagging Health Endpoint
    * @param {string | null} [startDate] Defaults to 30 days before end_date
    * @param {string | null} [endDate] Defaults to today
-   * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count or category percentage
+   * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count or tag percentage
    * @param {AdminGetTaggingHealthSortDirEnum} [sortDir] Sort direction, ignored when sort_by is unset
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
@@ -2091,14 +2111,14 @@ export class AdminApi extends BaseAPI {
   /**
    *
    * @summary Get News Sources
-   * @param {AdminListNewsSourcesSortByEnum} [sortBy] Sort news sources by an ingestion stat
-   * @param {AdminListNewsSourcesSortDirEnum} [sortDir] Sort direction, ignored when sort_by is unset
+   * @param {NewsSourceSortField | null} [sortBy] Sort news sources by an ingestion stat
+   * @param {SortDirection} [sortDir] Sort direction, ignored when sort_by is unset
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
   public adminListNewsSources(
-    sortBy?: AdminListNewsSourcesSortByEnum,
-    sortDir?: AdminListNewsSourcesSortDirEnum,
+    sortBy?: NewsSourceSortField | null,
+    sortDir?: SortDirection,
     options?: RawAxiosRequestConfig,
   ) {
     return AdminApiFp(this.configuration)
@@ -2197,7 +2217,7 @@ export class AdminApi extends BaseAPI {
 
 export const AdminGetTaggingHealthSortByEnum = {
   Count: 'count',
-  CategoryPercentage: 'category_percentage',
+  TagPercentage: 'tag_percentage',
 } as const
 export type AdminGetTaggingHealthSortByEnum =
   (typeof AdminGetTaggingHealthSortByEnum)[keyof typeof AdminGetTaggingHealthSortByEnum]
@@ -2207,18 +2227,6 @@ export const AdminGetTaggingHealthSortDirEnum = {
 } as const
 export type AdminGetTaggingHealthSortDirEnum =
   (typeof AdminGetTaggingHealthSortDirEnum)[keyof typeof AdminGetTaggingHealthSortDirEnum]
-export const AdminListNewsSourcesSortByEnum = {
-  TotalIngested: 'total_ingested',
-  IngestedLast24h: 'ingested_last_24h',
-} as const
-export type AdminListNewsSourcesSortByEnum =
-  (typeof AdminListNewsSourcesSortByEnum)[keyof typeof AdminListNewsSourcesSortByEnum]
-export const AdminListNewsSourcesSortDirEnum = {
-  Asc: 'asc',
-  Desc: 'desc',
-} as const
-export type AdminListNewsSourcesSortDirEnum =
-  (typeof AdminListNewsSourcesSortDirEnum)[keyof typeof AdminListNewsSourcesSortDirEnum]
 
 /**
  * AuthenticationApi - axios parameter creator

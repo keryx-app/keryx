@@ -179,11 +179,7 @@ class TagDistributionItem(BaseModel):
     category_id: str
     category_name: str
     count: int
-    # Set by api.services.tags.get_tagging_health, which needs the full
-    # distribution to compute a category's share of the total -- a single
-    # row's own SQL aggregate has no access to that. Defaults to 0.0 so
-    # nothing else constructing a TagDistributionItem needs to care.
-    category_percentage: float = 0.0
+    tag_percentage: float = 0.0
 
 
 async def select_tag_distribution(
@@ -200,11 +196,6 @@ async def select_tag_distribution(
     range (an inner-join-like effect), which defeats the point of a
     "distribution" view that's meant to show every tag, including quiet
     ones.
-
-    `sort_by="count"` orders by the per-tag entry count instead of the
-    default category/tag alphabetical order; `sort_dir` ("asc"/"desc")
-    controls direction and is ignored for any other `sort_by` value,
-    including the default `None`.
     """
     count_column = func.count(NewsEntryModel.id)
     stmt = (
