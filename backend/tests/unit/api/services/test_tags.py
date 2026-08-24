@@ -648,3 +648,83 @@ async def test_get_tagging_health_sets_zero_percentage_when_total_is_zero():
         (_, _, result, _) = await get_tagging_health(None, None, "db-session")
 
     assert result[0].category_percentage == 0.0
+
+
+async def test_get_tagging_health_does_not_forward_category_percentage_sort_to_crud():
+    """`select_tag_distribution` has no idea what `category_percentage` is
+    -- it's computed afterward, from the full distribution. So when the
+    caller asks to sort by it, `get_tagging_health` must fetch the default
+    (category/tag alphabetical) order from the CRUD layer and do the
+    percentage sort itself in Python."""
+    distribution = [make_distribution_item("tag-1", "Football", 3)]
+    with (
+        patch(
+            "api.services.tags.select_tag_distribution",
+            AsyncMock(return_value=distribution),
+        ) as mock_select,
+        patch(
+            "api.services.tags.count_news_entries_by_classification_status",
+            AsyncMock(return_value=0),
+        ),
+    ):
+        await get_tagging_health(
+            None, None, "db-session", sort_by="category_percentage", sort_dir="desc"
+        )
+
+    assert mock_select.call_args.kwargs == {"sort_by": None, "sort_dir": "desc"}
+
+
+async def test_get_tagging_health_sorts_by_category_percentage_descending():
+    distribution = [
+        make_distribution_item("tag-1", "Football", 10, "cat-1", "Sports"),
+        make_distribution_item("tag-2", "Basketball", 20, "cat-1", "Sports"),
+        make_distribution_item("tag-3", "Elections", 70, "cat-2", "Politics"),
+    ]
+    with (
+        patch(
+            "api.services.tags.select_tag_distribution",
+            AsyncMock(return_value=distribution),
+        ),
+        patch(
+            "api.services.tags.count_news_entries_by_classification_status",
+            AsyncMock(return_value=0),
+        ),
+    ):
+        (_, _, result, _) = await get_tagging_health(
+            None, None, "db-session", sort_by="category_percentage", sort_dir="desc"
+        )
+
+    # Politics (70%) first, then both Sports tags (30%) -- their relative
+    # order (Football before Basketball) is preserved from the input.
+    assert [item.tag_title for item in result] == [
+        "Elections",
+        "Football",
+        "Basketball",
+    ]
+
+
+async def test_get_tagging_health_sorts_by_category_percentage_ascending():
+    distribution = [
+        make_distribution_item("tag-1", "Football", 10, "cat-1", "Sports"),
+        make_distribution_item("tag-2", "Basketball", 20, "cat-1", "Sports"),
+        make_distribution_item("tag-3", "Elections", 70, "cat-2", "Politics"),
+    ]
+    with (
+        patch(
+            "api.services.tags.select_tag_distribution",
+            AsyncMock(return_value=distribution),
+        ),
+        patch(
+            "api.services.tags.count_news_entries_by_classification_status",
+            AsyncMock(return_value=0),
+        ),
+    ):
+        (_, _, result, _) = await get_tagging_health(
+            None, None, "db-session", sort_by="category_percentage", sort_dir="asc"
+        )
+
+    assert [item.tag_title for item in result] == [
+        "Football",
+        "Basketball",
+        "Elections",
+    ]

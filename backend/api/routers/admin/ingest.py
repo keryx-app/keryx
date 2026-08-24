@@ -34,8 +34,8 @@ async def get_tagging_health_endpoint(
         None, description="Defaults to 30 days before end_date"
     ),
     end_date: date | None = Query(None, description="Defaults to today"),
-    sort_by: Literal["count"] | None = Query(
-        None, description="Sort the distribution by entry count"
+    sort_by: Literal["count", "category_percentage"] | None = Query(
+        None, description="Sort the distribution by entry count or category percentage"
     ),
     sort_dir: Literal["asc", "desc"] = Query(
         "asc", description="Sort direction, ignored when sort_by is unset"

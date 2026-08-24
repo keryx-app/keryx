@@ -210,12 +210,14 @@ async def get_tagging_health(
     range is widened to the full first/last day (00:00:00 to 23:59:59.999999
     UTC) before querying, since `news_entries.date` is a timestamp.
 
-    `sort_by`/`sort_dir` are forwarded to `select_tag_distribution`
-    unchanged -- see its docstring for the accepted values. Each returned
-    item's `category_percentage` is filled in afterward, by
-    `_attach_category_percentages` -- it needs the full distribution to
-    compute a category's share of the total, which no single SQL row has
-    access to.
+    `sort_by="count"` is forwarded to `select_tag_distribution` and sorted
+    in SQL -- see its docstring. `sort_by="category_percentage"` can't be:
+    the percentage is only known after `_attach_category_percentages` runs
+    on the full distribution, so that case fetches the default
+    (category/tag alphabetical) order from `select_tag_distribution` and is
+    sorted by percentage afterward, in Python, here. Either way `sort_dir`
+    ("asc"/"desc") controls direction, and any other `sort_by` (including
+    the default `None`) leaves the alphabetical order untouched.
     """
     resolved_end = end_date or date.today()
     resolved_start = start_date or resolved_end - timedelta(
@@ -226,10 +228,17 @@ async def get_tagging_health(
 
     range_start = datetime.combine(resolved_start, time.min, tzinfo=UTC)
     range_end = datetime.combine(resolved_end, time.max, tzinfo=UTC)
+    sql_sort_by = sort_by if sort_by == "count" else None
     distribution = await select_tag_distribution(
-        range_start, range_end, db, sort_by=sort_by, sort_dir=sort_dir
+        range_start, range_end, db, sort_by=sql_sort_by, sort_dir=sort_dir
     )
     distribution = _attach_category_percentages(distribution)
+    if sort_by == "category_percentage":
+        distribution = sorted(
+            distribution,
+            key=lambda item: item.category_percentage,
+            reverse=sort_dir == "desc",
+        )
     uncategorized_count = await count_news_entries_by_classification_status(
         ClassificationStatus.UNCATEGORIZED, range_start, range_end, db
     )

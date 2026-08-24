@@ -1,3 +1,4 @@
+import enum
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -107,13 +108,25 @@ async def list_news_entries_admin(
 
 _SOURCE_HEALTH_RECENT_WINDOW_HOURS = 24
 
-_SORTABLE_SOURCE_STATS_FIELDS = {"total_ingested", "ingested_last_24h"}
+
+class NewsSourceSortField(enum.StrEnum):
+    """Which per-source ingestion stat `list_news_sources_with_stats` can
+    sort by -- matches the attribute names on `NewsSourceStatsItem`, since
+    `sort_by` is used directly as a `getattr` key below."""
+
+    TOTAL_INGESTED = "total_ingested"
+    INGESTED_LAST_24H = "ingested_last_24h"
+
+
+class SortDirection(enum.StrEnum):
+    ASC = "asc"
+    DESC = "desc"
 
 
 async def list_news_sources_with_stats(
     db: AsyncSession,
-    sort_by: str | None = None,
-    sort_dir: str = "asc",
+    sort_by: NewsSourceSortField | None = None,
+    sort_dir: SortDirection = SortDirection.ASC,
 ) -> list[NewsSourceWithStatsItem]:
     sources = await select_news_sources(db)
     cutoff = datetime.now(UTC) - timedelta(hours=_SOURCE_HEALTH_RECENT_WINDOW_HOURS)
@@ -128,9 +141,9 @@ async def list_news_sources_with_stats(
         )
         for source in sources
     ]
-    if sort_by in _SORTABLE_SOURCE_STATS_FIELDS:
+    if sort_by is not None:
         items.sort(
             key=lambda item: getattr(item.stats, sort_by),
-            reverse=sort_dir == "desc",
+            reverse=sort_dir == SortDirection.DESC,
         )
     return items

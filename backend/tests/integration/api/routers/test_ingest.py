@@ -463,3 +463,68 @@ async def test_ingest_stats_includes_category_percentage_per_entry(db_session):
     assert percentages_by_tag["Basketball"] == 66.7
     # Politics = Elections / 3 entries total * 100 = 33.3%.
     assert percentages_by_tag["Elections"] == 33.3
+
+
+async def test_ingest_stats_sorts_distribution_by_category_percentage_descending(
+    db_session,
+):
+    sports = await insert_tag_category("Sports", db_session)
+    politics = await insert_tag_category("Politics", db_session)
+    football = await insert_tag("Football", sports.id, db_session)
+    elections = await insert_tag("Elections", politics.id, db_session)
+    await create_news_source(db_session)
+    feed_xml = make_feed_xml(
+        (
+            "A goal",
+            "https://example.com/a-goal",
+            "Thu, 15 Jan 2026 10:00:00 GMT",
+            "ext-football",
+        ),
+        (
+            "A vote",
+            "https://example.com/a-vote",
+            "Thu, 15 Jan 2026 10:00:00 GMT",
+            "ext-elections",
+        ),
+        (
+            "Another vote",
+            "https://example.com/another-vote",
+            "Thu, 15 Jan 2026 10:00:00 GMT",
+            "ext-elections-2",
+        ),
+    )
+    with mock_feed(feed_xml), mock_inngest_send():
+        await post_ingest()
+    [football_entry_id] = await select_news_entry_ids_by_external_ids(
+        ["ext-football"], db_session
+    )
+    [elections_entry_id] = await select_news_entry_ids_by_external_ids(
+        ["ext-elections"], db_session
+    )
+    [elections_entry_id_2] = await select_news_entry_ids_by_external_ids(
+        ["ext-elections-2"], db_session
+    )
+    await set_news_entry_tag(football_entry_id, football.id, db_session)
+    await set_news_entry_tag(elections_entry_id, elections.id, db_session)
+    await set_news_entry_tag(elections_entry_id_2, elections.id, db_session)
+
+    response = await get_ingest_stats(
+        params={
+            "start_date": "2026-01-01",
+            "end_date": "2026-01-31",
+            "sort_by": "category_percentage",
+            "sort_dir": "desc",
+        }
+    )
+
+    assert response.status_code == 200
+    titles = [entry["tag_title"] for entry in response.json()["distribution"]]
+    assert titles == ["Elections", "Football"]
+
+
+async def test_ingest_stats_returns_422_for_invalid_category_percentage_sort_by(
+    db_session,
+):
+    response = await get_ingest_stats(params={"sort_by": "category_percentage_typo"})
+
+    assert response.status_code == 422
