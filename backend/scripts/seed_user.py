@@ -1,4 +1,5 @@
-"""Seed the database with an initial admin user."""
+"""Seed the database with an admin superuser account and a regular test
+account, both used by e2e tests and local dev."""
 
 import asyncio
 import logging
@@ -9,7 +10,7 @@ from sqlalchemy import delete
 
 from api.auth import UserManager
 from api.database import SessionLocal
-from api.routers.auth.schemas import UserCreate
+from api.routers.auth.schemas import UserCreate, UserUpdate
 
 # Imported (but unused directly) so its Tag class is registered before
 # SQLAlchemy resolves User.tags' string-based relationship() to "Tag".
@@ -19,8 +20,34 @@ from infrastructure.models.user import User, selected_tags
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-ADMIN_EMAIL = "admin@keryx.news"
-ADMIN_PASSWORD = "123456"
+SUPERUSER_EMAIL = "admin@keryx.news"
+SUPERUSER_PASSWORD = "123456"
+TEST_USER_EMAIL = "test@keryx.news"
+TEST_USER_PASSWORD = "123456"
+
+
+async def _get_or_create_user(
+    user_manager: UserManager, email: str, password: str, is_superuser: bool
+) -> User:
+    try:
+        user = await user_manager.create(
+            UserCreate(email=email, password=password, is_superuser=is_superuser)
+        )
+        logger.info("Created user: %s", email)
+        return user
+    except UserAlreadyExists:
+        user = await user_manager.get_by_email(email)
+        logger.info("Skipping existing user: %s", email)
+
+    # A pre-existing row (e.g. admin@keryx.news, seeded as non-superuser
+    # before this account was repurposed) needs its is_superuser flag
+    # brought in line with what this run expects -- creation only runs the
+    # first time, so this is the only path that can fix a stale value.
+    if user.is_superuser != is_superuser:
+        user = await user_manager.update(UserUpdate(is_superuser=is_superuser), user)
+        logger.info("Set is_superuser=%s for %s", is_superuser, email)
+
+    return user
 
 
 async def seed_user() -> None:
@@ -28,24 +55,22 @@ async def seed_user() -> None:
         user_db = SQLAlchemyUserDatabase(db, User)
         user_manager = UserManager(user_db)
 
-        try:
-            user = await user_manager.create(
-                UserCreate(email=ADMIN_EMAIL, password=ADMIN_PASSWORD)
-            )
-            logger.info("Created user: %s", ADMIN_EMAIL)
-        except UserAlreadyExists:
-            user = await user_manager.get_by_email(ADMIN_EMAIL)
-            logger.info("Skipping existing user: %s", ADMIN_EMAIL)
+        await _get_or_create_user(
+            user_manager, SUPERUSER_EMAIL, SUPERUSER_PASSWORD, is_superuser=True
+        )
+        test_user = await _get_or_create_user(
+            user_manager, TEST_USER_EMAIL, TEST_USER_PASSWORD, is_superuser=False
+        )
 
         result = await db.execute(
-            delete(selected_tags).where(selected_tags.c.user_id == user.id)
+            delete(selected_tags).where(selected_tags.c.user_id == test_user.id)
         )
         await db.commit()
         if result.rowcount:
             logger.info(
                 "Cleared %d stale tag selection(s) for %s",
                 result.rowcount,
-                ADMIN_EMAIL,
+                TEST_USER_EMAIL,
             )
 
 

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-const SEEDED_EMAIL = 'admin@keryx.news';
+const SEEDED_EMAIL = 'test@keryx.news';
 
 test.describe('registration', () => {
   test('registers a new user with valid credentials', async ({ page }) => {

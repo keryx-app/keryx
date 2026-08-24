@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-const SEEDED_EMAIL = 'admin@keryx.news';
+const SEEDED_EMAIL = 'test@keryx.news';
 const SEEDED_PASSWORD = '123456';
 
 const login = async (page: Page) => {
