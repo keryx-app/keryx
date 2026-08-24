@@ -361,3 +361,47 @@ async def test_ingest_stats_returns_422_when_start_date_after_end_date(db_sessio
     )
 
     assert response.status_code == 422
+
+
+async def test_ingest_stats_sorts_distribution_by_count_descending(db_session):
+    category = await insert_tag_category("Sports", db_session)
+    football = await insert_tag("Football", category.id, db_session)
+    await insert_tag("Basketball", category.id, db_session)
+    await create_news_source(db_session)
+    feed_xml = make_feed_xml(
+        (
+            "A goal",
+            "https://example.com/a-goal",
+            "Thu, 15 Jan 2026 10:00:00 GMT",
+            "ext-1",
+        )
+    )
+    with mock_feed(feed_xml), mock_inngest_send():
+        await post_ingest()
+    [entry_id] = await select_news_entry_ids_by_external_ids(["ext-1"], db_session)
+    await set_news_entry_tag(entry_id, football.id, db_session)
+
+    response = await get_ingest_stats(
+        params={
+            "start_date": "2026-01-01",
+            "end_date": "2026-01-31",
+            "sort_by": "count",
+            "sort_dir": "desc",
+        }
+    )
+
+    assert response.status_code == 200
+    titles = [entry["tag_title"] for entry in response.json()["distribution"]]
+    assert titles == ["Football", "Basketball"]
+
+
+async def test_ingest_stats_returns_422_for_invalid_sort_by(db_session):
+    response = await get_ingest_stats(params={"sort_by": "bogus"})
+
+    assert response.status_code == 422
+
+
+async def test_ingest_stats_returns_422_for_invalid_sort_dir(db_session):
+    response = await get_ingest_stats(params={"sort_by": "count", "sort_dir": "bogus"})
+
+    assert response.status_code == 422

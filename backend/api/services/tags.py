@@ -166,7 +166,11 @@ async def remove_tag(tag_id: str, db: AsyncSession) -> None:
 
 
 async def get_tagging_health(
-    start_date: date | None, end_date: date | None, db: AsyncSession
+    start_date: date | None,
+    end_date: date | None,
+    db: AsyncSession,
+    sort_by: str | None = None,
+    sort_dir: str = "asc",
 ) -> tuple[date, date, list[TagDistributionItem], int]:
     """Resolves the (possibly omitted) date range -- defaulting to the last
     `_TAGGING_HEALTH_DEFAULT_WINDOW_DAYS` days ending today when either side
@@ -176,6 +180,9 @@ async def get_tagging_health(
     same window. `date`/`news_entries.date` are both calendar dates; the
     range is widened to the full first/last day (00:00:00 to 23:59:59.999999
     UTC) before querying, since `news_entries.date` is a timestamp.
+
+    `sort_by`/`sort_dir` are forwarded to `select_tag_distribution`
+    unchanged -- see its docstring for the accepted values.
     """
     resolved_end = end_date or date.today()
     resolved_start = start_date or resolved_end - timedelta(
@@ -186,7 +193,9 @@ async def get_tagging_health(
 
     range_start = datetime.combine(resolved_start, time.min, tzinfo=UTC)
     range_end = datetime.combine(resolved_end, time.max, tzinfo=UTC)
-    distribution = await select_tag_distribution(range_start, range_end, db)
+    distribution = await select_tag_distribution(
+        range_start, range_end, db, sort_by=sort_by, sort_dir=sort_dir
+    )
     uncategorized_count = await count_news_entries_by_classification_status(
         ClassificationStatus.UNCATEGORIZED, range_start, range_end, db
     )

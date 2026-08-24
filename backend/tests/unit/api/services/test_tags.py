@@ -537,3 +537,39 @@ async def test_get_tagging_health_raises_when_start_after_end():
 
     assert exc_info.value.start_date == date(2026, 2, 1)
     assert exc_info.value.end_date == date(2026, 1, 1)
+
+
+async def test_get_tagging_health_forwards_sort_params_to_select_tag_distribution():
+    distribution = [make_distribution_item("tag-1", "Football", 3)]
+    with (
+        patch(
+            "api.services.tags.select_tag_distribution",
+            AsyncMock(return_value=distribution),
+        ) as mock_select,
+        patch(
+            "api.services.tags.count_news_entries_by_classification_status",
+            AsyncMock(return_value=0),
+        ),
+    ):
+        await get_tagging_health(
+            None, None, "db-session", sort_by="count", sort_dir="desc"
+        )
+
+    assert mock_select.call_args.kwargs == {"sort_by": "count", "sort_dir": "desc"}
+
+
+async def test_get_tagging_health_defaults_sort_params_when_omitted():
+    distribution = [make_distribution_item("tag-1", "Football", 3)]
+    with (
+        patch(
+            "api.services.tags.select_tag_distribution",
+            AsyncMock(return_value=distribution),
+        ) as mock_select,
+        patch(
+            "api.services.tags.count_news_entries_by_classification_status",
+            AsyncMock(return_value=0),
+        ),
+    ):
+        await get_tagging_health(None, None, "db-session")
+
+    assert mock_select.call_args.kwargs == {"sort_by": None, "sort_dir": "asc"}

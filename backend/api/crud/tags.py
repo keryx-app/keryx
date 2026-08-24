@@ -182,7 +182,11 @@ class TagDistributionItem(BaseModel):
 
 
 async def select_tag_distribution(
-    range_start: datetime, range_end: datetime, db: AsyncSession
+    range_start: datetime,
+    range_end: datetime,
+    db: AsyncSession,
+    sort_by: str | None = None,
+    sort_dir: str = "asc",
 ) -> list[TagDistributionItem]:
     """Per-tag count of news entries dated within [range_start, range_end].
 
@@ -191,14 +195,20 @@ async def select_tag_distribution(
     range (an inner-join-like effect), which defeats the point of a
     "distribution" view that's meant to show every tag, including quiet
     ones.
+
+    `sort_by="count"` orders by the per-tag entry count instead of the
+    default category/tag alphabetical order; `sort_dir` ("asc"/"desc")
+    controls direction and is ignored for any other `sort_by` value,
+    including the default `None`.
     """
+    count_column = func.count(NewsEntryModel.id)
     stmt = (
         select(
             Tag.id,
             Tag.title,
             TagCategory.id,
             TagCategory.name,
-            func.count(NewsEntryModel.id),
+            count_column,
         )
         .join(TagCategory, Tag.category_id == TagCategory.id)
         .outerjoin(news_entry_tags, news_entry_tags.c.tag_id == Tag.id)
@@ -211,8 +221,13 @@ async def select_tag_distribution(
             ),
         )
         .group_by(Tag.id, Tag.title, TagCategory.id, TagCategory.name)
-        .order_by(TagCategory.name, Tag.title)
     )
+    if sort_by == "count":
+        stmt = stmt.order_by(
+            count_column.asc() if sort_dir == "asc" else count_column.desc()
+        )
+    else:
+        stmt = stmt.order_by(TagCategory.name, Tag.title)
     result = await db.execute(stmt)
     return [
         TagDistributionItem(
