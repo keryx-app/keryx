@@ -1,22 +1,44 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
+import type { SortDirection } from '@/components/SortableTableHead'
 import { QueryKeys } from '@/lib/query-keys'
 
 import { adminApi } from '../../api/adminApi'
 
+export type NewsSourceSortField = 'total_ingested' | 'ingested_last_24h'
+
 export const useNewsSourceStatsTable = () => {
+  const [sortBy, setSortBy] = useState<NewsSourceSortField | null>(null)
+  const [sortDir, setSortDir] = useState<SortDirection>('asc')
+
   const { data, isLoading, isError } = useQuery({
-    queryKey: [QueryKeys.AdminNewsSources],
+    queryKey: [QueryKeys.AdminNewsSources, sortBy, sortDir],
     queryFn: async () => {
-      const response = await adminApi.adminListNewsSources()
+      const response = await adminApi.adminListNewsSources(
+        sortBy ?? undefined,
+        sortBy ? sortDir : undefined,
+      )
       return response.data
     },
     refetchOnWindowFocus: false,
   })
 
+  const toggleSort = (field: NewsSourceSortField) => {
+    if (sortBy !== field) {
+      setSortBy(field)
+      setSortDir('asc')
+      return
+    }
+    setSortDir((current) => (current === 'asc' ? 'desc' : 'asc'))
+  }
+
   return {
     newsSources: data?.news_sources ?? [],
     isLoading,
     isError,
+    sortBy,
+    sortDir,
+    toggleSort,
   }
 }

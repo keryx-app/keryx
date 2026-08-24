@@ -1,4 +1,5 @@
 import { LoadingIndicator } from '@/components/LoadingIndicator'
+import { SortableTableHead } from '@/components/SortableTableHead'
 import { Button } from '@/components/ui/button'
 import {
   Table,
@@ -25,6 +26,9 @@ export const IngestStatsPanel = () => {
     isLoading,
     isFetching,
     isError,
+    sortBy,
+    sortDir,
+    toggleCountSort,
   } = useIngestStatsPanel()
 
   return (
@@ -86,7 +90,12 @@ export const IngestStatsPanel = () => {
                 <TableRow>
                   <TableHead>Category</TableHead>
                   <TableHead>Tag</TableHead>
-                  <TableHead>Count</TableHead>
+                  <SortableTableHead
+                    direction={sortBy === 'count' ? sortDir : null}
+                    onSort={toggleCountSort}
+                  >
+                    Count
+                  </SortableTableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

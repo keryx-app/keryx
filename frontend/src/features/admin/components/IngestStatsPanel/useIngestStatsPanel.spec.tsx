@@ -43,6 +43,8 @@ describe('useIngestStatsPanel', () => {
       expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
         undefined,
         undefined,
+        undefined,
+        undefined,
       ),
     )
   })
@@ -64,6 +66,8 @@ describe('useIngestStatsPanel', () => {
       expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
         '2026-08-01',
         '2026-08-15',
+        undefined,
+        undefined,
       ),
     )
   })
@@ -91,6 +95,8 @@ describe('useIngestStatsPanel', () => {
     expect(result.current.endDate).toBe('')
     await waitFor(() =>
       expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
+        undefined,
+        undefined,
         undefined,
         undefined,
       ),
@@ -135,5 +141,41 @@ describe('useIngestStatsPanel', () => {
         count: 5,
       },
     ])
+  })
+
+  it('sorts by count ascending on the first toggle, then descending on the next', async () => {
+    const { result } = renderHook(() => useIngestStatsPanel(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(adminGetTaggingHealthMock).toHaveBeenCalled())
+    adminGetTaggingHealthMock.mockClear()
+
+    act(() => {
+      result.current.toggleCountSort()
+    })
+    await waitFor(() =>
+      expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
+        undefined,
+        undefined,
+        'count',
+        'asc',
+      ),
+    )
+    expect(result.current.sortBy).toBe('count')
+    expect(result.current.sortDir).toBe('asc')
+
+    adminGetTaggingHealthMock.mockClear()
+    act(() => {
+      result.current.toggleCountSort()
+    })
+    await waitFor(() =>
+      expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
+        undefined,
+        undefined,
+        'count',
+        'desc',
+      ),
+    )
+    expect(result.current.sortDir).toBe('desc')
   })
 })

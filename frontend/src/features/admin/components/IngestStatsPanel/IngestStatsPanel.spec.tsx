@@ -23,6 +23,9 @@ const baseState = {
   isLoading: false,
   isFetching: false,
   isError: false,
+  sortBy: null,
+  sortDir: 'asc' as const,
+  toggleCountSort: vi.fn(),
 }
 
 describe('IngestStatsPanel', () => {
@@ -31,6 +34,7 @@ describe('IngestStatsPanel', () => {
     baseState.setStartDate.mockReset()
     baseState.setEndDate.mockReset()
     baseState.reset.mockReset()
+    baseState.toggleCountSort.mockReset()
   })
 
   it('renders a loading message while tagging health is being fetched', () => {
@@ -123,5 +127,72 @@ describe('IngestStatsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
 
     expect(baseState.reset).toHaveBeenCalled()
+  })
+
+  it('marks the Count header as unsorted by default', () => {
+    useIngestStatsPanelMock.mockReturnValue({
+      ...baseState,
+      distribution: [
+        {
+          tag_id: 't1',
+          tag_title: 'Football',
+          category_id: 'c1',
+          category_name: 'Sports',
+          count: 5,
+        },
+      ],
+    })
+
+    render(<IngestStatsPanel />)
+
+    expect(screen.getByRole('columnheader', { name: 'Count' })).toHaveAttribute(
+      'aria-sort',
+      'none',
+    )
+  })
+
+  it('marks the Count header with the active sort direction', () => {
+    useIngestStatsPanelMock.mockReturnValue({
+      ...baseState,
+      sortBy: 'count',
+      sortDir: 'desc',
+      distribution: [
+        {
+          tag_id: 't1',
+          tag_title: 'Football',
+          category_id: 'c1',
+          category_name: 'Sports',
+          count: 5,
+        },
+      ],
+    })
+
+    render(<IngestStatsPanel />)
+
+    expect(screen.getByRole('columnheader', { name: 'Count' })).toHaveAttribute(
+      'aria-sort',
+      'descending',
+    )
+  })
+
+  it('calls toggleCountSort when the Count header is clicked', () => {
+    useIngestStatsPanelMock.mockReturnValue({
+      ...baseState,
+      distribution: [
+        {
+          tag_id: 't1',
+          tag_title: 'Football',
+          category_id: 'c1',
+          category_name: 'Sports',
+          count: 5,
+        },
+      ],
+    })
+
+    render(<IngestStatsPanel />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Count' }))
+
+    expect(baseState.toggleCountSort).toHaveBeenCalledTimes(1)
   })
 })
