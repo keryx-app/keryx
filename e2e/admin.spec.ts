@@ -17,22 +17,32 @@ test.describe('admin access control', () => {
   test('redirects an unauthenticated user to login with a next param', async ({
     page,
   }) => {
-    await page.goto('/admin');
+    await page.goto('/admin/tags');
 
-    await expect(page).toHaveURL(/\/auth\/login\?next=%2Fadmin$/);
+    await expect(page).toHaveURL(/\/auth\/login\?next=%2Fadmin%2Ftags$/);
   });
 
-  test('redirects a signed-in non-superuser away from /admin', async ({
+  test('redirects a signed-in non-superuser away from /admin/tags', async ({
     page,
   }) => {
     await login(page, NON_SUPERUSER_EMAIL, NON_SUPERUSER_PASSWORD);
 
-    await page.goto('/admin');
+    await page.goto('/admin/tags');
 
     await expect(page).toHaveURL(/\/news$/);
     await expect(
       page.getByRole('heading', { name: 'Admin' }),
     ).not.toBeVisible();
+  });
+
+  test('redirects a signed-in non-superuser away from /admin/sources', async ({
+    page,
+  }) => {
+    await login(page, NON_SUPERUSER_EMAIL, NON_SUPERUSER_PASSWORD);
+
+    await page.goto('/admin/sources');
+
+    await expect(page).toHaveURL(/\/news$/);
   });
 
   test('does not show the Admin interface button in the navbar for a non-superuser', async ({
@@ -41,33 +51,54 @@ test.describe('admin access control', () => {
     await login(page, NON_SUPERUSER_EMAIL, NON_SUPERUSER_PASSWORD);
 
     await expect(
-      page.getByRole('link', { name: 'Admin interface' }),
+      page.getByRole('button', { name: 'Admin interface' }),
     ).not.toBeVisible();
   });
 
-  test('shows the Admin interface button for a superuser and navigates to /admin', async ({
+  test('shows the Admin interface button for a superuser and navigates to /admin/tags', async ({
     page,
   }) => {
     await login(page, SUPERUSER_EMAIL, SUPERUSER_PASSWORD);
 
-    await page.getByRole('link', { name: 'Admin interface' }).click();
+    await page.getByRole('button', { name: 'Admin interface' }).click();
 
-    await expect(page).toHaveURL(/\/admin$/);
-    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible();
+    await expect(page).toHaveURL(/\/admin\/tags$/);
+    await expect(
+      page.getByRole('heading', { name: 'Tagging health' }),
+    ).toBeVisible();
   });
-});
 
-test.describe('admin dashboard', () => {
-  test('lets a superuser load /admin directly and see both stats sections', async ({
+  test('redirects bare /admin to /admin/tags for a superuser', async ({
     page,
   }) => {
     await login(page, SUPERUSER_EMAIL, SUPERUSER_PASSWORD);
 
     await page.goto('/admin');
 
+    await expect(page).toHaveURL(/\/admin\/tags$/);
+  });
+});
+
+test.describe('admin dashboard', () => {
+  test('lets a superuser load /admin/tags directly', async ({ page }) => {
+    await login(page, SUPERUSER_EMAIL, SUPERUSER_PASSWORD);
+
+    await page.goto('/admin/tags');
+
+    await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible();
     await expect(
       page.getByRole('heading', { name: 'Tagging health' }),
     ).toBeVisible();
+    await expect(page.getByText('Failed to load')).toHaveCount(0);
+  });
+
+  test('lets a superuser load /admin/sources directly and see the seeded sources', async ({
+    page,
+  }) => {
+    await login(page, SUPERUSER_EMAIL, SUPERUSER_PASSWORD);
+
+    await page.goto('/admin/sources');
+
     await expect(
       page.getByRole('heading', { name: 'News sources' }),
     ).toBeVisible();
@@ -75,9 +106,21 @@ test.describe('admin dashboard', () => {
     await expect(page.getByText('BBC News - World')).toBeVisible();
   });
 
+  test('switches between tabs via the nav links', async ({ page }) => {
+    await login(page, SUPERUSER_EMAIL, SUPERUSER_PASSWORD);
+    await page.goto('/admin/tags');
+
+    await page.getByRole('link', { name: 'News sources' }).click();
+
+    await expect(page).toHaveURL(/\/admin\/sources$/);
+    await expect(
+      page.getByRole('heading', { name: 'News sources' }),
+    ).toBeVisible();
+  });
+
   test('filters tagging health by a date range', async ({ page }) => {
     await login(page, SUPERUSER_EMAIL, SUPERUSER_PASSWORD);
-    await page.goto('/admin');
+    await page.goto('/admin/tags');
     await expect(
       page.getByRole('heading', { name: 'Tagging health' }),
     ).toBeVisible();

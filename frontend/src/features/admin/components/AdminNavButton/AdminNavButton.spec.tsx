@@ -28,7 +28,7 @@ describe('AdminNavButton', () => {
     currentUserMock.mockReset()
   })
 
-  it('renders a link to /admin when signed in as a superuser', () => {
+  it('renders a link to /admin/tags when signed in as a superuser', () => {
     currentUserMock.mockReturnValue({
       user: { id: '1', email: 'jane@example.com', is_superuser: true },
       isLoading: false,
@@ -39,7 +39,7 @@ describe('AdminNavButton', () => {
 
     expect(
       screen.getByRole('link', { name: 'Admin interface' }),
-    ).toHaveAttribute('href', '/admin')
+    ).toHaveAttribute('href', '/admin/tags')
   })
 
   it('renders nothing when signed in as a non-superuser', () => {

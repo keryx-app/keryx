@@ -13,7 +13,7 @@ export const AdminNavButton = () => {
       variant="outline"
       size="sm"
       nativeButton={false}
-      render={<Link to="/admin" />}
+      render={<Link to="/admin/tags" />}
     >
       Admin interface
     </Button>
