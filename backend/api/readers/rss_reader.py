@@ -18,12 +18,20 @@ class RssNewsItem:
 
 
 class RssNewsReader(Reader):
+    _FETCH_TIMEOUT_SECONDS = 15.0
+
     def __init__(self, url: str):
         self.url = url
 
     async def _fetch_file(self):
-        async with httpx.AsyncClient() as client:
-            response = await client.get(self.url)
+        async with httpx.AsyncClient(timeout=self._FETCH_TIMEOUT_SECONDS) as client:
+            try:
+                response = await client.get(self.url)
+            except httpx.TransportError:
+                logger.warning(
+                    "This source file could not be fetched: %s", self.url, exc_info=True
+                )
+                return None
             if response.status_code != 200:
                 logger.warning(
                     "This source file could not be fetched with response code %s: %s",
