@@ -40,6 +40,32 @@ import {
   operationServerMap,
 } from './base'
 
+export interface AdminNewsEntriesOut {
+  items: Array<AdminNewsEntryOut>
+  pagination: PaginationOut
+}
+export interface AdminNewsEntryOut {
+  id: string
+  title: string
+  url: string
+  date: string
+  external_id: string | null
+  news_source: ApiRoutersNewsSchemasNewsSourceOut
+  tag: NewsEntryTagOut | null
+  classification_status: ClassificationStatus
+}
+
+export interface AdminNewsSourceOut {
+  id: string
+  name: string
+  feed_url: string
+  feed_type: FeedType
+  stats: NewsSourceStatsOut
+}
+
+export interface AdminNewsSourcesOut {
+  news_sources: Array<AdminNewsSourceOut>
+}
 export interface ApiRoutersAdminSchemasTagOut {
   id: string
   title: string
@@ -83,6 +109,20 @@ export interface BodyResetPassword {
 export interface BodyVerifyUser {
   token: string
 }
+/**
+ * Outcome of the most recent LLM classification attempt for a news entry (see api.services.tagging.classify_and_tag_news_entries).
+ */
+
+export const ClassificationStatus = {
+  Pending: 'pending',
+  Classified: 'classified',
+  Uncategorized: 'uncategorized',
+  Failed: 'failed',
+} as const
+
+export type ClassificationStatus =
+  (typeof ClassificationStatus)[keyof typeof ClassificationStatus]
+
 export interface Detail {}
 export interface ErrorModel {
   detail: Detail
@@ -125,6 +165,10 @@ export interface NewsSourceIn {
   feed_type: FeedType
 }
 
+export interface NewsSourceStatsOut {
+  total_ingested: number
+  ingested_last_24h: number
+}
 export interface NewsSourcesOut {
   news_sources: Array<ApiRoutersNewsSourcesSchemasNewsSourceOut>
 }
@@ -147,12 +191,25 @@ export interface TagCategoryOut {
   id: string
   name: string
 }
+export interface TagDistributionEntryOut {
+  tag_id: string
+  tag_title: string
+  category_id: string
+  category_name: string
+  count: number
+}
 export interface TagIdsIn {
   tag_ids: Array<string>
 }
 export interface TagIn {
   title: string
   category_id: string
+}
+export interface TaggingHealthOut {
+  start_date: string
+  end_date: string
+  distribution: Array<TagDistributionEntryOut>
+  uncategorized_count: number
 }
 export interface UserCreate {
   email: string
@@ -226,6 +283,8 @@ export const AdminApiAxiosParamCreator = function (
         configuration,
       )
 
+      // authentication APIKeyCookie required
+
       localVarHeaderParameter['Content-Type'] = 'application/json'
       localVarHeaderParameter['Accept'] = 'application/json'
 
@@ -288,6 +347,8 @@ export const AdminApiAxiosParamCreator = function (
         configuration,
       )
 
+      // authentication APIKeyCookie required
+
       localVarHeaderParameter['Content-Type'] = 'application/json'
       localVarHeaderParameter['Accept'] = 'application/json'
 
@@ -349,6 +410,8 @@ export const AdminApiAxiosParamCreator = function (
         configuration,
       )
 
+      // authentication APIKeyCookie required
+
       localVarHeaderParameter['Accept'] = 'application/json'
 
       setSearchParams(localVarUrlObj, localVarQueryParameter)
@@ -408,6 +471,8 @@ export const AdminApiAxiosParamCreator = function (
         configuration,
       )
 
+      // authentication APIKeyCookie required
+
       localVarHeaderParameter['Accept'] = 'application/json'
 
       setSearchParams(localVarUrlObj, localVarQueryParameter)
@@ -462,6 +527,8 @@ export const AdminApiAxiosParamCreator = function (
         'X-API-Key',
         configuration,
       )
+
+      // authentication APIKeyCookie required
 
       localVarHeaderParameter['Accept'] = 'application/json'
 
@@ -518,6 +585,156 @@ export const AdminApiAxiosParamCreator = function (
         configuration,
       )
 
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
+     * @summary Get Tagging Health Endpoint
+     * @param {string | null} [startDate] Defaults to 30 days before end_date
+     * @param {string | null} [endDate] Defaults to today
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    adminGetTaggingHealth: async (
+      startDate?: string | null,
+      endDate?: string | null,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/admin/ingest/stats`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyHeader required
+      await setApiKeyToObject(
+        localVarHeaderParameter,
+        'X-API-Key',
+        configuration,
+      )
+
+      // authentication APIKeyCookie required
+
+      if (startDate !== undefined) {
+        localVarQueryParameter['start_date'] =
+          (startDate as any) instanceof Date
+            ? (startDate as any).toISOString().substring(0, 10)
+            : startDate
+      }
+
+      if (endDate !== undefined) {
+        localVarQueryParameter['end_date'] =
+          (endDate as any) instanceof Date
+            ? (endDate as any).toISOString().substring(0, 10)
+            : endDate
+      }
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
+     * @summary List News Entries Endpoint
+     * @param {string | null} [tagId]
+     * @param {string | null} [sourceId] Filter by publisher
+     * @param {boolean} [uncategorized] Only entries with classification_status&#x3D;uncategorized
+     * @param {number} [limit]
+     * @param {number} [offset]
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    adminListNewsEntries: async (
+      tagId?: string | null,
+      sourceId?: string | null,
+      uncategorized?: boolean,
+      limit?: number,
+      offset?: number,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/admin/news-entries`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyHeader required
+      await setApiKeyToObject(
+        localVarHeaderParameter,
+        'X-API-Key',
+        configuration,
+      )
+
+      // authentication APIKeyCookie required
+
+      if (tagId !== undefined) {
+        localVarQueryParameter['tag_id'] = tagId
+      }
+
+      if (sourceId !== undefined) {
+        localVarQueryParameter['source_id'] = sourceId
+      }
+
+      if (uncategorized !== undefined) {
+        localVarQueryParameter['uncategorized'] = uncategorized
+      }
+
+      if (limit !== undefined) {
+        localVarQueryParameter['limit'] = limit
+      }
+
+      if (offset !== undefined) {
+        localVarQueryParameter['offset'] = offset
+      }
+
       localVarHeaderParameter['Accept'] = 'application/json'
 
       setSearchParams(localVarUrlObj, localVarQueryParameter)
@@ -565,6 +782,8 @@ export const AdminApiAxiosParamCreator = function (
         'X-API-Key',
         configuration,
       )
+
+      // authentication APIKeyCookie required
 
       localVarHeaderParameter['Accept'] = 'application/json'
 
@@ -614,6 +833,8 @@ export const AdminApiAxiosParamCreator = function (
         configuration,
       )
 
+      // authentication APIKeyCookie required
+
       localVarHeaderParameter['Accept'] = 'application/json'
 
       setSearchParams(localVarUrlObj, localVarQueryParameter)
@@ -661,6 +882,8 @@ export const AdminApiAxiosParamCreator = function (
         'X-API-Key',
         configuration,
       )
+
+      // authentication APIKeyCookie required
 
       localVarHeaderParameter['Accept'] = 'application/json'
 
@@ -720,6 +943,8 @@ export const AdminApiAxiosParamCreator = function (
         'X-API-Key',
         configuration,
       )
+
+      // authentication APIKeyCookie required
 
       localVarHeaderParameter['Content-Type'] = 'application/json'
       localVarHeaderParameter['Accept'] = 'application/json'
@@ -794,6 +1019,8 @@ export const AdminApiAxiosParamCreator = function (
         configuration,
       )
 
+      // authentication APIKeyCookie required
+
       localVarHeaderParameter['Content-Type'] = 'application/json'
       localVarHeaderParameter['Accept'] = 'application/json'
 
@@ -852,6 +1079,8 @@ export const AdminApiAxiosParamCreator = function (
         configuration,
       )
 
+      // authentication APIKeyCookie required
+
       localVarHeaderParameter['Content-Type'] = 'application/json'
       localVarHeaderParameter['Accept'] = 'application/json'
 
@@ -905,6 +1134,8 @@ export const AdminApiAxiosParamCreator = function (
         'X-API-Key',
         configuration,
       )
+
+      // authentication APIKeyCookie required
 
       localVarHeaderParameter['Accept'] = 'application/json'
 
@@ -1122,6 +1353,89 @@ export const AdminApiFp = function (configuration?: Configuration) {
     },
     /**
      *
+     * @summary Get Tagging Health Endpoint
+     * @param {string | null} [startDate] Defaults to 30 days before end_date
+     * @param {string | null} [endDate] Defaults to today
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async adminGetTaggingHealth(
+      startDate?: string | null,
+      endDate?: string | null,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<TaggingHealthOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.adminGetTaggingHealth(
+          startDate,
+          endDate,
+          options,
+        )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['AdminApi.adminGetTaggingHealth']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
+     * @summary List News Entries Endpoint
+     * @param {string | null} [tagId]
+     * @param {string | null} [sourceId] Filter by publisher
+     * @param {boolean} [uncategorized] Only entries with classification_status&#x3D;uncategorized
+     * @param {number} [limit]
+     * @param {number} [offset]
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async adminListNewsEntries(
+      tagId?: string | null,
+      sourceId?: string | null,
+      uncategorized?: boolean,
+      limit?: number,
+      offset?: number,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<AdminNewsEntriesOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.adminListNewsEntries(
+          tagId,
+          sourceId,
+          uncategorized,
+          limit,
+          offset,
+          options,
+        )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['AdminApi.adminListNewsEntries']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
      * @summary Get News Sources
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -1129,7 +1443,10 @@ export const AdminApiFp = function (configuration?: Configuration) {
     async adminListNewsSources(
       options?: RawAxiosRequestConfig,
     ): Promise<
-      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<NewsSourcesOut>
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<AdminNewsSourcesOut>
     > {
       const localVarAxiosArgs =
         await localVarAxiosParamCreator.adminListNewsSources(options)
@@ -1433,13 +1750,60 @@ export const AdminApiFactory = function (
     },
     /**
      *
+     * @summary Get Tagging Health Endpoint
+     * @param {string | null} [startDate] Defaults to 30 days before end_date
+     * @param {string | null} [endDate] Defaults to today
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    adminGetTaggingHealth(
+      startDate?: string | null,
+      endDate?: string | null,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<TaggingHealthOut> {
+      return localVarFp
+        .adminGetTaggingHealth(startDate, endDate, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
+     * @summary List News Entries Endpoint
+     * @param {string | null} [tagId]
+     * @param {string | null} [sourceId] Filter by publisher
+     * @param {boolean} [uncategorized] Only entries with classification_status&#x3D;uncategorized
+     * @param {number} [limit]
+     * @param {number} [offset]
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    adminListNewsEntries(
+      tagId?: string | null,
+      sourceId?: string | null,
+      uncategorized?: boolean,
+      limit?: number,
+      offset?: number,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<AdminNewsEntriesOut> {
+      return localVarFp
+        .adminListNewsEntries(
+          tagId,
+          sourceId,
+          uncategorized,
+          limit,
+          offset,
+          options,
+        )
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
      * @summary Get News Sources
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     adminListNewsSources(
       options?: RawAxiosRequestConfig,
-    ): AxiosPromise<NewsSourcesOut> {
+    ): AxiosPromise<AdminNewsSourcesOut> {
       return localVarFp
         .adminListNewsSources(options)
         .then((request) => request(axios, basePath))
@@ -1621,6 +1985,55 @@ export class AdminApi extends BaseAPI {
   ) {
     return AdminApiFp(this.configuration)
       .adminGetTagCategory(tagCategoryId, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
+   * @summary Get Tagging Health Endpoint
+   * @param {string | null} [startDate] Defaults to 30 days before end_date
+   * @param {string | null} [endDate] Defaults to today
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public adminGetTaggingHealth(
+    startDate?: string | null,
+    endDate?: string | null,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return AdminApiFp(this.configuration)
+      .adminGetTaggingHealth(startDate, endDate, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
+   * @summary List News Entries Endpoint
+   * @param {string | null} [tagId]
+   * @param {string | null} [sourceId] Filter by publisher
+   * @param {boolean} [uncategorized] Only entries with classification_status&#x3D;uncategorized
+   * @param {number} [limit]
+   * @param {number} [offset]
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public adminListNewsEntries(
+    tagId?: string | null,
+    sourceId?: string | null,
+    uncategorized?: boolean,
+    limit?: number,
+    offset?: number,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return AdminApiFp(this.configuration)
+      .adminListNewsEntries(
+        tagId,
+        sourceId,
+        uncategorized,
+        limit,
+        offset,
+        options,
+      )
       .then((request) => request(this.axios, this.basePath))
   }
 
