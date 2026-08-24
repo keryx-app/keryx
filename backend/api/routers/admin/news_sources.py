@@ -1,6 +1,7 @@
 import logging
+from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.database import get_db
@@ -19,8 +20,16 @@ router = APIRouter()
     response_model=AdminNewsSourcesOut,
     operation_id="adminListNewsSources",
 )
-async def get_news_sources(db: AsyncSession = Depends(get_db)):
-    sources = await list_news_sources_with_stats(db)
+async def get_news_sources(
+    sort_by: Literal["total_ingested", "ingested_last_24h"] | None = Query(
+        None, description="Sort news sources by an ingestion stat"
+    ),
+    sort_dir: Literal["asc", "desc"] = Query(
+        "asc", description="Sort direction, ignored when sort_by is unset"
+    ),
+    db: AsyncSession = Depends(get_db),
+):
+    sources = await list_news_sources_with_stats(db, sort_by=sort_by, sort_dir=sort_dir)
     return AdminNewsSourcesOut(news_sources=sources)
 
 

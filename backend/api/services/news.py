@@ -107,14 +107,18 @@ async def list_news_entries_admin(
 
 _SOURCE_HEALTH_RECENT_WINDOW_HOURS = 24
 
+_SORTABLE_SOURCE_STATS_FIELDS = {"total_ingested", "ingested_last_24h"}
+
 
 async def list_news_sources_with_stats(
     db: AsyncSession,
+    sort_by: str | None = None,
+    sort_dir: str = "asc",
 ) -> list[NewsSourceWithStatsItem]:
     sources = await select_news_sources(db)
     cutoff = datetime.now(UTC) - timedelta(hours=_SOURCE_HEALTH_RECENT_WINDOW_HOURS)
     stats_by_source_id = await select_news_source_stats(cutoff, db)
-    return [
+    items = [
         NewsSourceWithStatsItem(
             id=source.id,
             name=source.name,
@@ -124,3 +128,9 @@ async def list_news_sources_with_stats(
         )
         for source in sources
     ]
+    if sort_by in _SORTABLE_SOURCE_STATS_FIELDS:
+        items.sort(
+            key=lambda item: getattr(item.stats, sort_by),
+            reverse=sort_dir == "desc",
+        )
+    return items
