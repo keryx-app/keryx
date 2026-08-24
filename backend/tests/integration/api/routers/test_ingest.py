@@ -46,6 +46,23 @@ def mock_feed(feed_xml: str):
     return patch.object(RssNewsReader, "_fetch_file", AsyncMock(return_value=feed_xml))
 
 
+def mock_get_by_url(feed_xml_by_url: dict[str, str]):
+    """Patch `httpx.AsyncClient.get` so each source's real `_fetch_file` runs
+    against a canned response keyed by URL. Unlike `mock_feed`, this exercises
+    `RssNewsReader`'s own network-error handling instead of bypassing it, so
+    it can simulate one source's request failing while another succeeds.
+    """
+
+    async def fake_get(self, url, *args, **kwargs):
+        if url not in feed_xml_by_url:
+            raise httpx.ReadTimeout("timed out", request=httpx.Request("GET", url))
+        return httpx.Response(
+            200, request=httpx.Request("GET", url), text=feed_xml_by_url[url]
+        )
+
+    return patch.object(httpx.AsyncClient, "get", fake_get)
+
+
 def mock_inngest_send():
     """Patch the Inngest client used by `ingest_news_entries` so tests never
     make a real network call to Inngest's event API."""
@@ -137,6 +154,35 @@ async def test_ingest_called_twice_with_same_feed_does_not_duplicate_rows(db_ses
     rows = await fetch_all(db_session)
     assert {row.external_id for row in rows} == {"guid-1", "guid-2"}
     assert len(rows) == 2
+
+
+async def test_ingest_persists_other_sources_when_one_source_times_out(db_session):
+    """One slow/unreachable feed must not abort ingestion for every other
+    source in the batch -- this reproduces the recurring httpx.ReadTimeout
+    seen in production, which previously failed the whole request."""
+    working_url = "https://example.com/working.xml"
+    await insert_news_source("Working Source", working_url, FeedType.RSS, db_session)
+    await insert_news_source(
+        "Flaky Source", "https://example.com/flaky.xml", FeedType.RSS, db_session
+    )
+    feed_xml = make_feed_xml(
+        (
+            "First Article",
+            "https://example.com/articles/1",
+            "Mon, 01 Jan 2024 10:00:00 GMT",
+            "guid-1",
+        ),
+    )
+
+    with (
+        mock_get_by_url({working_url: feed_xml}),
+        mock_inngest_send(),
+    ):
+        response = await post_ingest()
+
+    assert response.status_code == 201
+    rows = await fetch_all(db_session)
+    assert {row.external_id for row in rows} == {"guid-1"}
 
 
 async def test_ingest_skips_malformed_item_and_persists_well_formed_ones(db_session):

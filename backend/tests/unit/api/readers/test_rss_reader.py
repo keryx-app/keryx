@@ -176,3 +176,43 @@ async def test_read_yields_nothing_and_logs_warning_for_unparseable_content(capl
     assert items == []
     assert "could not be parsed" in caplog.text
     assert RSS_URL in caplog.text
+
+
+async def test_fetch_file_returns_none_and_logs_warning_on_timeout(monkeypatch, caplog):
+    async def fake_get(self, url, *args, **kwargs):
+        raise httpx.ReadTimeout("timed out", request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    reader = RssNewsReader(RSS_URL)
+
+    with caplog.at_level("WARNING"):
+        result = await reader._fetch_file()
+
+    assert result is None
+    assert "could not be fetched" in caplog.text
+    assert RSS_URL in caplog.text
+
+
+async def test_fetch_file_uses_a_bounded_timeout(monkeypatch):
+    """A source that never responds must not hang the request forever --
+    httpx's own default (5s) is what caused the ReadTimeouts seen in
+    production, so the client must configure its own explicit timeout
+    rather than relying on that default."""
+    captured_kwargs = {}
+    real_init = httpx.AsyncClient.__init__
+
+    def capturing_init(self, *args, **kwargs):
+        captured_kwargs.update(kwargs)
+        real_init(self, *args, **kwargs)
+
+    monkeypatch.setattr(httpx.AsyncClient, "__init__", capturing_init)
+    reader = RssNewsReader(RSS_URL)
+
+    async def fake_get(self, url, *args, **kwargs):
+        raise httpx.ReadTimeout("timed out", request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    await reader._fetch_file()
+
+    assert "timeout" in captured_kwargs
+    assert captured_kwargs["timeout"] != httpx.USE_CLIENT_DEFAULT
