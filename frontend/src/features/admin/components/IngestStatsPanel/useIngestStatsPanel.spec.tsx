@@ -145,7 +145,7 @@ describe('useIngestStatsPanel', () => {
     ])
   })
 
-  it('sorts by count ascending on the first toggle, then descending on the next', async () => {
+  it('sorts ascending on the first toggle of a field, then descending on the next', async () => {
     const { result } = renderHook(() => useIngestStatsPanel(), {
       wrapper: createWrapper(),
     })
@@ -153,7 +153,7 @@ describe('useIngestStatsPanel', () => {
     adminGetTaggingHealthMock.mockClear()
 
     act(() => {
-      result.current.toggleCountSort()
+      result.current.toggleSort('count')
     })
     await waitFor(() =>
       expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
@@ -168,7 +168,7 @@ describe('useIngestStatsPanel', () => {
 
     adminGetTaggingHealthMock.mockClear()
     act(() => {
-      result.current.toggleCountSort()
+      result.current.toggleSort('count')
     })
     await waitFor(() =>
       expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
@@ -179,5 +179,56 @@ describe('useIngestStatsPanel', () => {
       ),
     )
     expect(result.current.sortDir).toBe('desc')
+  })
+
+  it('sorts by category_percentage when toggled', async () => {
+    const { result } = renderHook(() => useIngestStatsPanel(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(adminGetTaggingHealthMock).toHaveBeenCalled())
+    adminGetTaggingHealthMock.mockClear()
+
+    act(() => {
+      result.current.toggleSort('category_percentage')
+    })
+
+    await waitFor(() =>
+      expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
+        undefined,
+        undefined,
+        'category_percentage',
+        'asc',
+      ),
+    )
+    expect(result.current.sortBy).toBe('category_percentage')
+    expect(result.current.sortDir).toBe('asc')
+  })
+
+  it('resets to ascending when switching to a different sort field', async () => {
+    const { result } = renderHook(() => useIngestStatsPanel(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(adminGetTaggingHealthMock).toHaveBeenCalled())
+
+    act(() => {
+      result.current.toggleSort('count')
+    })
+    await waitFor(() => expect(result.current.sortBy).toBe('count'))
+
+    adminGetTaggingHealthMock.mockClear()
+    act(() => {
+      result.current.toggleSort('category_percentage')
+    })
+
+    await waitFor(() =>
+      expect(adminGetTaggingHealthMock).toHaveBeenCalledWith(
+        undefined,
+        undefined,
+        'category_percentage',
+        'asc',
+      ),
+    )
+    expect(result.current.sortBy).toBe('category_percentage')
+    expect(result.current.sortDir).toBe('asc')
   })
 })

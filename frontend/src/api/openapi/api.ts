@@ -609,7 +609,7 @@ export const AdminApiAxiosParamCreator = function (
      * @summary Get Tagging Health Endpoint
      * @param {string | null} [startDate] Defaults to 30 days before end_date
      * @param {string | null} [endDate] Defaults to today
-     * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count
+     * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count or category percentage
      * @param {AdminGetTaggingHealthSortDirEnum} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -1381,7 +1381,7 @@ export const AdminApiFp = function (configuration?: Configuration) {
      * @summary Get Tagging Health Endpoint
      * @param {string | null} [startDate] Defaults to 30 days before end_date
      * @param {string | null} [endDate] Defaults to today
-     * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count
+     * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count or category percentage
      * @param {AdminGetTaggingHealthSortDirEnum} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -1792,7 +1792,7 @@ export const AdminApiFactory = function (
      * @summary Get Tagging Health Endpoint
      * @param {string | null} [startDate] Defaults to 30 days before end_date
      * @param {string | null} [endDate] Defaults to today
-     * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count
+     * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count or category percentage
      * @param {AdminGetTaggingHealthSortDirEnum} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -2040,7 +2040,7 @@ export class AdminApi extends BaseAPI {
    * @summary Get Tagging Health Endpoint
    * @param {string | null} [startDate] Defaults to 30 days before end_date
    * @param {string | null} [endDate] Defaults to today
-   * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count
+   * @param {AdminGetTaggingHealthSortByEnum} [sortBy] Sort the distribution by entry count or category percentage
    * @param {AdminGetTaggingHealthSortDirEnum} [sortDir] Sort direction, ignored when sort_by is unset
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
@@ -2197,6 +2197,7 @@ export class AdminApi extends BaseAPI {
 
 export const AdminGetTaggingHealthSortByEnum = {
   Count: 'count',
+  CategoryPercentage: 'category_percentage',
 } as const
 export type AdminGetTaggingHealthSortByEnum =
   (typeof AdminGetTaggingHealthSortByEnum)[keyof typeof AdminGetTaggingHealthSortByEnum]

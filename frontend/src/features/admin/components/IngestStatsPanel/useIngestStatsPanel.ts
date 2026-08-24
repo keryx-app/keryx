@@ -6,10 +6,12 @@ import { QueryKeys } from '@/lib/query-keys'
 
 import { adminApi } from '../../api/adminApi'
 
+export type TagDistributionSortField = 'count' | 'category_percentage'
+
 export const useIngestStatsPanel = () => {
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
-  const [sortBy, setSortBy] = useState<'count' | null>(null)
+  const [sortBy, setSortBy] = useState<TagDistributionSortField | null>(null)
   const [sortDir, setSortDir] = useState<SortDirection>('asc')
 
   const { data, isLoading, isFetching, isError } = useQuery({
@@ -34,9 +36,9 @@ export const useIngestStatsPanel = () => {
     setEndDate('')
   }
 
-  const toggleCountSort = () => {
-    if (sortBy !== 'count') {
-      setSortBy('count')
+  const toggleSort = (field: TagDistributionSortField) => {
+    if (sortBy !== field) {
+      setSortBy(field)
       setSortDir('asc')
       return
     }
@@ -58,6 +60,6 @@ export const useIngestStatsPanel = () => {
     isError,
     sortBy,
     sortDir,
-    toggleCountSort,
+    toggleSort,
   }
 }

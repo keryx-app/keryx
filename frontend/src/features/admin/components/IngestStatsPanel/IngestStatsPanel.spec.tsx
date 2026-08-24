@@ -25,7 +25,7 @@ const baseState = {
   isError: false,
   sortBy: null,
   sortDir: 'asc' as const,
-  toggleCountSort: vi.fn(),
+  toggleSort: vi.fn(),
 }
 
 describe('IngestStatsPanel', () => {
@@ -34,7 +34,7 @@ describe('IngestStatsPanel', () => {
     baseState.setStartDate.mockReset()
     baseState.setEndDate.mockReset()
     baseState.reset.mockReset()
-    baseState.toggleCountSort.mockReset()
+    baseState.toggleSort.mockReset()
   })
 
   it('renders a loading message while tagging health is being fetched', () => {
@@ -203,7 +203,7 @@ describe('IngestStatsPanel', () => {
     )
   })
 
-  it('calls toggleCountSort when the Count header is clicked', () => {
+  it('calls toggleSort with "count" when the Count header is clicked', () => {
     useIngestStatsPanelMock.mockReturnValue({
       ...baseState,
       distribution: [
@@ -222,6 +222,74 @@ describe('IngestStatsPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Count' }))
 
-    expect(baseState.toggleCountSort).toHaveBeenCalledTimes(1)
+    expect(baseState.toggleSort).toHaveBeenCalledWith('count')
+  })
+
+  it('marks the Category % header as unsorted by default', () => {
+    useIngestStatsPanelMock.mockReturnValue({
+      ...baseState,
+      distribution: [
+        {
+          tag_id: 't1',
+          tag_title: 'Football',
+          category_id: 'c1',
+          category_name: 'Sports',
+          count: 5,
+          category_percentage: 62.5,
+        },
+      ],
+    })
+
+    render(<IngestStatsPanel />)
+
+    expect(
+      screen.getByRole('columnheader', { name: 'Category %' }),
+    ).toHaveAttribute('aria-sort', 'none')
+  })
+
+  it('marks the Category % header with the active sort direction', () => {
+    useIngestStatsPanelMock.mockReturnValue({
+      ...baseState,
+      sortBy: 'category_percentage',
+      sortDir: 'desc',
+      distribution: [
+        {
+          tag_id: 't1',
+          tag_title: 'Football',
+          category_id: 'c1',
+          category_name: 'Sports',
+          count: 5,
+          category_percentage: 62.5,
+        },
+      ],
+    })
+
+    render(<IngestStatsPanel />)
+
+    expect(
+      screen.getByRole('columnheader', { name: 'Category %' }),
+    ).toHaveAttribute('aria-sort', 'descending')
+  })
+
+  it('calls toggleSort with "category_percentage" when the Category % header is clicked', () => {
+    useIngestStatsPanelMock.mockReturnValue({
+      ...baseState,
+      distribution: [
+        {
+          tag_id: 't1',
+          tag_title: 'Football',
+          category_id: 'c1',
+          category_name: 'Sports',
+          count: 5,
+          category_percentage: 62.5,
+        },
+      ],
+    })
+
+    render(<IngestStatsPanel />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Category %' }))
+
+    expect(baseState.toggleSort).toHaveBeenCalledWith('category_percentage')
   })
 })

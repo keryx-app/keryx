@@ -28,7 +28,7 @@ export const IngestStatsPanel = () => {
     isError,
     sortBy,
     sortDir,
-    toggleCountSort,
+    toggleSort,
   } = useIngestStatsPanel()
 
   return (
@@ -92,11 +92,18 @@ export const IngestStatsPanel = () => {
                   <TableHead>Tag</TableHead>
                   <SortableTableHead
                     direction={sortBy === 'count' ? sortDir : null}
-                    onSort={toggleCountSort}
+                    onSort={() => toggleSort('count')}
                   >
                     Count
                   </SortableTableHead>
-                  <TableHead>Category %</TableHead>
+                  <SortableTableHead
+                    direction={
+                      sortBy === 'category_percentage' ? sortDir : null
+                    }
+                    onSort={() => toggleSort('category_percentage')}
+                  >
+                    Category %
+                  </SortableTableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
