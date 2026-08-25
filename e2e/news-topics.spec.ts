@@ -40,7 +40,7 @@ const login = async (page: Page) => {
 // user's selection empty for the next test -- same convention as
 // 'saving persists the change and it survives a reload' below.
 const toggleAndSaveTopics = async (page: Page, tagNames: string[]) => {
-  await page.getByRole('button', { name: 'Topics' }).click();
+  await page.getByRole('button', { name: 'Topics', exact: true }).click();
   await expect(page.getByRole('switch').first()).toBeVisible();
 
   for (const name of tagNames) {
@@ -69,13 +69,15 @@ test.describe('news topics', () => {
   });
 
   test('shows a Topics button above the news table', async ({ page }) => {
-    await expect(page.getByRole('button', { name: 'Topics' })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Topics', exact: true }),
+    ).toBeVisible();
   });
 
   test('opens a dialog listing every topic grouped by category, none selected by default', async ({
     page,
   }) => {
-    await page.getByRole('button', { name: 'Topics' }).click();
+    await page.getByRole('button', { name: 'Topics', exact: true }).click();
 
     await expect(
       page.getByRole('heading', { name: 'Your topics' }),
@@ -110,7 +112,7 @@ test.describe('news topics', () => {
   test('toggling a topic updates the selected count without saving', async ({
     page,
   }) => {
-    await page.getByRole('button', { name: 'Topics' }).click();
+    await page.getByRole('button', { name: 'Topics', exact: true }).click();
 
     const switches = page.getByRole('switch');
     await expect(switches.first()).toBeVisible();
@@ -128,7 +130,7 @@ test.describe('news topics', () => {
 
     // Closing without saving must not persist the change.
     await page.getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: 'Topics' }).click();
+    await page.getByRole('button', { name: 'Topics', exact: true }).click();
 
     await expect(
       page.getByRole('switch', { name: targetName! }),
@@ -138,7 +140,7 @@ test.describe('news topics', () => {
   test('saving persists the change and it survives a reload', async ({
     page,
   }) => {
-    await page.getByRole('button', { name: 'Topics' }).click();
+    await page.getByRole('button', { name: 'Topics', exact: true }).click();
 
     const switches = page.getByRole('switch');
     await expect(switches.first()).toBeVisible();
@@ -153,7 +155,7 @@ test.describe('news topics', () => {
     ).not.toBeVisible();
 
     await page.reload();
-    await page.getByRole('button', { name: 'Topics' }).click();
+    await page.getByRole('button', { name: 'Topics', exact: true }).click();
 
     await expect(
       page.getByText(
