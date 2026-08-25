@@ -3,9 +3,13 @@ import { render, screen } from '@testing-library/react'
 import type * as ReactRouter from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+} from '@/components/ui/dropdown-menu'
 import { useCurrentUser } from '@/features/user/hooks/useCurrentUser'
 
-import { AdminNavButton } from '.'
+import { AdminMenuItem } from '.'
 
 vi.mock('@/features/user/hooks/useCurrentUser', () => ({
   useCurrentUser: vi.fn(),
@@ -15,30 +19,45 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactRouter>()
   return {
     ...actual,
-    Link: ({ to, children }: { to: string; children?: ReactNode }) => (
-      <a href={to}>{children}</a>
+    Link: ({
+      to,
+      children,
+      ...props
+    }: { to: string; children?: ReactNode } & Record<string, unknown>) => (
+      <a href={to} {...props}>
+        {children}
+      </a>
     ),
   }
 })
 
 const currentUserMock = vi.mocked(useCurrentUser)
 
-describe('AdminNavButton', () => {
+const renderInMenu = () =>
+  render(
+    <DropdownMenu defaultOpen>
+      <DropdownMenuContent>
+        <AdminMenuItem />
+      </DropdownMenuContent>
+    </DropdownMenu>,
+  )
+
+describe('AdminMenuItem', () => {
   beforeEach(() => {
     currentUserMock.mockReset()
   })
 
-  it('renders a link to /admin/tags when signed in as a superuser', () => {
+  it('renders a menu item linking to /admin/tags when signed in as a superuser', () => {
     currentUserMock.mockReturnValue({
       user: { id: '1', email: 'jane@example.com', is_superuser: true },
       isLoading: false,
       isAuthenticated: true,
     })
 
-    render(<AdminNavButton />)
+    renderInMenu()
 
     expect(
-      screen.getByRole('link', { name: 'Admin interface' }),
+      screen.getByRole('menuitem', { name: 'Admin interface' }),
     ).toHaveAttribute('href', '/admin/tags')
   })
 
@@ -49,9 +68,11 @@ describe('AdminNavButton', () => {
       isAuthenticated: true,
     })
 
-    const { container } = render(<AdminNavButton />)
+    renderInMenu()
 
-    expect(container).toBeEmptyDOMElement()
+    expect(
+      screen.queryByRole('menuitem', { name: 'Admin interface' }),
+    ).not.toBeInTheDocument()
   })
 
   it('renders nothing when signed out', () => {
@@ -61,8 +82,10 @@ describe('AdminNavButton', () => {
       isAuthenticated: false,
     })
 
-    const { container } = render(<AdminNavButton />)
+    renderInMenu()
 
-    expect(container).toBeEmptyDOMElement()
+    expect(
+      screen.queryByRole('menuitem', { name: 'Admin interface' }),
+    ).not.toBeInTheDocument()
   })
 })
