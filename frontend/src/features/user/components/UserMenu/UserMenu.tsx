@@ -1,7 +1,14 @@
 import { Link } from '@tanstack/react-router'
+import { ChevronDownIcon } from 'lucide-react'
 
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { AdminMenuItem } from '@/features/admin/components/AdminMenuItem'
 
 import { useUserMenu } from './useUserMenu'
 
@@ -11,17 +18,22 @@ export const UserMenu = () => {
   if (isAuthenticated) {
     return (
       <div className="flex items-center gap-2">
-        <Avatar>
-          <AvatarFallback>{user?.email.charAt(0).toUpperCase()}</AvatarFallback>
-        </Avatar>
-        <Button
-          variant="outline"
-          size="sm"
-          nativeButton={false}
-          render={<Link to="/news" />}
-        >
-          Open your feed
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            <span className="max-w-32 truncate">
+              {user?.email ?? 'Account'}
+            </span>
+            <ChevronDownIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem render={<Link to="/news" />}>
+              My Feed
+            </DropdownMenuItem>
+            <AdminMenuItem />
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Button variant="outline" size="sm" onClick={logout}>
           Logout
         </Button>

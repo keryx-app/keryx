@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type * as ReactRouter from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -27,8 +27,14 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   return {
     ...actual,
     useNavigate: () => navigateMock,
-    Link: ({ to, children }: { to: string; children?: ReactNode }) => (
-      <a href={to}>{children}</a>
+    Link: ({
+      to,
+      children,
+      ...props
+    }: { to: string; children?: ReactNode } & Record<string, unknown>) => (
+      <a href={to} {...props}>
+        {children}
+      </a>
     ),
   }
 })
@@ -36,6 +42,15 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 const currentUserMock = vi.mocked(useCurrentUser)
 const logoutMock = vi.mocked(authApi.logout)
 const refreshCurrentUserMock = vi.mocked(refreshCurrentUser)
+
+const openMenu = async (triggerName: string) => {
+  const trigger = screen.getByRole('button', { name: triggerName })
+  await userEvent.click(trigger)
+  // Base UI's Menu.Trigger opens on a requestAnimationFrame-deferred click
+  // handler, so the popup isn't mounted yet immediately after `click()`
+  // resolves -- wait for it before querying its contents.
+  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
+}
 
 describe('UserMenu', () => {
   beforeEach(() => {
@@ -55,18 +70,18 @@ describe('UserMenu', () => {
 
     render(<UserMenu />)
 
-    expect(screen.getByRole('link', { name: 'Sign In' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Sign In' })).toHaveAttribute(
       'href',
       '/auth/login',
     )
-    expect(screen.getByRole('link', { name: 'Register' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Register' })).toHaveAttribute(
       'href',
       '/auth/signup',
     )
-    expect(screen.queryByText('Logout')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button')).toHaveLength(2)
   })
 
-  it('renders the avatar and logout button when logged in', () => {
+  it('renders the email menu trigger and logout button when logged in', async () => {
     currentUserMock.mockReturnValue({
       user: { id: '1', email: 'jane@example.com' },
       isLoading: false,
@@ -74,14 +89,45 @@ describe('UserMenu', () => {
     })
 
     render(<UserMenu />)
+    await openMenu('jane@example.com')
 
-    expect(screen.getByText('J')).toBeInTheDocument()
-    expect(
-      screen.getByRole('link', { name: 'Open your feed' }),
-    ).toHaveAttribute('href', '/news')
+    expect(screen.getByRole('menuitem', { name: 'My Feed' })).toHaveAttribute(
+      'href',
+      '/news',
+    )
     expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument()
     expect(
-      screen.queryByRole('link', { name: 'Sign In' }),
+      screen.queryByRole('button', { name: 'Sign In' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows the Admin Panel item in the menu for a superuser', async () => {
+    currentUserMock.mockReturnValue({
+      user: { id: '1', email: 'jane@example.com', is_superuser: true },
+      isLoading: false,
+      isAuthenticated: true,
+    })
+
+    render(<UserMenu />)
+    await openMenu('jane@example.com')
+
+    expect(
+      screen.getByRole('menuitem', { name: 'Admin Panel' }),
+    ).toHaveAttribute('href', '/admin/tags')
+  })
+
+  it('hides the Admin Panel item in the menu for a non-superuser', async () => {
+    currentUserMock.mockReturnValue({
+      user: { id: '1', email: 'jane@example.com', is_superuser: false },
+      isLoading: false,
+      isAuthenticated: true,
+    })
+
+    render(<UserMenu />)
+    await openMenu('jane@example.com')
+
+    expect(
+      screen.queryByRole('menuitem', { name: 'Admin Panel' }),
     ).not.toBeInTheDocument()
   })
 
@@ -94,11 +140,11 @@ describe('UserMenu', () => {
 
     render(<UserMenu />)
 
-    expect(screen.getByRole('link', { name: 'Sign In' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Register' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Register' })).toBeInTheDocument()
   })
 
-  it('renders the logged-in buttons while loading, when the auth hint says the user was signed in', () => {
+  it('renders the logged-in buttons while loading, when the auth hint says the user was signed in', async () => {
     currentUserMock.mockReturnValue({
       user: null,
       isLoading: true,
@@ -106,9 +152,10 @@ describe('UserMenu', () => {
     })
 
     render(<UserMenu />)
+    await openMenu('Account')
 
     expect(
-      screen.getByRole('link', { name: 'Open your feed' }),
+      screen.getByRole('menuitem', { name: 'My Feed' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument()
   })

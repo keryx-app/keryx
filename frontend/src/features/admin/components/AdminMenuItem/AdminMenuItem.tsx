@@ -10,7 +10,7 @@ export const AdminMenuItem = () => {
 
   return (
     <DropdownMenuItem render={<Link to="/admin/tags" />}>
-      Admin interface
+      Admin Panel
     </DropdownMenuItem>
   )
 }

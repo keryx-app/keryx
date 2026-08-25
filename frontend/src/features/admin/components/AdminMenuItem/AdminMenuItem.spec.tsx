@@ -57,7 +57,7 @@ describe('AdminMenuItem', () => {
     renderInMenu()
 
     expect(
-      screen.getByRole('menuitem', { name: 'Admin interface' }),
+      screen.getByRole('menuitem', { name: 'Admin Panel' }),
     ).toHaveAttribute('href', '/admin/tags')
   })
 
@@ -71,7 +71,7 @@ describe('AdminMenuItem', () => {
     renderInMenu()
 
     expect(
-      screen.queryByRole('menuitem', { name: 'Admin interface' }),
+      screen.queryByRole('menuitem', { name: 'Admin Panel' }),
     ).not.toBeInTheDocument()
   })
 
@@ -85,7 +85,7 @@ describe('AdminMenuItem', () => {
     renderInMenu()
 
     expect(
-      screen.queryByRole('menuitem', { name: 'Admin interface' }),
+      screen.queryByRole('menuitem', { name: 'Admin Panel' }),
     ).not.toBeInTheDocument()
   })
 })

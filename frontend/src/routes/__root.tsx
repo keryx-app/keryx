@@ -5,7 +5,6 @@ import { TanStackDevtools } from '@tanstack/react-devtools'
 import { AppVersion } from '@/components/AppVersion'
 import { NavigationMenu } from '@/components/layout'
 import { ThemeToggle } from '@/components/ThemeToggle'
-import { AdminNavButton } from '@/features/admin/components/AdminNavButton'
 import { UserMenu } from '@/features/user/components/UserMenu'
 
 import '../styles.css'
@@ -26,7 +25,6 @@ function RootComponent() {
         end={
           <div className="flex items-center gap-2">
             <ThemeToggle />
-            <AdminNavButton />
             <UserMenu />
           </div>
         }
