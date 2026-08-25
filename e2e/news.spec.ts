@@ -20,22 +20,19 @@ test.describe('news', () => {
     await expect(page).toHaveURL(/\/auth\/login\?next=%2Fnews$/);
   });
 
-  test('does not show the Open your feed button when signed out', async ({
-    page,
-  }) => {
+  test('does not show the menu trigger when signed out', async ({ page }) => {
     await page.goto('/');
 
     await expect(
-      page.getByRole('button', { name: 'Open your feed' }),
+      page.getByRole('button', { name: SEEDED_EMAIL }),
     ).not.toBeVisible();
   });
 
-  test('shows the Open your feed button when signed in and navigates to /news', async ({
-    page,
-  }) => {
+  test('shows the My Feed item and navigates to /news', async ({ page }) => {
     await login(page);
 
-    await page.getByRole('button', { name: 'Open your feed' }).click();
+    await page.getByRole('button', { name: SEEDED_EMAIL }).click();
+    await page.getByRole('menuitem', { name: 'My Feed' }).click();
 
     await expect(page).toHaveURL(/\/news$/);
     await expect(page.getByRole('heading', { name: 'News' })).toBeVisible();

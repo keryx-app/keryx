@@ -45,22 +45,25 @@ test.describe('admin access control', () => {
     await expect(page).toHaveURL(/\/news$/);
   });
 
-  test('does not show the Admin interface button in the navbar for a non-superuser', async ({
+  test('does not show the Admin Panel item in the menu for a non-superuser', async ({
     page,
   }) => {
     await login(page, NON_SUPERUSER_EMAIL, NON_SUPERUSER_PASSWORD);
 
+    await page.getByRole('button', { name: NON_SUPERUSER_EMAIL }).click();
+
     await expect(
-      page.getByRole('button', { name: 'Admin interface' }),
+      page.getByRole('menuitem', { name: 'Admin Panel' }),
     ).not.toBeVisible();
   });
 
-  test('shows the Admin interface button for a superuser and navigates to /admin/tags', async ({
+  test('shows the Admin Panel item for a superuser and navigates to /admin/tags', async ({
     page,
   }) => {
     await login(page, SUPERUSER_EMAIL, SUPERUSER_PASSWORD);
 
-    await page.getByRole('button', { name: 'Admin interface' }).click();
+    await page.getByRole('button', { name: SUPERUSER_EMAIL }).click();
+    await page.getByRole('menuitem', { name: 'Admin Panel' }).click();
 
     await expect(page).toHaveURL(/\/admin\/tags$/);
     await expect(
