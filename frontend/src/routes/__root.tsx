@@ -7,6 +7,7 @@ import { NavigationMenu } from '@/components/layout'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { UserMenu } from '@/features/user/components/UserMenu'
 
+import logo from '@/assets/logo.png'
 import '../styles.css'
 
 export const Route = createRootRoute({
@@ -18,7 +19,11 @@ function RootComponent() {
     <div className="flex min-h-screen flex-col">
       <NavigationMenu
         start={
-          <Link to="/" className="text-lg font-bold text-foreground">
+          <Link
+            to="/"
+            className="flex items-center gap-2 text-lg font-bold text-foreground"
+          >
+            <img src={logo} alt="" className="h-6 w-6" />
             Keryx
           </Link>
         }
