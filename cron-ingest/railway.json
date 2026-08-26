@@ -4,7 +4,7 @@
     "builder": "DOCKERFILE"
   },
   "deploy": {
-    "cronSchedule": "0 * * * *",
+    "cronSchedule": "0,30 * * * *",
     "startCommand": "sh -c 'curl -sSf -X POST http://backend.railway.internal:8000/admin/ingest -H \"X-API-Key: $ADMIN_API_KEY\"'"
   }
 }
