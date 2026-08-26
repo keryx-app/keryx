@@ -24,7 +24,9 @@ class RssNewsReader(Reader):
         self.url = url
 
     async def _fetch_file(self):
-        async with httpx.AsyncClient(timeout=self._FETCH_TIMEOUT_SECONDS) as client:
+        async with httpx.AsyncClient(
+            timeout=self._FETCH_TIMEOUT_SECONDS, follow_redirects=True
+        ) as client:
             try:
                 response = await client.get(self.url)
             except httpx.TransportError:
