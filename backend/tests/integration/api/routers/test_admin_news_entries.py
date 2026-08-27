@@ -49,7 +49,7 @@ async def test_returns_all_entries_when_unfiltered(db_session):
             NewsItem(
                 title="A",
                 link="https://example.com/a",
-                pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+                pub_date="2024-01-01T10:00:00Z",
                 external_id="ext-a",
             )
         ],
@@ -78,13 +78,13 @@ async def test_filters_by_tag_id(db_session):
             NewsItem(
                 title="Football news",
                 link="https://example.com/football",
-                pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+                pub_date="2024-01-01T10:00:00Z",
                 external_id="ext-football",
             ),
             NewsItem(
                 title="AI news",
                 link="https://example.com/ai",
-                pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+                pub_date="2024-01-01T10:00:00Z",
                 external_id="ext-ai",
             ),
         ],
@@ -116,7 +116,7 @@ async def test_filters_by_source_id(db_session):
             NewsItem(
                 title="Reuters story",
                 link="https://example.com/reuters-story",
-                pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+                pub_date="2024-01-01T10:00:00Z",
                 external_id="ext-reuters",
             )
         ],
@@ -128,7 +128,7 @@ async def test_filters_by_source_id(db_session):
             NewsItem(
                 title="AP story",
                 link="https://example.com/ap-story",
-                pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+                pub_date="2024-01-01T10:00:00Z",
                 external_id="ext-ap",
             )
         ],
@@ -152,13 +152,13 @@ async def test_filters_uncategorized_only(db_session):
             NewsItem(
                 title="Pending story",
                 link="https://example.com/pending",
-                pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+                pub_date="2024-01-01T10:00:00Z",
                 external_id="ext-pending",
             ),
             NewsItem(
                 title="Uncategorized story",
                 link="https://example.com/uncategorized",
-                pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+                pub_date="2024-01-01T10:00:00Z",
                 external_id="ext-uncategorized",
             ),
         ],

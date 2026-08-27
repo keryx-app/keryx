@@ -1,9 +1,11 @@
 import logging
 from dataclasses import dataclass
+from datetime import datetime
 from xml.etree import ElementTree as ET
 
 import httpx
 
+from api.readers.dates import parse_pub_date
 from api.readers.reader import Reader
 
 logger = logging.getLogger(__name__)
@@ -13,7 +15,7 @@ logger = logging.getLogger(__name__)
 class RssNewsItem:
     title: str
     link: str
-    pub_date: str
+    pub_date: datetime
     external_id: str
 
 
@@ -56,12 +58,12 @@ class RssNewsReader(Reader):
             try:
                 title = item.find("title").text
                 link = item.find("link").text
-                pub_date = item.find("pubDate").text
+                pub_date = parse_pub_date(item.find("pubDate").text)
                 external_id = item.find("guid").text
                 yield RssNewsItem(
                     title=title, link=link, pub_date=pub_date, external_id=external_id
                 )
-            except AttributeError:
+            except (AttributeError, ValueError):
                 logger.warning("Skipping malformed RSS item: %s", ET.tostring(item))
 
     async def read(self):

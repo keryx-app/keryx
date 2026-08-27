@@ -198,7 +198,7 @@ async def test_get_news_sources_stats_reflect_ingested_entries(db_session):
             NewsItem(
                 title="A",
                 link="https://example.com/a",
-                pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+                pub_date="2024-01-01T10:00:00Z",
                 external_id="ext-a",
             )
         ],
@@ -233,13 +233,13 @@ async def test_get_news_sources_sorts_by_total_ingested_descending(db_session):
             NewsItem(
                 title="A",
                 link="https://example.com/a",
-                pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+                pub_date="2024-01-01T10:00:00Z",
                 external_id="ext-a",
             ),
             NewsItem(
                 title="B",
                 link="https://example.com/b",
-                pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+                pub_date="2024-01-01T10:00:00Z",
                 external_id="ext-b",
             ),
         ],
@@ -276,13 +276,13 @@ async def test_get_news_sources_sorts_by_total_ingested_ascending(db_session):
             NewsItem(
                 title="A",
                 link="https://example.com/a",
-                pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+                pub_date="2024-01-01T10:00:00Z",
                 external_id="ext-a",
             ),
             NewsItem(
                 title="B",
                 link="https://example.com/b",
-                pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+                pub_date="2024-01-01T10:00:00Z",
                 external_id="ext-b",
             ),
         ],
@@ -319,7 +319,7 @@ async def test_get_news_sources_sorts_by_ingested_last_24h_ascending(db_session)
             NewsItem(
                 title="Old",
                 link="https://example.com/old",
-                pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+                pub_date="2024-01-01T10:00:00Z",
                 external_id="ext-old",
             )
         ],
@@ -331,7 +331,7 @@ async def test_get_news_sources_sorts_by_ingested_last_24h_ascending(db_session)
             NewsItem(
                 title="New",
                 link="https://example.com/new",
-                pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+                pub_date="2024-01-01T10:00:00Z",
                 external_id="ext-new",
             )
         ],

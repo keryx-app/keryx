@@ -35,7 +35,7 @@ from infrastructure.models.news import ClassificationStatus, FeedType, NewsEntry
 def make_news_item(
     external_id: str,
     title: str = "A News Title",
-    pub_date: str = "Mon, 01 Jan 2024 10:00:00 GMT",
+    pub_date: datetime = datetime(2024, 1, 1, 10, 0, 0, tzinfo=UTC),
 ) -> NewsItem:
     return NewsItem(
         title=title,
@@ -350,9 +350,15 @@ async def test_select_news_entries_by_tag_ids_orders_by_date_descending(
 ):
     await insert_news_entries(
         [
-            make_news_item("ext-oldest", pub_date="Mon, 01 Jan 2024 10:00:00 GMT"),
-            make_news_item("ext-newest", pub_date="Wed, 03 Jan 2024 10:00:00 GMT"),
-            make_news_item("ext-middle", pub_date="Tue, 02 Jan 2024 10:00:00 GMT"),
+            make_news_item(
+                "ext-oldest", pub_date=datetime(2024, 1, 1, 10, 0, 0, tzinfo=UTC)
+            ),
+            make_news_item(
+                "ext-newest", pub_date=datetime(2024, 1, 3, 10, 0, 0, tzinfo=UTC)
+            ),
+            make_news_item(
+                "ext-middle", pub_date=datetime(2024, 1, 2, 10, 0, 0, tzinfo=UTC)
+            ),
         ],
         source_id,
         db_session,
@@ -374,9 +380,15 @@ async def test_select_news_entries_by_tag_ids_applies_limit_and_offset(
 ):
     await insert_news_entries(
         [
-            make_news_item("ext-oldest", pub_date="Mon, 01 Jan 2024 10:00:00 GMT"),
-            make_news_item("ext-newest", pub_date="Wed, 03 Jan 2024 10:00:00 GMT"),
-            make_news_item("ext-middle", pub_date="Tue, 02 Jan 2024 10:00:00 GMT"),
+            make_news_item(
+                "ext-oldest", pub_date=datetime(2024, 1, 1, 10, 0, 0, tzinfo=UTC)
+            ),
+            make_news_item(
+                "ext-newest", pub_date=datetime(2024, 1, 3, 10, 0, 0, tzinfo=UTC)
+            ),
+            make_news_item(
+                "ext-middle", pub_date=datetime(2024, 1, 2, 10, 0, 0, tzinfo=UTC)
+            ),
         ],
         source_id,
         db_session,
@@ -448,9 +460,12 @@ async def test_count_news_entries_by_classification_status_filters_by_status_and
 ):
     await insert_news_entries(
         [
-            make_news_item("ext-in-range", pub_date="Mon, 15 Jan 2024 10:00:00 GMT"),
             make_news_item(
-                "ext-out-of-range", pub_date="Thu, 15 Feb 2024 10:00:00 GMT"
+                "ext-in-range", pub_date=datetime(2024, 1, 15, 10, 0, 0, tzinfo=UTC)
+            ),
+            make_news_item(
+                "ext-out-of-range",
+                pub_date=datetime(2024, 2, 15, 10, 0, 0, tzinfo=UTC),
             ),
         ],
         source_id,

@@ -4,6 +4,7 @@ These tests mock the network call (`_fetch_file`) so no real HTTP request is
 made, and exercise only the parsing/orchestration logic in `RssNewsReader`.
 """
 
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
 import httpx
@@ -52,14 +53,44 @@ async def test_read_yields_one_item_per_well_formed_entry():
         RssNewsItem(
             title="First Article",
             link="https://example.com/articles/1",
-            pub_date="Mon, 01 Jan 2024 10:00:00 GMT",
+            pub_date=datetime(2024, 1, 1, 10, 0, 0, tzinfo=UTC),
             external_id="https://example.com/articles/1",
         ),
         RssNewsItem(
             title="Second Article",
             link="https://example.com/articles/2",
-            pub_date="Tue, 02 Jan 2024 11:00:00 GMT",
+            pub_date=datetime(2024, 1, 2, 11, 0, 0, tzinfo=UTC),
             external_id="https://example.com/articles/2",
+        ),
+    ]
+
+
+async def test_read_normalizes_a_named_us_timezone_abbreviation_to_utc():
+    """Regression test for American sources (e.g. ESPN) that stamp pubDate
+    with a static `EST` even while their real local clock is on daylight
+    saving -- see api.readers.dates.parse_pub_date for the full story."""
+    feed_xml = """<?xml version="1.0"?>
+    <rss version="2.0">
+      <channel>
+        <item>
+          <title>Source: Chelsea weighing move for Villa's Martinez</title>
+          <link>https://www.espn.com/soccer/story/_/id/49733548</link>
+          <pubDate>Wed, 26 Aug 2026 15:56:44 EST</pubDate>
+          <guid>US-EN-49733548</guid>
+        </item>
+      </channel>
+    </rss>
+    """
+    reader = make_reader(feed_xml)
+
+    items = await collect(reader)
+
+    assert items == [
+        RssNewsItem(
+            title="Source: Chelsea weighing move for Villa's Martinez",
+            link="https://www.espn.com/soccer/story/_/id/49733548",
+            pub_date=datetime(2026, 8, 26, 19, 56, 44, tzinfo=UTC),
+            external_id="US-EN-49733548",
         ),
     ]
 
@@ -79,6 +110,28 @@ async def test_read_skips_item_missing_a_required_field(missing_tag, caplog):
     <rss version="2.0">
       <channel>
         {malformed_item}
+      </channel>
+    </rss>
+    """
+    reader = make_reader(feed_xml)
+
+    with caplog.at_level("WARNING"):
+        items = await collect(reader)
+
+    assert items == []
+    assert "Skipping malformed RSS item" in caplog.text
+
+
+async def test_read_skips_item_with_an_unparseable_pub_date(caplog):
+    feed_xml = """<?xml version="1.0"?>
+    <rss version="2.0">
+      <channel>
+        <item>
+          <title>Only Item</title>
+          <link>https://example.com/articles/only</link>
+          <pubDate>not a date</pubDate>
+          <guid>https://example.com/articles/only</guid>
+        </item>
       </channel>
     </rss>
     """
@@ -117,7 +170,7 @@ async def test_read_continues_yielding_well_formed_items_after_a_malformed_one()
         RssNewsItem(
             title="Valid Article",
             link="https://example.com/articles/valid",
-            pub_date="Thu, 04 Jan 2024 13:00:00 GMT",
+            pub_date=datetime(2024, 1, 4, 13, 0, 0, tzinfo=UTC),
             external_id="https://example.com/articles/valid",
         ),
     ]

@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 class NewsItem(BaseModel):
     title: str
     link: str
-    pub_date: str
+    pub_date: datetime
     external_id: str
 
 

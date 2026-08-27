@@ -20,7 +20,6 @@ same state instead of layering stale tags from a previous run.
 import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
-from email.utils import format_datetime
 
 from api.crud.news import (
     NewsItem,
@@ -95,7 +94,7 @@ async def seed_news() -> None:
                 NewsItem(
                     title=f"{tag_title} update {n}",
                     link=f"https://example.com/e2e-seed/{slug}/{n}",
-                    pub_date=format_datetime(datetime.now(UTC) - timedelta(hours=n)),
+                    pub_date=datetime.now(UTC) - timedelta(hours=n),
                     external_id=f"{EXTERNAL_ID_PREFIX}:{slug}:{n}",
                 )
                 for n in range(1, count + 1)
