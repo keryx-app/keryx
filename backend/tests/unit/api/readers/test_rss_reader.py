@@ -95,7 +95,7 @@ async def test_read_normalizes_a_named_us_timezone_abbreviation_to_utc():
     ]
 
 
-@pytest.mark.parametrize("missing_tag", ["title", "link", "pubDate", "guid"])
+@pytest.mark.parametrize("missing_tag", ["title", "link", "guid"])
 async def test_read_skips_item_missing_a_required_field(missing_tag, caplog):
     tags = {
         "title": "<title>Only Item</title>",
@@ -120,6 +120,45 @@ async def test_read_skips_item_missing_a_required_field(missing_tag, caplog):
 
     assert items == []
     assert "Skipping malformed RSS item" in caplog.text
+
+
+async def test_read_falls_back_to_current_time_when_pub_date_is_missing(monkeypatch):
+    """`pubDate` is optional per the RSS 2.0 spec, and some real feeds (e.g.
+    formula1.com) omit it on every item. Missing `pubDate` must not cause the
+    item to be dropped -- see KER-87, where this silently blocked ingestion
+    of entire sources."""
+    fixed_now = datetime(2026, 8, 27, 12, 0, 0, tzinfo=UTC)
+
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed_now
+
+    monkeypatch.setattr("api.readers.rss_reader.datetime", FixedDateTime)
+
+    feed_xml = """<?xml version="1.0"?>
+    <rss version="2.0">
+      <channel>
+        <item>
+          <title>No Pub Date</title>
+          <link>https://example.com/articles/no-pub-date</link>
+          <guid>https://example.com/articles/no-pub-date</guid>
+        </item>
+      </channel>
+    </rss>
+    """
+    reader = make_reader(feed_xml)
+
+    items = await collect(reader)
+
+    assert items == [
+        RssNewsItem(
+            title="No Pub Date",
+            link="https://example.com/articles/no-pub-date",
+            pub_date=fixed_now,
+            external_id="https://example.com/articles/no-pub-date",
+        ),
+    ]
 
 
 async def test_read_skips_item_with_an_unparseable_pub_date(caplog):

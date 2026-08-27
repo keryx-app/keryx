@@ -1,6 +1,6 @@
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from xml.etree import ElementTree as ET
 
 import httpx
@@ -58,7 +58,17 @@ class RssNewsReader(Reader):
             try:
                 title = item.find("title").text
                 link = item.find("link").text
-                pub_date = parse_pub_date(item.find("pubDate").text)
+                # `pubDate` is optional per the RSS 2.0 spec, and some real
+                # feeds (e.g. formula1.com) omit it on every item. Treating
+                # it as required silently dropped every item from those
+                # feeds -- fall back to "now" instead so the item still gets
+                # ingested, just without a precise published date.
+                pub_date_el = item.find("pubDate")
+                pub_date = (
+                    parse_pub_date(pub_date_el.text)
+                    if pub_date_el is not None
+                    else datetime.now(UTC)
+                )
                 external_id = item.find("guid").text
                 yield RssNewsItem(
                     title=title, link=link, pub_date=pub_date, external_id=external_id
