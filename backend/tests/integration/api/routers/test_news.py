@@ -76,7 +76,7 @@ def create_news_entry(db_session):
         source_id: str,
         external_id: str,
         title: str = "A News Title",
-        pub_date: str = "Mon, 01 Jan 2024 10:00:00 GMT",
+        pub_date: str = "2024-01-01T10:00:00Z",
     ):
         item = NewsItem(
             title=title,
@@ -279,13 +279,13 @@ async def test_get_news_orders_items_by_date_descending(
     football_tag,
 ):
     await create_news_entry(
-        reuters_source.id, "ext-oldest", pub_date="Mon, 01 Jan 2024 10:00:00 GMT"
+        reuters_source.id, "ext-oldest", pub_date="2024-01-01T10:00:00Z"
     )
     await create_news_entry(
-        reuters_source.id, "ext-newest", pub_date="Wed, 03 Jan 2024 10:00:00 GMT"
+        reuters_source.id, "ext-newest", pub_date="2024-01-03T10:00:00Z"
     )
     await create_news_entry(
-        reuters_source.id, "ext-middle", pub_date="Tue, 02 Jan 2024 10:00:00 GMT"
+        reuters_source.id, "ext-middle", pub_date="2024-01-02T10:00:00Z"
     )
     for external_id in ("ext-oldest", "ext-newest", "ext-middle"):
         await tag_news_entry(external_id, football_tag.id)
@@ -311,13 +311,13 @@ async def test_get_news_pages_through_results_with_limit_and_offset(
     football_tag,
 ):
     await create_news_entry(
-        reuters_source.id, "ext-oldest", pub_date="Mon, 01 Jan 2024 10:00:00 GMT"
+        reuters_source.id, "ext-oldest", pub_date="2024-01-01T10:00:00Z"
     )
     await create_news_entry(
-        reuters_source.id, "ext-newest", pub_date="Wed, 03 Jan 2024 10:00:00 GMT"
+        reuters_source.id, "ext-newest", pub_date="2024-01-03T10:00:00Z"
     )
     await create_news_entry(
-        reuters_source.id, "ext-middle", pub_date="Tue, 02 Jan 2024 10:00:00 GMT"
+        reuters_source.id, "ext-middle", pub_date="2024-01-02T10:00:00Z"
     )
     for external_id in ("ext-oldest", "ext-newest", "ext-middle"):
         await tag_news_entry(external_id, football_tag.id)
@@ -341,7 +341,7 @@ async def test_get_news_total_reflects_full_count_not_page_size(
 ):
     for i in range(5):
         await create_news_entry(
-            reuters_source.id, f"ext-{i}", pub_date=f"2024-01-0{i + 1} 10:00:00+00"
+            reuters_source.id, f"ext-{i}", pub_date=f"2024-01-0{i + 1}T10:00:00Z"
         )
         await tag_news_entry(f"ext-{i}", football_tag.id)
     await subscribe_tags([football_tag.id])
