@@ -61,7 +61,7 @@ describe('UserMenu', () => {
     localStorage.clear()
   })
 
-  it('renders sign in and register links when logged out', () => {
+  it('renders only the sign in link when logged out', () => {
     currentUserMock.mockReturnValue({
       user: null,
       isLoading: false,
@@ -74,14 +74,13 @@ describe('UserMenu', () => {
       'href',
       '/auth/login',
     )
-    expect(screen.getByRole('button', { name: 'Register' })).toHaveAttribute(
-      'href',
-      '/auth/signup',
-    )
-    expect(screen.getAllByRole('button')).toHaveLength(2)
+    expect(
+      screen.queryByRole('button', { name: 'Register' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button')).toHaveLength(1)
   })
 
-  it('renders the email menu trigger and logout button when logged in', async () => {
+  it('renders the email menu trigger and logout item when logged in', async () => {
     currentUserMock.mockReturnValue({
       user: { id: '1', email: 'jane@example.com' },
       isLoading: false,
@@ -95,7 +94,7 @@ describe('UserMenu', () => {
       'href',
       '/news',
     )
-    expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Logout' })).toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: 'Sign In' }),
     ).not.toBeInTheDocument()
@@ -131,7 +130,7 @@ describe('UserMenu', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('renders sign in and register links while loading, if there is no auth hint yet', () => {
+  it('renders the sign in link while loading, if there is no auth hint yet', () => {
     currentUserMock.mockReturnValue({
       user: null,
       isLoading: true,
@@ -141,7 +140,9 @@ describe('UserMenu', () => {
     render(<UserMenu />)
 
     expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Register' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Register' }),
+    ).not.toBeInTheDocument()
   })
 
   it('renders the logged-in buttons while loading, when the auth hint says the user was signed in', async () => {
@@ -157,10 +158,10 @@ describe('UserMenu', () => {
     expect(
       screen.getByRole('menuitem', { name: 'My Feed' }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Logout' })).toBeInTheDocument()
   })
 
-  it('logs out and redirects to / when the logout button is clicked', async () => {
+  it('logs out and redirects to / when the logout item is clicked', async () => {
     currentUserMock.mockReturnValue({
       user: { id: '1', email: 'jane@example.com' },
       isLoading: false,
@@ -172,7 +173,8 @@ describe('UserMenu', () => {
     )
 
     render(<UserMenu />)
-    await userEvent.click(screen.getByRole('button', { name: 'Logout' }))
+    await openMenu('jane@example.com')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Logout' }))
 
     expect(logoutMock).toHaveBeenCalled()
     expect(refreshCurrentUserMock).toHaveBeenCalled()
@@ -192,7 +194,8 @@ describe('UserMenu', () => {
     )
 
     render(<UserMenu />)
-    await userEvent.click(screen.getByRole('button', { name: 'Logout' }))
+    await openMenu('jane@example.com')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Logout' }))
 
     expect(localStorage.getItem(AUTH_HINT_STORAGE_KEY)).toBeNull()
   })
