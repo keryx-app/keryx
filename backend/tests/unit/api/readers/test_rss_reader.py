@@ -95,7 +95,7 @@ async def test_read_normalizes_a_named_us_timezone_abbreviation_to_utc():
     ]
 
 
-@pytest.mark.parametrize("missing_tag", ["title", "link", "guid"])
+@pytest.mark.parametrize("missing_tag", ["title", "link"])
 async def test_read_skips_item_missing_a_required_field(missing_tag, caplog):
     tags = {
         "title": "<title>Only Item</title>",
@@ -120,6 +120,36 @@ async def test_read_skips_item_missing_a_required_field(missing_tag, caplog):
 
     assert items == []
     assert "Skipping malformed RSS item" in caplog.text
+
+
+async def test_read_falls_back_to_link_as_external_id_when_guid_is_missing():
+    """`guid` is optional per the RSS 2.0 spec, and some real feeds (e.g.
+    bellingcat) intermittently omit it. Missing `guid` must not cause the
+    item to be dropped -- see KER-89. The link is used as the external id
+    instead, so cross-run dedup still works."""
+    feed_xml = """<?xml version="1.0"?>
+    <rss version="2.0">
+      <channel>
+        <item>
+          <title>No Guid</title>
+          <link>https://example.com/articles/no-guid</link>
+          <pubDate>Wed, 03 Jan 2024 12:00:00 GMT</pubDate>
+        </item>
+      </channel>
+    </rss>
+    """
+    reader = make_reader(feed_xml)
+
+    items = await collect(reader)
+
+    assert items == [
+        RssNewsItem(
+            title="No Guid",
+            link="https://example.com/articles/no-guid",
+            pub_date=datetime(2024, 1, 3, 12, 0, 0, tzinfo=UTC),
+            external_id="https://example.com/articles/no-guid",
+        ),
+    ]
 
 
 async def test_read_falls_back_to_current_time_when_pub_date_is_missing(monkeypatch):

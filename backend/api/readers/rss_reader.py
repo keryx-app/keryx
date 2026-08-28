@@ -69,7 +69,15 @@ class RssNewsReader(Reader):
                     if pub_date_el is not None
                     else datetime.now(UTC)
                 )
-                external_id = item.find("guid").text
+                # `guid` is optional per the RSS 2.0 spec too, and some
+                # feeds (e.g. bellingcat, intermittently) omit it. Treating
+                # it as required silently dropped those items -- fall back to
+                # the link, which is already required above and is a stable
+                # unique identifier, so dedup still works. See KER-89.
+                guid_el = item.find("guid")
+                external_id = (
+                    guid_el.text if guid_el is not None and guid_el.text else link
+                )
                 yield RssNewsItem(
                     title=title, link=link, pub_date=pub_date, external_id=external_id
                 )
