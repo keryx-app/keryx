@@ -6,6 +6,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { AdminMenuItem } from '@/features/admin/components/AdminMenuItem'
@@ -17,27 +18,22 @@ export const UserMenu = () => {
 
   if (isAuthenticated) {
     return (
-      <div className="flex items-center gap-2">
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            className={buttonVariants({ variant: 'outline', size: 'sm' })}
-          >
-            <span className="max-w-32 truncate">
-              {user?.email ?? 'Account'}
-            </span>
-            <ChevronDownIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem render={<Link to="/news" />}>
-              My Feed
-            </DropdownMenuItem>
-            <AdminMenuItem />
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Button variant="outline" size="sm" onClick={logout}>
-          Logout
-        </Button>
-      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          className={buttonVariants({ variant: 'outline', size: 'sm' })}
+        >
+          <span className="max-w-32 truncate">{user?.email ?? 'Account'}</span>
+          <ChevronDownIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem render={<Link to="/news" />}>
+            My Feed
+          </DropdownMenuItem>
+          <AdminMenuItem />
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={logout}>Logout</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     )
   }
 
