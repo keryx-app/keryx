@@ -38,13 +38,22 @@ export const UserMenu = () => {
   }
 
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      nativeButton={false}
-      render={<Link to="/auth/login" search={{ next: undefined }} />}
-    >
-      Sign In
-    </Button>
+    <div className="flex items-center gap-2">
+      <Button
+        variant="ghost"
+        size="sm"
+        nativeButton={false}
+        render={<Link to="/auth/login" search={{ next: undefined }} />}
+      >
+        Sign In
+      </Button>
+      <Button
+        size="sm"
+        nativeButton={false}
+        render={<Link to="/auth/signup" />}
+      >
+        Register
+      </Button>
+    </div>
   )
 }
