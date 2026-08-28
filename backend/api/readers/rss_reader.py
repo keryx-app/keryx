@@ -21,13 +21,23 @@ class RssNewsItem:
 
 class RssNewsReader(Reader):
     _FETCH_TIMEOUT_SECONDS = 15.0
+    # Some sources sit behind a CDN/WAF (e.g. europarl.europa.eu on
+    # CloudFront) that answers httpx's default `python-httpx/x.y` User-Agent
+    # with a 202 and an empty body, silently blocking ingestion. A normal
+    # browser User-Agent is enough to be served the real feed. See KER-89.
+    _USER_AGENT = (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    )
 
     def __init__(self, url: str):
         self.url = url
 
     async def _fetch_file(self):
         async with httpx.AsyncClient(
-            timeout=self._FETCH_TIMEOUT_SECONDS, follow_redirects=True
+            timeout=self._FETCH_TIMEOUT_SECONDS,
+            follow_redirects=True,
+            headers={"User-Agent": self._USER_AGENT},
         ) as client:
             try:
                 response = await client.get(self.url)
@@ -69,7 +79,15 @@ class RssNewsReader(Reader):
                     if pub_date_el is not None
                     else datetime.now(UTC)
                 )
-                external_id = item.find("guid").text
+                # `guid` is optional per the RSS 2.0 spec too, and some
+                # feeds (e.g. bellingcat, intermittently) omit it. Treating
+                # it as required silently dropped those items -- fall back to
+                # the link, which is already required above and is a stable
+                # unique identifier, so dedup still works. See KER-89.
+                guid_el = item.find("guid")
+                external_id = (
+                    guid_el.text if guid_el is not None and guid_el.text else link
+                )
                 yield RssNewsItem(
                     title=title, link=link, pub_date=pub_date, external_id=external_id
                 )
