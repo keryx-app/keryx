@@ -340,6 +340,34 @@ async def test_fetch_file_uses_a_bounded_timeout(monkeypatch):
     assert captured_kwargs["timeout"] != httpx.USE_CLIENT_DEFAULT
 
 
+async def test_fetch_file_sends_a_browser_user_agent(monkeypatch):
+    """Some sources sit behind a CDN/WAF (e.g. europarl.europa.eu) that
+    answers httpx's default `python-httpx/x.y` User-Agent with a 202 and an
+    empty body. The client must send a browser-like User-Agent so those
+    feeds are served their real content -- see KER-89."""
+    captured_kwargs = {}
+    real_init = httpx.AsyncClient.__init__
+
+    def capturing_init(self, *args, **kwargs):
+        captured_kwargs.update(kwargs)
+        real_init(self, *args, **kwargs)
+
+    monkeypatch.setattr(httpx.AsyncClient, "__init__", capturing_init)
+    reader = RssNewsReader(RSS_URL)
+
+    request = httpx.Request("GET", RSS_URL)
+    response = httpx.Response(status_code=200, request=request, text="<rss></rss>")
+
+    async def fake_get(self, url, *args, **kwargs):
+        return response
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    await reader._fetch_file()
+
+    user_agent = captured_kwargs.get("headers", {}).get("User-Agent", "")
+    assert "Mozilla/5.0" in user_agent
+
+
 async def test_fetch_file_follows_redirects(monkeypatch, caplog):
     """Some sources (e.g. France 24) 301-redirect their RSS feeds to a new
     path. httpx does not follow redirects by default, so without explicitly
