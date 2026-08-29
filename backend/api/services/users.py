@@ -3,10 +3,18 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.tags import TagWithCategoryItem
-from api.crud.users import select_tags_by_ids, select_user_tags, update_user_tags
+from api.crud.tags import TagWithCategoryItem, select_tags_with_category
+from api.crud.users import (
+    replace_user_tag_preferences,
+    select_user_tag_preferences,
+)
+from infrastructure.models.user import TagPreference
 
 logger = logging.getLogger(__name__)
+
+
+class TagPreferenceItem(TagWithCategoryItem):
+    preference: TagPreference
 
 
 class UnknownTagsError(ValueError):
@@ -15,19 +23,46 @@ class UnknownTagsError(ValueError):
         super().__init__(f"Unknown tag ids: {sorted(unknown_ids)}")
 
 
-async def list_selected_tags(
+class DuplicateTagIdsError(ValueError):
+    def __init__(self, duplicate_ids: set[str]):
+        self.duplicate_ids = duplicate_ids
+        super().__init__(f"Duplicate tag ids: {sorted(duplicate_ids)}")
+
+
+async def list_tag_preferences(
     user_id: uuid.UUID, db: AsyncSession
-) -> list[TagWithCategoryItem]:
-    return await select_user_tags(user_id, db)
+) -> list[TagPreferenceItem]:
+    tags = await select_tags_with_category(db)
+    overrides = await select_user_tag_preferences(user_id, db)
+    return [
+        TagPreferenceItem(
+            id=tag.id,
+            title=tag.title,
+            category=tag.category,
+            preference=overrides.get(tag.id, TagPreference.NORMAL),
+        )
+        for tag in tags
+    ]
 
 
-async def subscribe_to_tags(
-    user_id: uuid.UUID, tag_ids: list[str], db: AsyncSession
-) -> list[TagWithCategoryItem]:
-    tags = await select_tags_by_ids(tag_ids, db)
+async def set_tag_preferences(
+    user_id: uuid.UUID,
+    requested: list[tuple[str, TagPreference]],
+    db: AsyncSession,
+) -> list[TagPreferenceItem]:
+    seen: set[str] = set()
+    duplicates: set[str] = set()
+    for tag_id, _ in requested:
+        if tag_id in seen:
+            duplicates.add(tag_id)
+        seen.add(tag_id)
+    if duplicates:
+        raise DuplicateTagIdsError(duplicates)
 
-    unknown_ids = set(tag_ids) - {tag.id for tag in tags}
-    if unknown_ids:
-        raise UnknownTagsError(unknown_ids)
+    known_ids = {tag.id for tag in await select_tags_with_category(db)}
+    unknown = seen - known_ids
+    if unknown:
+        raise UnknownTagsError(unknown)
 
-    return await update_user_tags(user_id, tags, db)
+    await replace_user_tag_preferences(user_id, dict(requested), db)
+    return await list_tag_preferences(user_id, db)
