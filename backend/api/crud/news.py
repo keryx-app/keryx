@@ -170,6 +170,45 @@ async def select_news_entries_by_tag_ids(
     return [NewsEntryItem.model_validate(row[0]) for row in result.fetchall()]
 
 
+def _has_non_muted_tag(muted_tag_ids: list[str]):
+    """SQLAlchemy predicate: the entry has at least one tag the user hasn't
+    muted. An entry with no tags never matches -- consistent with the tag-id
+    filter this replaced, which also excluded untagged entries."""
+    if muted_tag_ids:
+        return NewsEntryModel.tags.any(Tag.id.notin_(muted_tag_ids))
+    return NewsEntryModel.tags.any()
+
+
+async def count_news_entries_excluding_tags(
+    muted_tag_ids: list[str], db: AsyncSession
+) -> int:
+    stmt = (
+        select(func.count())
+        .select_from(NewsEntryModel)
+        .where(_has_non_muted_tag(muted_tag_ids))
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one()
+
+
+async def select_news_entries_excluding_tags(
+    muted_tag_ids: list[str], limit: int, offset: int, db: AsyncSession
+) -> list[NewsEntryItem]:
+    stmt = (
+        select(NewsEntryModel)
+        .options(
+            selectinload(NewsEntryModel.news_source),
+            selectinload(NewsEntryModel.tags).selectinload(Tag.category),
+        )
+        .where(_has_non_muted_tag(muted_tag_ids))
+        .order_by(NewsEntryModel.date.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    result = await db.execute(stmt)
+    return [NewsEntryItem.model_validate(row[0]) for row in result.fetchall()]
+
+
 async def select_news_entries_by_ids(
     entry_ids: list[str], db: AsyncSession
 ) -> list[NewsEntryItem]:
