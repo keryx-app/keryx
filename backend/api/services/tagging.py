@@ -36,32 +36,61 @@ logger = logging.getLogger(__name__)
 
 _MODEL_NAME = "claude-haiku-4-5"
 
-_MAX_ENTRIES_PER_CLASSIFICATION_CALL = 50
+_MAX_ENTRIES_PER_CLASSIFICATION_CALL = 25
 """Caps how many entries go into a single `classify_titles` call.
 
-`classify_titles` asks the LLM to return one `{index, tag}` object per
-entry as a single tool call, bounded by the model's max_tokens (4096 by
-default, unset here). An unbounded batch -- e.g. the first ingestion run
-across every configured news source -- can require a JSON response too
-large to finish inside that budget; the tool call gets truncated mid-JSON
-and fails Pydantic validation for the *entire* batch, leaving every entry
-in it permanently untagged. 50 entries keeps the expected response (a few
-hundred tokens) comfortably inside the default budget regardless of total
-ingestion volume, and confines a single failed call to just its chunk
-(see `classify_and_tag_news_entries`)."""
+`classify_titles` asks the LLM to return one `{index, tag, entities}`
+object per entry as a single tool call, bounded by the model's max_tokens
+(4096 by default, unset here). An unbounded batch -- e.g. the first
+ingestion run across every configured news source -- can require a JSON
+response too large to finish inside that budget; the tool call gets
+truncated mid-JSON and fails Pydantic validation for the *entire* batch,
+leaving every entry in it permanently untagged. A bounded chunk keeps the
+expected response comfortably inside the default budget regardless of
+total ingestion volume, and confines a single failed call to just its
+chunk (see `classify_and_tag_news_entries`).
+
+Lowered from 50 to 25 when per-article entity extraction was added: each
+article's response now also carries up to `_MAX_ENTITIES_PER_ARTICLE`
+short strings, roughly doubling the per-article token cost, so the batch
+size is halved to keep the expected response inside the same budget."""
 
 _SYSTEM_PROMPT = (
     "You are a news classification assistant. You will be given a list of "
     "predefined tags and a numbered list of article titles. For each article, "
     "choose the single tag that best matches its subject. If none of the tags "
     "are a confident match, return null for that article. Never return a tag "
-    "that isn't in the provided list."
+    "that isn't in the provided list.\n\n"
+    "For each article also extract the entities it is about: people, "
+    "organizations, places, events, and competitions. Include an entity when "
+    "it is strongly implied even if it is not named in the title -- for "
+    "example, an article about a Formula 1 driver implies the entity "
+    '"Formula 1", and an article about Greenland and Denmark\'s shared '
+    'history implies "Denmark".\n\n'
+    "Always return each entity by its full, canonical name so the same "
+    "real-world thing is always written identically across articles:\n"
+    '- Expand short forms and abbreviations: "Man United" -> "Manchester '
+    'United", "Italian GP" -> "Italian Grand Prix".\n'
+    '- Complete partial names to the full name: "Baleba" -> "Carlos Baleba", '
+    '"Antonelli" -> "Kimi Antonelli".\n'
+    "- Use the official name for organizations and places.\n"
+    'When the article refers to something in the provided "Known entities" '
+    "list, reuse that exact spelling. Return at most 5 entities per article, "
+    "and an empty list when there are none.\n\n"
+    "Examples:\n"
+    '- "How Antonelli\'s penalty will affect Italian GP markets" (Motorsport) '
+    '-> ["Kimi Antonelli", "Italian Grand Prix", "Formula 1"]\n'
+    '- "Man United complete $89M signing of Baleba" (Football) -> '
+    '["Manchester United", "Carlos Baleba"]\n'
+    '- "Greenland to open truth commission over forced contraception of Inuit '
+    'women scheme" (Europe Politics) -> ["Greenland", "Denmark", "Inuit"]'
 )
 
 
 class ArticleTag(BaseModel):
     index: int
     tag: str | None
+    entities: list[str] = []
 
 
 class ClassificationResult(BaseModel):
@@ -89,6 +118,7 @@ def _build_output_type(tag_titles: list[str]) -> type[BaseModel]:
     class ConstrainedArticleTag(BaseModel):
         index: int
         tag: tag_literal | None = None
+        entities: list[str] = []
 
     class ConstrainedClassificationResult(BaseModel):
         articles: list[ConstrainedArticleTag]
@@ -100,6 +130,7 @@ def _build_prompt(
     entries: list[NewsEntryItem],
     tags: list[TagItem],
     category_name_by_id: dict[str, str],
+    known_entities: list[str],
 ) -> str:
     tag_lines = "\n".join(
         f"- {tag.title} (category: {category_name_by_id[tag.category_id]})"
@@ -108,15 +139,21 @@ def _build_prompt(
     article_lines = "\n".join(
         f"{index}. {entry.title}" for index, entry in enumerate(entries)
     )
-    return f"Tags:\n{tag_lines}\n\nArticles:\n{article_lines}"
+    prompt = f"Tags:\n{tag_lines}\n\nArticles:\n{article_lines}"
+    if known_entities:
+        known_lines = "\n".join(f"- {name}" for name in known_entities)
+        prompt = f"Known entities:\n{known_lines}\n\n{prompt}"
+    return prompt
 
 
 async def classify_titles(
     entries: list[NewsEntryItem],
     tags: list[TagItem],
     category_name_by_id: dict[str, str],
+    known_entities: list[str],
 ) -> ClassificationResult:
-    """Calls Claude once to classify every entry's title against `tags`.
+    """Calls Claude once to classify every entry's title against `tags` and
+    extract the entities each title is about.
 
     Kept separate from `classify_and_tag_news_entries` so that function's
     unit tests can mock this one function rather than the LLM call itself --
@@ -124,7 +161,7 @@ async def classify_titles(
     which unit tests must never do.
     """
     output_type = _build_output_type([tag.title for tag in tags])
-    prompt = _build_prompt(entries, tags, category_name_by_id)
+    prompt = _build_prompt(entries, tags, category_name_by_id, known_entities)
     agent_result = await _get_agent().run(prompt, output_type=output_type)
     return ClassificationResult(
         articles=[article.model_dump() for article in agent_result.output.articles]
@@ -163,7 +200,7 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
         chunk = list(chunk)
         chunk_ids = [entry.id for entry in chunk]
         try:
-            result = await classify_titles(chunk, tags, category_name_by_id)
+            result = await classify_titles(chunk, tags, category_name_by_id, [])
         except Exception:
             # Best-effort, same as an unconfident match below: leave this
             # chunk's entries untagged rather than letting one bad chunk

@@ -6,7 +6,7 @@ API, which unit tests must never do.
 """
 
 import logging
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from api.crud.news import NewsEntryItem, NewsSourceItem
 from api.crud.tags import TagCategoryItem, TagItem
@@ -15,6 +15,7 @@ from api.services.tagging import (
     _MODEL_NAME,
     ArticleTag,
     ClassificationResult,
+    _build_prompt,
     classify_and_tag_news_entries,
 )
 from infrastructure.models.news import ClassificationStatus, FeedType
@@ -340,7 +341,9 @@ async def test_classify_and_tag_news_entries_splits_large_batches_into_chunks():
     tags = [make_tag("tag-1", "Football", "cat-1")]
     categories = [make_category("cat-1", "Sports")]
 
-    async def classify_titles_side_effect(chunk_entries, _tags, _category_name_by_id):
+    async def classify_titles_side_effect(
+        chunk_entries, _tags, _category_name_by_id, _known_entities
+    ):
         return ClassificationResult(
             articles=[
                 ArticleTag(index=i, tag="Football") for i in range(len(chunk_entries))
@@ -396,7 +399,9 @@ async def test_classify_and_tag_news_entries_continues_after_a_chunk_fails():
 
     call_count = 0
 
-    async def classify_titles_side_effect(chunk_entries, _tags, _category_name_by_id):
+    async def classify_titles_side_effect(
+        chunk_entries, _tags, _category_name_by_id, _known_entities
+    ):
         nonlocal call_count
         call_count += 1
         if call_count == 1:
@@ -449,3 +454,53 @@ async def test_classify_and_tag_news_entries_continues_after_a_chunk_fails():
         if call.args[1] == ClassificationStatus.CLASSIFIED
     }
     assert classified_entry_ids == set(succeeded_chunk_ids)
+
+
+def test_build_prompt_includes_known_entities_block_when_present():
+    entries = [make_entry("e1", "Man United complete signing of Baleba")]
+    tags = [make_tag("t1", "Football", "c1")]
+    prompt = _build_prompt(
+        entries, tags, {"c1": "Sports"}, ["Manchester United", "Chelsea"]
+    )
+
+    assert "Known entities:" in prompt
+    assert "- Manchester United" in prompt
+    assert "- Chelsea" in prompt
+
+
+def test_build_prompt_omits_known_entities_block_when_empty():
+    entries = [make_entry("e1", "Some title")]
+    tags = [make_tag("t1", "Football", "c1")]
+    prompt = _build_prompt(entries, tags, {"c1": "Sports"}, [])
+
+    assert "Known entities:" not in prompt
+    assert "Some title" in prompt
+
+
+def test_article_tag_carries_entities_and_defaults_to_empty():
+    assert ArticleTag(index=0, tag="Football").entities == []
+    parsed = ClassificationResult(
+        articles=[{"index": 0, "tag": "Football", "entities": ["Manchester United"]}]
+    )
+    assert parsed.articles[0].entities == ["Manchester United"]
+
+
+async def test_classify_titles_threads_known_entities_into_the_prompt():
+    from api.services.tagging import classify_titles
+
+    entries = [make_entry("e1", "Antonelli penalty at Italian GP")]
+    tags = [make_tag("t1", "Motorsport", "c1")]
+
+    fake_output = MagicMock()
+    fake_output.output.articles = [
+        ArticleTag(index=0, tag="Motorsport", entities=["Kimi Antonelli"])
+    ]
+    fake_agent = MagicMock()
+    fake_agent.run = AsyncMock(return_value=fake_output)
+
+    with patch("api.services.tagging._get_agent", return_value=fake_agent):
+        await classify_titles(entries, tags, {"c1": "Motorsport"}, ["Formula 1"])
+
+    prompt_arg = fake_agent.run.await_args.args[0]
+    assert "Known entities:" in prompt_arg
+    assert "- Formula 1" in prompt_arg
