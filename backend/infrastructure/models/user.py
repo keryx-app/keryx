@@ -4,7 +4,7 @@ import uuid
 from fastapi_users_db_sqlalchemy import GUID, SQLAlchemyBaseUserTableUUID
 from fastapi_users_db_sqlalchemy.access_token import SQLAlchemyBaseAccessTokenTableUUID
 from sqlalchemy import Column, Enum, ForeignKey, String, Table
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from infrastructure.base import Base
 
@@ -40,15 +40,14 @@ selected_tags = Table(
 
 
 class User(SQLAlchemyBaseUserTableUUID, Base):
-    """Model representing an authenticated user."""
+    """Model representing an authenticated user.
+
+    A user's per-tag feed preferences live in the `selected_tags` table
+    (see api.crud.users), not on a relationship here: the default `normal`
+    is the *absence* of a row, so an ORM collection would misrepresent it.
+    """
 
     __tablename__ = "users"
-
-    # NOTE: this relationship is dead weight after the tag-preference change
-    # (nothing reads it once api/crud/users.py is migrated) and is removed in
-    # a later task. Left in place here so the codebase keeps importing during
-    # the intermediate steps.
-    tags = relationship("Tag", secondary=selected_tags, backref="users")
 
 
 class AccessToken(SQLAlchemyBaseAccessTokenTableUUID, Base):
