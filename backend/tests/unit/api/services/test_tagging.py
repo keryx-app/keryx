@@ -16,6 +16,7 @@ from api.services.tagging import (
     ArticleTag,
     ClassificationResult,
     _build_prompt,
+    _clean_entity_names,
     classify_and_tag_news_entries,
 )
 from infrastructure.models.news import ClassificationStatus, FeedType
@@ -504,3 +505,176 @@ async def test_classify_titles_threads_known_entities_into_the_prompt():
     prompt_arg = fake_agent.run.await_args.args[0]
     assert "Known entities:" in prompt_arg
     assert "- Formula 1" in prompt_arg
+
+
+def test_clean_entity_names_strips_dedupes_and_caps():
+    raw = [
+        "  Manchester United  ",
+        "manchester united",  # case-insensitive dup of the above
+        "",  # blank
+        "   ",  # whitespace-only
+        "Chelsea",
+        "Arsenal",
+        "Liverpool",
+        "Tottenham",
+        "Everton",  # 6th distinct -> dropped by the cap of 5
+    ]
+    assert _clean_entity_names(raw) == [
+        "Manchester United",
+        "Chelsea",
+        "Arsenal",
+        "Liverpool",
+        "Tottenham",
+    ]
+
+
+def _patch_entity_layer(*, vocab=None, id_map=None):
+    """Patches the three api.crud.entities functions imported into the
+    tagging service. Returns (select_names, get_or_create, link) patchers."""
+    return (
+        patch(
+            "api.services.tagging.select_entity_names_by_link_count",
+            AsyncMock(return_value=vocab if vocab is not None else []),
+        ),
+        patch(
+            "api.services.tagging.get_or_create_entities",
+            AsyncMock(return_value=id_map if id_map is not None else {}),
+        ),
+        patch("api.services.tagging.link_entities_to_news_entry", AsyncMock()),
+    )
+
+
+async def test_classify_and_tag_persists_entities_for_a_matched_article():
+    entries = [make_entry("entry-1", "Man United complete signing of Baleba")]
+    tags = [make_tag("tag-1", "Football", "cat-1")]
+    categories = [make_category("cat-1", "Sports")]
+    classification = ClassificationResult(
+        articles=[
+            ArticleTag(
+                index=0,
+                tag="Football",
+                entities=["Manchester United", "Carlos Baleba"],
+            )
+        ]
+    )
+    (p_tags, p_entries, p_cats, p_classify, p_set_tag, p_status) = patch_dependencies(
+        tags=tags, entries=entries, categories=categories, classification=classification
+    )
+    p_vocab, p_goce, p_link = _patch_entity_layer(
+        vocab=["Chelsea"],
+        id_map={"Manchester United": "ent-1", "Carlos Baleba": "ent-2"},
+    )
+    with (
+        p_tags,
+        p_entries,
+        p_cats,
+        p_classify,
+        p_set_tag,
+        p_status,
+        p_vocab as mock_vocab,
+        p_goce as mock_goce,
+        p_link as mock_link,
+    ):
+        await classify_and_tag_news_entries(["entry-1"], "db-session")
+
+    mock_vocab.assert_awaited_once_with(500, "db-session")
+    mock_goce.assert_awaited_once_with(
+        ["Manchester United", "Carlos Baleba"], "db-session"
+    )
+    mock_link.assert_awaited_once_with("entry-1", ["ent-1", "ent-2"], "db-session")
+
+
+async def test_classify_and_tag_persists_entities_even_when_tag_is_none():
+    entries = [make_entry("entry-1", "Greenland truth commission")]
+    tags = [make_tag("tag-1", "Football", "cat-1")]
+    categories = [make_category("cat-1", "Sports")]
+    classification = ClassificationResult(
+        articles=[ArticleTag(index=0, tag=None, entities=["Greenland"])]
+    )
+    (p_tags, p_entries, p_cats, p_classify, p_set_tag, p_status) = patch_dependencies(
+        tags=tags, entries=entries, categories=categories, classification=classification
+    )
+    p_vocab, p_goce, p_link = _patch_entity_layer(id_map={"Greenland": "ent-1"})
+    with (
+        p_tags,
+        p_entries,
+        p_cats,
+        p_classify,
+        p_set_tag,
+        p_status as mock_status,
+        p_vocab,
+        p_goce as mock_goce,
+        p_link as mock_link,
+    ):
+        await classify_and_tag_news_entries(["entry-1"], "db-session")
+
+    mock_goce.assert_awaited_once_with(["Greenland"], "db-session")
+    mock_link.assert_awaited_once_with("entry-1", ["ent-1"], "db-session")
+    mock_status.assert_awaited_with(
+        ["entry-1"], ClassificationStatus.UNCATEGORIZED, _MODEL_NAME, "db-session"
+    )
+
+
+async def test_classify_and_tag_entity_failure_does_not_affect_tagging():
+    entries = [make_entry("entry-1", "Local team wins championship")]
+    tags = [make_tag("tag-1", "Football", "cat-1")]
+    categories = [make_category("cat-1", "Sports")]
+    classification = ClassificationResult(
+        articles=[ArticleTag(index=0, tag="Football", entities=["Some Team"])]
+    )
+    (p_tags, p_entries, p_cats, p_classify, p_set_tag, p_status) = patch_dependencies(
+        tags=tags, entries=entries, categories=categories, classification=classification
+    )
+    p_vocab, _p_goce, p_link = _patch_entity_layer()
+    p_goce_raises = patch(
+        "api.services.tagging.get_or_create_entities",
+        AsyncMock(side_effect=RuntimeError("db exploded")),
+    )
+    with (
+        p_tags,
+        p_entries,
+        p_cats,
+        p_classify,
+        p_set_tag as mock_set,
+        p_status as mock_status,
+        p_vocab,
+        p_goce_raises,
+        p_link,
+    ):
+        await classify_and_tag_news_entries(["entry-1"], "db-session")
+
+    mock_set.assert_awaited_once_with("entry-1", "tag-1", "db-session")
+    mock_status.assert_awaited_with(
+        ["entry-1"], ClassificationStatus.CLASSIFIED, _MODEL_NAME, "db-session"
+    )
+
+
+async def test_classify_and_tag_survives_vocabulary_load_failure():
+    entries = [make_entry("entry-1", "Local team wins championship")]
+    tags = [make_tag("tag-1", "Football", "cat-1")]
+    categories = [make_category("cat-1", "Sports")]
+    classification = ClassificationResult(
+        articles=[ArticleTag(index=0, tag="Football", entities=[])]
+    )
+    (p_tags, p_entries, p_cats, p_classify, p_set_tag, p_status) = patch_dependencies(
+        tags=tags, entries=entries, categories=categories, classification=classification
+    )
+    p_vocab_raises = patch(
+        "api.services.tagging.select_entity_names_by_link_count",
+        AsyncMock(side_effect=RuntimeError("db exploded")),
+    )
+    _p_v, p_goce, p_link = _patch_entity_layer()
+    with (
+        p_tags,
+        p_entries,
+        p_cats,
+        p_classify,
+        p_set_tag as mock_set,
+        p_status,
+        p_vocab_raises,
+        p_goce,
+        p_link,
+    ):
+        await classify_and_tag_news_entries(["entry-1"], "db-session")
+
+    mock_set.assert_awaited_once_with("entry-1", "tag-1", "db-session")

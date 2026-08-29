@@ -18,6 +18,11 @@ from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.providers.anthropic import AnthropicProvider
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.crud.entities import (
+    get_or_create_entities,
+    link_entities_to_news_entry,
+    select_entity_names_by_link_count,
+)
 from api.crud.news import (
     NewsEntryItem,
     select_news_entries_by_ids,
@@ -35,6 +40,15 @@ from infrastructure.models.news import ClassificationStatus
 logger = logging.getLogger(__name__)
 
 _MODEL_NAME = "claude-haiku-4-5"
+
+_ENTITY_VOCAB_LIMIT = 500
+"""How many known-entity names to feed the LLM as a canonical vocabulary
+(most-linked first). Bounds prompt growth as the `entities` table grows
+while still anchoring the model to the entities that carry real signal."""
+
+_MAX_ENTITIES_PER_ARTICLE = 5
+"""Upper bound on entities persisted per article. The LLM is asked for at
+most this many; `_clean_entity_names` enforces it defensively."""
 
 _MAX_ENTRIES_PER_CLASSIFICATION_CALL = 25
 """Caps how many entries go into a single `classify_titles` call.
@@ -146,6 +160,24 @@ def _build_prompt(
     return prompt
 
 
+def _clean_entity_names(raw: list[str]) -> list[str]:
+    """Normalises the LLM's raw entity strings for persistence: trims
+    whitespace, drops blanks, de-duplicates case-insensitively (keeping the
+    first spelling seen), and truncates to `_MAX_ENTITIES_PER_ARTICLE`."""
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for name in raw:
+        stripped = name.strip()
+        key = stripped.casefold()
+        if not stripped or key in seen:
+            continue
+        seen.add(key)
+        cleaned.append(stripped)
+        if len(cleaned) == _MAX_ENTITIES_PER_ARTICLE:
+            break
+    return cleaned
+
+
 async def classify_titles(
     entries: list[NewsEntryItem],
     tags: list[TagItem],
@@ -194,13 +226,27 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
     category_name_by_id = {category.id: category.name for category in categories}
     tags_by_title = {tag.title: tag for tag in tags}
 
+    try:
+        known_entities = await select_entity_names_by_link_count(
+            _ENTITY_VOCAB_LIMIT, db
+        )
+    except Exception:
+        logger.warning(
+            "Could not load the known-entity vocabulary; classifying without it",
+            exc_info=False,
+        )
+        known_entities = []
+
     tagged_by_category: Counter[str] = Counter()
+    entities_linked = 0
 
     for chunk in batched(entries, _MAX_ENTRIES_PER_CLASSIFICATION_CALL):
         chunk = list(chunk)
         chunk_ids = [entry.id for entry in chunk]
         try:
-            result = await classify_titles(chunk, tags, category_name_by_id, [])
+            result = await classify_titles(
+                chunk, tags, category_name_by_id, known_entities
+            )
         except Exception:
             # Best-effort, same as an unconfident match below: leave this
             # chunk's entries untagged rather than letting one bad chunk
@@ -235,6 +281,24 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
                 continue
             entry = chunk[article.index]
 
+            # Entity extraction is best-effort enrichment: persist whatever
+            # the LLM returned for this entry regardless of its tag outcome,
+            # and never let a DB error here change the entry's tag or
+            # classification_status.
+            try:
+                names = _clean_entity_names(article.entities)
+                if names:
+                    id_map = await get_or_create_entities(names, db)
+                    await link_entities_to_news_entry(
+                        entry.id, list(id_map.values()), db
+                    )
+                    entities_linked += len(id_map)
+            except Exception:
+                logger.exception(
+                    "Entity persistence failed for an entry; leaving it "
+                    "without entities"
+                )
+
             if article.tag is None:
                 await set_news_entries_classification_status(
                     [entry.id], ClassificationStatus.UNCATEGORIZED, _MODEL_NAME, db
@@ -257,9 +321,10 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
         f"{category}: {count}" for category, count in tagged_by_category.items()
     )
     logger.info(
-        "Classified %d entries (%s%suntagged: %d)",
+        "Classified %d entries (%s%suntagged: %d); linked %d entities",
         len(entries),
         breakdown,
         ", " if breakdown else "",
         untagged_count,
+        entities_linked,
     )
