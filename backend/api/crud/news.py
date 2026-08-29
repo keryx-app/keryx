@@ -69,8 +69,8 @@ class NewsEntryItem(BaseModel):
     # than being required, since `tests/unit/api/services/test_tagging.py`
     # constructs `NewsEntryItem` directly without it (see that file's
     # `make_entry` helper) -- a required field would break that existing
-    # test. Every real construction path (`select_news_entries_by_tag_ids`,
-    # `select_news_entries_by_ids`, and the new `select_news_entries_filtered`
+    # test. Every real construction path (`select_news_entries_excluding_tags`,
+    # `select_news_entries_by_ids`, and `select_news_entries_filtered`
     # below) goes through `.model_validate()` against the ORM object, which
     # always has this column populated, so the default never actually masks
     # a real value here -- it only keeps pre-existing hand-built test
@@ -136,32 +136,37 @@ async def insert_news_source(
     return NewsSourceItem.model_validate(created_source)
 
 
-async def count_news_entries_by_tag_ids(tag_ids: list[str], db: AsyncSession) -> int:
-    if not tag_ids:
-        return 0
+def _has_non_muted_tag(muted_tag_ids: list[str]):
+    """SQLAlchemy predicate: the entry has at least one tag the user hasn't
+    muted. An entry with no tags never matches -- consistent with the tag-id
+    filter this replaced, which also excluded untagged entries."""
+    if muted_tag_ids:
+        return NewsEntryModel.tags.any(Tag.id.notin_(muted_tag_ids))
+    return NewsEntryModel.tags.any()
 
+
+async def count_news_entries_excluding_tags(
+    muted_tag_ids: list[str], db: AsyncSession
+) -> int:
     stmt = (
         select(func.count())
         .select_from(NewsEntryModel)
-        .where(NewsEntryModel.tags.any(Tag.id.in_(tag_ids)))
+        .where(_has_non_muted_tag(muted_tag_ids))
     )
     result = await db.execute(stmt)
     return result.scalar_one()
 
 
-async def select_news_entries_by_tag_ids(
-    tag_ids: list[str], limit: int, offset: int, db: AsyncSession
+async def select_news_entries_excluding_tags(
+    muted_tag_ids: list[str], limit: int, offset: int, db: AsyncSession
 ) -> list[NewsEntryItem]:
-    if not tag_ids:
-        return []
-
     stmt = (
         select(NewsEntryModel)
         .options(
             selectinload(NewsEntryModel.news_source),
             selectinload(NewsEntryModel.tags).selectinload(Tag.category),
         )
-        .where(NewsEntryModel.tags.any(Tag.id.in_(tag_ids)))
+        .where(_has_non_muted_tag(muted_tag_ids))
         .order_by(NewsEntryModel.date.desc())
         .limit(limit)
         .offset(offset)
@@ -208,7 +213,7 @@ async def set_news_entries_classification_status(
     """Sets `classification_status` and `classification_model` to the same
     values for every id in `entry_ids`, in one UPDATE. No-ops on an empty
     list, consistent with this module's other bulk-id functions (e.g.
-    `count_news_entries_by_tag_ids`)."""
+    `select_news_entry_ids_by_external_ids`)."""
     if not entry_ids:
         return
     await db.execute(

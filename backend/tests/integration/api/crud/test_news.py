@@ -1,5 +1,5 @@
-"""Integration tests for `insert_news_entries`, `count_news_entries_by_tag_ids`,
-and `select_news_entries_by_tag_ids` (api/crud/news.py).
+"""Integration tests for `insert_news_entries`, `count_news_entries_excluding_tags`,
+and `select_news_entries_excluding_tags` (api/crud/news.py).
 
 These run against a real Postgres instance (see tests/integration/conftest.py
 for connection settings and cleanup) so that the unique-constraint conflict
@@ -17,12 +17,12 @@ from sqlalchemy import select, update
 from api.crud.news import (
     NewsItem,
     count_news_entries_by_classification_status,
-    count_news_entries_by_tag_ids,
+    count_news_entries_excluding_tags,
     count_news_entries_filtered,
     insert_news_entries,
     insert_news_source,
     select_news_entries_by_ids,
-    select_news_entries_by_tag_ids,
+    select_news_entries_excluding_tags,
     select_news_entries_filtered,
     select_news_entry_ids_by_external_ids,
     select_news_source_stats,
@@ -230,73 +230,68 @@ async def tag_entry(external_id: str, tag_id: str, db_session) -> None:
     await set_news_entry_tag(entry.id, tag_id, db_session)
 
 
-async def test_count_news_entries_by_tag_ids_with_empty_tag_ids_returns_zero(
-    db_session, source_id, football_tag_id
-):
-    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
-    await tag_entry("ext-1", football_tag_id, db_session)
-
-    total = await count_news_entries_by_tag_ids([], db_session)
-
-    assert total == 0
-
-
-async def test_count_news_entries_by_tag_ids_counts_only_matching_tags(
+async def test_count_news_entries_excluding_tags_empty_muted_counts_every_tagged_entry(
     db_session, source_id, football_tag_id, ai_tag_id
 ):
     await insert_news_entries(
-        [make_news_item("ext-1"), make_news_item("ext-2")], source_id, db_session
+        [make_news_item("ext-football"), make_news_item("ext-ai")],
+        source_id,
+        db_session,
     )
-    await insert_news_entries([make_news_item("ext-3")], source_id, db_session)
-    await tag_entry("ext-1", football_tag_id, db_session)
-    await tag_entry("ext-2", football_tag_id, db_session)
-    await tag_entry("ext-3", ai_tag_id, db_session)
+    await insert_news_entries([make_news_item("ext-untagged")], source_id, db_session)
+    await tag_entry("ext-football", football_tag_id, db_session)
+    await tag_entry("ext-ai", ai_tag_id, db_session)
 
-    assert await count_news_entries_by_tag_ids([football_tag_id], db_session) == 2
-    assert await count_news_entries_by_tag_ids([ai_tag_id], db_session) == 1
+    assert await count_news_entries_excluding_tags([], db_session) == 2
+
+
+async def test_count_news_entries_excluding_tags_drops_entries_whose_only_tag_is_muted(
+    db_session, source_id, football_tag_id, ai_tag_id
+):
+    await insert_news_entries(
+        [make_news_item("ext-football"), make_news_item("ext-ai")],
+        source_id,
+        db_session,
+    )
+    await tag_entry("ext-football", football_tag_id, db_session)
+    await tag_entry("ext-ai", ai_tag_id, db_session)
+
+    assert await count_news_entries_excluding_tags([football_tag_id], db_session) == 1
     assert (
-        await count_news_entries_by_tag_ids([football_tag_id, ai_tag_id], db_session)
-        == 3
+        await count_news_entries_excluding_tags(
+            [football_tag_id, ai_tag_id], db_session
+        )
+        == 0
     )
-    assert await count_news_entries_by_tag_ids(["does-not-exist"], db_session) == 0
 
 
-async def test_count_news_entries_by_tag_ids_excludes_untagged_entries(
+async def test_count_news_entries_excluding_tags_ignores_untagged_entries(
     db_session, source_id, football_tag_id
 ):
     await insert_news_entries([make_news_item("ext-untagged")], source_id, db_session)
 
-    assert await count_news_entries_by_tag_ids([football_tag_id], db_session) == 0
+    assert await count_news_entries_excluding_tags([], db_session) == 0
 
 
-async def test_select_news_entries_by_tag_ids_with_empty_tag_ids_returns_empty(
-    db_session, source_id, football_tag_id
-):
-    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
-    await tag_entry("ext-1", football_tag_id, db_session)
-
-    items = await select_news_entries_by_tag_ids([], 20, 0, db_session)
-
-    assert items == []
-
-
-async def test_select_news_entries_by_tag_ids_excludes_entries_with_other_tags(
+async def test_select_news_entries_excluding_tags_returns_non_muted_entries_only(
     db_session, source_id, football_tag_id, ai_tag_id
 ):
     await insert_news_entries(
-        [make_news_item("ext-mine"), make_news_item("ext-not-mine")],
+        [make_news_item("ext-football"), make_news_item("ext-ai")],
         source_id,
         db_session,
     )
-    await tag_entry("ext-mine", football_tag_id, db_session)
-    await tag_entry("ext-not-mine", ai_tag_id, db_session)
+    await tag_entry("ext-football", football_tag_id, db_session)
+    await tag_entry("ext-ai", ai_tag_id, db_session)
 
-    items = await select_news_entries_by_tag_ids([football_tag_id], 20, 0, db_session)
+    items = await select_news_entries_excluding_tags(
+        [football_tag_id], 20, 0, db_session
+    )
 
-    assert [item.external_id for item in items] == ["ext-mine"]
+    assert [item.external_id for item in items] == ["ext-ai"]
 
 
-async def test_select_news_entries_by_tag_ids_excludes_untagged_entries(
+async def test_select_news_entries_excluding_tags_excludes_untagged_entries(
     db_session, source_id, football_tag_id
 ):
     await insert_news_entries(
@@ -306,12 +301,12 @@ async def test_select_news_entries_by_tag_ids_excludes_untagged_entries(
     )
     await tag_entry("ext-tagged", football_tag_id, db_session)
 
-    items = await select_news_entries_by_tag_ids([football_tag_id], 20, 0, db_session)
+    items = await select_news_entries_excluding_tags([], 20, 0, db_session)
 
     assert [item.external_id for item in items] == ["ext-tagged"]
 
 
-async def test_select_news_entries_by_tag_ids_maps_fields_from_the_row(
+async def test_select_news_entries_excluding_tags_maps_fields_and_includes_tag(
     db_session, source_id, football_tag_id
 ):
     await insert_news_entries(
@@ -319,7 +314,7 @@ async def test_select_news_entries_by_tag_ids_maps_fields_from_the_row(
     )
     await tag_entry("ext-1", football_tag_id, db_session)
 
-    [item] = await select_news_entries_by_tag_ids([football_tag_id], 20, 0, db_session)
+    [item] = await select_news_entries_excluding_tags([], 20, 0, db_session)
 
     assert item.id
     assert item.title == "Breaking News"
@@ -329,23 +324,13 @@ async def test_select_news_entries_by_tag_ids_maps_fields_from_the_row(
     assert item.news_source.name == "Reuters"
     assert item.news_source.feed_url == "https://example.com/reuters.xml"
     assert item.date.year == 2024
-
-
-async def test_select_news_entries_by_tag_ids_includes_tag_and_category(
-    db_session, source_id, football_tag_id
-):
-    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
-    await tag_entry("ext-1", football_tag_id, db_session)
-
-    [item] = await select_news_entries_by_tag_ids([football_tag_id], 20, 0, db_session)
-
     assert item.tag is not None
     assert item.tag.id == football_tag_id
     assert item.tag.title == "Football"
     assert item.tag.category.name == "Sports"
 
 
-async def test_select_news_entries_by_tag_ids_orders_by_date_descending(
+async def test_select_news_entries_excluding_tags_orders_by_date_descending_and_pages(
     db_session, source_id, football_tag_id
 ):
     await insert_news_entries(
@@ -366,52 +351,16 @@ async def test_select_news_entries_by_tag_ids_orders_by_date_descending(
     for external_id in ("ext-oldest", "ext-newest", "ext-middle"):
         await tag_entry(external_id, football_tag_id, db_session)
 
-    items = await select_news_entries_by_tag_ids([football_tag_id], 20, 0, db_session)
+    all_items = await select_news_entries_excluding_tags([], 20, 0, db_session)
+    second_page = await select_news_entries_excluding_tags([], 1, 1, db_session)
+    past_the_end = await select_news_entries_excluding_tags([], 1, 3, db_session)
 
-    assert [item.external_id for item in items] == [
+    assert [item.external_id for item in all_items] == [
         "ext-newest",
         "ext-middle",
         "ext-oldest",
     ]
-
-
-async def test_select_news_entries_by_tag_ids_applies_limit_and_offset(
-    db_session, source_id, football_tag_id
-):
-    await insert_news_entries(
-        [
-            make_news_item(
-                "ext-oldest", pub_date=datetime(2024, 1, 1, 10, 0, 0, tzinfo=UTC)
-            ),
-            make_news_item(
-                "ext-newest", pub_date=datetime(2024, 1, 3, 10, 0, 0, tzinfo=UTC)
-            ),
-            make_news_item(
-                "ext-middle", pub_date=datetime(2024, 1, 2, 10, 0, 0, tzinfo=UTC)
-            ),
-        ],
-        source_id,
-        db_session,
-    )
-    for external_id in ("ext-oldest", "ext-newest", "ext-middle"):
-        await tag_entry(external_id, football_tag_id, db_session)
-
-    first_page = await select_news_entries_by_tag_ids(
-        [football_tag_id], 1, 0, db_session
-    )
-    second_page = await select_news_entries_by_tag_ids(
-        [football_tag_id], 1, 1, db_session
-    )
-    third_page = await select_news_entries_by_tag_ids(
-        [football_tag_id], 1, 2, db_session
-    )
-    past_the_end = await select_news_entries_by_tag_ids(
-        [football_tag_id], 1, 3, db_session
-    )
-
-    assert [item.external_id for item in first_page] == ["ext-newest"]
     assert [item.external_id for item in second_page] == ["ext-middle"]
-    assert [item.external_id for item in third_page] == ["ext-oldest"]
     assert past_the_end == []
 
 

@@ -20,7 +20,7 @@ actually depends on.
 
 ## Isolation
 
-`selected_tags` (the many-to-many table between `users` and `tags`) has a
+`selected_tags` (which stores each user's per-tag feed preference) has a
 foreign key to `users`, so it must be cleared before the `users` table to
 avoid violating that constraint. `test_user`'s and `superuser`'s teardown
 does this and runs *before* the parent `tests/integration/conftest.py`

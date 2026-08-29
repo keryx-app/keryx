@@ -12,8 +12,9 @@ from api.auth import UserManager
 from api.database import SessionLocal
 from api.routers.auth.schemas import UserCreate, UserUpdate
 
-# Imported (but unused directly) so its Tag class is registered before
-# SQLAlchemy resolves User.tags' string-based relationship() to "Tag".
+# Imported (but unused directly) so the `tags` table (defined by the `Tag`
+# model) is registered in Base.metadata before `selected_tags`'s foreign key
+# to it is resolved.
 from infrastructure.models import news  # noqa: F401
 from infrastructure.models.user import User, selected_tags
 
@@ -68,7 +69,7 @@ async def seed_user() -> None:
         await db.commit()
         if result.rowcount:
             logger.info(
-                "Cleared %d stale tag selection(s) for %s",
+                "Reset %d stored tag preference(s) for %s",
                 result.rowcount,
                 TEST_USER_EMAIL,
             )

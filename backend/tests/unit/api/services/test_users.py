@@ -1,11 +1,9 @@
-"""Unit tests for `subscribe_to_tags` (api/services/users.py).
+"""Unit tests for `set_tag_preferences` (api/services/users.py).
 
-`list_selected_tags` is a pure pass-through to `select_user_tags` with no
-branching, so it's covered by the integration test for that crud function
-rather than duplicated here. `subscribe_to_tags`, however, has real logic --
-deciding whether the requested ids are all known before delegating the
-replace -- so it's tested here in isolation, with the crud (data-access)
-layer mocked out.
+`list_tag_preferences` is thin orchestration over two crud calls and is
+covered by the router integration tests; `set_tag_preferences` owns the
+validation logic (duplicate ids, unknown ids) so it is tested here with the
+crud layer mocked out.
 """
 
 from types import SimpleNamespace
@@ -13,82 +11,109 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from api.services.users import UnknownTagsError, subscribe_to_tags
+from api.services.users import (
+    DuplicateTagIdsError,
+    UnknownTagsError,
+    set_tag_preferences,
+)
+from infrastructure.models.user import TagPreference
 
 
-def make_tag(id_: str) -> SimpleNamespace:
-    """A stand-in for a `Tag` row -- only `.id` is read by the code under
-    test."""
-    return SimpleNamespace(id=id_)
+def tag(id_: str):
+    return SimpleNamespace(
+        id=id_, title=id_, category=SimpleNamespace(id="c", name="C")
+    )
 
 
-async def test_subscribe_to_tags_updates_and_returns_result_when_ids_known():
-    known_tags = [make_tag("football-id"), make_tag("basketball-id")]
+async def test_persists_and_returns_full_list_when_ids_are_known():
     with (
         patch(
-            "api.services.users.select_tags_by_ids",
-            AsyncMock(return_value=known_tags),
-        ) as mock_select,
+            "api.services.users.select_tags_with_category",
+            AsyncMock(return_value=[tag("football"), tag("cricket")]),
+        ),
         patch(
-            "api.services.users.update_user_tags",
-            AsyncMock(return_value=["updated-tags"]),
-        ) as mock_update,
+            "api.services.users.replace_user_tag_preferences", AsyncMock()
+        ) as mock_replace,
+        patch(
+            "api.services.users.select_user_tag_preferences",
+            AsyncMock(return_value={"football": TagPreference.MUTED}),
+        ),
     ):
-        result = await subscribe_to_tags(
-            "user-id", ["football-id", "basketball-id"], "db-session"
+        result = await set_tag_preferences(
+            "user-id",
+            [("football", TagPreference.MUTED), ("cricket", TagPreference.NORMAL)],
+            "db",
         )
 
-    assert result == ["updated-tags"]
-    mock_select.assert_awaited_once_with(["football-id", "basketball-id"], "db-session")
-    mock_update.assert_awaited_once_with("user-id", known_tags, "db-session")
+    mock_replace.assert_awaited_once_with(
+        "user-id",
+        {"football": TagPreference.MUTED, "cricket": TagPreference.NORMAL},
+        "db",
+    )
+    assert {item.id: item.preference for item in result} == {
+        "football": TagPreference.MUTED,
+        "cricket": TagPreference.NORMAL,
+    }
 
 
-async def test_subscribe_to_tags_raises_when_some_ids_are_unknown():
-    known_tags = [make_tag("football-id")]
+async def test_raises_on_unknown_tag_id():
     with (
         patch(
-            "api.services.users.select_tags_by_ids",
-            AsyncMock(return_value=known_tags),
+            "api.services.users.select_tags_with_category",
+            AsyncMock(return_value=[tag("football")]),
         ),
-        patch("api.services.users.update_user_tags", AsyncMock()) as mock_update,
-        pytest.raises(UnknownTagsError) as exc_info,
+        patch(
+            "api.services.users.replace_user_tag_preferences", AsyncMock()
+        ) as mock_replace,
+        pytest.raises(UnknownTagsError) as exc,
     ):
-        await subscribe_to_tags(
-            "user-id", ["football-id", "does-not-exist"], "db-session"
+        await set_tag_preferences(
+            "user-id", [("does-not-exist", TagPreference.MUTED)], "db"
         )
 
-    assert exc_info.value.unknown_ids == {"does-not-exist"}
-    mock_update.assert_not_awaited()
+    assert exc.value.unknown_ids == {"does-not-exist"}
+    mock_replace.assert_not_awaited()
 
 
-async def test_subscribe_to_tags_raises_with_all_unknown_ids_when_none_match():
+async def test_raises_on_duplicate_tag_id():
     with (
         patch(
-            "api.services.users.select_tags_by_ids",
+            "api.services.users.select_tags_with_category",
+            AsyncMock(return_value=[tag("football")]),
+        ),
+        patch(
+            "api.services.users.replace_user_tag_preferences", AsyncMock()
+        ) as mock_replace,
+        pytest.raises(DuplicateTagIdsError) as exc,
+    ):
+        await set_tag_preferences(
+            "user-id",
+            [
+                ("football", TagPreference.MUTED),
+                ("football", TagPreference.PRIORITY),
+            ],
+            "db",
+        )
+
+    assert exc.value.duplicate_ids == {"football"}
+    mock_replace.assert_not_awaited()
+
+
+async def test_empty_request_clears_everything():
+    with (
+        patch(
+            "api.services.users.select_tags_with_category",
             AsyncMock(return_value=[]),
         ),
-        patch("api.services.users.update_user_tags", AsyncMock()) as mock_update,
-        pytest.raises(UnknownTagsError) as exc_info,
-    ):
-        await subscribe_to_tags("user-id", ["unknown-1", "unknown-2"], "db-session")
-
-    assert exc_info.value.unknown_ids == {"unknown-1", "unknown-2"}
-    mock_update.assert_not_awaited()
-
-
-async def test_subscribe_to_tags_with_empty_ids_clears_selection():
-    with (
         patch(
-            "api.services.users.select_tags_by_ids",
-            AsyncMock(return_value=[]),
-        ) as mock_select,
+            "api.services.users.replace_user_tag_preferences", AsyncMock()
+        ) as mock_replace,
         patch(
-            "api.services.users.update_user_tags",
-            AsyncMock(return_value=[]),
-        ) as mock_update,
+            "api.services.users.select_user_tag_preferences",
+            AsyncMock(return_value={}),
+        ),
     ):
-        result = await subscribe_to_tags("user-id", [], "db-session")
+        result = await set_tag_preferences("user-id", [], "db")
 
     assert result == []
-    mock_select.assert_awaited_once_with([], "db-session")
-    mock_update.assert_awaited_once_with("user-id", [], "db-session")
+    mock_replace.assert_awaited_once_with("user-id", {}, "db")

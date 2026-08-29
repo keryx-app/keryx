@@ -1,10 +1,8 @@
 """Integration tests for the `/users/me/tags` endpoints (routers/users_me).
 
-These use a real ASGI app instance and a real Postgres instance (see
-tests/integration/conftest.py and tests/integration/api/conftest.py for the
-`authenticated_user` fixture) -- no mocking -- since the behavior under test
-is the request/response wiring, the authentication requirement, and the
-persistence the endpoint triggers.
+Real ASGI app + real Postgres (see tests/integration/api/conftest.py for the
+`authenticated_user` fixture). Every tag resolves to `normal` until the user
+stores a `muted` / `priority` for it.
 """
 
 import httpx
@@ -30,10 +28,6 @@ async def put_tags(payload: dict) -> httpx.Response:
 
 
 async def create_tag(db_session, title="Football", category_name="Sports"):
-    """Reuses `category_name`'s category if one was already registered in
-    this test -- `TagCategory.name` is unique, so a test that creates two
-    tags under the same default category (e.g. "Sports") would otherwise hit
-    `DuplicateTagCategoryNameError` on the second call."""
     category = await select_tag_category_by_name(category_name, db_session)
     if category is None:
         category = await register_tag_category(category_name, db_session)
@@ -41,108 +35,100 @@ async def create_tag(db_session, title="Football", category_name="Sports"):
 
 
 async def test_get_tags_returns_401_when_unauthenticated():
-    response = await get_tags()
-
-    assert response.status_code == 401
+    assert (await get_tags()).status_code == 401
 
 
 async def test_put_tags_returns_401_when_unauthenticated():
-    response = await put_tags({"tag_ids": []})
-
-    assert response.status_code == 401
+    assert (await put_tags({"preferences": []})).status_code == 401
 
 
-async def test_get_tags_returns_empty_list_when_no_selection(
+async def test_get_tags_lists_every_tag_as_normal_by_default(
     authenticated_user, db_session
 ):
-    response = await get_tags()
-
-    assert response.status_code == 200
-    assert response.json() == {"tags": []}
-
-
-async def test_get_tags_returns_selected_tags(authenticated_user, db_session):
     football = await create_tag(db_session)
-    put_response = await put_tags({"tag_ids": [football.id]})
-    assert put_response.status_code == 200
+    ai = await create_tag(db_session, title="AI", category_name="Technology")
 
     response = await get_tags()
 
     assert response.status_code == 200
-    body = response.json()
-    assert [tag["id"] for tag in body["tags"]] == [football.id]
-    assert body["tags"][0]["title"] == "Football"
-    assert body["tags"][0]["category"]["name"] == "Sports"
+    by_id = {t["id"]: t for t in response.json()["tags"]}
+    assert by_id[football.id]["preference"] == "normal"
+    assert by_id[ai.id]["preference"] == "normal"
+    assert by_id[football.id]["category"]["name"] == "Sports"
 
 
-async def test_put_tags_persists_selection_and_returns_200(
-    authenticated_user, db_session
-):
+async def test_put_tags_persists_non_normal_preferences(authenticated_user, db_session):
     football = await create_tag(db_session)
-    basketball = await create_tag(
-        db_session, title="Basketball", category_name="Sports"
+    cricket = await create_tag(db_session, title="Cricket", category_name="Sports")
+
+    response = await put_tags(
+        {
+            "preferences": [
+                {"tag_id": football.id, "preference": "muted"},
+                {"tag_id": cricket.id, "preference": "priority"},
+            ]
+        }
     )
 
-    response = await put_tags({"tag_ids": [football.id, basketball.id]})
-
     assert response.status_code == 200
-    body = response.json()
-    assert {tag["id"] for tag in body["tags"]} == {football.id, basketball.id}
+    by_id = {t["id"]: t["preference"] for t in response.json()["tags"]}
+    assert by_id == {football.id: "muted", cricket.id: "priority"}
 
-    follow_up = await get_tags()
-    assert {tag["id"] for tag in follow_up.json()["tags"]} == {
-        football.id,
-        basketball.id,
-    }
+    follow_up = {t["id"]: t["preference"] for t in (await get_tags()).json()["tags"]}
+    assert follow_up == {football.id: "muted", cricket.id: "priority"}
 
 
-async def test_put_tags_replaces_previous_selection(authenticated_user, db_session):
+async def test_put_tags_is_a_full_replace_and_normal_resets_to_default(
+    authenticated_user, db_session
+):
     football = await create_tag(db_session)
-    basketball = await create_tag(
-        db_session, title="Basketball", category_name="Sports"
+    await put_tags({"preferences": [{"tag_id": football.id, "preference": "muted"}]})
+
+    response = await put_tags(
+        {"preferences": [{"tag_id": football.id, "preference": "normal"}]}
     )
-    first_response = await put_tags({"tag_ids": [football.id]})
-    assert first_response.status_code == 200
-
-    response = await put_tags({"tag_ids": [basketball.id]})
 
     assert response.status_code == 200
-    assert {tag["id"] for tag in response.json()["tags"]} == {basketball.id}
-
-    follow_up = await get_tags()
-    assert {tag["id"] for tag in follow_up.json()["tags"]} == {basketball.id}
+    assert response.json()["tags"][0]["preference"] == "normal"
 
 
-async def test_put_tags_with_empty_list_clears_selection(
+async def test_put_tags_with_unknown_id_returns_400_and_leaves_state(
     authenticated_user, db_session
 ):
     football = await create_tag(db_session)
-    first_response = await put_tags({"tag_ids": [football.id]})
-    assert first_response.status_code == 200
+    await put_tags({"preferences": [{"tag_id": football.id, "preference": "muted"}]})
 
-    response = await put_tags({"tag_ids": []})
-
-    assert response.status_code == 200
-    assert response.json() == {"tags": []}
-
-
-async def test_put_tags_with_invalid_payload_returns_422(authenticated_user):
-    response = await put_tags({"tag_ids": "not-a-list"})
-
-    assert response.status_code == 422
-
-
-async def test_put_tags_with_unknown_id_returns_400_and_leaves_selection(
-    authenticated_user, db_session
-):
-    football = await create_tag(db_session)
-    first_response = await put_tags({"tag_ids": [football.id]})
-    assert first_response.status_code == 200
-
-    response = await put_tags({"tag_ids": ["does-not-exist"]})
+    response = await put_tags(
+        {"preferences": [{"tag_id": "does-not-exist", "preference": "muted"}]}
+    )
 
     assert response.status_code == 400
     assert "does-not-exist" in response.json()["detail"]
+    assert (await get_tags()).json()["tags"][0]["preference"] == "muted"
 
-    follow_up = await get_tags()
-    assert [tag["id"] for tag in follow_up.json()["tags"]] == [football.id]
+
+async def test_put_tags_with_duplicate_id_returns_400(authenticated_user, db_session):
+    football = await create_tag(db_session)
+
+    response = await put_tags(
+        {
+            "preferences": [
+                {"tag_id": football.id, "preference": "muted"},
+                {"tag_id": football.id, "preference": "priority"},
+            ]
+        }
+    )
+
+    assert response.status_code == 400
+
+
+async def test_put_tags_with_invalid_preference_returns_422(
+    authenticated_user, db_session
+):
+    football = await create_tag(db_session)
+
+    response = await put_tags(
+        {"preferences": [{"tag_id": football.id, "preference": "loud"}]}
+    )
+
+    assert response.status_code == 422
