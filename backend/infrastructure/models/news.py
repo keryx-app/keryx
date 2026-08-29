@@ -1,7 +1,17 @@
 import enum
 from uuid import uuid4
 
-from sqlalchemy import Column, DateTime, Enum, ForeignKey, String, Table, func
+from sqlalchemy import (
+    Column,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    String,
+    Table,
+    func,
+    text,
+)
 from sqlalchemy.orm import mapped_column, relationship
 
 from infrastructure.base import Base
@@ -75,13 +85,19 @@ class Entity(Base):
 
     Entities are shared across news entries via the `news_entry_entities`
     association table -- e.g. the entity "NATO" links every entry that
-    mentions it.
+    mentions it. `name` uniqueness is enforced case-insensitively by the
+    `uq_entities_lower_name` functional index (see migration
+    `6152733c8130`), so "Man United" normalised to "Manchester United" can
+    never land beside a lowercase "manchester united" as a separate row.
     """
 
     __tablename__ = "entities"
+    __table_args__ = (
+        Index("uq_entities_lower_name", text("lower(name)"), unique=True),
+    )
 
     id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
-    name = mapped_column(String, nullable=False, unique=True)
+    name = mapped_column(String, nullable=False)
     created_at = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
