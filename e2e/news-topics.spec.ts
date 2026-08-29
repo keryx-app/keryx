@@ -2,18 +2,21 @@ import { randomUUID } from 'node:crypto';
 
 import { test, expect, type Page } from '@playwright/test';
 
-// Every test below mutates persistent per-user state (selected_tags), unlike
-// the rest of the e2e suite. Playwright runs each browser as its own
-// "project" in parallel against the same backend (see `just e2e`, which runs
-// chromium/firefox/webkit together), so if these tests shared the seeded
-// admin fixture the way the read-only specs do, concurrent projects would
-// race each other's tag toggles. Registering one fresh user per project run
-// instead (see beforeAll below) gives each project its own isolated
-// selected_tags -- test.describe.configure({ mode: 'serial' }) still keeps
-// this file's tests ordered *within* a project, which the tests below rely
-// on (each assumes the previous test's cleanup left a clean slate).
+// Every test below mutates persistent per-user state (the rows in
+// selected_tags), unlike the rest of the e2e suite. Playwright runs each
+// browser as its own "project" in parallel against the same backend (see
+// `just e2e`, which runs chromium/firefox/webkit together), so if these tests
+// shared the seeded admin fixture the way the read-only specs do, concurrent
+// projects would race each other's preference changes. Registering one fresh
+// user per project run instead (see beforeAll below) gives each project its
+// own isolated preferences -- test.describe.configure({ mode: 'serial' })
+// still keeps this file's tests ordered *within* a project, which the tests
+// below rely on (each assumes the previous test restored every topic to
+// 'Normal').
 const TEST_PASSWORD = 'super-secret-1';
 let testEmail: string;
+
+type Preference = 'Muted' | 'Normal' | 'Priority';
 
 const register = async (page: Page, email: string) => {
   await page.goto('/auth/signup');
@@ -33,20 +36,19 @@ const login = async (page: Page) => {
   await expect(page).toHaveURL(/\/$/);
 };
 
-// Opens the topics dialog and toggles exactly the given tags (each flips
-// from whatever state it was left in by a previous test), then saves.
-// Every test that calls this is responsible for calling it again at the end
-// to toggle its own tags back off, so the suite leaves this file's test
-// user's selection empty for the next test -- same convention as
-// 'saving persists the change and it survives a reload' below.
-const toggleAndSaveTopics = async (page: Page, tagNames: string[]) => {
+// Opens the topics dialog, sets one topic's preference, saves, and waits for
+// the dialog to close. Every test that moves a topic off 'Normal' is
+// responsible for calling this again to set it back, so this serial file
+// leaves the user at the all-'Normal' default for the next test.
+const setTopicPreference = async (
+  page: Page,
+  topic: string,
+  preference: Preference,
+) => {
   await page.getByRole('button', { name: 'Topics', exact: true }).click();
-  await expect(page.getByRole('switch').first()).toBeVisible();
-
-  for (const name of tagNames) {
-    await page.getByRole('switch', { name }).click();
-  }
-
+  const group = page.getByRole('radiogroup', { name: topic });
+  await expect(group).toBeVisible();
+  await group.getByRole('radio', { name: `${topic}: ${preference}` }).click();
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(
     page.getByRole('heading', { name: 'Your topics' }),
@@ -74,7 +76,7 @@ test.describe('news topics', () => {
     ).toBeVisible();
   });
 
-  test('opens a dialog listing every topic grouped by category, none selected by default', async ({
+  test('lists topics grouped by category, each defaulting to Normal', async ({
     page,
   }) => {
     await page.getByRole('button', { name: 'Topics', exact: true }).click();
@@ -83,117 +85,94 @@ test.describe('news topics', () => {
       page.getByRole('heading', { name: 'Your topics' }),
     ).toBeVisible();
 
-    // Seeded categories, see backend/scripts/data/tags.json. Asserted by
-    // name rather than count so this documents the grouping without
-    // depending on exactly which/how many tags exist per category.
+    // Seeded categories, see backend/scripts/data/tags.json.
     await expect(page.getByRole('heading', { name: 'Sports' })).toBeVisible();
     await expect(
       page.getByRole('heading', { name: 'Technology' }),
     ).toBeVisible();
 
-    // This file's freshly registered test user (see beforeAll above) starts
-    // with no tag selections, so every switch starts unchecked.
-    const switches = page.getByRole('switch');
-    // The list populates asynchronously after the dialog opens; count()
-    // doesn't wait/retry like expect() does, so wait for it to render first.
-    await expect(switches.first()).toBeVisible();
-    const total = await switches.count();
-    expect(total).toBeGreaterThan(0);
-
+    const football = page.getByRole('radiogroup', { name: 'Football' });
+    await expect(football).toBeVisible();
     await expect(
-      page.getByText(
-        'Toggle a topic to add or remove it from your interests. 0 selected.',
-      ),
-    ).toBeVisible();
-    await expect(switches.first()).not.toBeChecked();
-    await expect(switches.last()).not.toBeChecked();
+      football.getByRole('radio', { name: 'Football: Normal' }),
+    ).toBeChecked();
+    await expect(
+      football.getByRole('radio', { name: 'Football: Muted' }),
+    ).not.toBeChecked();
   });
 
-  test('toggling a topic updates the selected count without saving', async ({
+  test('by default (nothing muted) the feed shows news from every topic', async ({
+    page,
+  }) => {
+    const items = page.getByRole('listitem');
+    await expect(items).toHaveCount(10);
+
+    // The newest entry of every seeded topic is ~1h old (see
+    // backend/scripts/seed_news.py), so all of them sit on page 1.
+    await expect(page.getByText('Football update 1')).toBeVisible();
+    await expect(page.getByText('Cricket update 1')).toBeVisible();
+    await expect(page.getByText('AI update 1')).toBeVisible();
+  });
+
+  test('a preference change is not applied until Save is clicked', async ({
     page,
   }) => {
     await page.getByRole('button', { name: 'Topics', exact: true }).click();
-
-    const switches = page.getByRole('switch');
-    await expect(switches.first()).toBeVisible();
-    const target = switches.first();
-    const targetName = await target.getAttribute('aria-label');
-
-    await target.click();
-
-    await expect(target).toBeChecked();
+    const football = page.getByRole('radiogroup', { name: 'Football' });
+    await football.getByRole('radio', { name: 'Football: Muted' }).click();
     await expect(
-      page.getByText(
-        'Toggle a topic to add or remove it from your interests. 1 selected.',
-      ),
-    ).toBeVisible();
+      football.getByRole('radio', { name: 'Football: Muted' }),
+    ).toBeChecked();
 
-    // Closing without saving must not persist the change.
     await page.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('button', { name: 'Topics', exact: true }).click();
 
     await expect(
-      page.getByRole('switch', { name: targetName! }),
-    ).not.toBeChecked();
+      page
+        .getByRole('radiogroup', { name: 'Football' })
+        .getByRole('radio', { name: 'Football: Normal' }),
+    ).toBeChecked();
+    await page.getByRole('button', { name: 'Close' }).click();
   });
 
-  test('saving persists the change and it survives a reload', async ({
+  test('muting a topic hides its entries and the choice survives a reload', async ({
     page,
   }) => {
+    await setTopicPreference(page, 'Football', 'Muted');
+
+    await expect(page.getByText('Football update 1')).not.toBeVisible();
+    await expect(page.getByText('Cricket update 1')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByText('Cricket update 1')).toBeVisible();
+    await expect(page.getByText('Football update 1')).not.toBeVisible();
+
     await page.getByRole('button', { name: 'Topics', exact: true }).click();
-
-    const switches = page.getByRole('switch');
-    await expect(switches.first()).toBeVisible();
-    const target = switches.first();
-    const targetName = await target.getAttribute('aria-label');
-
-    await target.click();
-    await page.getByRole('button', { name: 'Save' }).click();
-
     await expect(
-      page.getByRole('heading', { name: 'Your topics' }),
-    ).not.toBeVisible();
+      page
+        .getByRole('radiogroup', { name: 'Football' })
+        .getByRole('radio', { name: 'Football: Muted' }),
+    ).toBeChecked();
+    await page.getByRole('button', { name: 'Close' }).click();
+
+    await setTopicPreference(page, 'Football', 'Normal'); // restore default
+  });
+
+  test('setting a topic to Priority persists across a reload', async ({
+    page,
+  }) => {
+    await setTopicPreference(page, 'Cricket', 'Priority');
 
     await page.reload();
     await page.getByRole('button', { name: 'Topics', exact: true }).click();
-
     await expect(
-      page.getByText(
-        'Toggle a topic to add or remove it from your interests. 1 selected.',
-      ),
-    ).toBeVisible();
-    await expect(page.getByRole('switch', { name: targetName! })).toBeChecked();
+      page
+        .getByRole('radiogroup', { name: 'Cricket' })
+        .getByRole('radio', { name: 'Cricket: Priority' }),
+    ).toBeChecked();
+    await page.getByRole('button', { name: 'Close' }).click();
 
-    // Restore the empty selection this test started with.
-    await page.getByRole('switch', { name: targetName! }).click();
-    await page.getByRole('button', { name: 'Save' }).click();
-    await expect(
-      page.getByRole('heading', { name: 'Your topics' }),
-    ).not.toBeVisible();
-  });
-
-  // The following tests exercise the seeded news fixtures (see
-  // backend/scripts/seed_news.py): 25 entries tagged Football and 4 tagged
-  // Cricket. Football's count is deliberately above the frontend's page
-  // size (10, see frontend/src/features/news/hooks/useUserNews.ts) so
-  // selecting it alone spans multiple pages; Cricket's is deliberately below
-  // it and disjoint from Football so switching between the two produces a
-  // visibly different list.
-
-  test('renders the seeded news for a selected topic', async ({ page }) => {
-    await toggleAndSaveTopics(page, ['Football']);
-
-    const items = page.getByRole('listitem');
-    await expect(items).toHaveCount(10);
-
-    const firstItem = items.first();
-    await expect(firstItem.getByText('Football update 1')).toBeVisible();
-    await expect(
-      firstItem.getByText('Football', { exact: true }),
-    ).toBeVisible();
-    await expect(firstItem.getByText('ESPN Football News')).toBeVisible();
-
-    await toggleAndSaveTopics(page, ['Football']); // restore empty selection
+    await setTopicPreference(page, 'Cricket', 'Normal'); // restore default
   });
 
   test('loads further pages as the user scrolls (infinite scroll)', async ({
@@ -201,11 +180,9 @@ test.describe('news topics', () => {
   }) => {
     // A small viewport keeps the 10 initially-loaded items taller than the
     // window, so the bottom sentinel starts off-screen and only enters view
-    // -- triggering the next page -- once the test explicitly scrolls, the
-    // same way a real user would.
+    // once the test explicitly scrolls, the same way a real user would.
+    // (beforeEach already navigated to /news.)
     await page.setViewportSize({ width: 400, height: 500 });
-
-    await toggleAndSaveTopics(page, ['Football']);
 
     const items = page.getByRole('listitem');
     await expect(items).toHaveCount(10);
@@ -214,30 +191,6 @@ test.describe('news topics', () => {
     await expect(items).toHaveCount(20);
 
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await expect(items).toHaveCount(25); // all 25 seeded Football entries
-
-    // Every seeded Football entry loaded, in newest-first order.
-    await expect(page.getByText('Football update 25')).toBeVisible();
-
-    await toggleAndSaveTopics(page, ['Football']); // restore empty selection
-  });
-
-  test('changing the selected topics changes the news shown', async ({
-    page,
-  }) => {
-    await toggleAndSaveTopics(page, ['Football']);
-
-    const items = page.getByRole('listitem');
-    await expect(items).toHaveCount(10);
-    await expect(page.getByText('Cricket update 1')).not.toBeVisible();
-
-    // Swap the selection: Football off, Cricket on.
-    await toggleAndSaveTopics(page, ['Football', 'Cricket']);
-
-    await expect(items).toHaveCount(4); // all 4 seeded Cricket entries
-    await expect(page.getByText('Cricket update 1')).toBeVisible();
-    await expect(page.getByText('Football update 1')).not.toBeVisible();
-
-    await toggleAndSaveTopics(page, ['Cricket']); // restore empty selection
+    await expect(items).toHaveCount(30);
   });
 });
