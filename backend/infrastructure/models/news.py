@@ -33,6 +33,16 @@ news_entry_tags = Table(
 )
 
 
+news_entry_entities = Table(
+    "news_entry_entities",
+    Base.metadata,
+    Column(
+        "news_entry_id", String(36), ForeignKey("news_entries.id"), primary_key=True
+    ),
+    Column("entity_id", String(36), ForeignKey("entities.id"), primary_key=True),
+)
+
+
 class TagCategory(Base):
     """Model representing the category a tag belongs to (e.g. "sports")."""
 
@@ -57,6 +67,27 @@ class Tag(Base):
     # relationship to the news entries labeled with this tag
     news_entries = relationship(
         "NewsEntryModel", secondary=news_entry_tags, back_populates="tags"
+    )
+
+
+class Entity(Base):
+    """Model representing a keyword (entity) extracted from news entries.
+
+    Entities are shared across news entries via the `news_entry_entities`
+    association table -- e.g. the entity "NATO" links every entry that
+    mentions it.
+    """
+
+    __tablename__ = "entities"
+
+    id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    name = mapped_column(String, nullable=False, unique=True)
+    created_at = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    # relationship to the news entries this entity was extracted from
+    news_entries = relationship(
+        "NewsEntryModel", secondary=news_entry_entities, back_populates="entities"
     )
 
 
@@ -99,6 +130,10 @@ class NewsEntryModel(Base):
     news_source = relationship("NewsSource", back_populates="news_entries")
     # relationship to the tags used to label this entry
     tags = relationship("Tag", secondary=news_entry_tags, back_populates="news_entries")
+    # relationship to the entities (keywords) extracted from this entry
+    entities = relationship(
+        "Entity", secondary=news_entry_entities, back_populates="news_entries"
+    )
     # outcome of the most recent LLM classification attempt
     classification_status = mapped_column(
         Enum(
