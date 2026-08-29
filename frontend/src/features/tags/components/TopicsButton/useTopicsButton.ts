@@ -1,26 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import type {
+  ApiRoutersUsersMeSchemasTagOut,
+  TagPreference,
+} from '@/api/openapi'
 import { usersApi } from '@/features/user/api/usersApi'
 import { QueryKeys } from '@/lib/query-keys'
 
-import { tagsApi } from '../../api/tagsApi'
-
 export const useTopicsButton = () => {
   const [open, setOpenState] = useState(false)
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [pending, setPending] = useState<Map<string, TagPreference>>(new Map())
   const queryClient = useQueryClient()
 
-  const { data: tagsData, isLoading: isTagsLoading } = useQuery({
-    queryKey: [QueryKeys.Tags],
-    queryFn: async () => {
-      const response = await tagsApi.listTags()
-      return response.data
-    },
-    enabled: open,
-  })
-
-  const { data: userTagsData, isLoading: isUserTagsLoading } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: [QueryKeys.UserTags],
     queryFn: async () => {
       const response = await usersApi.listMyTags()
@@ -29,35 +22,47 @@ export const useTopicsButton = () => {
     enabled: open,
   })
 
+  const syncFromServer = (tags: ApiRoutersUsersMeSchemasTagOut[]) => {
+    setPending(new Map(tags.map((tag) => [tag.id, tag.preference])))
+  }
+
   useEffect(() => {
-    if (userTagsData) {
-      setSelectedIds(new Set(userTagsData.tags.map((tag) => tag.id)))
+    if (data) {
+      syncFromServer(data.tags)
     }
-  }, [userTagsData])
+  }, [data])
 
   const setOpen = (nextOpen: boolean) => {
-    if (nextOpen && userTagsData) {
-      setSelectedIds(new Set(userTagsData.tags.map((tag) => tag.id)))
+    if (nextOpen && data) {
+      syncFromServer(data.tags)
     }
     setOpenState(nextOpen)
   }
 
-  const toggleTag = (id: string) => {
-    setSelectedIds((current) => {
-      const next = new Set(current)
-      if (next.has(id)) {
-        next.delete(id)
-      } else {
-        next.add(id)
-      }
+  const setPreference = (id: string, preference: TagPreference) => {
+    setPending((current) => {
+      const next = new Map(current)
+      next.set(id, preference)
       return next
     })
   }
 
+  const tags = useMemo(
+    () =>
+      (data?.tags ?? []).map((tag) => ({
+        ...tag,
+        preference: pending.get(tag.id) ?? tag.preference,
+      })),
+    [data, pending],
+  )
+
   const { mutate: save, isPending: isSaving } = useMutation({
     mutationFn: async () => {
       await usersApi.updateMyTags({
-        tag_ids: Array.from(selectedIds),
+        preferences: Array.from(pending, ([tag_id, preference]) => ({
+          tag_id,
+          preference,
+        })),
       })
     },
     onSuccess: () => {
@@ -67,14 +72,5 @@ export const useTopicsButton = () => {
     },
   })
 
-  return {
-    open,
-    setOpen,
-    tags: tagsData?.tags ?? [],
-    isLoading: isTagsLoading || isUserTagsLoading,
-    selectedIds,
-    toggleTag,
-    save,
-    isSaving,
-  }
+  return { open, setOpen, tags, isLoading, setPreference, save, isSaving }
 }
