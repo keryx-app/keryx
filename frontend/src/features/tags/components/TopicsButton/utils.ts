@@ -1,12 +1,12 @@
-import type { ApiRoutersTagsSchemasTagOut, TagCategoryOut } from '@/api/openapi'
+import type { ApiRoutersUsersMeSchemasTagOut } from '@/api/openapi'
 
 export interface TagGroup {
-  category: TagCategoryOut
-  tags: ApiRoutersTagsSchemasTagOut[]
+  category: ApiRoutersUsersMeSchemasTagOut['category']
+  tags: ApiRoutersUsersMeSchemasTagOut[]
 }
 
 export const groupTagsByCategory = (
-  tags: ApiRoutersTagsSchemasTagOut[],
+  tags: ApiRoutersUsersMeSchemasTagOut[],
 ): TagGroup[] => {
   const groups = new Map<string, TagGroup>()
 

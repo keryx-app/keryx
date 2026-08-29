@@ -3,22 +3,25 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { TagPreference } from '@/api/openapi'
 import { usersApi } from '@/features/user/api/usersApi'
 import { QueryKeys } from '@/lib/query-keys'
 
-import { tagsApi } from '../../api/tagsApi'
 import { useTopicsButton } from './useTopicsButton'
 
-vi.mock('../../api/tagsApi', () => ({
-  tagsApi: { listTags: vi.fn() },
-}))
 vi.mock('@/features/user/api/usersApi', () => ({
   usersApi: { listMyTags: vi.fn(), updateMyTags: vi.fn() },
 }))
 
-const listTagsMock = vi.mocked(tagsApi.listTags)
 const listMyTagsMock = vi.mocked(usersApi.listMyTags)
 const updateMyTagsMock = vi.mocked(usersApi.updateMyTags)
+
+const tag = (id: string, preference: TagPreference = 'normal') => ({
+  id,
+  title: id,
+  category: { id: 'c1', name: 'Sports' },
+  preference,
+})
 
 const createWrapper = () => {
   const queryClient = new QueryClient({
@@ -32,51 +35,63 @@ const createWrapper = () => {
 
 describe('useTopicsButton', () => {
   beforeEach(() => {
-    listTagsMock.mockReset()
     listMyTagsMock.mockReset()
     updateMyTagsMock.mockReset()
-    // @ts-expect-error only the fields the hook reads are relevant here
-    listTagsMock.mockResolvedValue({ data: { tags: [] } })
-    // @ts-expect-error only the fields the hook reads are relevant here
-    listMyTagsMock.mockResolvedValue({ data: { tags: [] } })
-    // @ts-expect-error only the fields the hook reads are relevant here
+    // @ts-expect-error only the fields the hook reads matter here
+    listMyTagsMock.mockResolvedValue({
+      data: { tags: [tag('football', 'muted')] },
+    })
+    // @ts-expect-error only the fields the hook reads matter here
     updateMyTagsMock.mockResolvedValue({ data: { tags: [] } })
   })
 
-  it('invalidates the news query once the save mutation succeeds', async () => {
-    const { wrapper, queryClient } = createWrapper()
-    queryClient.setQueryData([QueryKeys.News], {
-      items: [],
-      pagination: { total: 0, limit: 20, offset: 0 },
-    })
-
+  it('exposes each tag with its server preference once open', async () => {
+    const { wrapper } = createWrapper()
     const { result } = renderHook(() => useTopicsButton(), { wrapper })
 
-    act(() => {
-      result.current.save()
-    })
+    act(() => result.current.setOpen(true))
 
     await waitFor(() =>
-      expect(queryClient.getQueryState([QueryKeys.News])?.isInvalidated).toBe(
-        true,
-      ),
+      expect(result.current.tags).toEqual([
+        expect.objectContaining({ id: 'football', preference: 'muted' }),
+      ]),
     )
   })
 
-  it('still invalidates the user tags query once the save mutation succeeds', async () => {
-    const { wrapper, queryClient } = createWrapper()
-    queryClient.setQueryData([QueryKeys.UserTags], { tags: [] })
-
+  it('setPreference updates the pending preference without calling the API', async () => {
+    const { wrapper } = createWrapper()
     const { result } = renderHook(() => useTopicsButton(), { wrapper })
+    act(() => result.current.setOpen(true))
+    await waitFor(() => expect(result.current.tags).toHaveLength(1))
 
-    act(() => {
-      result.current.save()
-    })
+    act(() => result.current.setPreference('football', 'priority'))
+
+    expect(result.current.tags[0].preference).toBe('priority')
+    expect(updateMyTagsMock).not.toHaveBeenCalled()
+  })
+
+  it('save sends the full preference list and invalidates news + user tags', async () => {
+    const { wrapper, queryClient } = createWrapper()
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+    const { result } = renderHook(() => useTopicsButton(), { wrapper })
+    act(() => result.current.setOpen(true))
+    await waitFor(() => expect(result.current.tags).toHaveLength(1))
+    act(() => result.current.setPreference('football', 'priority'))
+
+    act(() => result.current.save())
 
     await waitFor(() =>
-      expect(
-        queryClient.getQueryState([QueryKeys.UserTags])?.isInvalidated,
-      ).toBe(true),
+      expect(updateMyTagsMock).toHaveBeenCalledWith({
+        preferences: [{ tag_id: 'football', preference: 'priority' }],
+      }),
     )
+    await waitFor(() => {
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: [QueryKeys.News],
+      })
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: [QueryKeys.UserTags],
+      })
+    })
   })
 })

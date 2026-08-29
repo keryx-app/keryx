@@ -1,5 +1,6 @@
 import { Tags } from 'lucide-react'
 
+import type { TagPreference } from '@/api/openapi'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -10,22 +11,20 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
-import { Switch } from '@/components/ui/switch'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 
 import { useTopicsButton } from './useTopicsButton'
 import { groupTagsByCategory } from './utils'
 
+const PREFERENCE_OPTIONS: { value: TagPreference; label: string }[] = [
+  { value: 'muted', label: 'Muted' },
+  { value: 'normal', label: 'Normal' },
+  { value: 'priority', label: 'Priority' },
+]
+
 export const TopicsButton = () => {
-  const {
-    open,
-    setOpen,
-    tags,
-    isLoading,
-    selectedIds,
-    toggleTag,
-    save,
-    isSaving,
-  } = useTopicsButton()
+  const { open, setOpen, tags, isLoading, setPreference, save, isSaving } =
+    useTopicsButton()
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -37,8 +36,8 @@ export const TopicsButton = () => {
         <DialogHeader>
           <DialogTitle>Your topics</DialogTitle>
           <DialogDescription>
-            Toggle a topic to add or remove it from your interests.{' '}
-            {selectedIds.size} selected.
+            Choose how each topic appears in your feed — muted topics are
+            hidden, priority topics are highlighted.
           </DialogDescription>
         </DialogHeader>
 
@@ -58,11 +57,23 @@ export const TopicsButton = () => {
                       className="flex items-center justify-between gap-4"
                     >
                       <span className="text-sm font-medium">{tag.title}</span>
-                      <Switch
+                      <RadioGroup
                         aria-label={tag.title}
-                        checked={selectedIds.has(tag.id)}
-                        onCheckedChange={() => toggleTag(tag.id)}
-                      />
+                        value={tag.preference}
+                        onValueChange={(value) =>
+                          setPreference(tag.id, value as TagPreference)
+                        }
+                      >
+                        {PREFERENCE_OPTIONS.map((option) => (
+                          <RadioGroupItem
+                            key={option.value}
+                            value={option.value}
+                            aria-label={`${tag.title}: ${option.label}`}
+                          >
+                            {option.label}
+                          </RadioGroupItem>
+                        ))}
+                      </RadioGroup>
                     </li>
                   ))}
                 </ul>
