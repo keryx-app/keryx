@@ -10,17 +10,17 @@ from api.crud.news import (
     NewsEntryItem,
     NewsSourceItem,
     NewsSourceWithStatsItem,
-    count_news_entries_by_tag_ids,
+    count_news_entries_excluding_tags,
     count_news_entries_filtered,
     insert_news_entries,
     insert_news_source,
-    select_news_entries_by_tag_ids,
+    select_news_entries_excluding_tags,
     select_news_entries_filtered,
     select_news_entry_ids_by_external_ids,
     select_news_source_stats,
     select_news_sources,
 )
-from api.crud.users import select_user_tags
+from api.crud.users import select_muted_tag_ids
 from api.inngest.client import get_inngest_client
 from api.readers.rss_reader import RssNewsReader
 from infrastructure.models.news import FeedType
@@ -79,11 +79,10 @@ async def register_news_source(
 async def list_news_for_user(
     user_id: uuid.UUID, limit: int, offset: int, db: AsyncSession
 ) -> tuple[list[NewsEntryItem], int]:
-    selected_tags = await select_user_tags(user_id, db)
-    tag_ids = [tag.id for tag in selected_tags]
+    muted_tag_ids = await select_muted_tag_ids(user_id, db)
 
-    total = await count_news_entries_by_tag_ids(tag_ids, db)
-    items = await select_news_entries_by_tag_ids(tag_ids, limit, offset, db)
+    total = await count_news_entries_excluding_tags(muted_tag_ids, db)
+    items = await select_news_entries_excluding_tags(muted_tag_ids, limit, offset, db)
 
     return items, total
 
