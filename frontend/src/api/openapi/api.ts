@@ -93,8 +93,15 @@ export interface ApiRoutersTagsSchemasTagOut {
 export interface ApiRoutersTagsSchemasTagsOut {
   tags: Array<ApiRoutersTagsSchemasTagOut>
 }
+export interface ApiRoutersUsersMeSchemasTagOut {
+  id: string
+  title: string
+  category: TagCategoryOut
+  preference: TagPreference
+}
+
 export interface ApiRoutersUsersMeSchemasTagsOut {
-  tags: Array<ApiRoutersTagsSchemasTagOut>
+  tags: Array<ApiRoutersUsersMeSchemasTagOut>
 }
 export interface BodyForgotPassword {
   email: string
@@ -219,12 +226,29 @@ export interface TagDistributionEntryOut {
   count: number
   tag_percentage: number
 }
-export interface TagIdsIn {
-  tag_ids: Array<string>
-}
 export interface TagIn {
   title: string
   category_id: string
+}
+/**
+ * How a user wants a tag\'s news to appear in their feed.  `normal` is the default and is represented by the *absence* of a `selected_tags` row -- only `muted` and `priority` are ever persisted (see api.crud.users.replace_user_tag_preferences).
+ */
+
+export const TagPreference = {
+  Muted: 'muted',
+  Normal: 'normal',
+  Priority: 'priority',
+} as const
+
+export type TagPreference = (typeof TagPreference)[keyof typeof TagPreference]
+
+export interface TagPreferenceIn {
+  tag_id: string
+  preference: TagPreference
+}
+
+export interface TagPreferencesIn {
+  preferences: Array<TagPreferenceIn>
 }
 export interface TaggingHealthOut {
   start_date: string
@@ -4097,7 +4121,7 @@ export const UsersApiAxiosParamCreator = function (
     },
     /**
      *
-     * @summary Get Selected Tags
+     * @summary List My Tags
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
@@ -4193,17 +4217,17 @@ export const UsersApiAxiosParamCreator = function (
     },
     /**
      *
-     * @summary Update Selected Tags
-     * @param {TagIdsIn} tagIdsIn
+     * @summary Update My Tags
+     * @param {TagPreferencesIn} tagPreferencesIn
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     updateMyTags: async (
-      tagIdsIn: TagIdsIn,
+      tagPreferencesIn: TagPreferencesIn,
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
-      // verify required parameter 'tagIdsIn' is not null or undefined
-      assertParamExists('updateMyTags', 'tagIdsIn', tagIdsIn)
+      // verify required parameter 'tagPreferencesIn' is not null or undefined
+      assertParamExists('updateMyTags', 'tagPreferencesIn', tagPreferencesIn)
       const localVarPath = `/users/me/tags`
       // use dummy base URL string because the URL constructor only accepts absolute URLs.
       const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
@@ -4234,7 +4258,7 @@ export const UsersApiAxiosParamCreator = function (
         ...options.headers,
       }
       localVarRequestOptions.data = serializeDataIfNeeded(
-        tagIdsIn,
+        tagPreferencesIn,
         localVarRequestOptions,
         configuration,
       )
@@ -4400,7 +4424,7 @@ export const UsersApiFp = function (configuration?: Configuration) {
     },
     /**
      *
-     * @summary Get Selected Tags
+     * @summary List My Tags
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
@@ -4457,13 +4481,13 @@ export const UsersApiFp = function (configuration?: Configuration) {
     },
     /**
      *
-     * @summary Update Selected Tags
-     * @param {TagIdsIn} tagIdsIn
+     * @summary Update My Tags
+     * @param {TagPreferencesIn} tagPreferencesIn
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     async updateMyTags(
-      tagIdsIn: TagIdsIn,
+      tagPreferencesIn: TagPreferencesIn,
       options?: RawAxiosRequestConfig,
     ): Promise<
       (
@@ -4472,7 +4496,7 @@ export const UsersApiFp = function (configuration?: Configuration) {
       ) => AxiosPromise<ApiRoutersUsersMeSchemasTagsOut>
     > {
       const localVarAxiosArgs = await localVarAxiosParamCreator.updateMyTags(
-        tagIdsIn,
+        tagPreferencesIn,
         options,
       )
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
@@ -4577,7 +4601,7 @@ export const UsersApiFactory = function (
     },
     /**
      *
-     * @summary Get Selected Tags
+     * @summary List My Tags
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
@@ -4605,17 +4629,17 @@ export const UsersApiFactory = function (
     },
     /**
      *
-     * @summary Update Selected Tags
-     * @param {TagIdsIn} tagIdsIn
+     * @summary Update My Tags
+     * @param {TagPreferencesIn} tagPreferencesIn
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     updateMyTags(
-      tagIdsIn: TagIdsIn,
+      tagPreferencesIn: TagPreferencesIn,
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<ApiRoutersUsersMeSchemasTagsOut> {
       return localVarFp
-        .updateMyTags(tagIdsIn, options)
+        .updateMyTags(tagPreferencesIn, options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -4682,7 +4706,7 @@ export class UsersApi extends BaseAPI {
 
   /**
    *
-   * @summary Get Selected Tags
+   * @summary List My Tags
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
@@ -4710,14 +4734,17 @@ export class UsersApi extends BaseAPI {
 
   /**
    *
-   * @summary Update Selected Tags
-   * @param {TagIdsIn} tagIdsIn
+   * @summary Update My Tags
+   * @param {TagPreferencesIn} tagPreferencesIn
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public updateMyTags(tagIdsIn: TagIdsIn, options?: RawAxiosRequestConfig) {
+  public updateMyTags(
+    tagPreferencesIn: TagPreferencesIn,
+    options?: RawAxiosRequestConfig,
+  ) {
     return UsersApiFp(this.configuration)
-      .updateMyTags(tagIdsIn, options)
+      .updateMyTags(tagPreferencesIn, options)
       .then((request) => request(this.axios, this.basePath))
   }
 
