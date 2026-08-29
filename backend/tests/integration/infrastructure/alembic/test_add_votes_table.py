@@ -13,6 +13,8 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import delete, select, text
 from sqlalchemy.exc import IntegrityError
 
@@ -140,3 +142,76 @@ async def test_deleting_the_news_entry_cascades_to_its_votes(db_session, user_id
         select(Vote).where(Vote.news_entry_id == entry_id)
     )
     assert remaining.first() is None
+
+
+def _alembic_config() -> Config:
+    """Builds the Alembic config without loading alembic.ini as a file -- see
+    the identical helper in test_add_classification_status_to_news_entries.py
+    for why (avoids fileConfig() disabling unrelated loggers). Assumes the
+    test process's cwd is `backend/`, true for every way this repo runs
+    pytest."""
+    config = Config()
+    config.set_main_option("script_location", "infrastructure/alembic")
+    return config
+
+
+async def _regclass(db_session, name: str):
+    result = await db_session.execute(text("SELECT to_regclass(:name)"), {"name": name})
+    return result.scalar()
+
+
+async def _votetype_exists(db_session) -> bool:
+    result = await db_session.execute(
+        text("SELECT 1 FROM pg_type WHERE typname = 'votetype'")
+    )
+    return result.scalar() is not None
+
+
+async def test_migration_drops_and_recreates_votes_table_and_enum(db_session, user_id):
+    """Downgrading past this migration removes the `votes` table and the
+    `votetype` enum type; upgrading back re-adds both so votes insert again.
+
+    NOTE: if this test fails between the downgrade and the final upgrade in
+    the `finally` block, the test DB is left without the `votes` table,
+    which breaks every later test (the `db_session` fixture's
+    `delete(Vote)`) until `alembic upgrade head` is re-run.
+    """
+    entry_id = await _make_news_entry_id(db_session, "vote-migration-1")
+    db_session.add(
+        Vote(user_id=user_id, news_entry_id=entry_id, vote_type=VoteType.UPVOTE)
+    )
+    await db_session.commit()
+
+    config = _alembic_config()
+    command.downgrade(config, _DOWN_REVISION)
+    try:
+        await db_session.rollback()  # drop stale snapshot before re-querying
+        assert await _regclass(db_session, "votes") is None
+        assert await _votetype_exists(db_session) is False
+
+        command.upgrade(config, "head")
+        await db_session.rollback()
+        assert await _regclass(db_session, "votes") is not None
+        assert await _votetype_exists(db_session) is True
+
+        # The recreated table accepts a fresh vote.
+        await db_session.execute(
+            text(
+                "INSERT INTO votes (id, user_id, news_entry_id, vote_type) "
+                "VALUES (:id, :user, :entry, 'downvote')"
+            ),
+            {
+                "id": str(uuid.uuid4()),
+                "user": user_id,
+                "entry": entry_id,
+            },
+        )
+        await db_session.commit()
+        stored = await db_session.execute(
+            text("SELECT vote_type FROM votes WHERE news_entry_id = :entry"),
+            {"entry": entry_id},
+        )
+        assert stored.scalar_one() == "downvote"
+    finally:
+        await db_session.rollback()
+        command.upgrade(config, "head")
