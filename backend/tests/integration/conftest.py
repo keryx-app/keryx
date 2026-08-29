@@ -64,10 +64,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.database import SessionLocal
 from infrastructure.models.news import (
+    Entity,
     NewsEntryModel,
     NewsSource,
     Tag,
     TagCategory,
+    news_entry_entities,
     news_entry_tags,
 )
 from infrastructure.models.user import selected_tags
@@ -93,18 +95,21 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 async def db_session() -> AsyncSession:
     """A real AsyncSession bound to the live test Postgres instance.
 
-    Clears `news_entry_tags`, `news_entries`, `selected_tags`, `tags`,
-    `news_sources`, and `tag_categories` before and after the test so tests
-    never see rows left over from a previous run and never leave rows behind
-    for the next one. `news_entry_tags` is cleared first since it has foreign
-    keys to both `news_entries` and `tags`; `tags` is cleared before
-    `tag_categories` since it has a foreign key to it.
+    Clears `news_entry_tags`, `news_entry_entities`, `news_entries`,
+    `selected_tags`, `tags`, `entities`, `news_sources`, and `tag_categories`
+    before and after the test so tests never see rows left over from a
+    previous run and never leave rows behind for the next one.
+    `news_entry_tags` and `news_entry_entities` are cleared first since they
+    have foreign keys to `news_entries`/`tags`/`entities`; `tags` is cleared
+    before `tag_categories` since it has a foreign key to it.
     """
     async with SessionLocal() as session:
         await session.execute(delete(news_entry_tags))
+        await session.execute(delete(news_entry_entities))
         await session.execute(delete(NewsEntryModel))
         await session.execute(delete(selected_tags))
         await session.execute(delete(Tag))
+        await session.execute(delete(Entity))
         await session.execute(delete(NewsSource))
         await session.execute(delete(TagCategory))
         await session.commit()
@@ -113,9 +118,11 @@ async def db_session() -> AsyncSession:
         finally:
             await session.rollback()
             await session.execute(delete(news_entry_tags))
+            await session.execute(delete(news_entry_entities))
             await session.execute(delete(NewsEntryModel))
             await session.execute(delete(selected_tags))
             await session.execute(delete(Tag))
+            await session.execute(delete(Entity))
             await session.execute(delete(NewsSource))
             await session.execute(delete(TagCategory))
             await session.commit()
