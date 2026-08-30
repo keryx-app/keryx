@@ -193,6 +193,22 @@ async def select_news_entries_by_ids(
     return [NewsEntryItem.model_validate(row[0]) for row in result.fetchall()]
 
 
+async def news_entry_exists(news_entry_id: str, db: AsyncSession) -> bool:
+    """Whether a `news_entries` row with this id exists.
+
+    Used by `api.services.votes.cast_vote` to return a clean 404 instead of
+    letting the `votes.news_entry_id` foreign key raise an IntegrityError on
+    an unknown id.
+    """
+    stmt = (
+        select(func.count())
+        .select_from(NewsEntryModel)
+        .where(NewsEntryModel.id == news_entry_id)
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one() > 0
+
+
 async def select_news_entry_ids_by_external_ids(
     external_ids: list[str], db: AsyncSession
 ) -> list[str]:
