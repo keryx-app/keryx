@@ -83,7 +83,9 @@ async def list_news_for_user(
     muted_tag_ids = await select_muted_tag_ids(user_id, db)
 
     total = await count_news_entries_excluding_tags(muted_tag_ids, db)
-    items = await select_news_entries_excluding_tags(muted_tag_ids, limit, offset, db)
+    items = await select_news_entries_excluding_tags(
+        muted_tag_ids, user_id, limit, offset, db
+    )
 
     votes = await select_votes_for_entries(user_id, [item.id for item in items], db)
     for item in items:

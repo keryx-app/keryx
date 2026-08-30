@@ -14,6 +14,8 @@ user has explicitly stored a `muted` / `priority` for it, so the feed shows
 has muted.
 """
 
+from datetime import UTC, datetime, timedelta
+
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -229,24 +231,69 @@ async def test_get_news_returns_empty_page_when_every_matching_tag_is_muted(
     assert body["pagination"]["total"] == 0
 
 
-async def test_get_news_priority_tag_behaves_like_normal_for_now(
+async def test_get_news_orders_priority_tagged_entries_before_normal(
     authenticated_user,
     reuters_source,
     create_news_entry,
     tag_news_entry,
     set_priority,
     football_tag,
+    ai_tag,
 ):
-    """`priority` is stored but does not (yet) change ordering or inclusion."""
+    """A `priority` tag now outranks `normal` in the personalized score.
+    Both entries share the same (default) `pub_date`, so recency ties and
+    `tag_weight` alone decides the order."""
     await create_news_entry(reuters_source.id, "ext-football")
+    await create_news_entry(reuters_source.id, "ext-ai")
     await tag_news_entry("ext-football", football_tag.id)
+    await tag_news_entry("ext-ai", ai_tag.id)
     await set_priority([football_tag.id])
 
     response = await get_news()
 
     assert response.status_code == 200
     body = response.json()
-    assert [item["external_id"] for item in body["items"]] == ["ext-football"]
+    assert [item["external_id"] for item in body["items"]] == [
+        "ext-football",
+        "ext-ai",
+    ]
+
+
+async def test_get_news_orders_by_personalized_score_over_pure_recency(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    set_priority,
+    football_tag,
+    ai_tag,
+):
+    """A less-recent article whose tag the user has prioritised outranks a
+    fresher article they have no signal on -- proves the feed sorts by the
+    personalized score end-to-end, not by `date` alone."""
+    now = datetime.now(UTC)
+    await create_news_entry(
+        reuters_source.id,
+        "ext-older-liked",
+        pub_date=(now - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    )
+    await create_news_entry(
+        reuters_source.id,
+        "ext-newer-bland",
+        pub_date=(now - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    )
+    await tag_news_entry("ext-older-liked", football_tag.id)
+    await tag_news_entry("ext-newer-bland", ai_tag.id)
+    await set_priority([football_tag.id])
+
+    response = await get_news()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [item["external_id"] for item in body["items"]] == [
+        "ext-older-liked",
+        "ext-newer-bland",
+    ]
 
 
 async def test_get_news_includes_nested_news_source_without_feed_url_or_feed_type(

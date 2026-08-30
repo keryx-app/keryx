@@ -274,7 +274,7 @@ async def test_count_news_entries_excluding_tags_ignores_untagged_entries(
 
 
 async def test_select_news_entries_excluding_tags_returns_non_muted_entries_only(
-    db_session, source_id, football_tag_id, ai_tag_id
+    db_session, test_user, source_id, football_tag_id, ai_tag_id
 ):
     await insert_news_entries(
         [make_news_item("ext-football"), make_news_item("ext-ai")],
@@ -285,14 +285,14 @@ async def test_select_news_entries_excluding_tags_returns_non_muted_entries_only
     await tag_entry("ext-ai", ai_tag_id, db_session)
 
     items = await select_news_entries_excluding_tags(
-        [football_tag_id], 20, 0, db_session
+        [football_tag_id], test_user.id, 20, 0, db_session
     )
 
     assert [item.external_id for item in items] == ["ext-ai"]
 
 
 async def test_select_news_entries_excluding_tags_excludes_untagged_entries(
-    db_session, source_id, football_tag_id
+    db_session, test_user, source_id, football_tag_id
 ):
     await insert_news_entries(
         [make_news_item("ext-tagged"), make_news_item("ext-untagged")],
@@ -301,20 +301,24 @@ async def test_select_news_entries_excluding_tags_excludes_untagged_entries(
     )
     await tag_entry("ext-tagged", football_tag_id, db_session)
 
-    items = await select_news_entries_excluding_tags([], 20, 0, db_session)
+    items = await select_news_entries_excluding_tags(
+        [], test_user.id, 20, 0, db_session
+    )
 
     assert [item.external_id for item in items] == ["ext-tagged"]
 
 
 async def test_select_news_entries_excluding_tags_maps_fields_and_includes_tag(
-    db_session, source_id, football_tag_id
+    db_session, test_user, source_id, football_tag_id
 ):
     await insert_news_entries(
         [make_news_item("ext-1", title="Breaking News")], source_id, db_session
     )
     await tag_entry("ext-1", football_tag_id, db_session)
 
-    [item] = await select_news_entries_excluding_tags([], 20, 0, db_session)
+    [item] = await select_news_entries_excluding_tags(
+        [], test_user.id, 20, 0, db_session
+    )
 
     assert item.id
     assert item.title == "Breaking News"
@@ -331,8 +335,17 @@ async def test_select_news_entries_excluding_tags_maps_fields_and_includes_tag(
 
 
 async def test_select_news_entries_excluding_tags_orders_by_date_descending_and_pages(
-    db_session, source_id, football_tag_id
+    db_session, test_user, source_id, football_tag_id
 ):
+    """These entries are all dated in 2024, far enough in the past that the
+    formula's recency term hits `build_news_score_expression`'s decay-exponent
+    clamp for every one of them, pinning it to the same fixed, negligible
+    constant regardless of which of these three dates it is (`test_user` has
+    no tag/entity preferences either, so tag_weight and entity_weight are 0.0
+    too) -- every entry ties on score, and the `date DESC` tie-breaker in
+    `select_news_entries_excluding_tags` is what actually decides this order.
+    That tie-breaker, not personalization, is what this test covers.
+    """
     await insert_news_entries(
         [
             make_news_item(
@@ -351,9 +364,15 @@ async def test_select_news_entries_excluding_tags_orders_by_date_descending_and_
     for external_id in ("ext-oldest", "ext-newest", "ext-middle"):
         await tag_entry(external_id, football_tag_id, db_session)
 
-    all_items = await select_news_entries_excluding_tags([], 20, 0, db_session)
-    second_page = await select_news_entries_excluding_tags([], 1, 1, db_session)
-    past_the_end = await select_news_entries_excluding_tags([], 1, 3, db_session)
+    all_items = await select_news_entries_excluding_tags(
+        [], test_user.id, 20, 0, db_session
+    )
+    second_page = await select_news_entries_excluding_tags(
+        [], test_user.id, 1, 1, db_session
+    )
+    past_the_end = await select_news_entries_excluding_tags(
+        [], test_user.id, 1, 3, db_session
+    )
 
     assert [item.external_id for item in all_items] == [
         "ext-newest",
