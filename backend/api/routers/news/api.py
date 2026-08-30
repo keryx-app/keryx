@@ -11,6 +11,7 @@ from api.services.votes import (
     NewsEntryNotFoundError,
     VoteAlreadyCastError,
     cast_vote,
+    remove_vote,
 )
 from infrastructure.models.user import User
 
@@ -57,3 +58,19 @@ async def cast_news_vote(
     except VoteAlreadyCastError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return VoteOut(news_entry_id=vote.news_entry_id, vote_type=vote.vote_type)
+
+
+@router.delete(
+    "/{news_entry_id}/vote",
+    status_code=204,
+    operation_id="deleteVote",
+)
+async def delete_news_vote(
+    news_entry_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        await remove_vote(user.id, news_entry_id, db)
+    except NewsEntryNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc

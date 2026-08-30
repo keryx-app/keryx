@@ -1,6 +1,6 @@
-"""Unit tests for `cast_vote` (api/services/votes.py).
+"""Unit tests for `cast_vote` / `remove_vote` (api/services/votes.py).
 
-`cast_vote` owns the two rules the crud layer doesn't: reject a no-op re-vote
+These functions own the rules the crud layer doesn't: reject a no-op re-vote
 of the same type, and 404 an unknown news entry. The crud layer is mocked
 here; its real DB behaviour is covered by
 `tests/integration/api/crud/test_votes.py`.
@@ -15,6 +15,7 @@ from api.services.votes import (
     NewsEntryNotFoundError,
     VoteAlreadyCastError,
     cast_vote,
+    remove_vote,
 )
 from infrastructure.models.user import VoteType
 
@@ -81,3 +82,22 @@ async def test_upserts_when_no_vote_exists():
         result = await cast_vote(USER_ID, ENTRY_ID, VoteType.UPVOTE, "db")
     assert result == upvoted
     upsert_mock.assert_awaited_once_with(USER_ID, ENTRY_ID, VoteType.UPVOTE, "db")
+
+
+async def test_remove_vote_raises_not_found_when_entry_missing():
+    with (
+        patch("api.services.votes.news_entry_exists", AsyncMock(return_value=False)),
+        patch("api.services.votes.delete_vote", AsyncMock()) as delete_mock,
+        pytest.raises(NewsEntryNotFoundError),
+    ):
+        await remove_vote(USER_ID, ENTRY_ID, "db")
+    delete_mock.assert_not_awaited()
+
+
+async def test_remove_vote_deletes_when_entry_exists():
+    with (
+        patch("api.services.votes.news_entry_exists", AsyncMock(return_value=True)),
+        patch("api.services.votes.delete_vote", AsyncMock()) as delete_mock,
+    ):
+        await remove_vote(USER_ID, ENTRY_ID, "db")
+    delete_mock.assert_awaited_once_with(USER_ID, ENTRY_ID, "db")

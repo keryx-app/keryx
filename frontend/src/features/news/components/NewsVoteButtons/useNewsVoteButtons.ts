@@ -13,9 +13,12 @@ type UseNewsVoteButtonsArgs = {
   vote: VoteType | null
 }
 
-type MutationContext = {
-  previous: InfiniteData<PaginatedNewsOut> | undefined
-}
+// The mutation variable: a `VoteType` casts or switches the vote, `null`
+// clears it (the DELETE endpoint) -- which is what clicking the
+// already-active arrow does.
+type VoteChange = VoteType | null
+
+type NewsCache = InfiniteData<PaginatedNewsOut>
 
 export const useNewsVoteButtons = ({
   newsEntryId,
@@ -23,23 +26,26 @@ export const useNewsVoteButtons = ({
 }: UseNewsVoteButtonsArgs) => {
   const queryClient = useQueryClient()
 
-  const { mutate } = useMutation<unknown, unknown, VoteType, MutationContext>({
-    mutationFn: (voteType) =>
-      newsApi.castVote(newsEntryId, { vote_type: voteType }),
-    onMutate: async (voteType) => {
+  const { mutate } = useMutation({
+    mutationFn: async (change: VoteChange): Promise<void> => {
+      if (change === null) {
+        await newsApi.deleteVote(newsEntryId)
+      } else {
+        await newsApi.castVote(newsEntryId, { vote_type: change })
+      }
+    },
+    onMutate: async (change: VoteChange) => {
       await queryClient.cancelQueries({ queryKey: [QueryKeys.News] })
-      const previous = queryClient.getQueryData<InfiniteData<PaginatedNewsOut>>(
-        [QueryKeys.News],
-      )
+      const previous = queryClient.getQueryData<NewsCache>([QueryKeys.News])
       if (previous) {
-        queryClient.setQueryData<InfiniteData<PaginatedNewsOut>>(
+        queryClient.setQueryData<NewsCache>(
           [QueryKeys.News],
-          patchVoteInNewsCache(previous, newsEntryId, voteType),
+          patchVoteInNewsCache(previous, newsEntryId, change),
         )
       }
       return { previous }
     },
-    onError: (_error, _voteType, context) => {
+    onError: (_error, _change, context) => {
       if (context?.previous) {
         queryClient.setQueryData([QueryKeys.News], context.previous)
       }
@@ -50,15 +56,16 @@ export const useNewsVoteButtons = ({
     // validation keep the cache correct.
   })
 
-  const castVote = (voteType: VoteType) => {
-    if (vote === voteType) return
-    mutate(voteType)
+  // Clicking the arrow that is already active clears the vote; otherwise it
+  // casts (or switches to) that vote.
+  const toggleVote = (voteType: VoteType) => {
+    mutate(vote === voteType ? null : voteType)
   }
 
   return {
     isUpvoted: vote === VoteType.Upvote,
     isDownvoted: vote === VoteType.Downvote,
-    upvote: () => castVote(VoteType.Upvote),
-    downvote: () => castVote(VoteType.Downvote),
+    upvote: () => toggleVote(VoteType.Upvote),
+    downvote: () => toggleVote(VoteType.Downvote),
   }
 }

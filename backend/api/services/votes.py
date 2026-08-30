@@ -1,12 +1,15 @@
-"""Business logic for casting a vote on a news entry.
+"""Business logic for casting and clearing a vote on a news entry.
 
-The crud layer (`api/crud/votes.py`) will happily upsert any vote; this layer
-adds the two rules the endpoint needs:
+The crud layer (`api/crud/votes.py`) will happily upsert or delete any vote;
+this layer adds the rules the endpoints need:
 
 - A no-op re-vote of the *same* type is rejected (`VoteAlreadyCastError` ->
   400). Switching upvote<->downvote is allowed and just updates the row.
-- Voting on a news entry id that doesn't exist is a `NewsEntryNotFoundError`
-  (-> 404) rather than a foreign-key IntegrityError.
+  (Clients that want "click the active arrow to clear the vote" call
+  `remove_vote` instead of re-`cast_vote`ing.)
+- Casting or clearing a vote on a news entry id that doesn't exist is a
+  `NewsEntryNotFoundError` (-> 404) rather than a foreign-key IntegrityError
+  or a silent no-op.
 """
 
 import logging
@@ -15,7 +18,7 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.news import news_entry_exists
-from api.crud.votes import VoteItem, select_vote, upsert_vote
+from api.crud.votes import VoteItem, delete_vote, select_vote, upsert_vote
 from infrastructure.models.user import VoteType
 
 logger = logging.getLogger(__name__)
@@ -47,3 +50,19 @@ async def cast_vote(
         raise VoteAlreadyCastError(vote_type)
 
     return await upsert_vote(user_id, news_entry_id, vote_type, db)
+
+
+async def remove_vote(
+    user_id: uuid.UUID,
+    news_entry_id: str,
+    db: AsyncSession,
+) -> None:
+    """Clears the user's vote on an entry (idempotent).
+
+    404s an unknown entry for symmetry with `cast_vote`; otherwise deletes
+    the vote row if there is one and returns quietly if there isn't.
+    """
+    if not await news_entry_exists(news_entry_id, db):
+        raise NewsEntryNotFoundError(news_entry_id)
+
+    await delete_vote(user_id, news_entry_id, db)

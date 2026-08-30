@@ -9,10 +9,11 @@ import { newsApi } from '../../api/newsApi'
 import { useNewsVoteButtons } from './useNewsVoteButtons'
 
 vi.mock('../../api/newsApi', () => ({
-  newsApi: { castVote: vi.fn() },
+  newsApi: { castVote: vi.fn(), deleteVote: vi.fn() },
 }))
 
 const castVoteMock = vi.mocked(newsApi.castVote)
+const deleteVoteMock = vi.mocked(newsApi.deleteVote)
 
 type CacheVote = 'upvote' | 'downvote' | null
 
@@ -59,10 +60,13 @@ const cachedVote = (queryClient: QueryClient): CacheVote =>
 describe('useNewsVoteButtons', () => {
   beforeEach(() => {
     castVoteMock.mockReset()
+    deleteVoteMock.mockReset()
     // @ts-expect-error only the promise resolution matters here
     castVoteMock.mockResolvedValue({
       data: { news_entry_id: 'e1', vote_type: 'upvote' },
     })
+    // @ts-expect-error only the promise resolution matters here
+    deleteVoteMock.mockResolvedValue({ data: undefined })
   })
 
   it('reflects the current vote', () => {
@@ -81,14 +85,23 @@ describe('useNewsVoteButtons', () => {
     expect(castVoteMock).toHaveBeenCalledWith('e1', { vote_type: 'upvote' })
   })
 
-  it('does nothing when the same direction is already the current vote', async () => {
+  it('clears the vote when the already-active arrow is clicked', async () => {
     const { result, queryClient } = setup('upvote')
 
     act(() => result.current.upvote())
-    await Promise.resolve()
 
+    await waitFor(() => expect(cachedVote(queryClient)).toBeNull())
+    expect(deleteVoteMock).toHaveBeenCalledWith('e1')
     expect(castVoteMock).not.toHaveBeenCalled()
-    expect(cachedVote(queryClient)).toBe('upvote')
+  })
+
+  it('clears a downvote when the down arrow is clicked again', async () => {
+    const { result, queryClient } = setup('downvote')
+
+    act(() => result.current.downvote())
+
+    await waitFor(() => expect(cachedVote(queryClient)).toBeNull())
+    expect(deleteVoteMock).toHaveBeenCalledWith('e1')
   })
 
   it('switches directly from upvote to downvote', async () => {

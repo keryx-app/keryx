@@ -1,9 +1,10 @@
-"""Integration tests for `POST /news/{news_entry_id}/vote` (routers/news).
+"""Integration tests for `POST` / `DELETE /news/{news_entry_id}/vote`
+(routers/news).
 
 Real ASGI app + real Postgres (see tests/integration/api/conftest.py for the
 `authenticated_user` fixture). Covers auth, the switch-vote path, the
-same-vote 400, and the unknown-entry 404 -- behaviour that spans router,
-service, crud, and the `votes` unique constraint.
+same-vote 400, the unknown-entry 404, and clearing a vote -- behaviour that
+spans router, service, crud, and the `votes` unique constraint.
 """
 
 from datetime import UTC, datetime
@@ -28,6 +29,12 @@ async def post_vote(entry_id: str, vote_type: str) -> httpx.Response:
         return await client.post(
             f"/news/{entry_id}/vote", json={"vote_type": vote_type}
         )
+
+
+async def delete_vote(entry_id: str) -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.delete(f"/news/{entry_id}/vote")
 
 
 @pytest.fixture
@@ -85,3 +92,33 @@ async def test_rejects_invalid_vote_type_with_422(authenticated_user, entry_id):
     response = await post_vote(entry_id, "sideways")
 
     assert response.status_code == 422
+
+
+async def test_delete_clears_an_existing_vote(authenticated_user, entry_id):
+    await post_vote(entry_id, "upvote")
+
+    response = await delete_vote(entry_id)
+
+    assert response.status_code == 204
+    # the row is gone: re-casting the same upvote now succeeds instead of
+    # hitting the "already cast" 400.
+    recast = await post_vote(entry_id, "upvote")
+    assert recast.status_code == 201
+
+
+async def test_delete_is_idempotent_when_no_vote_exists(authenticated_user, entry_id):
+    response = await delete_vote(entry_id)
+
+    assert response.status_code == 204
+
+
+async def test_delete_returns_401_when_unauthenticated(entry_id):
+    response = await delete_vote(entry_id)
+
+    assert response.status_code == 401
+
+
+async def test_delete_returns_404_for_unknown_news_entry(authenticated_user):
+    response = await delete_vote("00000000-0000-0000-0000-000000000000")
+
+    assert response.status_code == 404

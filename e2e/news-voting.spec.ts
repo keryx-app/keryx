@@ -71,4 +71,31 @@ test.describe('news voting', () => {
       'false',
     );
   });
+
+  test('clicking the active arrow again clears the vote, and it stays cleared after a reload', async ({
+    page,
+  }) => {
+    // A different row than the test above, so the two can run in parallel
+    // without fighting over the same entry's vote.
+    const row = page.getByRole('listitem').nth(1);
+    await expect(row).toBeVisible();
+    const title = ((await row.getByRole('link').textContent()) ?? '').trim();
+
+    const upvote = row.getByRole('button', { name: 'Upvote' });
+    await upvote.click();
+    await expect(upvote).toHaveAttribute('aria-pressed', 'true');
+
+    await upvote.click();
+    await expect(upvote).toHaveAttribute('aria-pressed', 'false');
+
+    await page.reload();
+    const item = page.getByRole('listitem').filter({ hasText: title }).first();
+    await expect(item.getByRole('button', { name: 'Upvote' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    await expect(
+      item.getByRole('button', { name: 'Downvote' }),
+    ).toHaveAttribute('aria-pressed', 'false');
+  });
 });

@@ -7,6 +7,7 @@ be exercised for real, so these are integration tests, not unit tests. See
 """
 
 from datetime import UTC, datetime
+from uuid import uuid4
 
 import pytest
 
@@ -19,6 +20,7 @@ from api.crud.news import (
 )
 from api.crud.votes import (
     VoteItem,
+    delete_vote,
     select_vote,
     select_votes_for_entries,
     upsert_vote,
@@ -115,3 +117,34 @@ async def test_select_votes_for_entries_empty_list_returns_empty_dict(
     db_session, test_user
 ):
     assert await select_votes_for_entries(test_user.id, [], db_session) == {}
+
+
+async def test_delete_vote_removes_the_row(db_session, test_user, make_entry):
+    entry_id = await make_entry("ext-1")
+    await upsert_vote(test_user.id, entry_id, VoteType.UPVOTE, db_session)
+
+    await delete_vote(test_user.id, entry_id, db_session)
+
+    assert await select_vote(test_user.id, entry_id, db_session) is None
+
+
+async def test_delete_vote_is_a_no_op_when_no_vote_exists(
+    db_session, test_user, make_entry
+):
+    entry_id = await make_entry("ext-1")
+
+    await delete_vote(test_user.id, entry_id, db_session)
+
+    assert await select_vote(test_user.id, entry_id, db_session) is None
+
+
+async def test_delete_vote_only_removes_the_callers_vote(
+    db_session, test_user, make_entry
+):
+    entry_id = await make_entry("ext-1")
+    other_user_id = uuid4()
+    await upsert_vote(test_user.id, entry_id, VoteType.UPVOTE, db_session)
+
+    await delete_vote(other_user_id, entry_id, db_session)
+
+    assert await select_vote(test_user.id, entry_id, db_session) is not None

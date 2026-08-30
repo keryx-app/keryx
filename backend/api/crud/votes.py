@@ -11,7 +11,7 @@ import logging
 import uuid
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -78,3 +78,15 @@ async def upsert_vote(
     result = await db.execute(stmt)
     await db.commit()
     return VoteItem.model_validate(result.fetchone()[0])
+
+
+async def delete_vote(user_id: uuid.UUID, news_entry_id: str, db: AsyncSession) -> None:
+    """Removes the user's vote on one entry.
+
+    Idempotent: a no-op when the user has not voted, so a retried DELETE
+    converges on the same "no row" end state.
+    """
+    await db.execute(
+        delete(Vote).where(Vote.user_id == user_id, Vote.news_entry_id == news_entry_id)
+    )
+    await db.commit()
