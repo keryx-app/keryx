@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
+from infrastructure.models.user import VoteType
+
 
 class NewsSourceOut(BaseModel):
     id: str
@@ -36,6 +38,7 @@ class NewsEntryOut(BaseModel):
     external_id: str | None
     news_source: NewsSourceOut
     tag: NewsEntryTagOut | None
+    vote: VoteType | None = None
 
     class Config:
         from_attributes = True
@@ -50,3 +53,15 @@ class PaginationOut(BaseModel):
 class PaginatedNewsOut(BaseModel):
     items: list[NewsEntryOut]
     pagination: PaginationOut
+
+
+class VoteIn(BaseModel):
+    vote_type: VoteType
+
+
+class VoteOut(BaseModel):
+    news_entry_id: str
+    vote_type: VoteType
+
+    class Config:
+        from_attributes = True

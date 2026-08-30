@@ -156,7 +156,9 @@ export interface NewsEntryOut {
   external_id: string | null
   news_source: ApiRoutersNewsSchemasNewsSourceOut
   tag: NewsEntryTagOut | null
+  vote?: VoteType | null
 }
+
 export interface NewsEntryTagCategoryOut {
   id: string
   name: string
@@ -284,6 +286,25 @@ export interface ValidationError {
   input?: any
   ctx?: object
 }
+export interface VoteIn {
+  vote_type: VoteType
+}
+
+export interface VoteOut {
+  news_entry_id: string
+  vote_type: VoteType
+}
+
+/**
+ * Whether a user liked (`upvote`) or disliked (`downvote`) a news entry.
+ */
+
+export const VoteType = {
+  Upvote: 'upvote',
+  Downvote: 'downvote',
+} as const
+
+export type VoteType = (typeof VoteType)[keyof typeof VoteType]
 
 /**
  * AdminApi - axios parameter creator
@@ -3555,6 +3576,116 @@ export const NewsApiAxiosParamCreator = function (
   return {
     /**
      *
+     * @summary Cast News Vote
+     * @param {string} newsEntryId
+     * @param {VoteIn} voteIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    castVote: async (
+      newsEntryId: string,
+      voteIn: VoteIn,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'newsEntryId' is not null or undefined
+      assertParamExists('castVote', 'newsEntryId', newsEntryId)
+      // verify required parameter 'voteIn' is not null or undefined
+      assertParamExists('castVote', 'voteIn', voteIn)
+      const localVarPath = `/news/{news_entry_id}/vote`.replace(
+        '{news_entry_id}',
+        encodeURIComponent(String(newsEntryId)),
+      )
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Content-Type'] = 'application/json'
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+      localVarRequestOptions.data = serializeDataIfNeeded(
+        voteIn,
+        localVarRequestOptions,
+        configuration,
+      )
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
+     * @summary Delete News Vote
+     * @param {string} newsEntryId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    deleteVote: async (
+      newsEntryId: string,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'newsEntryId' is not null or undefined
+      assertParamExists('deleteVote', 'newsEntryId', newsEntryId)
+      const localVarPath = `/news/{news_entry_id}/vote`.replace(
+        '{news_entry_id}',
+        encodeURIComponent(String(newsEntryId)),
+      )
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'DELETE',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
      * @summary Get News
      * @param {number} [limit]
      * @param {number} [offset]
@@ -3619,6 +3750,67 @@ export const NewsApiFp = function (configuration?: Configuration) {
   return {
     /**
      *
+     * @summary Cast News Vote
+     * @param {string} newsEntryId
+     * @param {VoteIn} voteIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async castVote(
+      newsEntryId: string,
+      voteIn: VoteIn,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<VoteOut>
+    > {
+      const localVarAxiosArgs = await localVarAxiosParamCreator.castVote(
+        newsEntryId,
+        voteIn,
+        options,
+      )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['NewsApi.castVote']?.[localVarOperationServerIndex]
+          ?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
+     * @summary Delete News Vote
+     * @param {string} newsEntryId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async deleteVote(
+      newsEntryId: string,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>
+    > {
+      const localVarAxiosArgs = await localVarAxiosParamCreator.deleteVote(
+        newsEntryId,
+        options,
+      )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['NewsApi.deleteVote']?.[localVarOperationServerIndex]
+          ?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
      * @summary Get News
      * @param {number} [limit]
      * @param {number} [offset]
@@ -3667,6 +3859,38 @@ export const NewsApiFactory = function (
   return {
     /**
      *
+     * @summary Cast News Vote
+     * @param {string} newsEntryId
+     * @param {VoteIn} voteIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    castVote(
+      newsEntryId: string,
+      voteIn: VoteIn,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<VoteOut> {
+      return localVarFp
+        .castVote(newsEntryId, voteIn, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
+     * @summary Delete News Vote
+     * @param {string} newsEntryId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    deleteVote(
+      newsEntryId: string,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<void> {
+      return localVarFp
+        .deleteVote(newsEntryId, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
      * @summary Get News
      * @param {number} [limit]
      * @param {number} [offset]
@@ -3689,6 +3913,37 @@ export const NewsApiFactory = function (
  * NewsApi - object-oriented interface
  */
 export class NewsApi extends BaseAPI {
+  /**
+   *
+   * @summary Cast News Vote
+   * @param {string} newsEntryId
+   * @param {VoteIn} voteIn
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public castVote(
+    newsEntryId: string,
+    voteIn: VoteIn,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return NewsApiFp(this.configuration)
+      .castVote(newsEntryId, voteIn, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
+   * @summary Delete News Vote
+   * @param {string} newsEntryId
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public deleteVote(newsEntryId: string, options?: RawAxiosRequestConfig) {
+    return NewsApiFp(this.configuration)
+      .deleteVote(newsEntryId, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
   /**
    *
    * @summary Get News

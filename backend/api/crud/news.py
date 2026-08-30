@@ -15,6 +15,7 @@ from infrastructure.models.news import (
     NewsSource,
     Tag,
 )
+from infrastructure.models.user import VoteType
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,12 @@ class NewsEntryItem(BaseModel):
     # a real value here -- it only keeps pre-existing hand-built test
     # fixtures working.
     classification_status: ClassificationStatus = ClassificationStatus.PENDING
+    # The requesting user's vote on this entry, populated by
+    # `api.services.news.list_news_for_user`. `None` = not voted. Left off
+    # the crud select functions on purpose -- votes are per-user, so the
+    # service layer joins them in rather than every news query carrying a
+    # user_id.
+    vote: VoteType | None = None
 
 
 async def insert_news_entries(
@@ -191,6 +198,22 @@ async def select_news_entries_by_ids(
     )
     result = await db.execute(stmt)
     return [NewsEntryItem.model_validate(row[0]) for row in result.fetchall()]
+
+
+async def news_entry_exists(news_entry_id: str, db: AsyncSession) -> bool:
+    """Whether a `news_entries` row with this id exists.
+
+    Used by `api.services.votes.cast_vote` to return a clean 404 instead of
+    letting the `votes.news_entry_id` foreign key raise an IntegrityError on
+    an unknown id.
+    """
+    stmt = (
+        select(func.count())
+        .select_from(NewsEntryModel)
+        .where(NewsEntryModel.id == news_entry_id)
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one() > 0
 
 
 async def select_news_entry_ids_by_external_ids(

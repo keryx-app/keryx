@@ -26,9 +26,10 @@ from api.crud.news import (
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.users import replace_user_tag_preferences
+from api.crud.votes import upsert_vote
 from api.main import app
 from infrastructure.models.news import FeedType
-from infrastructure.models.user import TagPreference
+from infrastructure.models.user import TagPreference, VoteType
 
 NEWS_URL = "/news"
 
@@ -397,3 +398,50 @@ async def test_get_news_with_invalid_offset_returns_422(authenticated_user):
     response = await get_news(params={"offset": -1})
 
     assert response.status_code == 422
+
+
+@pytest.fixture
+def cast_vote_for_entry(db_session, authenticated_user):
+    """Factory: record `authenticated_user`'s vote on an entry, looked up by
+    the `external_id` it was created with."""
+
+    async def _cast_vote_for_entry(external_id: str, vote_type: VoteType) -> None:
+        [entry_id] = await select_news_entry_ids_by_external_ids(
+            [external_id], db_session
+        )
+        await upsert_vote(authenticated_user.id, entry_id, vote_type, db_session)
+
+    return _cast_vote_for_entry
+
+
+async def test_get_news_returns_null_vote_when_user_has_not_voted(
+    authenticated_user, reuters_source, create_news_entry, tag_news_entry, football_tag
+):
+    await create_news_entry(reuters_source.id, "ext-1")
+    await tag_news_entry("ext-1", football_tag.id)
+
+    response = await get_news()
+
+    [item] = response.json()["items"]
+    assert item["vote"] is None
+
+
+async def test_get_news_returns_the_users_vote_for_a_voted_entry(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    cast_vote_for_entry,
+    football_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-up")
+    await create_news_entry(reuters_source.id, "ext-down")
+    await tag_news_entry("ext-up", football_tag.id)
+    await tag_news_entry("ext-down", football_tag.id)
+    await cast_vote_for_entry("ext-up", VoteType.UPVOTE)
+    await cast_vote_for_entry("ext-down", VoteType.DOWNVOTE)
+
+    response = await get_news()
+
+    votes = {item["external_id"]: item["vote"] for item in response.json()["items"]}
+    assert votes == {"ext-up": "upvote", "ext-down": "downvote"}
