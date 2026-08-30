@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { NewsVoteButtons } from '../NewsVoteButtons'
 import { useNewsList } from './useNewsList'
 import { NewsList } from '.'
 
@@ -8,7 +9,12 @@ vi.mock('./useNewsList', () => ({
   useNewsList: vi.fn(),
 }))
 
+vi.mock('../NewsVoteButtons', () => ({
+  NewsVoteButtons: vi.fn(() => null),
+}))
+
 const useNewsListMock = vi.mocked(useNewsList)
+const NewsVoteButtonsMock = vi.mocked(NewsVoteButtons)
 
 const NOW = new Date('2026-08-03T12:00:00Z')
 
@@ -24,6 +30,7 @@ const baseState = {
 describe('NewsList', () => {
   beforeEach(() => {
     useNewsListMock.mockReset()
+    NewsVoteButtonsMock.mockClear()
     vi.useFakeTimers()
     vi.setSystemTime(NOW)
   })
@@ -255,5 +262,40 @@ describe('NewsList', () => {
     expect(
       screen.queryByRole('status', { name: 'Loading' }),
     ).not.toBeInTheDocument()
+  })
+
+  it('renders vote buttons for each entry seeded with its current vote', () => {
+    useNewsListMock.mockReturnValue({
+      ...baseState,
+      news: [
+        {
+          id: '1',
+          title: 'First story',
+          url: 'https://example.com/1',
+          date: NOW.toISOString(),
+          external_id: null,
+          news_source: { id: 's1', name: 'Reuters' },
+          tag: null,
+          vote: 'upvote',
+        },
+        {
+          id: '2',
+          title: 'Second story',
+          url: 'https://example.com/2',
+          date: NOW.toISOString(),
+          external_id: null,
+          news_source: { id: 's2', name: 'AP' },
+          tag: null,
+          vote: null,
+        },
+      ],
+    })
+
+    render(<NewsList />)
+
+    expect(NewsVoteButtonsMock.mock.calls.map(([props]) => props)).toEqual([
+      { newsEntryId: '1', vote: 'upvote' },
+      { newsEntryId: '2', vote: null },
+    ])
   })
 })

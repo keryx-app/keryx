@@ -25,24 +25,24 @@ export const NewsVoteButtons = ({
       <Button
         type="button"
         variant="ghost"
-        size="icon-sm"
+        size="icon-xs"
         aria-label="Upvote"
         aria-pressed={isUpvoted}
         onClick={upvote}
         className={cn(isUpvoted && 'text-primary hover:text-primary')}
       >
-        <ArrowBigUp className={cn(isUpvoted && 'fill-current')} />
+        <ArrowBigUp className={cn('size-4', isUpvoted && 'fill-current')} />
       </Button>
       <Button
         type="button"
         variant="ghost"
-        size="icon-sm"
+        size="icon-xs"
         aria-label="Downvote"
         aria-pressed={isDownvoted}
         onClick={downvote}
         className={cn(isDownvoted && 'text-destructive hover:text-destructive')}
       >
-        <ArrowBigDown className={cn(isDownvoted && 'fill-current')} />
+        <ArrowBigDown className={cn('size-4', isDownvoted && 'fill-current')} />
       </Button>
     </div>
   )

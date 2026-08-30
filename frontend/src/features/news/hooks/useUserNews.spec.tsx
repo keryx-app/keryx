@@ -29,6 +29,7 @@ const buildItem = (id: string) => ({
   external_id: null,
   news_source: { id: 's1', name: 'Example Source' },
   tag: null,
+  vote: null,
 })
 
 describe('useUserNews', () => {
