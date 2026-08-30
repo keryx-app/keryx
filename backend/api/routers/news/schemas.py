@@ -38,6 +38,7 @@ class NewsEntryOut(BaseModel):
     external_id: str | None
     news_source: NewsSourceOut
     tag: NewsEntryTagOut | None
+    vote: VoteType | None = None
 
     class Config:
         from_attributes = True
