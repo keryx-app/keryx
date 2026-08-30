@@ -1,4 +1,5 @@
 import logging
+import uuid
 from datetime import datetime
 
 from pydantic import BaseModel
@@ -7,6 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from api.crud.news_scoring import build_news_score_expression
 from api.crud.tags import TagCategoryItem
 from infrastructure.models.news import (
     ClassificationStatus,
@@ -165,8 +167,13 @@ async def count_news_entries_excluding_tags(
 
 
 async def select_news_entries_excluding_tags(
-    muted_tag_ids: list[str], limit: int, offset: int, db: AsyncSession
+    muted_tag_ids: list[str],
+    user_id: uuid.UUID,
+    limit: int,
+    offset: int,
+    db: AsyncSession,
 ) -> list[NewsEntryItem]:
+    score = build_news_score_expression(user_id)
     stmt = (
         select(NewsEntryModel)
         .options(
@@ -174,7 +181,7 @@ async def select_news_entries_excluding_tags(
             selectinload(NewsEntryModel.tags).selectinload(Tag.category),
         )
         .where(_has_non_muted_tag(muted_tag_ids))
-        .order_by(NewsEntryModel.date.desc())
+        .order_by(score.desc(), NewsEntryModel.date.desc())
         .limit(limit)
         .offset(offset)
     )
