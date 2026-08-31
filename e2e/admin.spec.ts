@@ -10,8 +10,14 @@ const login = async (page: Page, email: string, password: string) => {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
-  // The homepage redirects a signed-in visitor on to their feed.
+  // The homepage redirects a signed-in visitor on to their feed. Wait for the
+  // feed itself to render, not just the URL: the URL flips as soon as the
+  // client-side redirect chain (/auth/login -> / -> /news) updates history,
+  // but RequireAuth is still resolving the session at that point. Returning
+  // mid-transition lets a following page.goto() race the settling navigation,
+  // which Firefox/WebKit abort (NS_BINDING_ABORTED / "Frame load interrupted").
   await expect(page).toHaveURL(/\/news$/);
+  await expect(page.getByRole('heading', { name: 'News' })).toBeVisible();
 };
 
 test.describe('admin access control', () => {
