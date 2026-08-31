@@ -8,7 +8,8 @@ const login = async (page: Page) => {
   await page.getByLabel('Email').fill(SEEDED_EMAIL);
   await page.getByLabel('Password').fill(SEEDED_PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page).toHaveURL(/\/$/);
+  // The homepage redirects a signed-in visitor on to their feed.
+  await expect(page).toHaveURL(/\/news$/);
 };
 
 test.describe('news', () => {
@@ -46,5 +47,29 @@ test.describe('news', () => {
     await expect(page).toHaveURL(/\/news$/);
     await expect(page.getByRole('heading', { name: 'News' })).toBeVisible();
     await expect(page.getByText('Failed to load news.')).not.toBeVisible();
+  });
+
+  test('redirects a signed-in user from the homepage to their feed', async ({
+    page,
+  }) => {
+    await login(page);
+
+    await page.goto('/');
+
+    await expect(page).toHaveURL(/\/news$/);
+    await expect(page.getByRole('heading', { name: 'News' })).toBeVisible();
+  });
+
+  test('shows the marketing homepage to a signed-out visitor', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    await expect(page).toHaveURL(/\/$/);
+    await expect(
+      page.getByRole('heading', {
+        name: 'The news that matters to you, all in one feed.',
+      }),
+    ).toBeVisible();
   });
 });

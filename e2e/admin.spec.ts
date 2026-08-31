@@ -10,7 +10,8 @@ const login = async (page: Page, email: string, password: string) => {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page).toHaveURL(/\/$/);
+  // The homepage redirects a signed-in visitor on to their feed.
+  await expect(page).toHaveURL(/\/news$/);
 };
 
 test.describe('admin access control', () => {
