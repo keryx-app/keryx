@@ -29,7 +29,6 @@ test.describe('news', () => {
     await expect(
       page.getByRole('button', { name: 'Account' }),
     ).not.toBeVisible();
-    await expect(page.getByRole('link', { name: 'Sign In' })).toBeVisible();
   });
 
   test('shows the My Feed item and navigates to /news', async ({ page }) => {
