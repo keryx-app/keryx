@@ -22,7 +22,7 @@ export const UserMenu = () => {
         <DropdownMenuTrigger
           className={buttonVariants({ variant: 'outline', size: 'sm' })}
         >
-          <span className="max-w-32 truncate">{user?.email ?? 'Account'}</span>
+          <span className="max-w-32 truncate">Account</span>
           <ChevronDownIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">

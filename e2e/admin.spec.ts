@@ -10,7 +10,8 @@ const login = async (page: Page, email: string, password: string) => {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page).toHaveURL(/\/$/);
+  // The homepage redirects a signed-in visitor on to their feed.
+  await expect(page).toHaveURL(/\/news$/);
 };
 
 test.describe('admin access control', () => {
@@ -50,7 +51,7 @@ test.describe('admin access control', () => {
   }) => {
     await login(page, NON_SUPERUSER_EMAIL, NON_SUPERUSER_PASSWORD);
 
-    await page.getByRole('button', { name: NON_SUPERUSER_EMAIL }).click();
+    await page.getByRole('button', { name: 'Account' }).click();
 
     await expect(
       page.getByRole('menuitem', { name: 'Admin Panel' }),
@@ -62,7 +63,7 @@ test.describe('admin access control', () => {
   }) => {
     await login(page, SUPERUSER_EMAIL, SUPERUSER_PASSWORD);
 
-    await page.getByRole('button', { name: SUPERUSER_EMAIL }).click();
+    await page.getByRole('button', { name: 'Account' }).click();
     await page.getByRole('menuitem', { name: 'Admin Panel' }).click();
 
     await expect(page).toHaveURL(/\/admin\/tags$/);

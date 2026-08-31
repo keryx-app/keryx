@@ -24,7 +24,8 @@ const login = async (page: Page) => {
   await page.getByLabel('Email').fill(testEmail);
   await page.getByLabel('Password').fill(TEST_PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page).toHaveURL(/\/$/);
+  // The homepage redirects a signed-in visitor on to their feed.
+  await expect(page).toHaveURL(/\/news$/);
 };
 
 test.describe('news voting', () => {

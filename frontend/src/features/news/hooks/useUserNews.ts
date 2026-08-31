@@ -29,26 +29,26 @@ export const useUserNews = () => {
       )
       return loaded < lastPage.pagination.total ? loaded : undefined
     },
-    // Refetching here should only ever be a result of an explicit
-    // invalidation (e.g. saving topic changes), not the tab regaining
-    // focus, the component remounting on navigation, or the connection
-    // coming back — otherwise NewsList's loading screen would flash every
-    // time the user tabs back in or revisits the page. staleTime keeps data
-    // "fresh" for a minute so mount/reconnect refetches don't fire on it;
-    // queryClient.invalidateQueries still forces a refetch of active
+    // Refetch when the tab regains focus so news stays current for a user
+    // coming back after a while. NewsList renders this silently — the
+    // existing list stays on screen and items swap in when it resolves — so
+    // there is no loading-screen flash. staleTime throttles it to at most
+    // once a minute. Remounting on navigation and the connection coming back
+    // are still suppressed: those would refetch with nothing useful to show
+    // for it. queryClient.invalidateQueries still forces a refetch of active
     // observers regardless of staleTime, so the topic-save refresh path is
     // unaffected.
     staleTime: 60_000,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
     refetchOnReconnect: false,
   })
 
   return {
     news: data?.pages.flatMap((page) => page.items) ?? [],
     isLoading,
-    // isFetching is also true while a next page is loading; NewsList only
-    // wants its full-screen loading state for a full-list refetch (e.g.
-    // after a topic change), so isFetchingNextPage is excluded here and
+    // isFetching is also true while a next page is loading; callers that want
+    // "a full-list refetch is in flight" (e.g. after a topic change) should
+    // not see next-page fetches, so isFetchingNextPage is excluded here and
     // exposed separately for the bottom-of-list spinner instead.
     isFetching: isFetching && !isFetchingNextPage,
     isFetchingNextPage,

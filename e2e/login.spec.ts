@@ -4,7 +4,7 @@ const SEEDED_EMAIL = 'test@keryx.news';
 const SEEDED_PASSWORD = '123456';
 
 test.describe('login', () => {
-  test('logs in with valid credentials and redirects home', async ({
+  test('logs in with valid credentials and lands on the news feed', async ({
     page,
   }) => {
     await page.goto('/auth/login');
@@ -12,12 +12,10 @@ test.describe('login', () => {
     await page.getByLabel('Password').fill(SEEDED_PASSWORD);
     await page.getByRole('button', { name: 'Log in' }).click();
 
-    await expect(page).toHaveURL(/\/$/);
-    await expect(
-      page.getByRole('heading', {
-        name: 'The news that matters to you, all in one feed.',
-      }),
-    ).toBeVisible();
+    // Login sends the user to the homepage, which redirects a signed-in
+    // visitor on to their feed.
+    await expect(page).toHaveURL(/\/news$/);
+    await expect(page.getByRole('heading', { name: 'News' })).toBeVisible();
   });
 
   test('redirects to the next param after a successful login', async ({
@@ -31,7 +29,7 @@ test.describe('login', () => {
     await expect(page).toHaveURL(/\/auth\/signup$/);
   });
 
-  test('ignores an unsafe next param and redirects home', async ({
+  test('ignores an unsafe next param and falls back to the default destination', async ({
     page,
   }) => {
     await page.goto('/auth/login?next=https%3A%2F%2Fevil.example.com');
@@ -39,7 +37,9 @@ test.describe('login', () => {
     await page.getByLabel('Password').fill(SEEDED_PASSWORD);
     await page.getByRole('button', { name: 'Log in' }).click();
 
-    await expect(page).toHaveURL(/\/$/);
+    // Not evil.example.com: the unsafe param is dropped and login falls back
+    // to the homepage, which redirects a signed-in visitor to their feed.
+    await expect(page).toHaveURL(/\/news$/);
   });
 
   test('shows the backend error for incorrect credentials', async ({
