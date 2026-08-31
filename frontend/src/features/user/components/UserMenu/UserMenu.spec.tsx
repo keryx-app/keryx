@@ -81,7 +81,7 @@ describe('UserMenu', () => {
     expect(screen.getAllByRole('button')).toHaveLength(2)
   })
 
-  it('renders the email menu trigger and logout item when logged in', async () => {
+  it('renders the account menu trigger and logout item when logged in', async () => {
     currentUserMock.mockReturnValue({
       user: { id: '1', email: 'jane@example.com' },
       isLoading: false,
@@ -89,7 +89,7 @@ describe('UserMenu', () => {
     })
 
     render(<UserMenu />)
-    await openMenu('jane@example.com')
+    await openMenu('Account')
 
     expect(screen.getByRole('menuitem', { name: 'My Feed' })).toHaveAttribute(
       'href',
@@ -109,7 +109,7 @@ describe('UserMenu', () => {
     })
 
     render(<UserMenu />)
-    await openMenu('jane@example.com')
+    await openMenu('Account')
 
     expect(
       screen.getByRole('menuitem', { name: 'Admin Panel' }),
@@ -124,7 +124,7 @@ describe('UserMenu', () => {
     })
 
     render(<UserMenu />)
-    await openMenu('jane@example.com')
+    await openMenu('Account')
 
     expect(
       screen.queryByRole('menuitem', { name: 'Admin Panel' }),
@@ -172,7 +172,7 @@ describe('UserMenu', () => {
     )
 
     render(<UserMenu />)
-    await openMenu('jane@example.com')
+    await openMenu('Account')
     await userEvent.click(screen.getByRole('menuitem', { name: 'Logout' }))
 
     expect(logoutMock).toHaveBeenCalled()
@@ -193,7 +193,7 @@ describe('UserMenu', () => {
     )
 
     render(<UserMenu />)
-    await openMenu('jane@example.com')
+    await openMenu('Account')
     await userEvent.click(screen.getByRole('menuitem', { name: 'Logout' }))
 
     expect(localStorage.getItem(AUTH_HINT_STORAGE_KEY)).toBeNull()

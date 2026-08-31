@@ -21,18 +21,21 @@ test.describe('news', () => {
     await expect(page).toHaveURL(/\/auth\/login\?next=%2Fnews$/);
   });
 
-  test('does not show the menu trigger when signed out', async ({ page }) => {
+  test('does not show the account menu trigger when signed out', async ({
+    page,
+  }) => {
     await page.goto('/');
 
     await expect(
-      page.getByRole('button', { name: SEEDED_EMAIL }),
+      page.getByRole('button', { name: 'Account' }),
     ).not.toBeVisible();
+    await expect(page.getByRole('link', { name: 'Sign In' })).toBeVisible();
   });
 
   test('shows the My Feed item and navigates to /news', async ({ page }) => {
     await login(page);
 
-    await page.getByRole('button', { name: SEEDED_EMAIL }).click();
+    await page.getByRole('button', { name: 'Account' }).click();
     await page.getByRole('menuitem', { name: 'My Feed' }).click();
 
     await expect(page).toHaveURL(/\/news$/);
