@@ -20,7 +20,6 @@ const NOW = new Date('2026-08-03T12:00:00Z')
 
 const baseState = {
   isLoading: false,
-  isFetching: false,
   isFetchingNextPage: false,
   isError: false,
   hasNextPage: false,
@@ -44,7 +43,6 @@ describe('NewsList', () => {
       ...baseState,
       news: [],
       isLoading: true,
-      isFetching: true,
     })
 
     render(<NewsList />)
@@ -53,7 +51,7 @@ describe('NewsList', () => {
     expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
   })
 
-  it('renders the loading message while a cached list is being refetched after invalidation', () => {
+  it('keeps the cached list on screen while it is being refetched in the background', () => {
     useNewsListMock.mockReturnValue({
       ...baseState,
       news: [
@@ -67,13 +65,12 @@ describe('NewsList', () => {
           tag: null,
         },
       ],
-      isFetching: true,
     })
 
     render(<NewsList />)
 
-    expect(screen.getByText('Loading news…')).toBeInTheDocument()
-    expect(screen.queryByText('Breaking news')).not.toBeInTheDocument()
+    expect(screen.getByText('Breaking news')).toBeInTheDocument()
+    expect(screen.queryByText('Loading news…')).not.toBeInTheDocument()
   })
 
   it('renders an error message when the request fails', () => {

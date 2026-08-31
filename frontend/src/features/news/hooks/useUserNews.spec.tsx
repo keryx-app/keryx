@@ -1,7 +1,11 @@
 import type { ReactNode } from 'react'
-import { renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { newsApi } from '../api/newsApi'
 import { useUserNews } from './useUserNews'
@@ -35,6 +39,11 @@ const buildItem = (id: string) => ({
 describe('useUserNews', () => {
   beforeEach(() => {
     getNewsMock.mockReset()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    focusManager.setFocused(undefined)
   })
 
   it('starts in a loading state', () => {
@@ -203,5 +212,48 @@ describe('useUserNews', () => {
       data: { items, pagination: { total: 1, limit: 10, offset: 0 } },
     })
     await waitFor(() => expect(result.current.isFetching).toBe(false))
+  })
+
+  it('does not refetch on window focus while the data is still fresh', async () => {
+    const items = [buildItem('1')]
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getNewsMock.mockResolvedValue({
+      data: { items, pagination: { total: 1, limit: 10, offset: 0 } },
+    })
+
+    const { result } = renderHook(() => useUserNews(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(getNewsMock).toHaveBeenCalledTimes(1)
+
+    act(() => focusManager.setFocused(false))
+    act(() => focusManager.setFocused(true))
+
+    await waitFor(() => expect(result.current.isFetching).toBe(false))
+    expect(getNewsMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('refetches on window focus once the data has gone stale', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const items = [buildItem('1')]
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getNewsMock.mockResolvedValue({
+      data: { items, pagination: { total: 1, limit: 10, offset: 0 } },
+    })
+
+    const { result } = renderHook(() => useUserNews(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(getNewsMock).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      vi.advanceTimersByTime(61_000)
+    })
+    act(() => focusManager.setFocused(false))
+    act(() => focusManager.setFocused(true))
+
+    await waitFor(() => expect(getNewsMock).toHaveBeenCalledTimes(2))
   })
 })

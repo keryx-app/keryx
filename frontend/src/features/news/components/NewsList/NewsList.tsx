@@ -9,14 +9,13 @@ export const NewsList = () => {
   const {
     news,
     isLoading,
-    isFetching,
     isFetchingNextPage,
     isError,
     hasNextPage,
     sentinelRef,
   } = useNewsList()
 
-  if (isLoading || isFetching) return <LoadingIndicator label="Loading news…" />
+  if (isLoading) return <LoadingIndicator label="Loading news…" />
 
   if (isError) return <p>Failed to load news.</p>
 

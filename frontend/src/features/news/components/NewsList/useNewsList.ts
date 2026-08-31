@@ -6,7 +6,6 @@ export const useNewsList = () => {
   const {
     news,
     isLoading,
-    isFetching,
     isFetchingNextPage,
     isError,
     hasNextPage,
@@ -21,7 +20,6 @@ export const useNewsList = () => {
   return {
     news,
     isLoading,
-    isFetching,
     isFetchingNextPage,
     isError,
     hasNextPage,
