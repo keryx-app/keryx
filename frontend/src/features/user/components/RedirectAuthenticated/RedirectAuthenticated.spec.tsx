@@ -65,7 +65,11 @@ describe('RedirectAuthenticated', () => {
 
   it('redirects a signed-in visitor to the target, replacing history', () => {
     currentUserMock.mockReturnValue({
-      user: { id: '1', email: 'jane@example.com' },
+      user: {
+        id: '1',
+        email: 'jane@example.com',
+        has_completed_onboarding: true,
+      },
       isLoading: false,
       isAuthenticated: true,
     })

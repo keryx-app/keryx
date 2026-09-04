@@ -7,6 +7,7 @@ from api.crud.tags import TagWithCategoryItem, select_tags_with_category
 from api.crud.users import (
     replace_user_tag_preferences,
     select_user_tag_preferences,
+    set_user_onboarding_completed,
 )
 from infrastructure.models.user import TagPreference
 
@@ -43,6 +44,11 @@ async def list_tag_preferences(
         )
         for tag in tags
     ]
+
+
+async def complete_onboarding(user_id: uuid.UUID, db: AsyncSession) -> None:
+    """Record that the user has finished the topic-onboarding step."""
+    await set_user_onboarding_completed(user_id, db)
 
 
 async def set_tag_preferences(

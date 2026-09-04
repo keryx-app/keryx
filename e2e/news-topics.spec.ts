@@ -28,6 +28,19 @@ const register = async (page: Page, email: string) => {
   ).toBeVisible();
 };
 
+// A freshly registered user is redirected to /onboarding/topics on first
+// login. Clear it once (via "Skip for now") so every later login() in this
+// file lands straight on /news, the way it did before onboarding existed.
+const completeOnboarding = async (page: Page) => {
+  await page.goto('/auth/login');
+  await page.getByLabel('Email').fill(testEmail);
+  await page.getByLabel('Password').fill(TEST_PASSWORD);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page).toHaveURL(/\/onboarding\/topics$/);
+  await page.getByRole('button', { name: 'Skip for now' }).click();
+  await expect(page).toHaveURL(/\/news$/);
+};
+
 const login = async (page: Page) => {
   await page.goto('/auth/login');
   await page.getByLabel('Email').fill(testEmail);
@@ -69,6 +82,7 @@ test.describe('news topics', () => {
     testEmail = `e2e-news-topics-${randomUUID()}@example.com`;
     const page = await browser.newPage();
     await register(page, testEmail);
+    await completeOnboarding(page);
     await page.close();
   });
 

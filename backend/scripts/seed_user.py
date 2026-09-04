@@ -6,7 +6,7 @@ import logging
 
 from fastapi_users.exceptions import UserAlreadyExists
 from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 
 from api.auth import UserManager
 from api.database import SessionLocal
@@ -62,6 +62,15 @@ async def seed_user() -> None:
         test_user = await _get_or_create_user(
             user_manager, TEST_USER_EMAIL, TEST_USER_PASSWORD, is_superuser=False
         )
+
+        # These accounts predate the topic-onboarding page; mark them done so
+        # e2e specs that log in as them land straight on /news.
+        await db.execute(
+            update(User)
+            .where(User.email.in_([SUPERUSER_EMAIL, TEST_USER_EMAIL]))
+            .values(has_completed_onboarding=True)
+        )
+        await db.commit()
 
         result = await db.execute(
             delete(selected_tags).where(selected_tags.c.user_id == test_user.id)

@@ -5,6 +5,7 @@ from uuid import uuid4
 from fastapi_users_db_sqlalchemy import GUID, SQLAlchemyBaseUserTableUUID
 from fastapi_users_db_sqlalchemy.access_token import SQLAlchemyBaseAccessTokenTableUUID
 from sqlalchemy import (
+    Boolean,
     Column,
     DateTime,
     Enum,
@@ -13,6 +14,7 @@ from sqlalchemy import (
     Table,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -58,6 +60,10 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
     """
 
     __tablename__ = "users"
+
+    has_completed_onboarding: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
 
 
 class AccessToken(SQLAlchemyBaseAccessTokenTableUUID, Base):

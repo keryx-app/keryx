@@ -49,7 +49,12 @@ describe('AdminMenuItem', () => {
 
   it('renders a menu item linking to /admin/tags when signed in as a superuser', () => {
     currentUserMock.mockReturnValue({
-      user: { id: '1', email: 'jane@example.com', is_superuser: true },
+      user: {
+        id: '1',
+        email: 'jane@example.com',
+        is_superuser: true,
+        has_completed_onboarding: true,
+      },
       isLoading: false,
       isAuthenticated: true,
     })
@@ -63,7 +68,12 @@ describe('AdminMenuItem', () => {
 
   it('renders nothing when signed in as a non-superuser', () => {
     currentUserMock.mockReturnValue({
-      user: { id: '1', email: 'jane@example.com', is_superuser: false },
+      user: {
+        id: '1',
+        email: 'jane@example.com',
+        is_superuser: false,
+        has_completed_onboarding: true,
+      },
       isLoading: false,
       isAuthenticated: true,
     })

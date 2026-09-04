@@ -14,6 +14,7 @@ from api.crud.users import (
     replace_user_tag_preferences,
     select_muted_tag_ids,
     select_user_tag_preferences,
+    set_user_onboarding_completed,
 )
 from api.services.tags import register_tag, register_tag_category
 from infrastructure.models.user import TagPreference, selected_tags
@@ -127,3 +128,20 @@ async def test_select_muted_tag_ids_is_empty_when_none_muted(db_session, test_us
     )
 
     assert await select_muted_tag_ids(test_user.id, db_session) == []
+
+
+async def test_set_user_onboarding_completed_flips_the_flag(db_session, test_user):
+    assert test_user.has_completed_onboarding is False
+
+    await set_user_onboarding_completed(test_user.id, db_session)
+
+    await db_session.refresh(test_user)
+    assert test_user.has_completed_onboarding is True
+
+
+async def test_set_user_onboarding_completed_is_idempotent(db_session, test_user):
+    await set_user_onboarding_completed(test_user.id, db_session)
+    await set_user_onboarding_completed(test_user.id, db_session)
+
+    await db_session.refresh(test_user)
+    assert test_user.has_completed_onboarding is True

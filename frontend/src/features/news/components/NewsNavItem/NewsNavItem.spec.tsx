@@ -34,7 +34,11 @@ describe('NewsNavItem', () => {
 
   it('renders a link to /news when signed in', () => {
     currentUserMock.mockReturnValue({
-      user: { id: '1', email: 'jane@example.com' },
+      user: {
+        id: '1',
+        email: 'jane@example.com',
+        has_completed_onboarding: true,
+      },
       isLoading: false,
       isAuthenticated: true,
     })
