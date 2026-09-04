@@ -83,7 +83,11 @@ describe('UserMenu', () => {
 
   it('renders the account menu trigger and logout item when logged in', async () => {
     currentUserMock.mockReturnValue({
-      user: { id: '1', email: 'jane@example.com' },
+      user: {
+        id: '1',
+        email: 'jane@example.com',
+        has_completed_onboarding: true,
+      },
       isLoading: false,
       isAuthenticated: true,
     })
@@ -103,7 +107,12 @@ describe('UserMenu', () => {
 
   it('shows the Admin Panel item in the menu for a superuser', async () => {
     currentUserMock.mockReturnValue({
-      user: { id: '1', email: 'jane@example.com', is_superuser: true },
+      user: {
+        id: '1',
+        email: 'jane@example.com',
+        is_superuser: true,
+        has_completed_onboarding: true,
+      },
       isLoading: false,
       isAuthenticated: true,
     })
@@ -118,7 +127,12 @@ describe('UserMenu', () => {
 
   it('hides the Admin Panel item in the menu for a non-superuser', async () => {
     currentUserMock.mockReturnValue({
-      user: { id: '1', email: 'jane@example.com', is_superuser: false },
+      user: {
+        id: '1',
+        email: 'jane@example.com',
+        is_superuser: false,
+        has_completed_onboarding: true,
+      },
       isLoading: false,
       isAuthenticated: true,
     })
@@ -162,7 +176,11 @@ describe('UserMenu', () => {
 
   it('logs out and redirects to / when the logout item is clicked', async () => {
     currentUserMock.mockReturnValue({
-      user: { id: '1', email: 'jane@example.com' },
+      user: {
+        id: '1',
+        email: 'jane@example.com',
+        has_completed_onboarding: true,
+      },
       isLoading: false,
       isAuthenticated: true,
     })
@@ -183,7 +201,11 @@ describe('UserMenu', () => {
   it('clears the auth hint before refreshing the current user on logout', async () => {
     localStorage.setItem(AUTH_HINT_STORAGE_KEY, 'true')
     currentUserMock.mockReturnValue({
-      user: { id: '1', email: 'jane@example.com' },
+      user: {
+        id: '1',
+        email: 'jane@example.com',
+        has_completed_onboarding: true,
+      },
       isLoading: false,
       isAuthenticated: true,
     })

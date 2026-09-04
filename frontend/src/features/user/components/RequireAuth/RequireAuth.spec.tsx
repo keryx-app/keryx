@@ -14,8 +14,8 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   return {
     ...actual,
     useLocation: () => ({ href: '/protected?tab=billing' }),
-    Navigate: ({ to, search }: { to: string; search: { next: string } }) => (
-      <div data-testid="navigate" data-to={to} data-next={search.next} />
+    Navigate: ({ to, search }: { to: string; search?: { next?: string } }) => (
+      <div data-testid="navigate" data-to={to} data-next={search?.next ?? ''} />
     ),
   }
 })
@@ -80,5 +80,46 @@ describe('RequireAuth', () => {
     const redirect = screen.getByTestId('navigate')
     expect(redirect.dataset.to).toBe('/auth/login')
     expect(redirect.dataset.next).toBe('/protected?tab=billing')
+  })
+
+  it('redirects an authenticated user who has not completed onboarding', () => {
+    currentUserMock.mockReturnValue({
+      user: {
+        id: '1',
+        email: 'jane@example.com',
+        has_completed_onboarding: false,
+      },
+      isLoading: false,
+      isAuthenticated: true,
+    })
+
+    render(
+      <RequireAuth>
+        <p>Protected content</p>
+      </RequireAuth>,
+    )
+
+    expect(screen.queryByText('Protected content')).not.toBeInTheDocument()
+    expect(screen.getByTestId('navigate').dataset.to).toBe('/onboarding/topics')
+  })
+
+  it('does not apply the onboarding gate when skipOnboardingGate is set', () => {
+    currentUserMock.mockReturnValue({
+      user: {
+        id: '1',
+        email: 'jane@example.com',
+        has_completed_onboarding: false,
+      },
+      isLoading: false,
+      isAuthenticated: true,
+    })
+
+    render(
+      <RequireAuth skipOnboardingGate>
+        <p>Protected content</p>
+      </RequireAuth>,
+    )
+
+    expect(screen.getByText('Protected content')).toBeInTheDocument()
   })
 })

@@ -9,7 +9,7 @@ export const Route = createFileRoute('/onboarding/topics')({
 
 function OnboardingTopicsPage() {
   return (
-    <RequireAuth>
+    <RequireAuth skipOnboardingGate>
       <OnboardingTopics />
     </RequireAuth>
   )
