@@ -13,6 +13,7 @@ from api.main import app
 from api.services.tags import register_tag, register_tag_category
 
 TAGS_URL = "/users/me/tags"
+ONBOARDING_URL = "/users/me/onboarding"
 
 
 async def get_tags() -> httpx.Response:
@@ -25,6 +26,12 @@ async def put_tags(payload: dict) -> httpx.Response:
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         return await client.put(TAGS_URL, json=payload)
+
+
+async def post_onboarding() -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.post(ONBOARDING_URL)
 
 
 async def create_tag(db_session, title="Football", category_name="Sports"):
@@ -132,3 +139,25 @@ async def test_put_tags_with_invalid_preference_returns_422(
     )
 
     assert response.status_code == 422
+
+
+async def test_complete_onboarding_returns_401_when_unauthenticated():
+    assert (await post_onboarding()).status_code == 401
+
+
+async def test_complete_onboarding_sets_the_flag(authenticated_user, db_session):
+    assert authenticated_user.has_completed_onboarding is False
+
+    response = await post_onboarding()
+
+    assert response.status_code == 204
+    await db_session.refresh(authenticated_user)
+    assert authenticated_user.has_completed_onboarding is True
+
+
+async def test_complete_onboarding_is_idempotent(authenticated_user, db_session):
+    assert (await post_onboarding()).status_code == 204
+    assert (await post_onboarding()).status_code == 204
+
+    await db_session.refresh(authenticated_user)
+    assert authenticated_user.has_completed_onboarding is True

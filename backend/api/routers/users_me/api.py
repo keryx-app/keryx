@@ -9,6 +9,7 @@ from api.routers.users_me.schemas import TagPreferencesIn, TagsOut
 from api.services.users import (
     DuplicateTagIdsError,
     UnknownTagsError,
+    complete_onboarding,
     list_tag_preferences,
     set_tag_preferences,
 )
@@ -52,3 +53,15 @@ async def update_my_tags(
     except (UnknownTagsError, DuplicateTagIdsError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return TagsOut(tags=tags)
+
+
+@router.post(
+    "/onboarding",
+    status_code=204,
+    operation_id="completeOnboarding",
+)
+async def complete_my_onboarding(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    await complete_onboarding(user.id, db)
