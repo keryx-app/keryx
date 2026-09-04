@@ -45,7 +45,11 @@ describe('RequireAuth', () => {
 
   it('renders the children when the user is authenticated', () => {
     currentUserMock.mockReturnValue({
-      user: { id: '1', email: 'jane@example.com' },
+      user: {
+        id: '1',
+        email: 'jane@example.com',
+        has_completed_onboarding: true,
+      },
       isLoading: false,
       isAuthenticated: true,
     })

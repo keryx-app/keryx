@@ -271,6 +271,7 @@ export interface UserRead {
   is_active?: boolean
   is_superuser?: boolean
   is_verified?: boolean
+  has_completed_onboarding: boolean
 }
 export interface UserUpdate {
   password?: string | null
@@ -4233,6 +4234,47 @@ export const UsersApiAxiosParamCreator = function (
   return {
     /**
      *
+     * @summary Complete My Onboarding
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    completeOnboarding: async (
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/users/me/onboarding`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
      * @summary Users:Delete User
      * @param {string} id
      * @param {*} [options] Override http request option.
@@ -4594,6 +4636,32 @@ export const UsersApiFp = function (configuration?: Configuration) {
   return {
     /**
      *
+     * @summary Complete My Onboarding
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async completeOnboarding(
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.completeOnboarding(options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['UsersApi.completeOnboarding']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
      * @summary Users:Delete User
      * @param {string} id
      * @param {*} [options] Override http request option.
@@ -4815,6 +4883,17 @@ export const UsersApiFactory = function (
   return {
     /**
      *
+     * @summary Complete My Onboarding
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    completeOnboarding(options?: RawAxiosRequestConfig): AxiosPromise<void> {
+      return localVarFp
+        .completeOnboarding(options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
      * @summary Users:Delete User
      * @param {string} id
      * @param {*} [options] Override http request option.
@@ -4921,6 +5000,18 @@ export const UsersApiFactory = function (
  * UsersApi - object-oriented interface
  */
 export class UsersApi extends BaseAPI {
+  /**
+   *
+   * @summary Complete My Onboarding
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public completeOnboarding(options?: RawAxiosRequestConfig) {
+    return UsersApiFp(this.configuration)
+      .completeOnboarding(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
   /**
    *
    * @summary Users:Delete User

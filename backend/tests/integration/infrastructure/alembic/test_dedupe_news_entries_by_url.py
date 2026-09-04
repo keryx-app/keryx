@@ -92,6 +92,10 @@ async def test_migration_merges_existing_duplicate_group(db_session):
     db_session.add(user)
     await db_session.commit()
     await db_session.refresh(user)
+    user_id = str(user.id)
+    # End the transaction the refresh opened so it isn't holding a read lock on
+    # `users` when the downgrade below runs `ALTER TABLE users`.
+    await db_session.commit()
 
     config = _alembic_config()
     command.downgrade(config, _DOWN_REVISION)
@@ -164,7 +168,7 @@ async def test_migration_merges_existing_duplicate_group(db_session):
             {
                 "v1": str(uuid.uuid4()),
                 "v2": str(uuid.uuid4()),
-                "u": str(user.id),
+                "u": user_id,
                 "first": first_id,
                 "second": second_id,
             },
