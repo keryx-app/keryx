@@ -64,8 +64,8 @@ async def _insert_raw_entry(
 async def test_migration_merges_existing_duplicate_group(db_session):
     """Three rows for one BBC article (same <link>, guid bumped each
     re-publish). After the migration only the earliest-ingested row
-    survives, carrying the union of the group's tags/entities and one
-    vote per user.
+    survives. It keeps its OWN tag (an entry carries at most one), gains
+    the union of the group's entities, and ends up with one vote per user.
 
     The duplicate rows can only be inserted while the pre-migration
     schema is in place, so this downgrades *first*, seeds the duplicates,
@@ -108,7 +108,8 @@ async def test_migration_merges_existing_duplicate_group(db_session):
             ingested_at=datetime(2024, 1, 1, 18, 0, tzinfo=UTC),
         )
 
-        # A tag on the 1st row, a different tag on the 3rd, an entity on the 2nd.
+        # tag_a on the survivor (1st row), a different tag_b on the 3rd, an
+        # entity on the 2nd. The survivor must keep tag_a and NOT gain tag_b.
         cat_id, tag_a, tag_b, entity_id = (str(uuid.uuid4()) for _ in range(4))
         await db_session.execute(
             text("INSERT INTO tag_categories (id, name) VALUES (:i, 'Sport')"),
@@ -186,7 +187,7 @@ async def test_migration_merges_existing_duplicate_group(db_session):
             .scalars()
             .all()
         )
-        assert set(tags) == {tag_a, tag_b}
+        assert set(tags) == {tag_a}
 
         entities = (
             (
@@ -213,3 +214,90 @@ async def test_migration_merges_existing_duplicate_group(db_session):
         await db_session.execute(text("DELETE FROM votes"))
         await db_session.execute(text("DELETE FROM users"))
         await db_session.commit()
+
+
+async def test_migration_untagged_survivor_adopts_newest_tagged_loser(db_session):
+    """When the earliest-ingested row was never tagged (classification
+    failed / lagged), the survivor adopts a single tag from the
+    most-recently-ingested loser that has one -- so a genuinely
+    duplicated article does not vanish from tag-filtered feeds.
+    """
+    source = await insert_news_source(
+        "BBC Sport", "https://feeds.bbci.co.uk/sport/rss.xml", FeedType.RSS, db_session
+    )
+    url = "https://www.bbc.co.uk/sport/football/articles/adopt"
+
+    config = _alembic_config()
+    command.downgrade(config, _DOWN_REVISION)
+    try:
+        survivor_id = await _insert_raw_entry(
+            db_session,
+            source_id=source.id,
+            url=url,
+            external_id=f"{url}#0",
+            title="Untagged survivor",
+            ingested_at=datetime(2024, 1, 1, 8, 0, tzinfo=UTC),
+        )
+        old_loser_id = await _insert_raw_entry(
+            db_session,
+            source_id=source.id,
+            url=url,
+            external_id=f"{url}#1",
+            title="Older tagged loser",
+            ingested_at=datetime(2024, 1, 1, 12, 0, tzinfo=UTC),
+        )
+        new_loser_id = await _insert_raw_entry(
+            db_session,
+            source_id=source.id,
+            url=url,
+            external_id=f"{url}#2",
+            title="Newer tagged loser",
+            ingested_at=datetime(2024, 1, 1, 18, 0, tzinfo=UTC),
+        )
+
+        cat_id, tag_old, tag_new = (str(uuid.uuid4()) for _ in range(3))
+        await db_session.execute(
+            text("INSERT INTO tag_categories (id, name) VALUES (:i, 'Sport')"),
+            {"i": cat_id},
+        )
+        await db_session.execute(
+            text(
+                "INSERT INTO tags (id, title, category_id) VALUES "
+                "(:o, 'Football', :c), (:n, 'Transfers', :c)"
+            ),
+            {"o": tag_old, "n": tag_new, "c": cat_id},
+        )
+        await db_session.execute(
+            text(
+                "INSERT INTO news_entry_tags (news_entry_id, tag_id) VALUES "
+                "(:old_loser, :o), (:new_loser, :n)"
+            ),
+            {
+                "old_loser": old_loser_id,
+                "new_loser": new_loser_id,
+                "o": tag_old,
+                "n": tag_new,
+            },
+        )
+        await db_session.commit()
+
+        command.upgrade(config, "head")
+
+        surviving = (
+            await db_session.execute(text("SELECT id FROM news_entries"))
+        ).fetchall()
+        assert {row.id for row in surviving} == {survivor_id}
+
+        tags = (
+            (
+                await db_session.execute(
+                    text("SELECT tag_id FROM news_entry_tags WHERE news_entry_id = :i"),
+                    {"i": survivor_id},
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert tags == [tag_new]  # newest tagged loser wins
+    finally:
+        command.upgrade(config, "head")

@@ -8,9 +8,22 @@ Makes `url` the dedup key for news entries. Feeds re-publish an article
 with a changed <guid> (BBC bumps a `#N` fragment every edit) but a stable
 <link>, so the old guid-based unique constraint let the same article in
 many times. Merges the duplicate groups already in the table (rows
-sharing a `url`) down to the earliest-ingested row -- re-pointing its
-votes / tag links / entity links -- then swaps the unique constraint from
-`external_id` to `url`.
+sharing a `url`) down to the earliest-ingested row, then swaps the unique
+constraint from `external_id` to `url`.
+
+The merge folds each losing row into the survivor:
+  - votes: at most one per (survivor, user) -- an existing survivor vote
+    wins, otherwise the newest loser vote is moved over;
+  - entities: the union of every row's entities (entities are many-per-
+    entry by design);
+  - tags: an entry carries AT MOST ONE tag (see
+    api.crud.news_scoring.build_news_score_expression, which reads it as a
+    scalar subquery). The survivor keeps its own tag; only if it has none
+    does it adopt one from the newest tagged loser.
+
+A trailing defensive step collapses any entry that still has more than one
+tag -- e.g. a database where an earlier version of this migration unioned
+loser tags onto the survivor.
 """
 
 from collections.abc import Sequence
@@ -39,31 +52,33 @@ _MERGE_STATEMENTS = [
     ) s ON ne.url = s.url
     WHERE ne.id <> s.survivor_id
     """,
-    # Move votes to the survivor, unless that user already voted on it.
+    # Votes: move at most one loser vote per (survivor, user) onto the
+    # survivor, and only when that user has not already voted on it. The
+    # single-row subquery keeps two loser votes from the same user from
+    # both landing on the survivor and tripping uq_votes_user_id_news_entry_id.
     """
     UPDATE votes v
     SET news_entry_id = m.survivor_id
     FROM _dupe_map m
     WHERE v.news_entry_id = m.loser_id
       AND NOT EXISTS (
-          SELECT 1 FROM votes v2
-          WHERE v2.news_entry_id = m.survivor_id AND v2.user_id = v.user_id
+          SELECT 1 FROM votes sv
+          WHERE sv.news_entry_id = m.survivor_id AND sv.user_id = v.user_id
+      )
+      AND v.id = (
+          SELECT lv.id
+          FROM votes lv
+          JOIN _dupe_map lm ON lv.news_entry_id = lm.loser_id
+          WHERE lm.survivor_id = m.survivor_id AND lv.user_id = v.user_id
+          ORDER BY lv.created_at DESC, lv.id
+          LIMIT 1
       )
     """,
     "DELETE FROM votes v USING _dupe_map m WHERE v.news_entry_id = m.loser_id",
-    """
-    INSERT INTO news_entry_tags (news_entry_id, tag_id)
-    SELECT m.survivor_id, t.tag_id
-    FROM news_entry_tags t JOIN _dupe_map m ON t.news_entry_id = m.loser_id
-    ON CONFLICT DO NOTHING
-    """,
-    """
-    DELETE FROM news_entry_tags t USING _dupe_map m
-    WHERE t.news_entry_id = m.loser_id
-    """,
+    # Entities: union every loser's entities onto the survivor.
     """
     INSERT INTO news_entry_entities (news_entry_id, entity_id)
-    SELECT m.survivor_id, e.entity_id
+    SELECT DISTINCT m.survivor_id, e.entity_id
     FROM news_entry_entities e JOIN _dupe_map m ON e.news_entry_id = m.loser_id
     ON CONFLICT DO NOTHING
     """,
@@ -71,7 +86,39 @@ _MERGE_STATEMENTS = [
     DELETE FROM news_entry_entities e USING _dupe_map m
     WHERE e.news_entry_id = m.loser_id
     """,
+    # Tags: an entry has at most one. Adopt a loser's tag only when the
+    # survivor has none of its own, taking it from the newest tagged loser.
+    """
+    INSERT INTO news_entry_tags (news_entry_id, tag_id)
+    SELECT DISTINCT ON (m.survivor_id) m.survivor_id, lt.tag_id
+    FROM _dupe_map m
+    JOIN news_entry_tags lt ON lt.news_entry_id = m.loser_id
+    JOIN news_entries loser ON loser.id = m.loser_id
+    WHERE NOT EXISTS (
+        SELECT 1 FROM news_entry_tags st WHERE st.news_entry_id = m.survivor_id
+    )
+    ORDER BY m.survivor_id, loser.ingested_at DESC, lt.tag_id
+    ON CONFLICT DO NOTHING
+    """,
+    """
+    DELETE FROM news_entry_tags t USING _dupe_map m
+    WHERE t.news_entry_id = m.loser_id
+    """,
     "DELETE FROM news_entries ne USING _dupe_map m WHERE ne.id = m.loser_id",
+    # Defensive: collapse any entry that still carries more than one tag
+    # (e.g. a database migrated by an earlier version of this file that
+    # unioned loser tags). Keeps the lexicographically-first tag_id.
+    """
+    DELETE FROM news_entry_tags net
+    USING (
+        SELECT news_entry_id, min(tag_id) AS keep_tag
+        FROM news_entry_tags
+        GROUP BY news_entry_id
+        HAVING count(*) > 1
+    ) dup
+    WHERE net.news_entry_id = dup.news_entry_id
+      AND net.tag_id <> dup.keep_tag
+    """,
 ]
 
 
