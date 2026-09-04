@@ -2,11 +2,11 @@
 and `select_news_entries_excluding_tags` (api/crud/news.py).
 
 These run against a real Postgres instance (see tests/integration/conftest.py
-for connection settings and cleanup) so that the unique-constraint conflict
-behavior enforced by migration `089d733b5ba3` (unique `news_entries.external_id`)
--- and, for the count/select-by-source-ids functions, the actual tag-membership
-filtering, `ORDER BY date DESC`, and `LIMIT`/`OFFSET` behavior -- is
-exercised for real, rather than assumed via a mock.
+for connection settings and cleanup) so that the upsert-on-conflict behavior
+enforced by migration `e1ae89d33414` (unique `news_entries.url`, replacing the
+old unique `external_id`) -- and, for the count/select-by-source-ids functions,
+the actual tag-membership filtering, `ORDER BY date DESC`, and `LIMIT`/`OFFSET`
+behavior -- is exercised for real, rather than assumed via a mock.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -69,27 +69,49 @@ async def test_insert_news_entries_persists_new_items_and_returns_them(
     assert created == items
 
     rows = await fetch_all(db_session)
-    assert {row.external_id for row in rows} == {"ext-1", "ext-2"}
+    assert {row.url for row in rows} == {
+        "https://example.com/articles/ext-1",
+        "https://example.com/articles/ext-2",
+    }
 
 
-async def test_insert_news_entries_skips_item_with_existing_external_id(
+async def test_insert_news_entries_republish_updates_existing_row_in_place(
     db_session, source_id
 ):
-    existing = make_news_item("ext-dup", title="Original Title")
-    await insert_news_entries([existing], source_id, db_session)
+    """A re-publish arrives with the same <link> (so the same url) but a
+    bumped guid. It must update title/date on the existing row, keep the
+    row's id, and NOT be reported as newly inserted.
+    """
+    original = NewsItem(
+        title="Original Title",
+        link="https://bbc.co.uk/sport/articles/abc",
+        pub_date=datetime(2024, 1, 1, 10, 0, tzinfo=UTC),
+        external_id="https://bbc.co.uk/sport/articles/abc#0",
+    )
+    await insert_news_entries([original], source_id, db_session)
+    [original_row] = await fetch_all(db_session)
 
-    duplicate = make_news_item("ext-dup", title="Attempted Overwrite Title")
-    created = await insert_news_entries([duplicate], source_id, db_session)
+    republish = NewsItem(
+        title="Reworded Headline",
+        link="https://bbc.co.uk/sport/articles/abc",
+        pub_date=datetime(2024, 1, 1, 15, 30, tzinfo=UTC),
+        external_id="https://bbc.co.uk/sport/articles/abc#1",
+    )
+    created = await insert_news_entries([republish], source_id, db_session)
 
     assert created == []
 
+    # insert_news_entries updates the row via a Core statement, so the ORM
+    # identity map still holds the pre-update instance -- drop it and re-read.
+    db_session.expire_all()
     rows = await fetch_all(db_session)
     assert len(rows) == 1
-    assert rows[0].external_id == "ext-dup"
-    assert rows[0].title == "Original Title"
+    assert rows[0].id == original_row.id
+    assert rows[0].title == "Reworded Headline"
+    assert rows[0].date == datetime(2024, 1, 1, 15, 30, tzinfo=UTC)
 
 
-async def test_insert_news_entries_with_mixed_new_and_existing_returns_only_new(
+async def test_insert_news_entries_with_mixed_new_and_republished_returns_only_new(
     db_session, source_id
 ):
     existing = make_news_item("ext-existing")
@@ -97,7 +119,7 @@ async def test_insert_news_entries_with_mixed_new_and_existing_returns_only_new(
 
     new_item = make_news_item("ext-new")
     mixed_batch = [
-        make_news_item("ext-existing", title="Should Not Overwrite"),
+        make_news_item("ext-existing", title="Reworded"),
         new_item,
     ]
 
@@ -106,9 +128,37 @@ async def test_insert_news_entries_with_mixed_new_and_existing_returns_only_new(
     assert created == [new_item]
 
     rows = await fetch_all(db_session)
-    assert {row.external_id for row in rows} == {"ext-existing", "ext-new"}
-    existing_row = next(row for row in rows if row.external_id == "ext-existing")
-    assert existing_row.title == "A News Title"
+    assert {row.url for row in rows} == {
+        "https://example.com/articles/ext-existing",
+        "https://example.com/articles/ext-new",
+    }
+
+
+async def test_insert_news_entries_dedupes_within_a_single_batch(db_session, source_id):
+    """Two items in one fetch with the same link must produce one row, not
+    raise 'ON CONFLICT DO UPDATE command cannot affect row a second time'.
+    First occurrence wins.
+    """
+    first = NewsItem(
+        title="First seen",
+        link="https://example.com/x",
+        pub_date=datetime(2024, 1, 1, tzinfo=UTC),
+        external_id="x-a",
+    )
+    second = NewsItem(
+        title="Second seen",
+        link="https://example.com/x",
+        pub_date=datetime(2024, 1, 1, tzinfo=UTC),
+        external_id="x-b",
+    )
+
+    created = await insert_news_entries([first, second], source_id, db_session)
+
+    assert created == [first]
+
+    rows = await fetch_all(db_session)
+    assert len(rows) == 1
+    assert rows[0].title == "First seen"
 
 
 async def test_insert_news_entries_with_empty_list_returns_empty_list(

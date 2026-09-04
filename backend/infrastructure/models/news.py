@@ -127,7 +127,12 @@ class NewsEntryModel(Base):
 
     id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     title = mapped_column(String, nullable=False)
-    url = mapped_column(String, nullable=False)
+    # The article's <link> -- its permalink. This is the dedup key: a feed
+    # re-publishing an article (e.g. BBC bumping the `#N` fragment on its
+    # <guid> after an edit) keeps the same <link>, so `insert_news_entries`
+    # (api/crud/news.py) updates the existing row instead of inserting a
+    # duplicate. Deduped verbatim -- no normalisation.
+    url = mapped_column(String, nullable=False, unique=True)
     date = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -139,8 +144,11 @@ class NewsEntryModel(Base):
     ingested_at = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), index=True
     )
-    # the id that the news source has in the external system (e.g. RSS feed, API, etc.)
-    external_id = mapped_column(String, nullable=True, unique=True)
+    # The id the news source uses in its own system -- the raw <guid>, or
+    # the <link> when the feed omits a guid. Kept for debugging but NOT
+    # unique: BBC bumps a `#N` fragment on the guid every time an article is
+    # edited, so one article has many external_ids. `url` is the dedup key.
+    external_id = mapped_column(String, nullable=True)
     # relationship to the news source that this entry belongs to
     news_source_id = mapped_column(ForeignKey("news_sources.id"), nullable=False)
     news_source = relationship("NewsSource", back_populates="news_entries")

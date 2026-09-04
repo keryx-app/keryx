@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import case, func, select, update
+from sqlalchemy import case, func, literal_column, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -90,36 +90,61 @@ class NewsEntryItem(BaseModel):
 async def insert_news_entries(
     news_items: list[NewsItem], source_id: str, db: AsyncSession
 ) -> list[NewsItem]:
+    """Upsert a batch of feed items, keyed on `url` (the article's <link>).
+
+    A brand-new article is inserted. An article we already have (same
+    `url`, e.g. a BBC re-publish with a bumped `#N` guid) has its `title`
+    and `date` refreshed on the existing row -- the row's `id`, votes,
+    tags and entities are left untouched, and it is deliberately NOT
+    re-classified.
+
+    Input items are de-duplicated by `link` first (first occurrence
+    wins), since `ON CONFLICT DO UPDATE` rejects a VALUES list that
+    repeats the conflict target. Returns the items that were newly
+    *inserted* (re-publishes excluded), for the caller to hand to the
+    tagging pipeline.
+    """
     if not news_items:
         return []
 
-    items_by_external_id = {item.external_id: item for item in news_items}
+    items_by_url: dict[str, NewsItem] = {}
+    for item in news_items:
+        items_by_url.setdefault(item.link, item)
+    deduped = list(items_by_url.values())
 
-    stmt = (
-        insert(NewsEntryModel)
-        .values(
-            [
-                {
-                    "title": item.title,
-                    "url": item.link,
-                    "date": item.pub_date,
-                    "external_id": item.external_id,
-                    "news_source_id": source_id,
-                }
-                for item in news_items
-            ]
-        )
-        .on_conflict_do_nothing(index_elements=["external_id"])
-        .returning(NewsEntryModel.external_id)
+    insert_stmt = insert(NewsEntryModel).values(
+        [
+            {
+                "title": item.title,
+                "url": item.link,
+                "date": item.pub_date,
+                "external_id": item.external_id,
+                "news_source_id": source_id,
+            }
+            for item in deduped
+        ]
     )
+    stmt = insert_stmt.on_conflict_do_update(
+        index_elements=["url"],
+        set_={
+            "title": insert_stmt.excluded.title,
+            "date": insert_stmt.excluded.date,
+        },
+    ).returning(
+        NewsEntryModel.url,
+        literal_column("(xmax = 0)").label("inserted"),
+    )
+
     result = await db.execute(stmt)
     await db.commit()
 
-    created_items = [items_by_external_id[external_id] for (external_id,) in result]
+    inserted_urls = {row.url for row in result if row.inserted}
+    created_items = [item for item in deduped if item.link in inserted_urls]
     logger.info(
-        "Created %d new news items (%d skipped due to existing external_id)",
+        "Ingested %d feed items (%d new, %d re-published)",
+        len(deduped),
         len(created_items),
-        len(news_items) - len(created_items),
+        len(deduped) - len(created_items),
     )
 
     return created_items
