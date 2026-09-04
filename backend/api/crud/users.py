@@ -1,10 +1,10 @@
 import logging
 import uuid
 
-from sqlalchemy import delete, insert, select
+from sqlalchemy import delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from infrastructure.models.user import TagPreference, selected_tags
+from infrastructure.models.user import TagPreference, User, selected_tags
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +32,17 @@ async def select_muted_tag_ids(user_id: uuid.UUID, db: AsyncSession) -> list[str
     )
     result = await db.execute(stmt)
     return [row.tag_id for row in result]
+
+
+async def set_user_onboarding_completed(user_id: uuid.UUID, db: AsyncSession) -> None:
+    """Mark the user as having finished (or skipped) topic onboarding.
+
+    Idempotent -- calling it again is a harmless no-op write.
+    """
+    await db.execute(
+        update(User).where(User.id == user_id).values(has_completed_onboarding=True)
+    )
+    await db.commit()
 
 
 async def replace_user_tag_preferences(
