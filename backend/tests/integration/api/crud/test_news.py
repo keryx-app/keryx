@@ -27,6 +27,7 @@ from api.crud.news import (
     select_news_entry_ids_by_external_ids,
     select_news_source_stats,
     set_news_entries_classification_status,
+    set_news_entry_content,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from infrastructure.models.news import ClassificationStatus, FeedType, NewsEntryModel
@@ -641,3 +642,27 @@ async def test_select_news_source_stats_counts_total_and_last_24h(db_session):
     assert stats[reuters.id].ingested_last_24h == 1
     assert stats[empty_source.id].total_ingested == 0
     assert stats[empty_source.id].ingested_last_24h == 0
+
+
+async def test_select_news_entries_by_ids_defaults_content_to_none(
+    db_session, source_id
+):
+    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+    [entry] = await fetch_all(db_session)
+
+    [item] = await select_news_entries_by_ids([entry.id], db_session)
+
+    assert item.content is None
+
+
+async def test_set_news_entry_content_persists_and_overwrites(db_session, source_id):
+    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+    [entry] = await fetch_all(db_session)
+
+    await set_news_entry_content(entry.id, "Clean article text.", db_session)
+    [item] = await select_news_entries_by_ids([entry.id], db_session)
+    assert item.content == "Clean article text."
+
+    await set_news_entry_content(entry.id, None, db_session)
+    [item] = await select_news_entries_by_ids([entry.id], db_session)
+    assert item.content is None
