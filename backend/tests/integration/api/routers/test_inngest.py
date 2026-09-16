@@ -15,4 +15,4 @@ async def test_inngest_endpoint_reports_the_registered_function():
         response = await client.get("/inngest")
 
     assert response.status_code == 200
-    assert response.json()["function_count"] == 1
+    assert response.json()["function_count"] == 2

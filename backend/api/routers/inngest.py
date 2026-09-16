@@ -12,7 +12,7 @@ import fastapi
 import inngest.fast_api
 
 from api.inngest.client import get_inngest_client
-from api.inngest.functions import tag_news_entries
+from api.inngest.functions import extract_news_content, tag_news_entries
 
 
 def mount_inngest(app: fastapi.FastAPI) -> None:
@@ -30,7 +30,7 @@ def mount_inngest(app: fastapi.FastAPI) -> None:
     inngest.fast_api.serve(
         app,
         client,
-        [tag_news_entries],
+        [extract_news_content, tag_news_entries],
         serve_path="/inngest",
         public_path=public_path,
     )

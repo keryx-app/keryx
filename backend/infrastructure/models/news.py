@@ -9,6 +9,7 @@ from sqlalchemy import (
     Index,
     String,
     Table,
+    Text,
     func,
     text,
 )
@@ -170,6 +171,8 @@ class NewsEntryModel(Base):
     )
     # identifier of the model that produced classification_status
     classification_model = mapped_column(String, nullable=True)
+    # Best-effort extracted article body text
+    content = mapped_column(Text, nullable=True)
 
     @property
     def tag(self) -> Tag | None:

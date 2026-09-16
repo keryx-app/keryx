@@ -85,6 +85,8 @@ class NewsEntryItem(BaseModel):
     # service layer joins them in rather than every news query carrying a
     # user_id.
     vote: VoteType | None = None
+    # Extracted article body text (api.services.content_extraction),
+    content: str | None = None
 
 
 async def insert_news_entries(
@@ -275,6 +277,20 @@ async def set_news_entries_classification_status(
         update(NewsEntryModel)
         .where(NewsEntryModel.id.in_(entry_ids))
         .values(classification_status=status, classification_model=model)
+    )
+    await db.commit()
+
+
+async def set_news_entry_content(
+    entry_id: str, content: str | None, db: AsyncSession
+) -> None:
+    """Sets `content` for a single entry. Called once per entry by
+    `api.services.content_extraction.extract_content_for_entry`, so each
+    Inngest step commits only its own entry's outcome."""
+    await db.execute(
+        update(NewsEntryModel)
+        .where(NewsEntryModel.id == entry_id)
+        .values(content=content)
     )
     await db.commit()
 

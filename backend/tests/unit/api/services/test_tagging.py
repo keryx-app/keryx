@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from api.crud.news import NewsEntryItem, NewsSourceItem
 from api.crud.tags import TagCategoryItem, TagItem
 from api.services.tagging import (
+    _CONTENT_TRUNCATION_CHARS,
     _MAX_ENTRIES_PER_CLASSIFICATION_CALL,
     _MODEL_NAME,
     ArticleTag,
@@ -22,7 +23,7 @@ from api.services.tagging import (
 from infrastructure.models.news import ClassificationStatus, FeedType
 
 
-def make_entry(id_: str, title: str) -> NewsEntryItem:
+def make_entry(id_: str, title: str, content: str | None = None) -> NewsEntryItem:
     return NewsEntryItem(
         id=id_,
         title=title,
@@ -35,6 +36,7 @@ def make_entry(id_: str, title: str) -> NewsEntryItem:
             feed_url="https://example.com/reuters.xml",
             feed_type=FeedType.RSS,
         ),
+        content=content,
     )
 
 
@@ -476,6 +478,37 @@ def test_build_prompt_omits_known_entities_block_when_empty():
 
     assert "Known entities:" not in prompt
     assert "Some title" in prompt
+
+
+def test_build_prompt_includes_content_when_present():
+    entries = [
+        make_entry("e1", "Local team wins championship", content="Full story here.")
+    ]
+    tags = [make_tag("t1", "Football", "c1")]
+
+    prompt = _build_prompt(entries, tags, {"c1": "Sports"}, [])
+
+    assert "0. Local team wins championship\nFull story here." in prompt
+
+
+def test_build_prompt_omits_content_line_when_absent():
+    entries = [make_entry("e1", "Local team wins championship")]
+    tags = [make_tag("t1", "Football", "c1")]
+
+    prompt = _build_prompt(entries, tags, {"c1": "Sports"}, [])
+
+    assert prompt.endswith("0. Local team wins championship")
+
+
+def test_build_prompt_truncates_content_to_cap():
+    long_content = "x" * (_CONTENT_TRUNCATION_CHARS + 500)
+    entries = [make_entry("e1", "Title", content=long_content)]
+    tags = [make_tag("t1", "Football", "c1")]
+
+    prompt = _build_prompt(entries, tags, {"c1": "Sports"}, [])
+
+    assert ("x" * _CONTENT_TRUNCATION_CHARS) in prompt
+    assert ("x" * (_CONTENT_TRUNCATION_CHARS + 1)) not in prompt
 
 
 def test_article_tag_carries_entities_and_defaults_to_empty():

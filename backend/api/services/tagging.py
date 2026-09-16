@@ -69,9 +69,19 @@ article's response now also carries up to `_MAX_ENTITIES_PER_ARTICLE`
 short strings, roughly doubling the per-article token cost, so the batch
 size is halved to keep the expected response inside the same budget."""
 
+_CONTENT_TRUNCATION_CHARS = 1500
+"""Cap on how much of each article's extracted `content`
+(api.services.content_extraction) is included in the classification
+prompt. Keeps a batch of `_MAX_ENTRIES_PER_CLASSIFICATION_CALL` articles'
+total prompt size close to what it was title-only -- full article text
+would otherwise dominate it."""
+
 _SYSTEM_PROMPT = (
     "You are a news classification assistant. You will be given a list of "
-    "predefined tags and a numbered list of article titles. For each article, "
+    "predefined tags and a numbered list of articles, each with a title and, "
+    "when available, an excerpt of the article's body text beneath it. Use "
+    "the excerpt as additional context when present, but every article has "
+    "at least a title. For each article, "
     "choose the single tag that best matches its subject. If none of the tags "
     "are a confident match, return null for that article. Never return a tag "
     "that isn't in the provided list.\n\n"
@@ -140,6 +150,13 @@ def _build_output_type(tag_titles: list[str]) -> type[BaseModel]:
     return ConstrainedClassificationResult
 
 
+def _format_article_line(index: int, entry: NewsEntryItem) -> str:
+    line = f"{index}. {entry.title}"
+    if entry.content:
+        line = f"{line}\n{entry.content[:_CONTENT_TRUNCATION_CHARS]}"
+    return line
+
+
 def _build_prompt(
     entries: list[NewsEntryItem],
     tags: list[TagItem],
@@ -151,7 +168,7 @@ def _build_prompt(
         for tag in tags
     )
     article_lines = "\n".join(
-        f"{index}. {entry.title}" for index, entry in enumerate(entries)
+        _format_article_line(index, entry) for index, entry in enumerate(entries)
     )
     prompt = f"Tags:\n{tag_lines}\n\nArticles:\n{article_lines}"
     if known_entities:
