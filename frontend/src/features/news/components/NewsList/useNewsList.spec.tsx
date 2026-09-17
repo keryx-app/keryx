@@ -84,6 +84,7 @@ describe('useNewsList', () => {
       news: [
         {
           id: '1',
+          type: 'entry',
           title: 'Breaking news',
           url: 'https://example.com/1',
           date: '2026-08-03T00:00:00Z',

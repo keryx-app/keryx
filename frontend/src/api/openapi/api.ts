@@ -147,7 +147,33 @@ export type FeedType = (typeof FeedType)[keyof typeof FeedType]
 export interface HTTPValidationError {
   detail?: Array<ValidationError>
 }
+/**
+ * @type ItemsInner
+ */
+export type ItemsInner =
+  | ({ type: 'entry' } & NewsEntryFeedItemOut)
+  | ({ type: 'group' } & NewsGroupOut)
+
 export interface LocationInner {}
+export interface NewsEntryFeedItemOut {
+  id: string
+  title: string
+  url: string
+  date: string
+  external_id: string | null
+  news_source: ApiRoutersNewsSchemasNewsSourceOut
+  tag: NewsEntryTagOut | null
+  vote?: VoteType | null
+  type?: NewsEntryFeedItemOutTypeEnum
+}
+
+export const NewsEntryFeedItemOutTypeEnum = {
+  Entry: 'entry',
+} as const
+
+export type NewsEntryFeedItemOutTypeEnum =
+  (typeof NewsEntryFeedItemOutTypeEnum)[keyof typeof NewsEntryFeedItemOutTypeEnum]
+
 export interface NewsEntryOut {
   id: string
   title: string
@@ -168,6 +194,21 @@ export interface NewsEntryTagOut {
   title: string
   category: NewsEntryTagCategoryOut
 }
+export interface NewsGroupOut {
+  type?: NewsGroupOutTypeEnum
+  id: string
+  title: string
+  tag: NewsEntryTagOut
+  entries: Array<NewsEntryOut>
+}
+
+export const NewsGroupOutTypeEnum = {
+  Group: 'group',
+} as const
+
+export type NewsGroupOutTypeEnum =
+  (typeof NewsGroupOutTypeEnum)[keyof typeof NewsGroupOutTypeEnum]
+
 export interface NewsSourceIn {
   name: string
   feed_url: string
@@ -194,7 +235,7 @@ export interface NewsSourcesOut {
   news_sources: Array<ApiRoutersNewsSourcesSchemasNewsSourceOut>
 }
 export interface PaginatedNewsOut {
-  items: Array<NewsEntryOut>
+  items: Array<ItemsInner>
   pagination: PaginationOut
 }
 export interface PaginationOut {

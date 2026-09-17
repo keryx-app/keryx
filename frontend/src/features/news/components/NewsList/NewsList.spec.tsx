@@ -57,6 +57,7 @@ describe('NewsList', () => {
       news: [
         {
           id: '1',
+          type: 'entry',
           title: 'Breaking news',
           url: 'https://example.com/1',
           date: NOW.toISOString(),
@@ -102,6 +103,7 @@ describe('NewsList', () => {
       news: [
         {
           id: '1',
+          type: 'entry',
           title: 'Breaking news',
           url: 'https://example.com/1',
           date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
@@ -129,6 +131,7 @@ describe('NewsList', () => {
       news: [
         {
           id: '1',
+          type: 'entry',
           title: 'Breaking news',
           url: 'https://example.com/1',
           date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
@@ -157,6 +160,7 @@ describe('NewsList', () => {
       news: [
         {
           id: '1',
+          type: 'entry',
           title: 'First story',
           url: 'https://example.com/1',
           date: new Date(NOW.getTime() - 60 * 60 * 1000).toISOString(),
@@ -166,6 +170,7 @@ describe('NewsList', () => {
         },
         {
           id: '2',
+          type: 'entry',
           title: 'Second story',
           url: 'https://example.com/2',
           date: new Date(NOW.getTime() - 2 * 24 * 60 * 60 * 1000).toISOString(),
@@ -193,6 +198,7 @@ describe('NewsList', () => {
       news: [
         {
           id: '1',
+          type: 'entry',
           title: 'Breaking news',
           url: 'https://example.com/1',
           date: NOW.toISOString(),
@@ -217,6 +223,7 @@ describe('NewsList', () => {
       news: [
         {
           id: '1',
+          type: 'entry',
           title: 'Breaking news',
           url: 'https://example.com/1',
           date: NOW.toISOString(),
@@ -242,6 +249,7 @@ describe('NewsList', () => {
       news: [
         {
           id: '1',
+          type: 'entry',
           title: 'Breaking news',
           url: 'https://example.com/1',
           date: NOW.toISOString(),
@@ -267,6 +275,7 @@ describe('NewsList', () => {
       news: [
         {
           id: '1',
+          type: 'entry',
           title: 'First story',
           url: 'https://example.com/1',
           date: NOW.toISOString(),
@@ -277,6 +286,7 @@ describe('NewsList', () => {
         },
         {
           id: '2',
+          type: 'entry',
           title: 'Second story',
           url: 'https://example.com/2',
           date: NOW.toISOString(),
@@ -294,5 +304,55 @@ describe('NewsList', () => {
       { newsEntryId: '1', vote: 'upvote' },
       { newsEntryId: '2', vote: null },
     ])
+  })
+
+  it('skips group items, rendering only the standalone entries alongside them', () => {
+    useNewsListMock.mockReturnValue({
+      ...baseState,
+      news: [
+        {
+          id: 'g1',
+          type: 'group',
+          title: 'EU offers Canada associate membership',
+          tag: {
+            id: 't1',
+            title: 'World',
+            category: { id: 'c1', name: 'World' },
+          },
+          entries: [
+            {
+              id: '1',
+              title: 'EU chief backs plan for Canada',
+              url: 'https://example.com/1',
+              date: NOW.toISOString(),
+              external_id: null,
+              news_source: { id: 's1', name: 'Reuters' },
+              tag: null,
+            },
+          ],
+        },
+        {
+          id: '2',
+          type: 'entry',
+          title: 'Second story',
+          url: 'https://example.com/2',
+          date: NOW.toISOString(),
+          external_id: null,
+          news_source: { id: 's2', name: 'AP' },
+          tag: null,
+        },
+      ],
+    })
+
+    render(<NewsList />)
+
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    expect(
+      screen.queryByText('EU offers Canada associate membership'),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('EU chief backs plan for Canada'),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText('Second story')).toBeInTheDocument()
   })
 })

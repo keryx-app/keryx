@@ -7,13 +7,19 @@ import { useNewsList } from './useNewsList'
 
 export const NewsList = () => {
   const {
-    news,
+    news: items,
     isLoading,
     isFetchingNextPage,
     isError,
     hasNextPage,
     sentinelRef,
   } = useNewsList()
+
+  // Group items aren't rendered yet -- the feed's UI hasn't caught up to the
+  // backend's grouping support -- so they're skipped here rather than
+  // crashing on fields (url, news_source, a single vote) that only exist on
+  // a standalone entry.
+  const news = items.filter((item) => item.type !== 'group')
 
   if (isLoading) return <LoadingIndicator label="Loading news…" />
 
