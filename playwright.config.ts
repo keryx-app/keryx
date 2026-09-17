@@ -19,8 +19,13 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   /* Retry on CI only */
   retries: process.env.CI ? 2 : 0,
-  /* Limit parallel workers on CI. */
-  workers: process.env.CI ? 4 : undefined,
+  /* Limit parallel workers on CI. Kept low because the e2e stack runs the
+   * frontend in Vite dev mode (dozens of unbundled module requests per page
+   * load) against a single-process API server -- more workers means more
+   * browsers competing for that same CPU budget, which under load stalls a
+   * browser's main thread long enough to blow fixed assertion timeouts on
+   * unrelated, otherwise-passing tests. */
+  workers: process.env.CI ? 2 : undefined,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   reporter: 'html',
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
