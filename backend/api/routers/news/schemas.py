@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from infrastructure.models.user import VoteType
 
@@ -44,6 +45,26 @@ class NewsEntryOut(BaseModel):
         from_attributes = True
 
 
+class NewsEntryFeedItemOut(NewsEntryOut):
+    type: Literal["entry"] = "entry"
+
+
+class NewsGroupOut(BaseModel):
+    type: Literal["group"] = "group"
+    id: str
+    title: str
+    tag: NewsEntryTagOut
+    entries: list[NewsEntryOut]
+
+    class Config:
+        from_attributes = True
+
+
+FeedItemOut = Annotated[
+    NewsGroupOut | NewsEntryFeedItemOut, Field(discriminator="type")
+]
+
+
 class PaginationOut(BaseModel):
     total: int
     limit: int
@@ -51,7 +72,7 @@ class PaginationOut(BaseModel):
 
 
 class PaginatedNewsOut(BaseModel):
-    items: list[NewsEntryOut]
+    items: list[FeedItemOut]
     pagination: PaginationOut
 
 

@@ -10,16 +10,18 @@ from api.crud.news import (
     NewsEntryItem,
     NewsSourceItem,
     NewsSourceWithStatsItem,
-    count_news_entries_excluding_tags,
     count_news_entries_filtered,
+    count_news_feed_items,
     insert_news_entries,
     insert_news_source,
-    select_news_entries_excluding_tags,
+    select_news_entries_by_ids,
     select_news_entries_filtered,
     select_news_entry_ids_by_external_ids,
+    select_news_feed_item_ids,
     select_news_source_stats,
     select_news_sources,
 )
+from api.crud.news_groups import NewsGroupItem, select_news_groups_by_ids
 from api.crud.users import select_muted_tag_ids
 from api.crud.votes import select_votes_for_entries
 from api.inngest.client import get_inngest_client
@@ -79,18 +81,34 @@ async def register_news_source(
 
 async def list_news_for_user(
     user_id: uuid.UUID, limit: int, offset: int, db: AsyncSession
-) -> tuple[list[NewsEntryItem], int]:
+) -> tuple[list[NewsGroupItem | NewsEntryItem], int]:
     muted_tag_ids = await select_muted_tag_ids(user_id, db)
 
-    total = await count_news_entries_excluding_tags(muted_tag_ids, db)
-    items = await select_news_entries_excluding_tags(
+    total = await count_news_feed_items(muted_tag_ids, db)
+    item_ids = await select_news_feed_item_ids(
         muted_tag_ids, user_id, limit, offset, db
     )
 
-    votes = await select_votes_for_entries(user_id, [item.id for item in items], db)
-    for item in items:
-        item.vote = votes.get(item.id)
+    groups = await select_news_groups_by_ids(item_ids, user_id, db)
+    groups_by_id = {group.id: group for group in groups}
+    standalone_ids = [item_id for item_id in item_ids if item_id not in groups_by_id]
+    standalone_entries = await select_news_entries_by_ids(standalone_ids, db)
+    standalone_by_id = {entry.id: entry for entry in standalone_entries}
 
+    all_entry_ids = [entry.id for entry in standalone_entries]
+    for group in groups:
+        all_entry_ids.extend(entry.id for entry in group.entries)
+    votes = await select_votes_for_entries(user_id, all_entry_ids, db)
+    for entry in standalone_entries:
+        entry.vote = votes.get(entry.id)
+    for group in groups:
+        for entry in group.entries:
+            entry.vote = votes.get(entry.id)
+
+    items: list[NewsGroupItem | NewsEntryItem] = [
+        groups_by_id[item_id] if item_id in groups_by_id else standalone_by_id[item_id]
+        for item_id in item_ids
+    ]
     return items, total
 
 
