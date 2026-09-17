@@ -26,6 +26,7 @@ from api.crud.news import (
     insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
+from api.crud.news_groups import create_news_group
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.users import replace_user_tag_preferences
 from api.crud.votes import upsert_vote
@@ -492,3 +493,102 @@ async def test_get_news_returns_the_users_vote_for_a_voted_entry(
 
     votes = {item["external_id"]: item["vote"] for item in response.json()["items"]}
     assert votes == {"ext-up": "upvote", "ext-down": "downvote"}
+
+
+@pytest.fixture
+def group_news_entries(db_session):
+    """Factory: create a NewsGroup directly (bypassing the embedding
+    pipeline, which is tested separately) linking the given entries,
+    looked up by the external_ids they were created with."""
+
+    async def _group_news_entries(
+        title: str, tag_id: str, external_ids: list[str]
+    ) -> str:
+        entry_ids = await select_news_entry_ids_by_external_ids(
+            external_ids, db_session
+        )
+        return await create_news_group(title, tag_id, entry_ids, db_session)
+
+    return _group_news_entries
+
+
+async def test_get_news_returns_a_group_item_with_its_members_nested(
+    authenticated_user,
+    reuters_source,
+    ap_source,
+    create_news_entry,
+    tag_news_entry,
+    group_news_entries,
+    football_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-1", title="Team wins big")
+    await create_news_entry(ap_source.id, "ext-2", title="Local club triumphs")
+    await tag_news_entry("ext-1", football_tag.id)
+    await tag_news_entry("ext-2", football_tag.id)
+    await group_news_entries(
+        "Team secures championship win", football_tag.id, ["ext-1", "ext-2"]
+    )
+
+    response = await get_news()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["pagination"]["total"] == 1
+    [item] = body["items"]
+    assert item["type"] == "group"
+    assert item["title"] == "Team secures championship win"
+    assert item["tag"] == {
+        "id": football_tag.id,
+        "title": "Football",
+        "category": {"id": football_tag.category_id, "name": "Sports"},
+    }
+    assert {entry["external_id"] for entry in item["entries"]} == {"ext-1", "ext-2"}
+
+
+async def test_get_news_returns_standalone_entries_with_type_entry(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    football_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-solo")
+    await tag_news_entry("ext-solo", football_tag.id)
+
+    response = await get_news()
+
+    assert response.status_code == 200
+    [item] = response.json()["items"]
+    assert item["type"] == "entry"
+    assert item["external_id"] == "ext-solo"
+
+
+async def test_get_news_shows_groups_and_standalone_entries_together(
+    authenticated_user,
+    reuters_source,
+    ap_source,
+    create_news_entry,
+    tag_news_entry,
+    group_news_entries,
+    football_tag,
+    ai_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-grouped-1")
+    await create_news_entry(ap_source.id, "ext-grouped-2")
+    await create_news_entry(reuters_source.id, "ext-standalone")
+    await tag_news_entry("ext-grouped-1", football_tag.id)
+    await tag_news_entry("ext-grouped-2", football_tag.id)
+    await tag_news_entry("ext-standalone", ai_tag.id)
+    await group_news_entries(
+        "Shared story", football_tag.id, ["ext-grouped-1", "ext-grouped-2"]
+    )
+
+    response = await get_news()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["pagination"]["total"] == 2
+    types_by_item = {
+        item.get("external_id", item.get("id")): item["type"] for item in body["items"]
+    }
+    assert set(types_by_item.values()) == {"group", "entry"}

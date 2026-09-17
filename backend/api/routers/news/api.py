@@ -3,9 +3,19 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.crud.news import NewsEntryItem
+from api.crud.news_groups import NewsGroupItem
 from api.database import get_db
 from api.dependencies import PaginationParams, get_current_user
-from api.routers.news.schemas import PaginatedNewsOut, PaginationOut, VoteIn, VoteOut
+from api.routers.news.schemas import (
+    FeedItemOut,
+    NewsEntryFeedItemOut,
+    NewsGroupOut,
+    PaginatedNewsOut,
+    PaginationOut,
+    VoteIn,
+    VoteOut,
+)
 from api.services.news import list_news_for_user
 from api.services.votes import (
     NewsEntryNotFoundError,
@@ -20,6 +30,12 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+def _to_feed_item_out(item: NewsGroupItem | NewsEntryItem) -> FeedItemOut:
+    if isinstance(item, NewsGroupItem):
+        return NewsGroupOut.model_validate(item)
+    return NewsEntryFeedItemOut.model_validate(item)
+
+
 @router.get(
     "", status_code=200, response_model=PaginatedNewsOut, operation_id="listNews"
 )
@@ -32,7 +48,7 @@ async def get_news(
         user.id, pagination.limit, pagination.offset, db
     )
     return PaginatedNewsOut(
-        items=items,
+        items=[_to_feed_item_out(item) for item in items],
         pagination=PaginationOut(
             total=total, limit=pagination.limit, offset=pagination.offset
         ),

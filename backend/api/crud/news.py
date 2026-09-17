@@ -16,6 +16,7 @@ from infrastructure.models.news import (
     NewsEntryModel,
     NewsSource,
     Tag,
+    news_group_entries,
 )
 from infrastructure.models.user import VoteType
 
@@ -72,12 +73,11 @@ class NewsEntryItem(BaseModel):
     # than being required, since `tests/unit/api/services/test_tagging.py`
     # constructs `NewsEntryItem` directly without it (see that file's
     # `make_entry` helper) -- a required field would break that existing
-    # test. Every real construction path (`select_news_entries_excluding_tags`,
-    # `select_news_entries_by_ids`, and `select_news_entries_filtered`
-    # below) goes through `.model_validate()` against the ORM object, which
-    # always has this column populated, so the default never actually masks
-    # a real value here -- it only keeps pre-existing hand-built test
-    # fixtures working.
+    # test. Every real construction path (`select_news_entries_by_ids` and
+    # `select_news_entries_filtered` below) goes through `.model_validate()`
+    # against the ORM object, which always has this column populated, so
+    # the default never actually masks a real value here -- it only keeps
+    # pre-existing hand-built test fixtures working.
     classification_status: ClassificationStatus = ClassificationStatus.PENDING
     # The requesting user's vote on this entry, populated by
     # `api.services.news.list_news_for_user`. `None` = not voted. Left off
@@ -179,41 +179,6 @@ def _has_non_muted_tag(muted_tag_ids: list[str]):
     if muted_tag_ids:
         return NewsEntryModel.tags.any(Tag.id.notin_(muted_tag_ids))
     return NewsEntryModel.tags.any()
-
-
-async def count_news_entries_excluding_tags(
-    muted_tag_ids: list[str], db: AsyncSession
-) -> int:
-    stmt = (
-        select(func.count())
-        .select_from(NewsEntryModel)
-        .where(_has_non_muted_tag(muted_tag_ids))
-    )
-    result = await db.execute(stmt)
-    return result.scalar_one()
-
-
-async def select_news_entries_excluding_tags(
-    muted_tag_ids: list[str],
-    user_id: uuid.UUID,
-    limit: int,
-    offset: int,
-    db: AsyncSession,
-) -> list[NewsEntryItem]:
-    score = build_news_score_expression(user_id)
-    stmt = (
-        select(NewsEntryModel)
-        .options(
-            selectinload(NewsEntryModel.news_source),
-            selectinload(NewsEntryModel.tags).selectinload(Tag.category),
-        )
-        .where(_has_non_muted_tag(muted_tag_ids))
-        .order_by(score.desc(), NewsEntryModel.date.desc())
-        .limit(limit)
-        .offset(offset)
-    )
-    result = await db.execute(stmt)
-    return [NewsEntryItem.model_validate(row[0]) for row in result.fetchall()]
 
 
 async def select_news_entries_by_ids(
@@ -394,3 +359,59 @@ async def select_news_source_stats(
         source_id: NewsSourceStatsItem(total_ingested=total, ingested_last_24h=recent)
         for source_id, total, recent in result.all()
     }
+
+
+async def count_news_feed_items(muted_tag_ids: list[str], db: AsyncSession) -> int:
+    """Count of feed items -- a `NewsGroup` counts as one item regardless of
+    how many entries it has -- matching the non-muted-tag filter used
+    everywhere else in this module."""
+    item_key = func.coalesce(news_group_entries.c.news_group_id, NewsEntryModel.id)
+    inner = (
+        select(item_key.label("item_key"))
+        .select_from(NewsEntryModel)
+        .outerjoin(
+            news_group_entries,
+            news_group_entries.c.news_entry_id == NewsEntryModel.id,
+        )
+        .where(_has_non_muted_tag(muted_tag_ids))
+        .group_by(item_key)
+    ).subquery()
+    result = await db.execute(select(func.count()).select_from(inner))
+    return result.scalar_one()
+
+
+async def select_news_feed_item_ids(
+    muted_tag_ids: list[str],
+    user_id: uuid.UUID,
+    limit: int,
+    offset: int,
+    db: AsyncSession,
+) -> list[str]:
+    """An ordered page of feed-item keys -- a `NewsGroup.id` for a grouped
+    item, a `NewsEntryModel.id` for a standalone one -- ranked by the
+    average of each item's members' personalized scores (a standalone
+    entry's "average" is just its own score), with each item's most recent
+    member's `date` as a tie-breaker -- mirrors the old per-entry `score
+    DESC, date DESC` ordering this superseded, needed because articles old
+    enough to hit the recency term's decay-exponent clamp (see
+    news_scoring.py) all tie on score otherwise. The caller (`api.services.
+    news.list_news_for_user`) resolves each key into full data via
+    `select_news_groups_by_ids` / `select_news_entries_by_ids`.
+    """
+    score = build_news_score_expression(user_id)
+    item_key = func.coalesce(news_group_entries.c.news_group_id, NewsEntryModel.id)
+    stmt = (
+        select(item_key.label("item_key"))
+        .select_from(NewsEntryModel)
+        .outerjoin(
+            news_group_entries,
+            news_group_entries.c.news_entry_id == NewsEntryModel.id,
+        )
+        .where(_has_non_muted_tag(muted_tag_ids))
+        .group_by(item_key)
+        .order_by(func.avg(score).desc(), func.max(NewsEntryModel.date).desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    result = await db.execute(stmt)
+    return [row.item_key for row in result.all()]
