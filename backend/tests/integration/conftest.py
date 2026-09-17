@@ -66,11 +66,13 @@ from api.database import SessionLocal
 from infrastructure.models.news import (
     Entity,
     NewsEntryModel,
+    NewsGroup,
     NewsSource,
     Tag,
     TagCategory,
     news_entry_entities,
     news_entry_tags,
+    news_group_entries,
 )
 from infrastructure.models.user import Vote, selected_tags
 
@@ -95,20 +97,22 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 async def db_session() -> AsyncSession:
     """A real AsyncSession bound to the live test Postgres instance.
 
-    Clears `news_entry_tags`, `news_entry_entities`, `votes`, `news_entries`,
-    `selected_tags`, `tags`, `entities`, `news_sources`, and `tag_categories`
-    before and after the test so tests never see rows left over from a
-    previous run and never leave rows behind for the next one.
-    `news_entry_tags`, `news_entry_entities`, and `votes` are cleared first
-    since they have foreign keys to `news_entries`/`tags`/`entities`; `tags`
-    is cleared before `tag_categories` since it has a foreign key to it.
+    Clears `news_entry_tags`, `news_entry_entities`, `votes`,
+    `news_group_entries`, `news_entries`, `selected_tags`, `news_groups`,
+    `tags`, `entities`, `news_sources`, and `tag_categories` before and
+    after the test so tests never see rows left over from a previous run
+    and never leave rows behind for the next one. Association tables are
+    cleared before the tables they reference; `news_groups` before `tags`
+    since it has a foreign key to it.
     """
     async with SessionLocal() as session:
         await session.execute(delete(news_entry_tags))
         await session.execute(delete(news_entry_entities))
         await session.execute(delete(Vote))
+        await session.execute(delete(news_group_entries))
         await session.execute(delete(NewsEntryModel))
         await session.execute(delete(selected_tags))
+        await session.execute(delete(NewsGroup))
         await session.execute(delete(Tag))
         await session.execute(delete(Entity))
         await session.execute(delete(NewsSource))
@@ -120,8 +124,10 @@ async def db_session() -> AsyncSession:
             await session.rollback()
             await session.execute(delete(news_entry_tags))
             await session.execute(delete(news_entry_entities))
+            await session.execute(delete(news_group_entries))
             await session.execute(delete(NewsEntryModel))
             await session.execute(delete(selected_tags))
+            await session.execute(delete(NewsGroup))
             await session.execute(delete(Tag))
             await session.execute(delete(Entity))
             await session.execute(delete(NewsSource))
