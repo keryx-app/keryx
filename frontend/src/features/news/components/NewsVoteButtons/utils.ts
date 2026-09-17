@@ -16,7 +16,9 @@ export const patchVoteInNewsCache = (
   pages: data.pages.map((page) => ({
     ...page,
     items: page.items.map((item) =>
-      item.id === newsEntryId ? { ...item, vote } : item,
+      item.type !== 'group' && item.id === newsEntryId
+        ? { ...item, vote }
+        : item,
     ),
   })),
 })

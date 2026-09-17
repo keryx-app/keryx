@@ -1,12 +1,18 @@
 import type { InfiniteData } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 
-import type { PaginatedNewsOut } from '@/api/openapi'
+import type { NewsEntryFeedItemOut, PaginatedNewsOut } from '@/api/openapi'
 
 import { patchVoteInNewsCache } from './utils'
 
+// Test data below is always a standalone entry unless a case says otherwise,
+// so assertions can narrow past the entry/group union without a runtime check.
+const asEntry = (item: PaginatedNewsOut['items'][number]) =>
+  item as NewsEntryFeedItemOut
+
 const entry = (id: string, vote: 'upvote' | 'downvote' | null = null) => ({
   id,
+  type: 'entry' as const,
   title: `Story ${id}`,
   url: `https://example.com/${id}`,
   date: '2026-08-01T00:00:00Z',
@@ -34,14 +40,17 @@ describe('patchVoteInNewsCache', () => {
   it('sets the vote on the matching entry across pages', () => {
     const result = patchVoteInNewsCache(data(), 'c', 'upvote')
 
-    expect(result.pages[1].items[0].vote).toBe('upvote')
+    expect(asEntry(result.pages[1].items[0]).vote).toBe('upvote')
   })
 
   it('leaves other entries and pagination untouched', () => {
     const result = patchVoteInNewsCache(data(), 'c', 'upvote')
 
-    expect(result.pages[0].items.map((i) => i.vote)).toEqual([null, null])
-    expect(result.pages[1].items[1].vote).toBeNull()
+    expect(result.pages[0].items.map((i) => asEntry(i).vote)).toEqual([
+      null,
+      null,
+    ])
+    expect(asEntry(result.pages[1].items[1]).vote).toBeNull()
     expect(result.pages[1].pagination).toEqual({
       total: 4,
       limit: 2,
@@ -55,7 +64,7 @@ describe('patchVoteInNewsCache', () => {
 
     patchVoteInNewsCache(input, 'a', 'downvote')
 
-    expect(input.pages[0].items[0].vote).toBeNull()
+    expect(asEntry(input.pages[0].items[0]).vote).toBeNull()
   })
 
   it('can clear a vote back to null', () => {
@@ -63,6 +72,34 @@ describe('patchVoteInNewsCache', () => {
 
     const cleared = patchVoteInNewsCache(withVote, 'a', null)
 
-    expect(cleared.pages[0].items[0].vote).toBeNull()
+    expect(asEntry(cleared.pages[0].items[0]).vote).toBeNull()
+  })
+
+  it('leaves a group item untouched, matching no vote id against its own', () => {
+    const withGroup: InfiniteData<PaginatedNewsOut> = {
+      pageParams: [0],
+      pages: [
+        {
+          items: [
+            {
+              id: 'g1',
+              type: 'group',
+              title: 'Grouped story',
+              tag: {
+                id: 't1',
+                title: 'World',
+                category: { id: 'c1', name: 'World' },
+              },
+              entries: [entry('a')],
+            },
+          ],
+          pagination: { total: 1, limit: 10, offset: 0 },
+        },
+      ],
+    }
+
+    const result = patchVoteInNewsCache(withGroup, 'g1', 'upvote')
+
+    expect(result.pages[0].items[0]).toEqual(withGroup.pages[0].items[0])
   })
 })

@@ -27,6 +27,7 @@ const createWrapper = () => {
 
 const buildItem = (id: string) => ({
   id,
+  type: 'entry' as const,
   title: `Story ${id}`,
   url: `https://example.com/${id}`,
   date: '2026-07-30T00:00:00Z',
