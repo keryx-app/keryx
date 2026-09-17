@@ -16,6 +16,7 @@ from infrastructure.models.news import (
     NewsEntryModel,
     NewsSource,
     Tag,
+    news_group_entries,
 )
 from infrastructure.models.user import VoteType
 
@@ -394,3 +395,55 @@ async def select_news_source_stats(
         source_id: NewsSourceStatsItem(total_ingested=total, ingested_last_24h=recent)
         for source_id, total, recent in result.all()
     }
+
+
+async def count_news_feed_items(muted_tag_ids: list[str], db: AsyncSession) -> int:
+    """Count of feed items -- a `NewsGroup` counts as one item regardless of
+    how many entries it has -- matching the non-muted-tag filter used
+    everywhere else in this module."""
+    item_key = func.coalesce(news_group_entries.c.news_group_id, NewsEntryModel.id)
+    inner = (
+        select(item_key.label("item_key"))
+        .select_from(NewsEntryModel)
+        .outerjoin(
+            news_group_entries,
+            news_group_entries.c.news_entry_id == NewsEntryModel.id,
+        )
+        .where(_has_non_muted_tag(muted_tag_ids))
+        .group_by(item_key)
+    ).subquery()
+    result = await db.execute(select(func.count()).select_from(inner))
+    return result.scalar_one()
+
+
+async def select_news_feed_item_ids(
+    muted_tag_ids: list[str],
+    user_id: uuid.UUID,
+    limit: int,
+    offset: int,
+    db: AsyncSession,
+) -> list[str]:
+    """An ordered page of feed-item keys -- a `NewsGroup.id` for a grouped
+    item, a `NewsEntryModel.id` for a standalone one -- ranked by the
+    average of each item's members' personalized scores (a standalone
+    entry's "average" is just its own score). The caller (`api.services.
+    news.list_news_for_user`) resolves each key into full data via
+    `select_news_groups_by_ids` / `select_news_entries_by_ids`.
+    """
+    score = build_news_score_expression(user_id)
+    item_key = func.coalesce(news_group_entries.c.news_group_id, NewsEntryModel.id)
+    stmt = (
+        select(item_key.label("item_key"))
+        .select_from(NewsEntryModel)
+        .outerjoin(
+            news_group_entries,
+            news_group_entries.c.news_entry_id == NewsEntryModel.id,
+        )
+        .where(_has_non_muted_tag(muted_tag_ids))
+        .group_by(item_key)
+        .order_by(func.avg(score).desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    result = await db.execute(stmt)
+    return [row.item_key for row in result.all()]
