@@ -5,6 +5,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Index,
     String,
@@ -13,6 +14,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import mapped_column, relationship
 
 from infrastructure.base import Base
@@ -51,6 +53,16 @@ news_entry_entities = Table(
         "news_entry_id", String(36), ForeignKey("news_entries.id"), primary_key=True
     ),
     Column("entity_id", String(36), ForeignKey("entities.id"), primary_key=True),
+)
+
+
+news_group_entries = Table(
+    "news_group_entries",
+    Base.metadata,
+    Column("news_group_id", String(36), ForeignKey("news_groups.id"), primary_key=True),
+    Column(
+        "news_entry_id", String(36), ForeignKey("news_entries.id"), primary_key=True
+    ),
 )
 
 
@@ -121,6 +133,27 @@ class NewsSource(Base):
     news_entries = relationship("NewsEntryModel", back_populates="news_source")
 
 
+class NewsGroup(Base):
+    """Model representing a cluster of news entries covering the same story
+    across different sources. Every member shares `tag_id` --
+    candidates are only ever compared within one tag, so a group's tag is
+    fixed at creation and never needs reconciling across members."""
+
+    __tablename__ = "news_groups"
+
+    id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    title = mapped_column(String, nullable=False)
+    tag_id = mapped_column(ForeignKey("tags.id"), nullable=False)
+    tag = relationship("Tag")
+    created_at = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    # relationship to the news entries that belong to this group
+    entries = relationship(
+        "NewsEntryModel", secondary=news_group_entries, back_populates="news_groups"
+    )
+
+
 class NewsEntryModel(Base):
     """Model representing a news entry."""
 
@@ -159,6 +192,13 @@ class NewsEntryModel(Base):
     entities = relationship(
         "Entity", secondary=news_entry_entities, back_populates="news_entries"
     )
+    # relationship to the group this entry has been clustered into, if any
+    # (api.services.grouping) -- at most one in practice, enforced at write
+    # time by api.crud.news_groups, same convention as the single-tag rule
+    # for `tags`/`tag` above.
+    news_groups = relationship(
+        "NewsGroup", secondary=news_group_entries, back_populates="entries"
+    )
     # outcome of the most recent LLM classification attempt
     classification_status = mapped_column(
         Enum(
@@ -173,6 +213,9 @@ class NewsEntryModel(Base):
     classification_model = mapped_column(String, nullable=True)
     # Best-effort extracted article body text
     content = mapped_column(Text, nullable=True)
+    # Embedding vector for similarity-based grouping (api.services.grouping),
+    # computed once an entry is CLASSIFIED. NULL until then.
+    embedding = mapped_column(ARRAY(Float), nullable=True)
 
     @property
     def tag(self) -> Tag | None:
