@@ -1,7 +1,7 @@
 """Integration tests for NewsGroup/news_group_entries persistence
-(infrastructure/infrastructure/alembic/versions/a1f5c8d3e720_add_news_groups.py)
-and the embedding column on NewsEntryModel. Full CRUD behavior lands in
-Task 4 -- this file starts with a schema smoke test only.
+(infrastructure/infrastructure/alembic/versions/a1f5c8d3e720_add_news_groups.py),
+the embedding column on NewsEntryModel, and the full NewsGroup CRUD layer
+(api/crud/news_groups.py).
 """
 
 from datetime import UTC, datetime, timedelta
@@ -16,9 +16,16 @@ from api.crud.news import (
     set_news_entries_classification_status,
 )
 from api.crud.news_groups import (
+    add_entries_to_group,
+    create_news_group,
+    merge_news_groups,
     select_embedding_candidates,
     select_news_entry_grouping_info,
+    select_news_group_member_titles,
+    select_news_groups_by_ids,
+    select_oldest_group_id,
     set_news_entry_embedding,
+    update_news_group_title,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from infrastructure.models.news import (
@@ -27,6 +34,12 @@ from infrastructure.models.news import (
     NewsEntryModel,
     NewsGroup,
 )
+
+_UNUSED_USER_ID = "00000000-0000-0000-0000-000000000000"
+"""select_news_groups_by_ids requires a user_id to compute personalized
+scores for member ordering, but these tests only check group identity,
+title, tag, and membership -- not ordering -- so any well-formed UUID
+works."""
 
 
 async def test_news_group_can_be_created_and_linked_to_an_entry(db_session):
@@ -244,3 +257,116 @@ async def test_select_embedding_candidates_filters_by_tag_and_window(db_session)
     assert candidate.title == "Recent match"
     assert candidate.embedding == [1.0, 0.0]
     assert candidate.group_id is None
+
+
+async def test_create_news_group_persists_title_tag_and_members(db_session):
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    category = await insert_tag_category("Politics", db_session)
+    tag = await insert_tag("Europe Politics", category.id, db_session)
+    entry_a = await _make_classified_entry(
+        db_session, source.id, tag.id, "ext-a", title="Article A"
+    )
+    entry_b = await _make_classified_entry(
+        db_session, source.id, tag.id, "ext-b", title="Article B"
+    )
+
+    group_id = await create_news_group(
+        "EU-Canada talks", tag.id, [entry_a, entry_b], db_session
+    )
+
+    [group] = await select_news_groups_by_ids([group_id], _UNUSED_USER_ID, db_session)
+    assert group.title == "EU-Canada talks"
+    assert group.tag.id == tag.id
+    assert {e.id for e in group.entries} == {entry_a, entry_b}
+
+
+async def test_add_entries_to_group_is_idempotent_on_retry(db_session):
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    category = await insert_tag_category("Politics", db_session)
+    tag = await insert_tag("Europe Politics", category.id, db_session)
+    entry_a = await _make_classified_entry(db_session, source.id, tag.id, "ext-a")
+    entry_c = await _make_classified_entry(db_session, source.id, tag.id, "ext-c")
+    group_id = await create_news_group("Title", tag.id, [entry_a], db_session)
+
+    await add_entries_to_group(group_id, [entry_c], db_session)
+    await add_entries_to_group(group_id, [entry_c], db_session)  # retry, must not raise
+
+    [group] = await select_news_groups_by_ids([group_id], _UNUSED_USER_ID, db_session)
+    assert {e.id for e in group.entries} == {entry_a, entry_c}
+
+
+async def test_merge_news_groups_reassigns_members_and_deletes_absorbed(db_session):
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    category = await insert_tag_category("Politics", db_session)
+    tag = await insert_tag("Europe Politics", category.id, db_session)
+    entry_a = await _make_classified_entry(db_session, source.id, tag.id, "ext-a")
+    entry_b = await _make_classified_entry(db_session, source.id, tag.id, "ext-b")
+    survivor_id = await create_news_group("Survivor", tag.id, [entry_a], db_session)
+    absorbed_id = await create_news_group("Absorbed", tag.id, [entry_b], db_session)
+
+    await merge_news_groups(survivor_id, [absorbed_id], db_session)
+
+    groups = await select_news_groups_by_ids(
+        [survivor_id, absorbed_id], _UNUSED_USER_ID, db_session
+    )
+    assert {g.id for g in groups} == {survivor_id}
+    [survivor] = groups
+    assert {e.id for e in survivor.entries} == {entry_a, entry_b}
+
+
+async def test_update_news_group_title_overwrites_existing_title(db_session):
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    category = await insert_tag_category("Politics", db_session)
+    tag = await insert_tag("Europe Politics", category.id, db_session)
+    entry_a = await _make_classified_entry(db_session, source.id, tag.id, "ext-a")
+    group_id = await create_news_group("Old title", tag.id, [entry_a], db_session)
+
+    await update_news_group_title(group_id, "New title", db_session)
+
+    [group] = await select_news_groups_by_ids([group_id], _UNUSED_USER_ID, db_session)
+    assert group.title == "New title"
+
+
+async def test_select_news_group_member_titles_returns_every_members_title(
+    db_session,
+):
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    category = await insert_tag_category("Politics", db_session)
+    tag = await insert_tag("Europe Politics", category.id, db_session)
+    entry_a = await _make_classified_entry(
+        db_session, source.id, tag.id, "ext-a", title="Title A"
+    )
+    entry_b = await _make_classified_entry(
+        db_session, source.id, tag.id, "ext-b", title="Title B"
+    )
+    group_id = await create_news_group("Group", tag.id, [entry_a, entry_b], db_session)
+
+    titles = await select_news_group_member_titles(group_id, db_session)
+
+    assert set(titles) == {"Title A", "Title B"}
+
+
+async def test_select_oldest_group_id_picks_the_earliest_created(db_session):
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    category = await insert_tag_category("Politics", db_session)
+    tag = await insert_tag("Europe Politics", category.id, db_session)
+    entry_a = await _make_classified_entry(db_session, source.id, tag.id, "ext-a")
+    entry_b = await _make_classified_entry(db_session, source.id, tag.id, "ext-b")
+    first_id = await create_news_group("First", tag.id, [entry_a], db_session)
+    second_id = await create_news_group("Second", tag.id, [entry_b], db_session)
+
+    oldest_id = await select_oldest_group_id([first_id, second_id], db_session)
+
+    assert oldest_id == first_id
