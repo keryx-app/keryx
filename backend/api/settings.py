@@ -125,6 +125,27 @@ def get_anthropic_settings() -> AnthropicSettings:
     return AnthropicSettings()
 
 
+class VoyageSettings(BaseSettings):
+    """Voyage AI embeddings configuration settings."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    voyage_api_key: str = Field(
+        ..., description="API key used to call the Voyage AI embeddings API"
+    )
+
+
+@lru_cache
+def get_voyage_settings() -> VoyageSettings:
+    """Get cached Voyage settings instance."""
+    return VoyageSettings()
+
+
 class InngestSettings(BaseSettings):
     """Inngest orchestration configuration settings."""
 

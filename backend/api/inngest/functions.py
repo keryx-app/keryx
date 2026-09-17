@@ -1,18 +1,18 @@
 """Inngest function definitions.
 
-Two functions chained by events: `extract_news_content` fetches and parses
-each newly-ingested entry's article page (one Inngest step per entry, so a
-single blocked or slow site never affects the rest of the batch), then
-sends `news/entries.content-extracted`. `tag_news_entries` subscribes to
-that event and classifies using the extracted content plus the title.
+Three functions chained by events: `extract_news_content` fetches and
+parses each newly-ingested entry's article page (one Inngest step per
+entry, so a single blocked or slow site never affects the rest of the
+batch), then sends `news/entries.content-extracted`. `tag_news_entries`
+subscribes to that event, classifies using the extracted content plus the
+title, then sends `news/entries.tagged`. `group_news_entries` subscribes to
+that and clusters same-story entries via embedding similarity.
 
 Kept intentionally thin -- the real logic lives in
-`api.services.content_extraction` and `api.services.tagging`, which is what
-gets unit tested. See this package's usage in
-`backend/tests/integration/api/routers/test_inngest.py` for why this module
-has no direct unit test of its own. See
-`docs/superpowers/specs/2026-09-16-article-content-extraction-design.md`
-and `docs/superpowers/specs/2026-08-09-llm-news-tagging-design.md`.
+`api.services.content_extraction`, `api.services.tagging`, and
+`api.services.grouping`, which is what gets unit tested. See this package's
+usage in `backend/tests/integration/api/routers/test_inngest.py` for why
+this module has no direct unit test of its own.
 """
 
 import inngest
@@ -20,6 +20,7 @@ from api.crud.news import select_news_entries_by_ids
 from api.database import SessionLocal
 from api.inngest.client import get_inngest_client
 from api.services.content_extraction import extract_content_for_entry
+from api.services.grouping import group_news_entry
 from api.services.tagging import classify_and_tag_news_entries
 
 _EXTRACTION_CONCURRENCY_LIMIT = 5
@@ -32,6 +33,17 @@ _EXTRACTION_RETRIES = 2
 error, 429, 5xx -- see `api.services.content_extraction`). An explicit
 block or an unparsable page is never retried regardless of this setting,
 since that logic returns normally instead of raising."""
+
+_GROUPING_CONCURRENCY_LIMIT = 5
+"""Caps how many embedding/title-generation calls (Voyage AI, Claude) run
+in parallel within a single `group_news_entries` run."""
+
+_GROUPING_RETRIES = 2
+"""A couple of attempts per entry if its embedding or title-generation call
+fails -- `api.services.grouping.group_news_entry` doesn't distinguish
+transient from permanent failures itself (unlike content extraction's
+HTTP-status-based classification), so any exception is retried up to this
+many times before that entry is left ungrouped for this run."""
 
 
 @get_inngest_client().create_function(
@@ -80,3 +92,28 @@ async def tag_news_entries(ctx: inngest.Context) -> None:
             await classify_and_tag_news_entries(entry_ids, db)
 
     await ctx.step.run("classify-and-tag", classify_and_tag)
+
+    async def send_tagged_event() -> None:
+        await get_inngest_client().send(
+            inngest.Event(name="news/entries.tagged", data={"entry_ids": entry_ids})
+        )
+
+    await ctx.step.run("send-tagged-event", send_tagged_event)
+
+
+@get_inngest_client().create_function(
+    fn_id="group-news-entries",
+    trigger=inngest.TriggerEvent(event="news/entries.tagged"),
+    retries=_GROUPING_RETRIES,
+    concurrency=[inngest.Concurrency(limit=_GROUPING_CONCURRENCY_LIMIT)],
+)
+async def group_news_entries(ctx: inngest.Context) -> None:
+    entry_ids = ctx.event.data["entry_ids"]
+
+    for entry_id in entry_ids:
+
+        async def group(entry_id: str = entry_id) -> None:
+            async with SessionLocal() as db:
+                await group_news_entry(entry_id, db)
+
+        await ctx.step.run(f"group-{entry_id}", group)
