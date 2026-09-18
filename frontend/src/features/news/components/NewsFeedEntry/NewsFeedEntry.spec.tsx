@@ -1,0 +1,134 @@
+import { render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { NewsVoteButtons } from '../NewsVoteButtons'
+import { NewsFeedEntry } from '.'
+
+vi.mock('../NewsVoteButtons', () => ({
+  NewsVoteButtons: vi.fn(() => null),
+}))
+
+const NewsVoteButtonsMock = vi.mocked(NewsVoteButtons)
+
+const NOW = new Date('2026-08-03T12:00:00Z')
+
+describe('NewsFeedEntry', () => {
+  beforeEach(() => {
+    NewsVoteButtonsMock.mockClear()
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('renders the title as a link to the article', () => {
+    render(
+      <NewsFeedEntry
+        entry={{
+          id: '1',
+          title: 'Breaking news',
+          url: 'https://example.com/1',
+          date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
+          external_id: null,
+          news_source: { id: 's1', name: 'Reuters' },
+          tag: null,
+        }}
+      />,
+    )
+
+    expect(screen.getByRole('link', { name: 'Breaking news' })).toHaveAttribute(
+      'href',
+      'https://example.com/1',
+    )
+  })
+
+  it('renders the source and relative time', () => {
+    render(
+      <NewsFeedEntry
+        entry={{
+          id: '1',
+          title: 'Breaking news',
+          url: 'https://example.com/1',
+          date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
+          external_id: null,
+          news_source: { id: 's1', name: 'Reuters' },
+          tag: null,
+        }}
+      />,
+    )
+
+    expect(screen.getByText('Reuters').closest('p')).toHaveTextContent(
+      'Reuters | 22 minutes ago',
+    )
+  })
+
+  it('renders the tag as a badge between the source and the relative time when the entry has one', () => {
+    render(
+      <NewsFeedEntry
+        entry={{
+          id: '1',
+          title: 'Breaking news',
+          url: 'https://example.com/1',
+          date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
+          external_id: null,
+          news_source: { id: 's1', name: 'Reuters' },
+          tag: {
+            id: 't1',
+            title: 'Football',
+            category: { id: 'c1', name: 'Sports' },
+          },
+        }}
+      />,
+    )
+
+    expect(screen.getByText('Football')).toBeInTheDocument()
+    expect(screen.getByText('Reuters').closest('p')).toHaveTextContent(
+      'Reuters | Football | 22 minutes ago',
+    )
+  })
+
+  it('renders vote buttons seeded with the entry current vote', () => {
+    render(
+      <NewsFeedEntry
+        entry={{
+          id: '1',
+          title: 'Breaking news',
+          url: 'https://example.com/1',
+          date: NOW.toISOString(),
+          external_id: null,
+          news_source: { id: 's1', name: 'Reuters' },
+          tag: null,
+          vote: 'upvote',
+        }}
+      />,
+    )
+
+    expect(NewsVoteButtonsMock.mock.calls[0][0]).toEqual({
+      newsEntryId: '1',
+      vote: 'upvote',
+    })
+  })
+
+  it('passes null to vote buttons when the entry has no vote', () => {
+    render(
+      <NewsFeedEntry
+        entry={{
+          id: '1',
+          title: 'Breaking news',
+          url: 'https://example.com/1',
+          date: NOW.toISOString(),
+          external_id: null,
+          news_source: { id: 's1', name: 'Reuters' },
+          tag: null,
+        }}
+      />,
+    )
+
+    expect(NewsVoteButtonsMock.mock.calls[0][0]).toEqual({
+      newsEntryId: '1',
+      vote: null,
+    })
+  })
+})

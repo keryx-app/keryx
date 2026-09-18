@@ -1,0 +1,35 @@
+import type { NewsEntryOut } from '@/api/openapi'
+
+import { NewsVoteButtons } from '../NewsVoteButtons'
+import { formatRelativeTime } from './utils'
+
+export type NewsFeedEntryProps = {
+  entry: NewsEntryOut
+}
+
+export const NewsFeedEntry = ({ entry }: NewsFeedEntryProps) => (
+  <div className="flex gap-3 py-4 items-center">
+    <NewsVoteButtons newsEntryId={entry.id} vote={entry.vote ?? null} />
+    <div className="min-w-0 flex-1">
+      <a
+        href={entry.url}
+        target="_blank"
+        rel="noreferrer"
+        className="font-medium hover:underline"
+      >
+        {entry.title}
+      </a>
+      <p className="flex flex-wrap items-center text-sm text-muted-foreground">
+        <span>{entry.news_source.name}</span>
+        {entry.tag && (
+          <>
+            <span aria-hidden="true"> | </span>
+            <span className="px-1">{entry.tag.title}</span>
+          </>
+        )}
+        <span aria-hidden="true"> | </span>
+        <span>{formatRelativeTime(entry.date)}</span>
+      </p>
+    </div>
+  </div>
+)
