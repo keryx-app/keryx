@@ -2,23 +2,18 @@ import { LoadingIndicator } from '@/components/LoadingIndicator'
 import { Spinner } from '@/components/ui/spinner'
 
 import { NewsFeedEntry } from '../NewsFeedEntry'
+import { NewsGroup } from '../NewsGroup'
 import { useNewsList } from './useNewsList'
 
 export const NewsList = () => {
   const {
-    news: items,
+    news,
     isLoading,
     isFetchingNextPage,
     isError,
     hasNextPage,
     sentinelRef,
   } = useNewsList()
-
-  // Group items aren't rendered yet -- the feed's UI hasn't caught up to the
-  // backend's grouping support -- so they're skipped here rather than
-  // crashing on fields (url, news_source, a single vote) that only exist on
-  // a standalone entry.
-  const news = items.filter((item) => item.type !== 'group')
 
   if (isLoading) return <LoadingIndicator label="Loading news…" />
 
@@ -31,7 +26,11 @@ export const NewsList = () => {
       <ul className="divide-y divide-border">
         {news.map((item) => (
           <li key={item.id}>
-            <NewsFeedEntry entry={item} />
+            {item.type === 'group' ? (
+              <NewsGroup group={item} />
+            ) : (
+              <NewsFeedEntry entry={item} />
+            )}
           </li>
         ))}
       </ul>

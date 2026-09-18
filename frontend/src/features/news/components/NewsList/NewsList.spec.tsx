@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { NewsFeedEntry } from '../NewsFeedEntry'
+import { NewsGroup } from '../NewsGroup'
 import { useNewsList } from './useNewsList'
 import { NewsList } from '.'
 
@@ -13,8 +14,13 @@ vi.mock('../NewsFeedEntry', () => ({
   NewsFeedEntry: vi.fn(() => null),
 }))
 
+vi.mock('../NewsGroup', () => ({
+  NewsGroup: vi.fn(() => null),
+}))
+
 const useNewsListMock = vi.mocked(useNewsList)
 const NewsFeedEntryMock = vi.mocked(NewsFeedEntry)
+const NewsGroupMock = vi.mocked(NewsGroup)
 
 const baseState = {
   isLoading: false,
@@ -35,10 +41,29 @@ const entry = {
   tag: null,
 }
 
+const group = {
+  id: 'g1',
+  type: 'group' as const,
+  title: 'EU offers Canada associate membership',
+  tag: { id: 't1', title: 'World', category: { id: 'c1', name: 'World' } },
+  entries: [
+    {
+      id: '2',
+      title: 'EU chief backs plan for Canada',
+      url: 'https://example.com/2',
+      date: '2026-08-03T11:00:00Z',
+      external_id: null,
+      news_source: { id: 's2', name: 'AP' },
+      tag: null,
+    },
+  ],
+}
+
 describe('NewsList', () => {
   beforeEach(() => {
     useNewsListMock.mockReset()
     NewsFeedEntryMock.mockClear()
+    NewsGroupMock.mockClear()
   })
 
   it('renders a loading message and spinner while news are being fetched for the first time', () => {
@@ -104,6 +129,37 @@ describe('NewsList', () => {
     expect(NewsFeedEntryMock.mock.calls.map(([props]) => props)).toEqual([
       { entry },
       { entry: secondEntry },
+    ])
+  })
+
+  it('renders a NewsGroup for each group item', () => {
+    useNewsListMock.mockReturnValue({
+      ...baseState,
+      news: [group],
+    })
+
+    render(<NewsList />)
+
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    expect(NewsGroupMock.mock.calls.map(([props]) => props)).toEqual([
+      { group },
+    ])
+  })
+
+  it('renders standalone entries and groups together, preserving feed order', () => {
+    useNewsListMock.mockReturnValue({
+      ...baseState,
+      news: [group, entry],
+    })
+
+    render(<NewsList />)
+
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(NewsGroupMock.mock.calls.map(([props]) => props)).toEqual([
+      { group },
+    ])
+    expect(NewsFeedEntryMock.mock.calls.map(([props]) => props)).toEqual([
+      { entry },
     ])
   })
 
