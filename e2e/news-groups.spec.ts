@@ -65,6 +65,12 @@ const muteTopic = async (page: Page, topic: string) => {
 
 test.describe('news groups', () => {
   test.beforeAll(async ({ browser }) => {
+    // Register + onboarding + 8 sequential UI-driven topic mutes routinely
+    // exceeds Playwright's default 30s hook timeout on the slower
+    // Firefox/WebKit runners -- there's no stuck element, just more
+    // sequential setup than the default window allows.
+    test.setTimeout(90_000);
+
     testEmail = `e2e-news-groups-${randomUUID()}@example.com`;
     const page = await browser.newPage();
     await register(page, testEmail);
