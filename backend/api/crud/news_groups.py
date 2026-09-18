@@ -177,6 +177,13 @@ async def update_news_group_title(group_id: str, title: str, db: AsyncSession) -
     await db.commit()
 
 
+async def select_news_group_id_by_title(title: str, db: AsyncSession) -> str | None:
+    stmt = select(NewsGroup.id).where(NewsGroup.title == title)
+    result = await db.execute(stmt)
+    row = result.fetchone()
+    return row[0] if row else None
+
+
 async def select_news_group_member_titles(group_id: str, db: AsyncSession) -> list[str]:
     stmt = (
         select(NewsEntryModel.title)

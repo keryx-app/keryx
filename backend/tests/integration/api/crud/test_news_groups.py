@@ -21,6 +21,7 @@ from api.crud.news_groups import (
     merge_news_groups,
     select_embedding_candidates,
     select_news_entry_grouping_info,
+    select_news_group_id_by_title,
     select_news_group_member_titles,
     select_news_groups_by_ids,
     select_oldest_group_id,
@@ -370,3 +371,19 @@ async def test_select_oldest_group_id_picks_the_earliest_created(db_session):
     oldest_id = await select_oldest_group_id([first_id, second_id], db_session)
 
     assert oldest_id == first_id
+
+
+async def test_select_news_group_id_by_title_finds_an_existing_group(db_session):
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    category = await insert_tag_category("Politics", db_session)
+    tag = await insert_tag("Europe Politics", category.id, db_session)
+    entry_a = await _make_classified_entry(db_session, source.id, tag.id, "ext-a")
+    group_id = await create_news_group("EU-Canada talks", tag.id, [entry_a], db_session)
+
+    found_id = await select_news_group_id_by_title("EU-Canada talks", db_session)
+    missing_id = await select_news_group_id_by_title("No such group", db_session)
+
+    assert found_id == group_id
+    assert missing_id is None
