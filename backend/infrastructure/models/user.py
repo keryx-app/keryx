@@ -123,3 +123,37 @@ class Vote(Base):
     created_at = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class Bookmark(Base):
+    """A single user's saved-for-later marker on one news entry.
+
+    At most one row per (user, news entry): the
+    `uq_bookmarks_user_id_news_entry_id` unique constraint makes that a
+    schema invariant, so bookmarking an already-saved entry again just
+    confirms the existing row (see `insert_bookmark` in
+    `api/crud/bookmarks.py`) rather than erroring or duplicating it. Both
+    foreign keys are `ON DELETE CASCADE` -- deleting a user or a news entry
+    removes their bookmarks. No ORM `relationship()` is declared here,
+    matching the `Vote` / `selected_tags` style elsewhere in this package.
+    """
+
+    __tablename__ = "bookmarks"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id", "news_entry_id", name="uq_bookmarks_user_id_news_entry_id"
+        ),
+    )
+
+    id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    user_id = mapped_column(
+        GUID, ForeignKey("users.id", ondelete="cascade"), nullable=False
+    )
+    news_entry_id = mapped_column(
+        String(36),
+        ForeignKey("news_entries.id", ondelete="cascade"),
+        nullable=False,
+    )
+    created_at = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
