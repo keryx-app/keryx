@@ -8,6 +8,7 @@ from api.crud.news_groups import NewsGroupItem
 from api.database import get_db
 from api.dependencies import PaginationParams, get_current_user
 from api.routers.news.schemas import (
+    BookmarkOut,
     FeedItemOut,
     NewsEntryFeedItemOut,
     NewsGroupOut,
@@ -16,9 +17,19 @@ from api.routers.news.schemas import (
     VoteIn,
     VoteOut,
 )
+from api.services.bookmarks import (
+    NewsEntryNotFoundError as BookmarkNotFoundError,
+)
+from api.services.bookmarks import (
+    add_bookmark,
+    list_bookmarked_news_for_user,
+    remove_bookmark,
+)
 from api.services.news import list_news_for_user
 from api.services.votes import (
-    NewsEntryNotFoundError,
+    NewsEntryNotFoundError as VoteNotFoundError,
+)
+from api.services.votes import (
     VoteAlreadyCastError,
     cast_vote,
     remove_vote,
@@ -69,7 +80,7 @@ async def cast_news_vote(
 ):
     try:
         vote = await cast_vote(user.id, news_entry_id, payload.vote_type, db)
-    except NewsEntryNotFoundError as exc:
+    except VoteNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except VoteAlreadyCastError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -88,5 +99,61 @@ async def delete_news_vote(
 ):
     try:
         await remove_vote(user.id, news_entry_id, db)
-    except NewsEntryNotFoundError as exc:
+    except VoteNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get(
+    "/bookmarks",
+    status_code=200,
+    response_model=PaginatedNewsOut,
+    operation_id="listBookmarks",
+)
+async def list_bookmarks(
+    pagination: PaginationParams = Depends(),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    items, total = await list_bookmarked_news_for_user(
+        user.id, pagination.limit, pagination.offset, db
+    )
+    return PaginatedNewsOut(
+        items=[NewsEntryFeedItemOut.model_validate(item) for item in items],
+        pagination=PaginationOut(
+            total=total, limit=pagination.limit, offset=pagination.offset
+        ),
+    )
+
+
+@router.post(
+    "/{news_entry_id}/bookmarks",
+    status_code=201,
+    response_model=BookmarkOut,
+    operation_id="createBookmark",
+)
+async def create_bookmark(
+    news_entry_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        bookmark = await add_bookmark(user.id, news_entry_id, db)
+    except BookmarkNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return BookmarkOut(news_entry_id=bookmark.news_entry_id)
+
+
+@router.delete(
+    "/{news_entry_id}/bookmarks",
+    status_code=204,
+    operation_id="deleteBookmark",
+)
+async def delete_bookmark(
+    news_entry_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        await remove_bookmark(user.id, news_entry_id, db)
+    except BookmarkNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

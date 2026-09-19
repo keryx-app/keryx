@@ -1,0 +1,273 @@
+"""Integration tests for `POST` / `DELETE /news/{news_entry_id}/bookmarks`
+and `GET /news/bookmarks` (routers/news).
+
+Real ASGI app + real Postgres (see tests/integration/api/conftest.py for the
+`authenticated_user` and `superuser` fixtures). Covers auth, the idempotent
+add/remove paths, the unknown-entry 404, and the listing schema --
+behaviour that spans router, service, crud, and the `bookmarks` unique
+constraint.
+"""
+
+from datetime import UTC, datetime
+
+import httpx
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from api.crud.bookmarks import insert_bookmark, select_bookmark
+from api.crud.news import (
+    NewsItem,
+    insert_news_entries,
+    insert_news_source,
+    select_news_entry_ids_by_external_ids,
+)
+from api.crud.votes import upsert_vote
+from api.main import app
+from infrastructure.models.news import FeedType
+from infrastructure.models.user import VoteType
+
+
+async def post_bookmark(entry_id: str) -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.post(f"/news/{entry_id}/bookmarks")
+
+
+async def delete_bookmark_via_api(entry_id: str) -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.delete(f"/news/{entry_id}/bookmarks")
+
+
+@pytest.fixture
+async def entry_id(db_session) -> str:
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    item = NewsItem(
+        title="A News Title",
+        link="https://example.com/a",
+        pub_date=datetime(2024, 1, 1, tzinfo=UTC),
+        external_id="ext-1",
+    )
+    await insert_news_entries([item], source.id, db_session)
+    [created_id] = await select_news_entry_ids_by_external_ids(["ext-1"], db_session)
+    return created_id
+
+
+async def test_returns_401_when_unauthenticated(entry_id):
+    response = await post_bookmark(entry_id)
+    assert response.status_code == 401
+
+
+async def test_creates_a_bookmark(authenticated_user, entry_id):
+    response = await post_bookmark(entry_id)
+
+    assert response.status_code == 201
+    assert response.json() == {"news_entry_id": entry_id}
+
+
+async def test_creating_the_same_bookmark_twice_is_idempotent(
+    authenticated_user, entry_id
+):
+    await post_bookmark(entry_id)
+
+    response = await post_bookmark(entry_id)
+
+    assert response.status_code == 201
+    assert response.json() == {"news_entry_id": entry_id}
+
+
+async def test_create_returns_404_for_unknown_news_entry(authenticated_user):
+    response = await post_bookmark("00000000-0000-0000-0000-000000000000")
+
+    assert response.status_code == 404
+
+
+async def test_delete_removes_an_existing_bookmark(authenticated_user, entry_id):
+    await post_bookmark(entry_id)
+
+    response = await delete_bookmark_via_api(entry_id)
+
+    assert response.status_code == 204
+
+
+async def test_delete_is_idempotent_when_no_bookmark_exists(
+    authenticated_user, entry_id
+):
+    response = await delete_bookmark_via_api(entry_id)
+
+    assert response.status_code == 204
+
+
+async def test_delete_returns_401_when_unauthenticated(entry_id):
+    response = await delete_bookmark_via_api(entry_id)
+
+    assert response.status_code == 401
+
+
+async def test_delete_returns_404_for_unknown_news_entry(authenticated_user):
+    response = await delete_bookmark_via_api("00000000-0000-0000-0000-000000000000")
+
+    assert response.status_code == 404
+
+
+async def test_delete_only_removes_the_callers_own_bookmark(
+    db_session, authenticated_user, superuser, entry_id
+):
+    await insert_bookmark(superuser.id, entry_id, db_session)
+    await post_bookmark(entry_id)
+
+    await delete_bookmark_via_api(entry_id)
+
+    assert await select_bookmark(superuser.id, entry_id, db_session) is not None
+
+
+NEWS_BOOKMARKS_URL = "/news/bookmarks"
+
+
+async def get_bookmarks(params: dict | None = None) -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.get(NEWS_BOOKMARKS_URL, params=params)
+
+
+async def test_list_returns_401_when_unauthenticated():
+    response = await get_bookmarks()
+    assert response.status_code == 401
+
+
+async def test_list_returns_empty_page_when_nothing_bookmarked(authenticated_user):
+    response = await get_bookmarks()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["items"] == []
+    assert body["pagination"] == {"total": 0, "limit": 20, "offset": 0}
+
+
+async def test_list_returns_a_bookmarked_entry_as_a_standalone_entry_item(
+    authenticated_user, entry_id
+):
+    await post_bookmark(entry_id)
+
+    response = await get_bookmarks()
+
+    assert response.status_code == 200
+    [item] = response.json()["items"]
+    assert item["type"] == "entry"
+    assert item["id"] == entry_id
+    assert item["external_id"] == "ext-1"
+
+
+async def test_list_excludes_entries_that_are_not_bookmarked(
+    authenticated_user, db_session
+):
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="Not bookmarked",
+                link="https://example.com/not-bookmarked",
+                pub_date=datetime(2024, 1, 1, tzinfo=UTC),
+                external_id="ext-not-bookmarked",
+            )
+        ],
+        source.id,
+        db_session,
+    )
+
+    response = await get_bookmarks()
+
+    assert response.status_code == 200
+    assert response.json()["items"] == []
+
+
+async def test_list_orders_by_most_recently_bookmarked_first(
+    authenticated_user, db_session
+):
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="First",
+                link="https://example.com/first",
+                pub_date=datetime(2024, 1, 1, tzinfo=UTC),
+                external_id="ext-first",
+            ),
+            NewsItem(
+                title="Second",
+                link="https://example.com/second",
+                pub_date=datetime(2024, 1, 2, tzinfo=UTC),
+                external_id="ext-second",
+            ),
+        ],
+        source.id,
+        db_session,
+    )
+    [first_id, second_id] = await select_news_entry_ids_by_external_ids(
+        ["ext-first", "ext-second"], db_session
+    )
+    await post_bookmark(first_id)
+    await post_bookmark(second_id)
+
+    response = await get_bookmarks()
+
+    assert [item["id"] for item in response.json()["items"]] == [second_id, first_id]
+
+
+async def test_list_pages_through_results_with_limit_and_offset(
+    authenticated_user, db_session
+):
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    items = [
+        NewsItem(
+            title=f"Title {i}",
+            link=f"https://example.com/{i}",
+            pub_date=datetime(2024, 1, 1, tzinfo=UTC),
+            external_id=f"ext-{i}",
+        )
+        for i in range(3)
+    ]
+    await insert_news_entries(items, source.id, db_session)
+    entry_ids = await select_news_entry_ids_by_external_ids(
+        [f"ext-{i}" for i in range(3)], db_session
+    )
+    for entry_id_ in entry_ids:
+        await post_bookmark(entry_id_)
+
+    response = await get_bookmarks(params={"limit": 1, "offset": 1})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["items"]) == 1
+    assert body["pagination"] == {"total": 3, "limit": 1, "offset": 1}
+
+
+async def test_list_includes_the_users_vote_on_a_bookmarked_entry(
+    authenticated_user, entry_id, db_session
+):
+    await post_bookmark(entry_id)
+    await upsert_vote(authenticated_user.id, entry_id, VoteType.UPVOTE, db_session)
+
+    response = await get_bookmarks()
+
+    [item] = response.json()["items"]
+    assert item["vote"] == "upvote"
+
+
+async def test_list_only_returns_the_callers_own_bookmarks(
+    authenticated_user, superuser, entry_id, db_session
+):
+    await insert_bookmark(superuser.id, entry_id, db_session)
+
+    response = await get_bookmarks()
+
+    assert response.status_code == 200
+    assert response.json()["items"] == []
