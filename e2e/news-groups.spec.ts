@@ -53,35 +53,30 @@ const login = async (page: Page) => {
   await expect(page.getByRole('heading', { name: 'News' })).toBeVisible();
 };
 
-const muteTopic = async (page: Page, topic: string) => {
-  await page.getByRole('button', { name: 'Topics', exact: true }).click();
-  const group = page.getByRole('radiogroup', { name: topic });
-  await group.getByRole('radio', { name: `${topic}: Muted` }).click();
-  await page.getByRole('button', { name: 'Save' }).click();
-  // The dialog only closes once the save's PATCH round trip resolves (see
-  // useTopicPreferences.ts's onSaved), so the default 5s expect timeout can
-  // be too tight under CI load across 8 sequential saves -- widen it rather
-  // than the whole hook's budget above, which doesn't relax this one.
-  await expect(
-    page.getByRole('heading', { name: 'Your topics' }),
-  ).not.toBeVisible({ timeout: 15_000 });
+// Muting is only setup here -- it's exercised for real by
+// news-topics.spec.ts's own UI-driven tests -- so this goes straight
+// through the API (sharing the page's auth cookie via page.request)
+// rather than driving the topics dialog 8 times in a row, which used to
+// make this file's beforeAll routinely flirt with Playwright's hook
+// timeout under CI load.
+const muteOtherTopics = async (page: Page) => {
+  const response = await page.request.get('/api/users/me/tags');
+  const { tags } = (await response.json()) as {
+    tags: { id: string; title: string }[];
+  };
+  const preferences = tags
+    .filter((tag) => OTHER_TOPICS.includes(tag.title))
+    .map((tag) => ({ tag_id: tag.id, preference: 'muted' }));
+  await page.request.put('/api/users/me/tags', { data: { preferences } });
 };
 
 test.describe('news groups', () => {
   test.beforeAll(async ({ browser }) => {
-    // Register + onboarding + 8 sequential UI-driven topic mutes routinely
-    // exceeds Playwright's default 30s hook timeout on the slower
-    // Firefox/WebKit runners -- there's no stuck element, just more
-    // sequential setup than the default window allows.
-    test.setTimeout(90_000);
-
     testEmail = `e2e-news-groups-${randomUUID()}@example.com`;
     const page = await browser.newPage();
     await register(page, testEmail);
     await completeOnboarding(page);
-    for (const topic of OTHER_TOPICS) {
-      await muteTopic(page, topic);
-    }
+    await muteOtherTopics(page);
     await page.close();
   });
 
