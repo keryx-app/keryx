@@ -29,13 +29,6 @@ export const useBookmarkedNews = () => {
       )
       return loaded < lastPage.pagination.total ? loaded : undefined
     },
-    // Mirrors useUserNews's staleTime (frontend/src/features/news/hooks/useUserNews.ts):
-    // BookmarkedNewsList unmounts when its tab isn't active (Tabs.Panel
-    // defaults to keepMounted: false), so without this every tab switch
-    // back to "Bookmarked" would refetch. BookmarkButton's mutation
-    // (features/news/components/BookmarkButton/useBookmarkButton.ts)
-    // invalidates this query directly on every add/remove regardless of
-    // staleTime, so real changes are never masked by it.
     staleTime: 60_000,
   })
 
