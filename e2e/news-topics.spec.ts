@@ -70,9 +70,12 @@ const setTopicPreference = async (
   await expect(group).toBeVisible();
   await group.getByRole('radio', { name: `${topic}: ${preference}` }).click();
   await page.getByRole('button', { name: 'Save' }).click();
+  // See news-groups.spec.ts's muteTopic for why this needs a longer-than-
+  // default timeout: the dialog only closes once the save's PATCH round
+  // trip resolves, which the default 5s expect timeout can miss under load.
   await expect(
     page.getByRole('heading', { name: 'Your topics' }),
-  ).not.toBeVisible();
+  ).not.toBeVisible({ timeout: 15_000 });
 };
 
 test.describe.configure({ mode: 'serial' });

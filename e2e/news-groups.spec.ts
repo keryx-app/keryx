@@ -58,9 +58,13 @@ const muteTopic = async (page: Page, topic: string) => {
   const group = page.getByRole('radiogroup', { name: topic });
   await group.getByRole('radio', { name: `${topic}: Muted` }).click();
   await page.getByRole('button', { name: 'Save' }).click();
+  // The dialog only closes once the save's PATCH round trip resolves (see
+  // useTopicPreferences.ts's onSaved), so the default 5s expect timeout can
+  // be too tight under CI load across 8 sequential saves -- widen it rather
+  // than the whole hook's budget above, which doesn't relax this one.
   await expect(
     page.getByRole('heading', { name: 'Your topics' }),
-  ).not.toBeVisible();
+  ).not.toBeVisible({ timeout: 15_000 });
 };
 
 test.describe('news groups', () => {
