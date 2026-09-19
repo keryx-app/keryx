@@ -85,6 +85,8 @@ class NewsEntryItem(BaseModel):
     # service layer joins them in rather than every news query carrying a
     # user_id.
     vote: VoteType | None = None
+    # Whether the requesting user has bookmarked this entry
+    bookmarked: bool = False
     # Extracted article body text (api.services.content_extraction),
     content: str | None = None
 

@@ -16,6 +16,7 @@ from api.crud.bookmarks import (
     insert_bookmark,
     select_bookmark,
     select_bookmarked_entry_ids,
+    select_bookmarked_entry_ids_for_entries,
 )
 from api.crud.news import (
     NewsItem,
@@ -144,3 +145,26 @@ async def test_delete_bookmark_only_removes_the_callers_bookmark(
     await delete_bookmark(other_user_id, entry_id, db_session)
 
     assert await select_bookmark(test_user.id, entry_id, db_session) is not None
+
+
+async def test_select_bookmarked_entry_ids_for_entries_returns_only_bookmarked_ones(
+    db_session, test_user, make_entry
+):
+    bookmarked = await make_entry("ext-bookmarked")
+    unbookmarked = await make_entry("ext-unbookmarked")
+    await insert_bookmark(test_user.id, bookmarked, db_session)
+
+    result = await select_bookmarked_entry_ids_for_entries(
+        test_user.id, [bookmarked, unbookmarked], db_session
+    )
+
+    assert result == {bookmarked}
+
+
+async def test_select_bookmarked_entry_ids_for_entries_empty_list_returns_empty_set(
+    db_session, test_user
+):
+    assert (
+        await select_bookmarked_entry_ids_for_entries(test_user.id, [], db_session)
+        == set()
+    )

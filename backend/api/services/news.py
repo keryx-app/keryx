@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import inngest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.crud.bookmarks import select_bookmarked_entry_ids_for_entries
 from api.crud.news import (
     NewsEntryItem,
     NewsSourceItem,
@@ -99,11 +100,16 @@ async def list_news_for_user(
     for group in groups:
         all_entry_ids.extend(entry.id for entry in group.entries)
     votes = await select_votes_for_entries(user_id, all_entry_ids, db)
+    bookmarked_ids = await select_bookmarked_entry_ids_for_entries(
+        user_id, all_entry_ids, db
+    )
     for entry in standalone_entries:
         entry.vote = votes.get(entry.id)
+        entry.bookmarked = entry.id in bookmarked_ids
     for group in groups:
         for entry in group.entries:
             entry.vote = votes.get(entry.id)
+            entry.bookmarked = entry.id in bookmarked_ids
 
     items: list[NewsGroupItem | NewsEntryItem] = [
         groups_by_id[item_id] if item_id in groups_by_id else standalone_by_id[item_id]

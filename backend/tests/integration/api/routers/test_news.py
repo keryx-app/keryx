@@ -20,6 +20,7 @@ import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from api.crud.bookmarks import insert_bookmark
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
@@ -462,6 +463,20 @@ def cast_vote_for_entry(db_session, authenticated_user):
     return _cast_vote_for_entry
 
 
+@pytest.fixture
+def bookmark_entry(db_session, authenticated_user):
+    """Factory: bookmark the entry for `authenticated_user`, looked up by
+    the `external_id` it was created with."""
+
+    async def _bookmark_entry(external_id: str) -> None:
+        [entry_id] = await select_news_entry_ids_by_external_ids(
+            [external_id], db_session
+        )
+        await insert_bookmark(authenticated_user.id, entry_id, db_session)
+
+    return _bookmark_entry
+
+
 async def test_get_news_returns_null_vote_when_user_has_not_voted(
     authenticated_user, reuters_source, create_news_entry, tag_news_entry, football_tag
 ):
@@ -592,3 +607,59 @@ async def test_get_news_shows_groups_and_standalone_entries_together(
         item.get("external_id", item.get("id")): item["type"] for item in body["items"]
     }
     assert set(types_by_item.values()) == {"group", "entry"}
+
+
+async def test_get_news_returns_false_bookmarked_when_not_bookmarked(
+    authenticated_user, reuters_source, create_news_entry, tag_news_entry, football_tag
+):
+    await create_news_entry(reuters_source.id, "ext-1")
+    await tag_news_entry("ext-1", football_tag.id)
+
+    response = await get_news()
+
+    [item] = response.json()["items"]
+    assert item["bookmarked"] is False
+
+
+async def test_get_news_returns_true_bookmarked_for_a_bookmarked_entry(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    bookmark_entry,
+    football_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-1")
+    await tag_news_entry("ext-1", football_tag.id)
+    await bookmark_entry("ext-1")
+
+    response = await get_news()
+
+    [item] = response.json()["items"]
+    assert item["bookmarked"] is True
+
+
+async def test_get_news_reflects_bookmarked_status_for_entries_within_a_group(
+    authenticated_user,
+    reuters_source,
+    ap_source,
+    create_news_entry,
+    tag_news_entry,
+    group_news_entries,
+    bookmark_entry,
+    football_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-1")
+    await create_news_entry(ap_source.id, "ext-2")
+    await tag_news_entry("ext-1", football_tag.id)
+    await tag_news_entry("ext-2", football_tag.id)
+    await bookmark_entry("ext-1")
+    await group_news_entries("Shared story", football_tag.id, ["ext-1", "ext-2"])
+
+    response = await get_news()
+
+    [item] = response.json()["items"]
+    bookmarked_by_external_id = {
+        entry["external_id"]: entry["bookmarked"] for entry in item["entries"]
+    }
+    assert bookmarked_by_external_id == {"ext-1": True, "ext-2": False}

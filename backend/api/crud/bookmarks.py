@@ -95,3 +95,21 @@ async def count_bookmarks_for_user(user_id: uuid.UUID, db: AsyncSession) -> int:
     stmt = select(func.count()).select_from(Bookmark).where(Bookmark.user_id == user_id)
     result = await db.execute(stmt)
     return result.scalar_one()
+
+
+async def select_bookmarked_entry_ids_for_entries(
+    user_id: uuid.UUID, news_entry_ids: list[str], db: AsyncSession
+) -> set[str]:
+    """The subset of `news_entry_ids` the user has bookmarked. Mirrors
+    `select_votes_for_entries` (api/crud/votes.py) -- a membership set
+    rather than a dict, since a bookmark carries no value beyond its own
+    existence. No-ops to `set()` on an empty id list, like the other
+    bulk-id functions in this package.
+    """
+    if not news_entry_ids:
+        return set()
+    stmt = select(Bookmark.news_entry_id).where(
+        Bookmark.user_id == user_id, Bookmark.news_entry_id.in_(news_entry_ids)
+    )
+    result = await db.execute(stmt)
+    return {row[0] for row in result.fetchall()}

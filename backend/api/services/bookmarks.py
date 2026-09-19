@@ -66,6 +66,10 @@ async def list_bookmarked_news_for_user(
     votes = await select_votes_for_entries(user_id, entry_ids, db)
     for entry in entries:
         entry.vote = votes.get(entry.id)
+        # Every entry this function returns comes from the user's own
+        # bookmarks table by construction, so it is always bookmarked --
+        # unlike `vote`, there is no lookup needed here.
+        entry.bookmarked = True
 
     items = [entries_by_id[entry_id] for entry_id in entry_ids]
     return items, total
