@@ -12,7 +12,7 @@ export const NewsTabs = () => {
       <TabsList>
         <TabsTab value="recent">Recent news</TabsTab>
         <TabsTab value="bookmarked">
-          Bookmarked
+          {'Bookmarked '}
           {total > 0 && (
             <span className="flex size-5 items-center justify-center rounded-full bg-muted text-xs text-muted-foreground">
               {total}
