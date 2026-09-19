@@ -74,7 +74,7 @@ from infrastructure.models.news import (
     news_entry_tags,
     news_group_entries,
 )
-from infrastructure.models.user import Vote, selected_tags
+from infrastructure.models.user import Bookmark, Vote, selected_tags
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -97,7 +97,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 async def db_session() -> AsyncSession:
     """A real AsyncSession bound to the live test Postgres instance.
 
-    Clears `news_entry_tags`, `news_entry_entities`, `votes`,
+    Clears `news_entry_tags`, `news_entry_entities`, `votes`, `bookmarks`,
     `news_group_entries`, `news_entries`, `selected_tags`, `news_groups`,
     `tags`, `entities`, `news_sources`, and `tag_categories` before and
     after the test so tests never see rows left over from a previous run
@@ -109,6 +109,7 @@ async def db_session() -> AsyncSession:
         await session.execute(delete(news_entry_tags))
         await session.execute(delete(news_entry_entities))
         await session.execute(delete(Vote))
+        await session.execute(delete(Bookmark))
         await session.execute(delete(news_group_entries))
         await session.execute(delete(NewsEntryModel))
         await session.execute(delete(selected_tags))
@@ -124,6 +125,7 @@ async def db_session() -> AsyncSession:
             await session.rollback()
             await session.execute(delete(news_entry_tags))
             await session.execute(delete(news_entry_entities))
+            await session.execute(delete(Bookmark))
             await session.execute(delete(news_group_entries))
             await session.execute(delete(NewsEntryModel))
             await session.execute(delete(selected_tags))
