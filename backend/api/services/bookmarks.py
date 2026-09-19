@@ -66,6 +66,7 @@ async def list_bookmarked_news_for_user(
     votes = await select_votes_for_entries(user_id, entry_ids, db)
     for entry in entries:
         entry.vote = votes.get(entry.id)
+        entry.bookmarked = True
 
     items = [entries_by_id[entry_id] for entry_id in entry_ids]
     return items, total

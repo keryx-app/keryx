@@ -40,6 +40,7 @@ class NewsEntryOut(BaseModel):
     news_source: NewsSourceOut
     tag: NewsEntryTagOut | None
     vote: VoteType | None = None
+    bookmarked: bool = False
 
     class Config:
         from_attributes = True

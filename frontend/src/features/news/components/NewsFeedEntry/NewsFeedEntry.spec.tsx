@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { BookmarkButton } from '../BookmarkButton'
 import { NewsVoteButtons } from '../NewsVoteButtons'
 import { NewsFeedEntry } from '.'
 
@@ -8,13 +9,19 @@ vi.mock('../NewsVoteButtons', () => ({
   NewsVoteButtons: vi.fn(() => null),
 }))
 
+vi.mock('../BookmarkButton', () => ({
+  BookmarkButton: vi.fn(() => null),
+}))
+
 const NewsVoteButtonsMock = vi.mocked(NewsVoteButtons)
+const BookmarkButtonMock = vi.mocked(BookmarkButton)
 
 const NOW = new Date('2026-08-03T12:00:00Z')
 
 describe('NewsFeedEntry', () => {
   beforeEach(() => {
     NewsVoteButtonsMock.mockClear()
+    BookmarkButtonMock.mockClear()
     vi.useFakeTimers()
     vi.setSystemTime(NOW)
   })
@@ -129,6 +136,49 @@ describe('NewsFeedEntry', () => {
     expect(NewsVoteButtonsMock.mock.calls[0][0]).toEqual({
       newsEntryId: '1',
       vote: null,
+    })
+  })
+
+  it('renders the bookmark button seeded with the entry current bookmarked state', () => {
+    render(
+      <NewsFeedEntry
+        entry={{
+          id: '1',
+          title: 'Breaking news',
+          url: 'https://example.com/1',
+          date: NOW.toISOString(),
+          external_id: null,
+          news_source: { id: 's1', name: 'Reuters' },
+          tag: null,
+          bookmarked: true,
+        }}
+      />,
+    )
+
+    expect(BookmarkButtonMock.mock.calls[0][0]).toEqual({
+      newsEntryId: '1',
+      bookmarked: true,
+    })
+  })
+
+  it('passes false to the bookmark button when the entry has no bookmarked field', () => {
+    render(
+      <NewsFeedEntry
+        entry={{
+          id: '1',
+          title: 'Breaking news',
+          url: 'https://example.com/1',
+          date: NOW.toISOString(),
+          external_id: null,
+          news_source: { id: 's1', name: 'Reuters' },
+          tag: null,
+        }}
+      />,
+    )
+
+    expect(BookmarkButtonMock.mock.calls[0][0]).toEqual({
+      newsEntryId: '1',
+      bookmarked: false,
     })
   })
 })

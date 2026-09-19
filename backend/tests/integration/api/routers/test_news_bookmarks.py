@@ -271,3 +271,14 @@ async def test_list_only_returns_the_callers_own_bookmarks(
 
     assert response.status_code == 200
     assert response.json()["items"] == []
+
+
+async def test_list_marks_every_returned_item_as_bookmarked(
+    authenticated_user, entry_id
+):
+    await post_bookmark(entry_id)
+
+    response = await get_bookmarks()
+
+    [item] = response.json()["items"]
+    assert item["bookmarked"] is True

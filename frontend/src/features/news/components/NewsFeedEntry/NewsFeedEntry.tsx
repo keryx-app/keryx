@@ -1,5 +1,6 @@
 import type { NewsEntryOut } from '@/api/openapi'
 
+import { BookmarkButton } from '../BookmarkButton'
 import { NewsVoteButtons } from '../NewsVoteButtons'
 import { formatRelativeTime } from './utils'
 
@@ -31,5 +32,9 @@ export const NewsFeedEntry = ({ entry }: NewsFeedEntryProps) => (
         <span>{formatRelativeTime(entry.date)}</span>
       </p>
     </div>
+    <BookmarkButton
+      newsEntryId={entry.id}
+      bookmarked={entry.bookmarked ?? false}
+    />
   </div>
 )

@@ -116,6 +116,9 @@ export interface BodyResetPassword {
 export interface BodyVerifyUser {
   token: string
 }
+export interface BookmarkOut {
+  news_entry_id: string
+}
 /**
  * Outcome of the most recent LLM classification attempt for a news entry (see api.services.tagging.classify_and_tag_news_entries).
  */
@@ -164,6 +167,7 @@ export interface NewsEntryFeedItemOut {
   news_source: ApiRoutersNewsSchemasNewsSourceOut
   tag: NewsEntryTagOut | null
   vote?: VoteType | null
+  bookmarked?: boolean
   type?: NewsEntryFeedItemOutTypeEnum
 }
 
@@ -183,6 +187,7 @@ export interface NewsEntryOut {
   news_source: ApiRoutersNewsSchemasNewsSourceOut
   tag: NewsEntryTagOut | null
   vote?: VoteType | null
+  bookmarked?: boolean
 }
 
 export interface NewsEntryTagCategoryOut {
@@ -3678,6 +3683,106 @@ export const NewsApiAxiosParamCreator = function (
     },
     /**
      *
+     * @summary Create Bookmark
+     * @param {string} newsEntryId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    createBookmark: async (
+      newsEntryId: string,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'newsEntryId' is not null or undefined
+      assertParamExists('createBookmark', 'newsEntryId', newsEntryId)
+      const localVarPath = `/news/{news_entry_id}/bookmarks`.replace(
+        '{news_entry_id}',
+        encodeURIComponent(String(newsEntryId)),
+      )
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
+     * @summary Delete Bookmark
+     * @param {string} newsEntryId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    deleteBookmark: async (
+      newsEntryId: string,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'newsEntryId' is not null or undefined
+      assertParamExists('deleteBookmark', 'newsEntryId', newsEntryId)
+      const localVarPath = `/news/{news_entry_id}/bookmarks`.replace(
+        '{news_entry_id}',
+        encodeURIComponent(String(newsEntryId)),
+      )
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'DELETE',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
      * @summary Delete News Vote
      * @param {string} newsEntryId
      * @param {*} [options] Override http request option.
@@ -3709,6 +3814,61 @@ export const NewsApiAxiosParamCreator = function (
       const localVarQueryParameter = {} as any
 
       // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
+     * @summary List Bookmarks
+     * @param {number} [limit]
+     * @param {number} [offset]
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    listBookmarks: async (
+      limit?: number,
+      offset?: number,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/news/bookmarks`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      if (limit !== undefined) {
+        localVarQueryParameter['limit'] = limit
+      }
+
+      if (offset !== undefined) {
+        localVarQueryParameter['offset'] = offset
+      }
 
       localVarHeaderParameter['Accept'] = 'application/json'
 
@@ -3824,6 +3984,66 @@ export const NewsApiFp = function (configuration?: Configuration) {
     },
     /**
      *
+     * @summary Create Bookmark
+     * @param {string} newsEntryId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async createBookmark(
+      newsEntryId: string,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<BookmarkOut>
+    > {
+      const localVarAxiosArgs = await localVarAxiosParamCreator.createBookmark(
+        newsEntryId,
+        options,
+      )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['NewsApi.createBookmark']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
+     * @summary Delete Bookmark
+     * @param {string} newsEntryId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async deleteBookmark(
+      newsEntryId: string,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>
+    > {
+      const localVarAxiosArgs = await localVarAxiosParamCreator.deleteBookmark(
+        newsEntryId,
+        options,
+      )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['NewsApi.deleteBookmark']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
      * @summary Delete News Vote
      * @param {string} newsEntryId
      * @param {*} [options] Override http request option.
@@ -3843,6 +4063,42 @@ export const NewsApiFp = function (configuration?: Configuration) {
       const localVarOperationServerBasePath =
         operationServerMap['NewsApi.deleteVote']?.[localVarOperationServerIndex]
           ?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
+     * @summary List Bookmarks
+     * @param {number} [limit]
+     * @param {number} [offset]
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async listBookmarks(
+      limit?: number,
+      offset?: number,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<PaginatedNewsOut>
+    > {
+      const localVarAxiosArgs = await localVarAxiosParamCreator.listBookmarks(
+        limit,
+        offset,
+        options,
+      )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['NewsApi.listBookmarks']?.[
+          localVarOperationServerIndex
+        ]?.url
       return (axios, basePath) =>
         createRequestFunction(
           localVarAxiosArgs,
@@ -3918,6 +4174,36 @@ export const NewsApiFactory = function (
     },
     /**
      *
+     * @summary Create Bookmark
+     * @param {string} newsEntryId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    createBookmark(
+      newsEntryId: string,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<BookmarkOut> {
+      return localVarFp
+        .createBookmark(newsEntryId, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
+     * @summary Delete Bookmark
+     * @param {string} newsEntryId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    deleteBookmark(
+      newsEntryId: string,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<void> {
+      return localVarFp
+        .deleteBookmark(newsEntryId, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
      * @summary Delete News Vote
      * @param {string} newsEntryId
      * @param {*} [options] Override http request option.
@@ -3929,6 +4215,23 @@ export const NewsApiFactory = function (
     ): AxiosPromise<void> {
       return localVarFp
         .deleteVote(newsEntryId, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
+     * @summary List Bookmarks
+     * @param {number} [limit]
+     * @param {number} [offset]
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    listBookmarks(
+      limit?: number,
+      offset?: number,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<PaginatedNewsOut> {
+      return localVarFp
+        .listBookmarks(limit, offset, options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -3975,6 +4278,32 @@ export class NewsApi extends BaseAPI {
 
   /**
    *
+   * @summary Create Bookmark
+   * @param {string} newsEntryId
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public createBookmark(newsEntryId: string, options?: RawAxiosRequestConfig) {
+    return NewsApiFp(this.configuration)
+      .createBookmark(newsEntryId, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
+   * @summary Delete Bookmark
+   * @param {string} newsEntryId
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public deleteBookmark(newsEntryId: string, options?: RawAxiosRequestConfig) {
+    return NewsApiFp(this.configuration)
+      .deleteBookmark(newsEntryId, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
    * @summary Delete News Vote
    * @param {string} newsEntryId
    * @param {*} [options] Override http request option.
@@ -3983,6 +4312,24 @@ export class NewsApi extends BaseAPI {
   public deleteVote(newsEntryId: string, options?: RawAxiosRequestConfig) {
     return NewsApiFp(this.configuration)
       .deleteVote(newsEntryId, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
+   * @summary List Bookmarks
+   * @param {number} [limit]
+   * @param {number} [offset]
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public listBookmarks(
+    limit?: number,
+    offset?: number,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return NewsApiFp(this.configuration)
+      .listBookmarks(limit, offset, options)
       .then((request) => request(this.axios, this.basePath))
   }
 

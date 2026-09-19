@@ -1,0 +1,1 @@
+export { BookmarkedNewsList } from './BookmarkedNewsList'
