@@ -22,6 +22,7 @@ from api.services.bookmarks import (
 )
 from api.services.bookmarks import (
     add_bookmark,
+    list_bookmarked_news_for_user,
     remove_bookmark,
 )
 from api.services.news import list_news_for_user
@@ -100,6 +101,28 @@ async def delete_news_vote(
         await remove_vote(user.id, news_entry_id, db)
     except VoteNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get(
+    "/bookmarks",
+    status_code=200,
+    response_model=PaginatedNewsOut,
+    operation_id="listBookmarks",
+)
+async def list_bookmarks(
+    pagination: PaginationParams = Depends(),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    items, total = await list_bookmarked_news_for_user(
+        user.id, pagination.limit, pagination.offset, db
+    )
+    return PaginatedNewsOut(
+        items=[NewsEntryFeedItemOut.model_validate(item) for item in items],
+        pagination=PaginationOut(
+            total=total, limit=pagination.limit, offset=pagination.offset
+        ),
+    )
 
 
 @router.post(
