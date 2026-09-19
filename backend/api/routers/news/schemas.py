@@ -86,3 +86,10 @@ class VoteOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class BookmarkOut(BaseModel):
+    news_entry_id: str
+
+    class Config:
+        from_attributes = True
