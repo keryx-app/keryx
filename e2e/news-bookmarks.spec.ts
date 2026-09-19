@@ -57,10 +57,21 @@ test.describe('news bookmarks', () => {
     await page.goto('/news');
   });
 
+  // The inactive tab's panel can briefly remain mounted (and thus
+  // queryable) right after switching tabs, so a bare page.getByRole
+  // ('listitem') can match the same-titled entry in both panels at once.
+  // Scoping to the panel by its accessible name (inherited from its tab
+  // via aria-labelledby) keeps every lookup unambiguous regardless of
+  // that unmount timing.
+  const recentPanel = (page: Page) =>
+    page.getByRole('tabpanel', { name: 'Recent news' });
+  const bookmarkedPanel = (page: Page) =>
+    page.getByRole('tabpanel', { name: /^Bookmarked/ });
+
   test('bookmarking an entry colours the icon gold, survives a reload, and adds it to the Bookmarked tab', async ({
     page,
   }) => {
-    const firstItem = page.getByRole('listitem').first();
+    const firstItem = recentPanel(page).getByRole('listitem').first();
     await expect(firstItem).toBeVisible();
     const title = (
       (await firstItem.getByRole('link').textContent()) ?? ''
@@ -77,14 +88,17 @@ test.describe('news bookmarks', () => {
     await expect(removeButton).toHaveCSS('color', 'rgb(199, 172, 132)');
 
     await page.reload();
-    const item = page.getByRole('listitem').filter({ hasText: title }).first();
+    const item = recentPanel(page)
+      .getByRole('listitem')
+      .filter({ hasText: title })
+      .first();
     await expect(
       item.getByRole('button', { name: 'Remove bookmark' }),
     ).toHaveAttribute('aria-pressed', 'true');
 
     await page.getByRole('tab', { name: /^Bookmarked/ }).click();
     await expect(
-      page.getByRole('listitem').filter({ hasText: title }),
+      bookmarkedPanel(page).getByRole('listitem').filter({ hasText: title }),
     ).toBeVisible();
   });
 
@@ -93,7 +107,7 @@ test.describe('news bookmarks', () => {
   }) => {
     // A different row than the test above, so the two can run in parallel
     // without fighting over the same entry's bookmark.
-    const row = page.getByRole('listitem').nth(1);
+    const row = recentPanel(page).getByRole('listitem').nth(1);
     await expect(row).toBeVisible();
     const title = ((await row.getByRole('link').textContent()) ?? '').trim();
 
@@ -108,14 +122,14 @@ test.describe('news bookmarks', () => {
 
     await page.getByRole('tab', { name: /^Bookmarked/ }).click();
     await expect(
-      page.getByRole('listitem').filter({ hasText: title }),
+      bookmarkedPanel(page).getByRole('listitem').filter({ hasText: title }),
     ).toHaveCount(0);
   });
 
   test('removing a bookmark directly from the Bookmarked tab removes it from that list', async ({
     page,
   }) => {
-    const row = page.getByRole('listitem').nth(2);
+    const row = recentPanel(page).getByRole('listitem').nth(2);
     await expect(row).toBeVisible();
     const title = ((await row.getByRole('link').textContent()) ?? '').trim();
     await row.getByRole('button', { name: 'Add bookmark' }).click();
@@ -124,21 +138,23 @@ test.describe('news bookmarks', () => {
     ).toHaveAttribute('aria-pressed', 'true');
 
     await page.getByRole('tab', { name: /^Bookmarked/ }).click();
-    const bookmarkedRow = page
+    const bookmarkedRow = bookmarkedPanel(page)
       .getByRole('listitem')
       .filter({ hasText: title });
     await expect(bookmarkedRow).toBeVisible();
 
-    await bookmarkedRow.getByRole('button', { name: 'Remove bookmark' }).click();
+    await bookmarkedRow
+      .getByRole('button', { name: 'Remove bookmark' })
+      .click();
     await expect(
-      page.getByRole('listitem').filter({ hasText: title }),
+      bookmarkedPanel(page).getByRole('listitem').filter({ hasText: title }),
     ).toHaveCount(0);
   });
 
   test('the Bookmarked tab shows a count badge matching the number of bookmarks', async ({
     page,
   }) => {
-    const rows = page.getByRole('listitem');
+    const rows = recentPanel(page).getByRole('listitem');
     await expect(rows.first()).toBeVisible();
 
     await rows.nth(3).getByRole('button', { name: 'Add bookmark' }).click();
