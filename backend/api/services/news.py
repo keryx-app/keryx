@@ -12,19 +12,21 @@ from api.crud.news import (
     NewsSourceItem,
     NewsSourceWithStatsItem,
     count_news_entries_filtered,
-    count_news_feed_items,
     insert_news_entries,
     insert_news_source,
     select_all_news_feed_item_ids,
     select_news_entries_by_ids,
     select_news_entries_filtered,
     select_news_entry_ids_by_external_ids,
-    select_news_feed_item_ids,
     select_news_source_stats,
     select_news_sources,
 )
 from api.crud.news_groups import NewsGroupItem, select_news_groups_by_ids
-from api.crud.user_feed import replace_user_feed_cache
+from api.crud.user_feed import (
+    count_user_feed_cache,
+    replace_user_feed_cache,
+    select_user_feed_cache_page,
+)
 from api.crud.users import select_muted_tag_ids
 from api.crud.votes import select_votes_for_entries
 from api.inngest.client import get_inngest_client
@@ -85,12 +87,8 @@ async def register_news_source(
 async def list_news_for_user(
     user_id: uuid.UUID, limit: int, offset: int, db: AsyncSession
 ) -> tuple[list[NewsGroupItem | NewsEntryItem], int]:
-    muted_tag_ids = await select_muted_tag_ids(user_id, db)
-
-    total = await count_news_feed_items(muted_tag_ids, db)
-    item_ids = await select_news_feed_item_ids(
-        muted_tag_ids, user_id, limit, offset, db
-    )
+    total = await count_user_feed_cache(user_id, db)
+    item_ids = await select_user_feed_cache_page(user_id, limit, offset, db)
 
     groups = await select_news_groups_by_ids(item_ids, user_id, db)
     groups_by_id = {group.id: group for group in groups}
