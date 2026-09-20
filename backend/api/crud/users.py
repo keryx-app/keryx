@@ -1,7 +1,7 @@
 import logging
 import uuid
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infrastructure.models.user import TagPreference, User, selected_tags
@@ -58,7 +58,12 @@ async def replace_user_tag_preferences(
     """Replaces every stored preference row for the user in one transaction.
 
     `normal` entries are dropped rather than stored -- absence *is* normal --
-    so only `muted` / `priority` rows are inserted.
+    so only `muted` / `priority` rows are inserted. Also stamps
+    `User.preferences_updated_at` to now, unconditionally -- this is the
+    only place that column is ever written, and the summary digest's
+    staleness check (api.services.summaries) relies on it always advancing
+    on a real call here, even one that ends up storing nothing (e.g. every
+    tag set back to `normal`).
     """
     await db.execute(delete(selected_tags).where(selected_tags.c.user_id == user_id))
     rows = [
@@ -68,4 +73,7 @@ async def replace_user_tag_preferences(
     ]
     if rows:
         await db.execute(insert(selected_tags), rows)
+    await db.execute(
+        update(User).where(User.id == user_id).values(preferences_updated_at=func.now())
+    )
     await db.commit()

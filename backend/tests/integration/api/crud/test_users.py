@@ -7,6 +7,8 @@ the delete-then-insert replace and the "normal is absence of a row" invariant
 are exercised against the real `selected_tags` table.
 """
 
+from datetime import UTC, datetime
+
 from fastapi_users.password import PasswordHelper
 from sqlalchemy import select
 
@@ -147,6 +149,42 @@ async def test_set_user_onboarding_completed_is_idempotent(db_session, test_user
 
     await db_session.refresh(test_user)
     assert test_user.has_completed_onboarding is True
+
+
+async def test_replace_sets_preferences_updated_at(db_session, test_user):
+    assert test_user.preferences_updated_at is None
+    football = await create_tag(db_session)
+
+    await replace_user_tag_preferences(
+        test_user.id, {football.id: TagPreference.MUTED}, db_session
+    )
+
+    await db_session.refresh(test_user)
+    assert test_user.preferences_updated_at is not None
+    # Loose "close to now" bound rather than a tight before/after window --
+    # the column is set via the Postgres-side func.now(), not the app
+    # process's clock, and the two can differ by a few milliseconds even
+    # when nothing is actually wrong.
+    drift = abs((datetime.now(UTC) - test_user.preferences_updated_at).total_seconds())
+    assert drift < 5
+
+
+async def test_replace_advances_preferences_updated_at_on_each_call(
+    db_session, test_user
+):
+    football = await create_tag(db_session)
+    await replace_user_tag_preferences(
+        test_user.id, {football.id: TagPreference.MUTED}, db_session
+    )
+    await db_session.refresh(test_user)
+    first_timestamp = test_user.preferences_updated_at
+
+    await replace_user_tag_preferences(
+        test_user.id, {football.id: TagPreference.PRIORITY}, db_session
+    )
+    await db_session.refresh(test_user)
+
+    assert test_user.preferences_updated_at >= first_timestamp
 
 
 async def test_select_all_user_ids_returns_every_persisted_user(db_session, test_user):
