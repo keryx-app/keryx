@@ -42,7 +42,7 @@ news_entry_tags = Table(
     Column(
         "news_entry_id", String(36), ForeignKey("news_entries.id"), primary_key=True
     ),
-    Column("tag_id", String(36), ForeignKey("tags.id"), primary_key=True),
+    Column("tag_id", String(36), ForeignKey("tags.id"), primary_key=True, index=True),
 )
 
 
@@ -52,7 +52,9 @@ news_entry_entities = Table(
     Column(
         "news_entry_id", String(36), ForeignKey("news_entries.id"), primary_key=True
     ),
-    Column("entity_id", String(36), ForeignKey("entities.id"), primary_key=True),
+    Column(
+        "entity_id", String(36), ForeignKey("entities.id"), primary_key=True, index=True
+    ),
 )
 
 
