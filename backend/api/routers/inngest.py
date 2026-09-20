@@ -15,6 +15,7 @@ from api.inngest.client import get_inngest_client
 from api.inngest.functions import (
     extract_news_content,
     group_news_entries,
+    refresh_feed_caches,
     refresh_user_feed_cache,
     tag_news_entries,
 )
@@ -40,6 +41,7 @@ def mount_inngest(app: fastapi.FastAPI) -> None:
             tag_news_entries,
             group_news_entries,
             refresh_user_feed_cache,
+            refresh_feed_caches,
         ],
         serve_path="/inngest",
         public_path=public_path,
