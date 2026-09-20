@@ -38,6 +38,7 @@ async def test_persists_and_returns_full_list_when_ids_are_known():
             "api.services.users.select_user_tag_preferences",
             AsyncMock(return_value={"football": TagPreference.MUTED}),
         ),
+        patch("api.services.users.refresh_feed_cache_for_user", AsyncMock()),
     ):
         result = await set_tag_preferences(
             "user-id",
@@ -112,8 +113,29 @@ async def test_empty_request_clears_everything():
             "api.services.users.select_user_tag_preferences",
             AsyncMock(return_value={}),
         ),
+        patch("api.services.users.refresh_feed_cache_for_user", AsyncMock()),
     ):
         result = await set_tag_preferences("user-id", [], "db")
 
     assert result == []
     mock_replace.assert_awaited_once_with("user-id", {}, "db")
+
+
+async def test_set_tag_preferences_refreshes_the_feed_cache():
+    with (
+        patch(
+            "api.services.users.select_tags_with_category",
+            AsyncMock(return_value=[tag("football")]),
+        ),
+        patch("api.services.users.replace_user_tag_preferences", AsyncMock()),
+        patch(
+            "api.services.users.select_user_tag_preferences",
+            AsyncMock(return_value={"football": TagPreference.MUTED}),
+        ),
+        patch(
+            "api.services.users.refresh_feed_cache_for_user", AsyncMock()
+        ) as refresh_mock,
+    ):
+        await set_tag_preferences("user-id", [("football", TagPreference.MUTED)], "db")
+
+    refresh_mock.assert_awaited_once_with("user-id", "db")
