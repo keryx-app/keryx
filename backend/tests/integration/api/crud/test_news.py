@@ -20,6 +20,7 @@ from api.crud.news import (
     count_news_feed_items,
     insert_news_entries,
     insert_news_source,
+    select_all_news_feed_item_ids,
     select_news_entries_by_ids,
     select_news_entries_filtered,
     select_news_entry_ids_by_external_ids,
@@ -548,3 +549,44 @@ async def test_select_news_feed_item_ids_respects_limit_and_offset(
     )
 
     assert len(page) == 1
+
+
+async def test_select_all_news_feed_item_ids_returns_every_matching_item(
+    db_session, source_id
+):
+    category = await insert_tag_category("Politics", db_session)
+    tag = await insert_tag("Europe Politics", category.id, db_session)
+    for i in range(3):
+        await insert_news_entries([make_news_item(f"ext-{i}")], source_id, db_session)
+    entry_ids = await select_news_entry_ids_by_external_ids(
+        ["ext-0", "ext-1", "ext-2"], db_session
+    )
+    for entry_id in entry_ids:
+        await set_news_entry_tag(entry_id, tag.id, db_session)
+
+    item_ids = await select_all_news_feed_item_ids(
+        [], "00000000-0000-0000-0000-000000000000", db_session
+    )
+
+    assert set(item_ids) == set(entry_ids)
+
+
+async def test_select_all_news_feed_item_ids_collapses_a_group_into_one_key(
+    db_session, source_id
+):
+    category = await insert_tag_category("Politics", db_session)
+    tag = await insert_tag("Europe Politics", category.id, db_session)
+    items = [make_news_item("ext-a"), make_news_item("ext-b")]
+    await insert_news_entries(items, source_id, db_session)
+    entry_ids = await select_news_entry_ids_by_external_ids(
+        ["ext-a", "ext-b"], db_session
+    )
+    for entry_id in entry_ids:
+        await set_news_entry_tag(entry_id, tag.id, db_session)
+    group_id = await create_news_group("Group title", tag.id, entry_ids, db_session)
+
+    item_ids = await select_all_news_feed_item_ids(
+        [], "00000000-0000-0000-0000-000000000000", db_session
+    )
+
+    assert item_ids == [group_id]

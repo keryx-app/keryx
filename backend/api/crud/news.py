@@ -417,3 +417,30 @@ async def select_news_feed_item_ids(
     )
     result = await db.execute(stmt)
     return [row.item_key for row in result.all()]
+
+
+async def select_all_news_feed_item_ids(
+    muted_tag_ids: list[str], user_id: uuid.UUID, db: AsyncSession
+) -> list[str]:
+    """Every feed-item key -- a `NewsGroup.id` for a grouped item, a
+    `NewsEntryModel.id` for a standalone one -- ranked the same way as
+    `select_news_feed_item_ids` above, but unbounded (no limit/offset).
+    Used by `api.services.news.refresh_feed_cache_for_user` to compute a
+    user's complete ranked feed for the `user_feed_items` cache table,
+    which `GET /news` then reads a page of.
+    """
+    score = build_news_score_expression(user_id)
+    item_key = func.coalesce(news_group_entries.c.news_group_id, NewsEntryModel.id)
+    stmt = (
+        select(item_key.label("item_key"))
+        .select_from(NewsEntryModel)
+        .outerjoin(
+            news_group_entries,
+            news_group_entries.c.news_entry_id == NewsEntryModel.id,
+        )
+        .where(_has_non_muted_tag(muted_tag_ids))
+        .group_by(item_key)
+        .order_by(func.avg(score).desc(), func.max(NewsEntryModel.date).desc())
+    )
+    result = await db.execute(stmt)
+    return [row.item_key for row in result.all()]
