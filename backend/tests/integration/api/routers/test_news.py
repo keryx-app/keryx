@@ -31,14 +31,28 @@ from api.crud.news_groups import create_news_group
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.users import replace_user_tag_preferences
 from api.crud.votes import upsert_vote
+from api.database import SessionLocal
 from api.main import app
+from api.services.news import refresh_feed_cache_for_user
 from infrastructure.models.news import FeedType
-from infrastructure.models.user import TagPreference, VoteType
+from infrastructure.models.user import TagPreference, User, VoteType
 
 NEWS_URL = "/news"
 
 
-async def get_news(params: dict | None = None) -> httpx.Response:
+async def get_news(
+    params: dict | None = None, *, user: User | None = None
+) -> httpx.Response:
+    """`GET /news` now reads a precomputed cache instead of scoring live,
+    so any test that expects the endpoint to reflect data it just set up
+    (via crud calls that bypass the trigger points in
+    api.services.users/votes) must pass `user=` to refresh that user's
+    cache first, using a separate connection -- exactly like the real
+    background refresh would, and safe because every crud write this test
+    suite uses already commits internally (see insert_news_entries et al.)."""
+    if user is not None:
+        async with SessionLocal() as db:
+            await refresh_feed_cache_for_user(user.id, db)
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         return await client.get(NEWS_URL, params=params)
@@ -164,7 +178,7 @@ async def test_get_news_shows_every_tagged_entry_when_nothing_is_muted(
     await tag_news_entry("ext-football", football_tag.id)
     await tag_news_entry("ext-ai", ai_tag.id)
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     assert response.status_code == 200
     body = response.json()
@@ -190,7 +204,7 @@ async def test_get_news_excludes_entries_whose_tag_is_muted(
     await tag_news_entry("ext-ai", ai_tag.id)
     await mute_tags([football_tag.id])
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     assert response.status_code == 200
     body = response.json()
@@ -205,7 +219,7 @@ async def test_get_news_excludes_untagged_entries(
 ):
     await create_news_entry(reuters_source.id, "ext-untagged")
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     assert response.status_code == 200
     body = response.json()
@@ -225,7 +239,7 @@ async def test_get_news_returns_empty_page_when_every_matching_tag_is_muted(
     await tag_news_entry("ext-football", football_tag.id)
     await mute_tags([football_tag.id])
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     assert response.status_code == 200
     body = response.json()
@@ -251,7 +265,7 @@ async def test_get_news_orders_priority_tagged_entries_before_normal(
     await tag_news_entry("ext-ai", ai_tag.id)
     await set_priority([football_tag.id])
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     assert response.status_code == 200
     body = response.json()
@@ -288,7 +302,7 @@ async def test_get_news_orders_by_personalized_score_over_pure_recency(
     await tag_news_entry("ext-newer-bland", ai_tag.id)
     await set_priority([football_tag.id])
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     assert response.status_code == 200
     body = response.json()
@@ -308,7 +322,7 @@ async def test_get_news_includes_nested_news_source_without_feed_url_or_feed_typ
     await create_news_entry(reuters_source.id, "ext-reuters")
     await tag_news_entry("ext-reuters", football_tag.id)
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     assert response.status_code == 200
     [item] = response.json()["items"]
@@ -328,7 +342,7 @@ async def test_get_news_includes_tag_and_category_when_entry_is_tagged(
     await create_news_entry(reuters_source.id, "ext-reuters")
     await tag_news_entry("ext-reuters", football_tag.id)
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     assert response.status_code == 200
     [item] = response.json()["items"]
@@ -352,7 +366,7 @@ async def test_get_news_includes_entries_regardless_of_news_source(
     await create_news_entry(ap_source.id, "ext-ap")
     await tag_news_entry("ext-ap", football_tag.id)
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     assert response.status_code == 200
     body = response.json()
@@ -378,7 +392,7 @@ async def test_get_news_orders_items_by_date_descending(
     for external_id in ("ext-oldest", "ext-newest", "ext-middle"):
         await tag_news_entry(external_id, football_tag.id)
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     assert response.status_code == 200
     body = response.json()
@@ -408,7 +422,7 @@ async def test_get_news_pages_through_results_with_limit_and_offset(
     for external_id in ("ext-oldest", "ext-newest", "ext-middle"):
         await tag_news_entry(external_id, football_tag.id)
 
-    response = await get_news(params={"limit": 1, "offset": 1})
+    response = await get_news(params={"limit": 1, "offset": 1}, user=authenticated_user)
 
     assert response.status_code == 200
     body = response.json()
@@ -429,7 +443,7 @@ async def test_get_news_total_reflects_full_count_not_page_size(
         )
         await tag_news_entry(f"ext-{i}", football_tag.id)
 
-    response = await get_news(params={"limit": 2, "offset": 0})
+    response = await get_news(params={"limit": 2, "offset": 0}, user=authenticated_user)
 
     assert response.status_code == 200
     body = response.json()
@@ -438,13 +452,13 @@ async def test_get_news_total_reflects_full_count_not_page_size(
 
 
 async def test_get_news_with_invalid_limit_returns_422(authenticated_user):
-    response = await get_news(params={"limit": 0})
+    response = await get_news(params={"limit": 0}, user=authenticated_user)
 
     assert response.status_code == 422
 
 
 async def test_get_news_with_invalid_offset_returns_422(authenticated_user):
-    response = await get_news(params={"offset": -1})
+    response = await get_news(params={"offset": -1}, user=authenticated_user)
 
     assert response.status_code == 422
 
@@ -483,7 +497,7 @@ async def test_get_news_returns_null_vote_when_user_has_not_voted(
     await create_news_entry(reuters_source.id, "ext-1")
     await tag_news_entry("ext-1", football_tag.id)
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     [item] = response.json()["items"]
     assert item["vote"] is None
@@ -504,7 +518,7 @@ async def test_get_news_returns_the_users_vote_for_a_voted_entry(
     await cast_vote_for_entry("ext-up", VoteType.UPVOTE)
     await cast_vote_for_entry("ext-down", VoteType.DOWNVOTE)
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     votes = {item["external_id"]: item["vote"] for item in response.json()["items"]}
     assert votes == {"ext-up": "upvote", "ext-down": "downvote"}
@@ -544,7 +558,7 @@ async def test_get_news_returns_a_group_item_with_its_members_nested(
         "Team secures championship win", football_tag.id, ["ext-1", "ext-2"]
     )
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     assert response.status_code == 200
     body = response.json()
@@ -570,7 +584,7 @@ async def test_get_news_returns_standalone_entries_with_type_entry(
     await create_news_entry(reuters_source.id, "ext-solo")
     await tag_news_entry("ext-solo", football_tag.id)
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     assert response.status_code == 200
     [item] = response.json()["items"]
@@ -598,7 +612,7 @@ async def test_get_news_shows_groups_and_standalone_entries_together(
         "Shared story", football_tag.id, ["ext-grouped-1", "ext-grouped-2"]
     )
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     assert response.status_code == 200
     body = response.json()
@@ -615,7 +629,7 @@ async def test_get_news_returns_false_bookmarked_when_not_bookmarked(
     await create_news_entry(reuters_source.id, "ext-1")
     await tag_news_entry("ext-1", football_tag.id)
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     [item] = response.json()["items"]
     assert item["bookmarked"] is False
@@ -633,7 +647,7 @@ async def test_get_news_returns_true_bookmarked_for_a_bookmarked_entry(
     await tag_news_entry("ext-1", football_tag.id)
     await bookmark_entry("ext-1")
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     [item] = response.json()["items"]
     assert item["bookmarked"] is True
@@ -656,7 +670,7 @@ async def test_get_news_reflects_bookmarked_status_for_entries_within_a_group(
     await bookmark_entry("ext-1")
     await group_news_entries("Shared story", football_tag.id, ["ext-1", "ext-2"])
 
-    response = await get_news()
+    response = await get_news(user=authenticated_user)
 
     [item] = response.json()["items"]
     bookmarked_by_external_id = {

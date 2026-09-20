@@ -17,13 +17,12 @@ from api.crud.news import (
     NewsItem,
     count_news_entries_by_classification_status,
     count_news_entries_filtered,
-    count_news_feed_items,
     insert_news_entries,
     insert_news_source,
+    select_all_news_feed_item_ids,
     select_news_entries_by_ids,
     select_news_entries_filtered,
     select_news_entry_ids_by_external_ids,
-    select_news_feed_item_ids,
     select_news_source_stats,
     set_news_entries_classification_status,
     set_news_entry_content,
@@ -488,49 +487,7 @@ async def test_set_news_entry_content_persists_and_overwrites(db_session, source
     assert item.content is None
 
 
-async def test_count_news_feed_items_counts_a_group_as_one_item(db_session, source_id):
-    category = await insert_tag_category("Politics", db_session)
-    tag = await insert_tag("Europe Politics", category.id, db_session)
-    items = [make_news_item("ext-a"), make_news_item("ext-b"), make_news_item("ext-c")]
-    await insert_news_entries(items, source_id, db_session)
-    entry_ids = await select_news_entry_ids_by_external_ids(
-        ["ext-a", "ext-b", "ext-c"], db_session
-    )
-    for entry_id in entry_ids:
-        await set_news_entry_tag(entry_id, tag.id, db_session)
-    group_id = await create_news_group("Group title", tag.id, entry_ids[:2], db_session)
-
-    total = await count_news_feed_items([], db_session)
-
-    # entry_ids[:2] collapse into one group item; entry_ids[2] stands alone.
-    assert total == 2
-    assert group_id  # sanity: the group was actually created
-
-
-async def test_select_news_feed_item_ids_returns_group_and_entry_ids(
-    db_session, source_id
-):
-    category = await insert_tag_category("Politics", db_session)
-    tag = await insert_tag("Europe Politics", category.id, db_session)
-    items = [make_news_item("ext-a"), make_news_item("ext-b")]
-    await insert_news_entries(items, source_id, db_session)
-    entry_ids = await select_news_entry_ids_by_external_ids(
-        ["ext-a", "ext-b"], db_session
-    )
-    for entry_id in entry_ids:
-        await set_news_entry_tag(entry_id, tag.id, db_session)
-    group_id = await create_news_group(
-        "Group title", tag.id, [entry_ids[0]], db_session
-    )
-
-    item_ids = await select_news_feed_item_ids(
-        [], "00000000-0000-0000-0000-000000000000", 10, 0, db_session
-    )
-
-    assert set(item_ids) == {group_id, entry_ids[1]}
-
-
-async def test_select_news_feed_item_ids_respects_limit_and_offset(
+async def test_select_all_news_feed_item_ids_returns_every_matching_item(
     db_session, source_id
 ):
     category = await insert_tag_category("Politics", db_session)
@@ -543,8 +500,29 @@ async def test_select_news_feed_item_ids_respects_limit_and_offset(
     for entry_id in entry_ids:
         await set_news_entry_tag(entry_id, tag.id, db_session)
 
-    page = await select_news_feed_item_ids(
-        [], "00000000-0000-0000-0000-000000000000", 1, 1, db_session
+    item_ids = await select_all_news_feed_item_ids(
+        [], "00000000-0000-0000-0000-000000000000", db_session
     )
 
-    assert len(page) == 1
+    assert set(item_ids) == set(entry_ids)
+
+
+async def test_select_all_news_feed_item_ids_collapses_a_group_into_one_key(
+    db_session, source_id
+):
+    category = await insert_tag_category("Politics", db_session)
+    tag = await insert_tag("Europe Politics", category.id, db_session)
+    items = [make_news_item("ext-a"), make_news_item("ext-b")]
+    await insert_news_entries(items, source_id, db_session)
+    entry_ids = await select_news_entry_ids_by_external_ids(
+        ["ext-a", "ext-b"], db_session
+    )
+    for entry_id in entry_ids:
+        await set_news_entry_tag(entry_id, tag.id, db_session)
+    group_id = await create_news_group("Group title", tag.id, entry_ids, db_session)
+
+    item_ids = await select_all_news_feed_item_ids(
+        [], "00000000-0000-0000-0000-000000000000", db_session
+    )
+
+    assert item_ids == [group_id]

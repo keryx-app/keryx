@@ -9,6 +9,7 @@ from api.crud.users import (
     select_user_tag_preferences,
     set_user_onboarding_completed,
 )
+from api.services.news import refresh_feed_cache_for_user
 from infrastructure.models.user import TagPreference
 
 logger = logging.getLogger(__name__)
@@ -47,8 +48,16 @@ async def list_tag_preferences(
 
 
 async def complete_onboarding(user_id: uuid.UUID, db: AsyncSession) -> None:
-    """Record that the user has finished the topic-onboarding step."""
+    """Record that the user has finished (or skipped) topic onboarding,
+    then synchronously (re)builds their feed cache. `complete_onboarding`
+    is called on both the "Save" and "Skip" onboarding paths (see
+    frontend/src/features/onboarding/components/OnboardingTopics/useOnboardingTopics.ts,
+    which invalidates and immediately refetches `/news` right after
+    either), so this is what guarantees a brand-new user's feed cache
+    exists before their first `/news` call.
+    """
     await set_user_onboarding_completed(user_id, db)
+    await refresh_feed_cache_for_user(user_id, db)
 
 
 async def set_tag_preferences(
@@ -71,4 +80,5 @@ async def set_tag_preferences(
         raise UnknownTagsError(unknown)
 
     await replace_user_tag_preferences(user_id, dict(requested), db)
+    await refresh_feed_cache_for_user(user_id, db)
     return await list_tag_preferences(user_id, db)

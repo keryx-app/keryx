@@ -7,17 +7,19 @@ the delete-then-insert replace and the "normal is absence of a row" invariant
 are exercised against the real `selected_tags` table.
 """
 
+from fastapi_users.password import PasswordHelper
 from sqlalchemy import select
 
 from api.crud.tags import select_tag_category_by_name
 from api.crud.users import (
     replace_user_tag_preferences,
+    select_all_user_ids,
     select_muted_tag_ids,
     select_user_tag_preferences,
     set_user_onboarding_completed,
 )
 from api.services.tags import register_tag, register_tag_category
-from infrastructure.models.user import TagPreference, selected_tags
+from infrastructure.models.user import TagPreference, User, selected_tags
 
 
 async def create_tag(db_session, title="Football", category_name="Sports"):
@@ -145,3 +147,20 @@ async def test_set_user_onboarding_completed_is_idempotent(db_session, test_user
 
     await db_session.refresh(test_user)
     assert test_user.has_completed_onboarding is True
+
+
+async def test_select_all_user_ids_returns_every_persisted_user(db_session, test_user):
+    other = User(
+        email="second@example.com",
+        hashed_password=PasswordHelper().hash("s3cr3t-password"),
+        is_active=True,
+        is_superuser=False,
+        is_verified=True,
+    )
+    db_session.add(other)
+    await db_session.commit()
+    await db_session.refresh(other)
+
+    user_ids = await select_all_user_ids(db_session)
+
+    assert set(user_ids) == {test_user.id, other.id}

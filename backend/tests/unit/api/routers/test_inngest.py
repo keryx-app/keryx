@@ -20,6 +20,8 @@ from api.routers.inngest import mount_inngest  # noqa: E402
 _FAKE_EXTRACT_FUNCTION = Mock(name="extract_news_content")
 _FAKE_TAG_FUNCTION = Mock(name="tag_news_entries")
 _FAKE_GROUP_FUNCTION = Mock(name="group_news_entries")
+_FAKE_REFRESH_USER_FEED_FUNCTION = Mock(name="refresh_user_feed_cache")
+_FAKE_REFRESH_ALL_FEEDS_FUNCTION = Mock(name="refresh_feed_caches")
 
 
 def test_mount_inngest_sets_public_path_in_production_mode():
@@ -33,6 +35,14 @@ def test_mount_inngest_sets_public_path_in_production_mode():
         patch("api.routers.inngest.extract_news_content", _FAKE_EXTRACT_FUNCTION),
         patch("api.routers.inngest.tag_news_entries", _FAKE_TAG_FUNCTION),
         patch("api.routers.inngest.group_news_entries", _FAKE_GROUP_FUNCTION),
+        patch(
+            "api.routers.inngest.refresh_user_feed_cache",
+            _FAKE_REFRESH_USER_FEED_FUNCTION,
+        ),
+        patch(
+            "api.routers.inngest.refresh_feed_caches",
+            _FAKE_REFRESH_ALL_FEEDS_FUNCTION,
+        ),
         patch("api.routers.inngest.inngest.fast_api.serve") as mock_serve,
     ):
         mount_inngest(app="fake-app")
@@ -40,7 +50,13 @@ def test_mount_inngest_sets_public_path_in_production_mode():
     mock_serve.assert_called_once_with(
         "fake-app",
         mock_client,
-        [_FAKE_EXTRACT_FUNCTION, _FAKE_TAG_FUNCTION, _FAKE_GROUP_FUNCTION],
+        [
+            _FAKE_EXTRACT_FUNCTION,
+            _FAKE_TAG_FUNCTION,
+            _FAKE_GROUP_FUNCTION,
+            _FAKE_REFRESH_USER_FEED_FUNCTION,
+            _FAKE_REFRESH_ALL_FEEDS_FUNCTION,
+        ],
         serve_path="/inngest",
         public_path="/api/inngest",
     )
@@ -56,6 +72,14 @@ def test_mount_inngest_omits_public_path_outside_production():
         patch("api.routers.inngest.extract_news_content", _FAKE_EXTRACT_FUNCTION),
         patch("api.routers.inngest.tag_news_entries", _FAKE_TAG_FUNCTION),
         patch("api.routers.inngest.group_news_entries", _FAKE_GROUP_FUNCTION),
+        patch(
+            "api.routers.inngest.refresh_user_feed_cache",
+            _FAKE_REFRESH_USER_FEED_FUNCTION,
+        ),
+        patch(
+            "api.routers.inngest.refresh_feed_caches",
+            _FAKE_REFRESH_ALL_FEEDS_FUNCTION,
+        ),
         patch("api.routers.inngest.inngest.fast_api.serve") as mock_serve,
     ):
         mount_inngest(app="fake-app")
@@ -63,7 +87,13 @@ def test_mount_inngest_omits_public_path_outside_production():
     mock_serve.assert_called_once_with(
         "fake-app",
         mock_client,
-        [_FAKE_EXTRACT_FUNCTION, _FAKE_TAG_FUNCTION, _FAKE_GROUP_FUNCTION],
+        [
+            _FAKE_EXTRACT_FUNCTION,
+            _FAKE_TAG_FUNCTION,
+            _FAKE_GROUP_FUNCTION,
+            _FAKE_REFRESH_USER_FEED_FUNCTION,
+            _FAKE_REFRESH_ALL_FEEDS_FUNCTION,
+        ],
         serve_path="/inngest",
         public_path=None,
     )

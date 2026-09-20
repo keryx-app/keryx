@@ -15,10 +15,12 @@ this layer adds the rules the endpoints need:
 import logging
 import uuid
 
+import inngest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.news import news_entry_exists
 from api.crud.votes import VoteItem, delete_vote, select_vote, upsert_vote
+from api.inngest.client import get_inngest_client
 from infrastructure.models.user import VoteType
 
 logger = logging.getLogger(__name__)
@@ -36,6 +38,29 @@ class VoteAlreadyCastError(ValueError):
         super().__init__(f"A {vote_type} for this news entry already exists")
 
 
+async def _send_feed_invalidated_event(user_id: uuid.UUID) -> None:
+    """Tells `refresh-user-feed-cache` (api.inngest.functions) to rebuild
+    this user's `user_feed_items` cache in the background. Best-effort,
+    like `ingest_news_entries`'s event send (api.services.news): if
+    Inngest is unreachable, the vote itself must still succeed -- the
+    user's feed simply stays as it was until the next ingestion-triggered
+    refresh.
+    """
+    try:
+        await get_inngest_client().send(
+            inngest.Event(
+                name="news/user-feed.invalidated", data={"user_id": str(user_id)}
+            )
+        )
+    except Exception:
+        logger.exception(
+            "Failed to send news/user-feed.invalidated event for user %s; "
+            "their feed cache will not reflect this vote until the next "
+            "ingestion cycle",
+            user_id,
+        )
+
+
 async def cast_vote(
     user_id: uuid.UUID,
     news_entry_id: str,
@@ -49,7 +74,9 @@ async def cast_vote(
     if existing is not None and existing.vote_type == vote_type:
         raise VoteAlreadyCastError(vote_type)
 
-    return await upsert_vote(user_id, news_entry_id, vote_type, db)
+    vote = await upsert_vote(user_id, news_entry_id, vote_type, db)
+    await _send_feed_invalidated_event(user_id)
+    return vote
 
 
 async def remove_vote(
@@ -66,3 +93,4 @@ async def remove_vote(
         raise NewsEntryNotFoundError(news_entry_id)
 
     await delete_vote(user_id, news_entry_id, db)
+    await _send_feed_invalidated_event(user_id)

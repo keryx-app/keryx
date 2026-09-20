@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Integer,
     String,
     Table,
     UniqueConstraint,
@@ -155,5 +156,24 @@ class Bookmark(Base):
         nullable=False,
     )
     created_at = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class UserFeedItem(Base):
+    """One row per `(user_id, rank)`: the `rank`-th item (a `NewsGroup.id`
+    or standalone `NewsEntryModel.id` -- same "item key" convention as
+    `api.crud.news.select_all_news_feed_item_ids`) in a user's precomputed,
+    ranked `/news` feed.
+    """
+
+    __tablename__ = "user_feed_items"
+
+    user_id = mapped_column(
+        GUID, ForeignKey("users.id", ondelete="cascade"), primary_key=True
+    )
+    rank = mapped_column(Integer, primary_key=True)
+    item_id = mapped_column(String(36), nullable=False)
+    computed_at = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

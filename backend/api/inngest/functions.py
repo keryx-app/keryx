@@ -17,10 +17,12 @@ this module has no direct unit test of its own.
 
 import inngest
 from api.crud.news import select_news_entries_by_ids
+from api.crud.users import select_all_user_ids
 from api.database import SessionLocal
 from api.inngest.client import get_inngest_client
 from api.services.content_extraction import extract_content_for_entry
 from api.services.grouping import group_news_entry
+from api.services.news import refresh_feed_cache_for_user
 from api.services.tagging import classify_and_tag_news_entries
 
 _EXTRACTION_CONCURRENCY_LIMIT = 5
@@ -117,3 +119,54 @@ async def group_news_entries(ctx: inngest.Context) -> None:
                 await group_news_entry(entry_id, db)
 
         await ctx.step.run(f"group-{entry_id}", group)
+
+    async def send_grouped_event() -> None:
+        await get_inngest_client().send(
+            inngest.Event(name="news/entries.grouped", data={"entry_ids": entry_ids})
+        )
+
+    await ctx.step.run("send-grouped-event", send_grouped_event)
+
+
+@get_inngest_client().create_function(
+    fn_id="refresh-user-feed-cache",
+    trigger=inngest.TriggerEvent(event="news/user-feed.invalidated"),
+)
+async def refresh_user_feed_cache(ctx: inngest.Context) -> None:
+    user_id = ctx.event.data["user_id"]
+
+    async def refresh() -> None:
+        async with SessionLocal() as db:
+            await refresh_feed_cache_for_user(user_id, db)
+
+    await ctx.step.run("refresh", refresh)
+
+
+_FEED_REFRESH_CONCURRENCY_LIMIT = 5
+"""Caps how many users' feed caches are rebuilt in parallel within a single
+`refresh_feed_caches` run."""
+
+_FEED_REFRESH_RETRIES = 2
+
+
+@get_inngest_client().create_function(
+    fn_id="refresh-feed-caches",
+    trigger=inngest.TriggerEvent(event="news/entries.grouped"),
+    retries=_FEED_REFRESH_RETRIES,
+    concurrency=[inngest.Concurrency(limit=_FEED_REFRESH_CONCURRENCY_LIMIT)],
+)
+async def refresh_feed_caches(ctx: inngest.Context) -> None:
+    async def load_user_ids() -> list[str]:
+        async with SessionLocal() as db:
+            user_ids = await select_all_user_ids(db)
+            return [str(user_id) for user_id in user_ids]
+
+    user_ids = await ctx.step.run("load-user-ids", load_user_ids)
+
+    for user_id in user_ids:
+
+        async def refresh(user_id: str = user_id) -> None:
+            async with SessionLocal() as db:
+                await refresh_feed_cache_for_user(user_id, db)
+
+        await ctx.step.run(f"refresh-{user_id}", refresh)

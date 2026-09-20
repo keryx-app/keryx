@@ -5,12 +5,22 @@ Real ASGI app + real Postgres (see tests/integration/api/conftest.py for the
 stores a `muted` / `priority` for it.
 """
 
+from datetime import UTC, datetime
+
 import httpx
 from httpx import ASGITransport, AsyncClient
 
-from api.crud.tags import select_tag_category_by_name
+from api.crud.news import (
+    NewsItem,
+    insert_news_entries,
+    insert_news_source,
+    select_news_entry_ids_by_external_ids,
+)
+from api.crud.tags import select_tag_category_by_name, set_news_entry_tag
+from api.crud.user_feed import select_user_feed_cache_page
 from api.main import app
 from api.services.tags import register_tag, register_tag_category
+from infrastructure.models.news import FeedType
 
 TAGS_URL = "/users/me/tags"
 ONBOARDING_URL = "/users/me/onboarding"
@@ -161,3 +171,47 @@ async def test_complete_onboarding_is_idempotent(authenticated_user, db_session)
 
     await db_session.refresh(authenticated_user)
     assert authenticated_user.has_completed_onboarding is True
+
+
+async def create_tagged_news_entry(db_session, tag_id: str) -> str:
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    item = NewsItem(
+        title="A News Title",
+        link="https://example.com/a",
+        pub_date=datetime(2024, 1, 1, tzinfo=UTC),
+        external_id="ext-1",
+    )
+    await insert_news_entries([item], source.id, db_session)
+    [entry_id] = await select_news_entry_ids_by_external_ids(["ext-1"], db_session)
+    await set_news_entry_tag(entry_id, tag_id, db_session)
+    return entry_id
+
+
+async def test_put_tags_immediately_refreshes_the_feed_cache(
+    authenticated_user, db_session
+):
+    football = await create_tag(db_session)
+    entry_id = await create_tagged_news_entry(db_session, football.id)
+
+    response = await put_tags(
+        {"preferences": [{"tag_id": football.id, "preference": "priority"}]}
+    )
+
+    assert response.status_code == 200
+    cached = await select_user_feed_cache_page(authenticated_user.id, 20, 0, db_session)
+    assert cached == [entry_id]
+
+
+async def test_complete_onboarding_immediately_populates_the_feed_cache(
+    authenticated_user, db_session
+):
+    football = await create_tag(db_session)
+    entry_id = await create_tagged_news_entry(db_session, football.id)
+
+    response = await post_onboarding()
+
+    assert response.status_code == 204
+    cached = await select_user_feed_cache_page(authenticated_user.id, 20, 0, db_session)
+    assert cached == [entry_id]

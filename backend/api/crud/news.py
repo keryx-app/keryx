@@ -363,42 +363,15 @@ async def select_news_source_stats(
     }
 
 
-async def count_news_feed_items(muted_tag_ids: list[str], db: AsyncSession) -> int:
-    """Count of feed items -- a `NewsGroup` counts as one item regardless of
-    how many entries it has -- matching the non-muted-tag filter used
-    everywhere else in this module."""
-    item_key = func.coalesce(news_group_entries.c.news_group_id, NewsEntryModel.id)
-    inner = (
-        select(item_key.label("item_key"))
-        .select_from(NewsEntryModel)
-        .outerjoin(
-            news_group_entries,
-            news_group_entries.c.news_entry_id == NewsEntryModel.id,
-        )
-        .where(_has_non_muted_tag(muted_tag_ids))
-        .group_by(item_key)
-    ).subquery()
-    result = await db.execute(select(func.count()).select_from(inner))
-    return result.scalar_one()
-
-
-async def select_news_feed_item_ids(
-    muted_tag_ids: list[str],
-    user_id: uuid.UUID,
-    limit: int,
-    offset: int,
-    db: AsyncSession,
+async def select_all_news_feed_item_ids(
+    muted_tag_ids: list[str], user_id: uuid.UUID, db: AsyncSession
 ) -> list[str]:
-    """An ordered page of feed-item keys -- a `NewsGroup.id` for a grouped
-    item, a `NewsEntryModel.id` for a standalone one -- ranked by the
-    average of each item's members' personalized scores (a standalone
-    entry's "average" is just its own score), with each item's most recent
-    member's `date` as a tie-breaker -- mirrors the old per-entry `score
-    DESC, date DESC` ordering this superseded, needed because articles old
-    enough to hit the recency term's decay-exponent clamp (see
-    news_scoring.py) all tie on score otherwise. The caller (`api.services.
-    news.list_news_for_user`) resolves each key into full data via
-    `select_news_groups_by_ids` / `select_news_entries_by_ids`.
+    """Every feed-item key -- a `NewsGroup.id` for a grouped item, a
+    `NewsEntryModel.id` for a standalone one -- ranked the same way as
+    `select_news_feed_item_ids` above, but unbounded (no limit/offset).
+    Used by `api.services.news.refresh_feed_cache_for_user` to compute a
+    user's complete ranked feed for the `user_feed_items` cache table,
+    which `GET /news` then reads a page of.
     """
     score = build_news_score_expression(user_id)
     item_key = func.coalesce(news_group_entries.c.news_group_id, NewsEntryModel.id)
@@ -412,8 +385,6 @@ async def select_news_feed_item_ids(
         .where(_has_non_muted_tag(muted_tag_ids))
         .group_by(item_key)
         .order_by(func.avg(score).desc(), func.max(NewsEntryModel.date).desc())
-        .limit(limit)
-        .offset(offset)
     )
     result = await db.execute(stmt)
     return [row.item_key for row in result.all()]
