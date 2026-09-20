@@ -25,6 +25,11 @@ async def select_user_tag_preferences(
     return {row.tag_id: TagPreference(row.preference) for row in result}
 
 
+async def select_all_user_ids(db: AsyncSession) -> list[uuid.UUID]:
+    result = await db.execute(select(User.id))
+    return [row[0] for row in result.fetchall()]
+
+
 async def select_muted_tag_ids(user_id: uuid.UUID, db: AsyncSession) -> list[str]:
     stmt = select(selected_tags.c.tag_id).where(
         selected_tags.c.user_id == user_id,
