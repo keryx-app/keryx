@@ -21,6 +21,7 @@ from api.database import SessionLocal
 from api.inngest.client import get_inngest_client
 from api.services.content_extraction import extract_content_for_entry
 from api.services.grouping import group_news_entry
+from api.services.news import refresh_feed_cache_for_user
 from api.services.tagging import classify_and_tag_news_entries
 
 _EXTRACTION_CONCURRENCY_LIMIT = 5
@@ -117,3 +118,17 @@ async def group_news_entries(ctx: inngest.Context) -> None:
                 await group_news_entry(entry_id, db)
 
         await ctx.step.run(f"group-{entry_id}", group)
+
+
+@get_inngest_client().create_function(
+    fn_id="refresh-user-feed-cache",
+    trigger=inngest.TriggerEvent(event="news/user-feed.invalidated"),
+)
+async def refresh_user_feed_cache(ctx: inngest.Context) -> None:
+    user_id = ctx.event.data["user_id"]
+
+    async def refresh() -> None:
+        async with SessionLocal() as db:
+            await refresh_feed_cache_for_user(user_id, db)
+
+    await ctx.step.run("refresh", refresh)
