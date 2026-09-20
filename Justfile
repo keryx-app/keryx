@@ -75,8 +75,15 @@ e2e-db-reset:
 
 # Run Playwright end-to-end tests against the composed stack, using a
 # freshly-reset, dedicated e2e database (see e2e-db-reset) instead of the
-# kerykes_db `just dev` uses.
-e2e:
+# kerykes_db `just dev` uses. `shard`, if given, is a Playwright
+# `--shard=X/N` value (e.g. "1/4") -- CI runs four instances of this job in
+# a matrix, each against its own stack on its own runner, to cut total e2e
+# wall-clock time without raising the docker-compose stack's worker cap
+# (see playwright.config.ts for why that cap stays fixed: more workers
+# sharing one stack's CPU is what caused flaky timeouts in the first
+# place, whereas sharding gives each slice of tests its own dedicated
+# runner instead).
+e2e shard="":
     just e2e-db-reset
     COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db docker compose up --build --force-recreate -d api_app frontend_app traefik
     # POSTGRES_DB=kerykes_e2e_db is required here too, not just on the line
@@ -92,7 +99,7 @@ e2e:
     # touches the DB then fails with e.g. `relation "users" does not
     # exist`. --force-recreate above is a second line of defense in case
     # api_app's own config resolution is ever similarly inconsistent.
-    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db docker compose --profile e2e run --build --rm playwright
+    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db docker compose --profile e2e run --build --rm playwright {{ if shard == "" { "" } else { "npx playwright test --shard=" + shard } }}
 
 # Open the Playwright UI to run and debug e2e tests interactively against the composed stack
 e2e-ui:

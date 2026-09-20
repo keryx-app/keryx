@@ -3,7 +3,6 @@ from collections.abc import AsyncGenerator
 from fastapi import Depends
 from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
 from fastapi_users_db_sqlalchemy.access_token import SQLAlchemyAccessTokenDatabase
-from sqlalchemy import NullPool
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from api.settings import get_settings
@@ -12,7 +11,9 @@ from infrastructure.models.user import AccessToken, User
 SQLALCHEMY_DATABASE_URL = get_settings().database_url
 
 
-engine = create_async_engine(SQLALCHEMY_DATABASE_URL, poolclass=NullPool)
+engine = create_async_engine(
+    SQLALCHEMY_DATABASE_URL, pool_size=5, max_overflow=10, pool_pre_ping=True
+)
 
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
