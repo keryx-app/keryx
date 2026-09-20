@@ -1,5 +1,6 @@
 import enum
 import uuid
+from datetime import datetime
 from uuid import uuid4
 
 from fastapi_users_db_sqlalchemy import GUID, SQLAlchemyBaseUserTableUUID
@@ -64,6 +65,12 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
 
     has_completed_onboarding: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")
+    )
+    last_seen_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    preferences_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
 
 
