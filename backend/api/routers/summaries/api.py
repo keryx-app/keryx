@@ -1,13 +1,13 @@
 import logging
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.summaries import SummaryItem
 from api.database import get_db
 from api.dependencies import get_current_user
 from api.routers.summaries.schemas import SummaryOut, SummaryTopicOut
-from api.services.summaries import trigger_summary_generation
+from api.services.summaries import get_latest_summary, trigger_summary_generation
 from infrastructure.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -40,4 +40,20 @@ async def create_summary(
     db: AsyncSession = Depends(get_db),
 ):
     summary = await trigger_summary_generation(user.id, db)
+    return _to_summary_out(summary, is_stale=False, stale_reasons=[])
+
+
+@router.get(
+    "/latest",
+    status_code=200,
+    response_model=SummaryOut,
+    operation_id="getLatestSummary",
+)
+async def get_latest(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    summary = await get_latest_summary(user.id, db)
+    if summary is None:
+        raise HTTPException(status_code=404, detail="No summary found")
     return _to_summary_out(summary, is_stale=False, stale_reasons=[])

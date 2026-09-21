@@ -115,3 +115,46 @@ async def test_post_succeeds_even_when_inngest_send_fails(authenticated_user):
 
     assert response.status_code == 202
     assert response.json()["status"] == "pending"
+
+
+async def get_latest_summary() -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.get("/summaries/latest")
+
+
+async def test_get_latest_returns_401_when_unauthenticated():
+    response = await get_latest_summary()
+    assert response.status_code == 401
+
+
+async def test_get_latest_returns_404_when_no_summary_exists(authenticated_user):
+    response = await get_latest_summary()
+    assert response.status_code == 404
+
+
+async def test_get_latest_returns_the_users_most_recent_summary(authenticated_user):
+    with mock_inngest_send():
+        created = await post_summary()
+
+    response = await get_latest_summary()
+
+    assert response.status_code == 200
+    assert response.json()["id"] == created.json()["id"]
+    assert response.json()["status"] == "pending"
+
+
+async def test_get_latest_only_returns_the_callers_own_summary(
+    authenticated_user, superuser, db_session
+):
+    other_users_summary = Summary(
+        user_id=superuser.id,
+        window_start=datetime(2026, 9, 20, 0, 0, tzinfo=UTC),
+        window_end=datetime(2026, 9, 20, 12, 0, tzinfo=UTC),
+    )
+    db_session.add(other_users_summary)
+    await db_session.commit()
+
+    response = await get_latest_summary()
+
+    assert response.status_code == 404

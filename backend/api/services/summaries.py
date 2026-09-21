@@ -14,6 +14,7 @@ from api.crud.summaries import (
     SummaryItem,
     insert_summary,
     select_group_candidates,
+    select_latest_summary,
     select_pending_summary,
     select_standalone_entry_candidates,
 )
@@ -148,3 +149,9 @@ async def trigger_summary_generation(
         )
 
     return summary
+
+
+async def get_latest_summary(
+    user_id: uuid.UUID, db: AsyncSession
+) -> SummaryItem | None:
+    return await select_latest_summary(user_id, db)
