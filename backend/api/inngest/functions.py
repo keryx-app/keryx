@@ -23,6 +23,7 @@ from api.inngest.client import get_inngest_client
 from api.services.content_extraction import extract_content_for_entry
 from api.services.grouping import group_news_entry
 from api.services.news import refresh_feed_cache_for_user
+from api.services.summaries import generate_summary_content
 from api.services.tagging import classify_and_tag_news_entries
 
 _EXTRACTION_CONCURRENCY_LIMIT = 5
@@ -170,3 +171,18 @@ async def refresh_feed_caches(ctx: inngest.Context) -> None:
                 await refresh_feed_cache_for_user(user_id, db)
 
         await ctx.step.run(f"refresh-{user_id}", refresh)
+
+
+@get_inngest_client().create_function(
+    fn_id="generate-summary",
+    trigger=inngest.TriggerEvent(event="summary/requested"),
+)
+async def generate_summary(ctx: inngest.Context) -> None:
+    summary_id = ctx.event.data["summary_id"]
+    topics = ctx.event.data["topics"]
+
+    async def generate() -> None:
+        async with SessionLocal() as db:
+            await generate_summary_content(summary_id, topics, db)
+
+    await ctx.step.run("generate-summary-content", generate)

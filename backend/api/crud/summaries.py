@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import func, insert, select
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -20,7 +20,12 @@ from infrastructure.models.news import (
     news_entry_tags,
     news_group_entries,
 )
-from infrastructure.models.summary import Summary, SummaryStatus, SummaryTopic
+from infrastructure.models.summary import (
+    Summary,
+    SummaryStatus,
+    SummaryTopic,
+    summary_topic_entries,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -257,3 +262,51 @@ async def count_new_candidate_standalone_entries(
         stmt = stmt.where(news_entry_tags.c.tag_id.notin_(muted_tag_ids))
     result = await db.execute(stmt)
     return result.scalar_one()
+
+
+async def insert_summary_topics(
+    summary_id: str, topics: list[dict], db: AsyncSession
+) -> None:
+    """Persists each topic's paragraph and links its backing articles.
+    `topics` items: {"position": int, "tag_id": str, "text": str,
+    "entry_ids": list[str]}."""
+    for topic in topics:
+        stmt = (
+            insert(SummaryTopic)
+            .values(
+                summary_id=summary_id,
+                position=topic["position"],
+                tag_id=topic["tag_id"],
+                text=topic["text"],
+            )
+            .returning(SummaryTopic.id)
+        )
+        result = await db.execute(stmt)
+        topic_id = result.scalar_one()
+        if topic["entry_ids"]:
+            await db.execute(
+                insert(summary_topic_entries),
+                [
+                    {"summary_topic_id": topic_id, "news_entry_id": entry_id}
+                    for entry_id in topic["entry_ids"]
+                ],
+            )
+    await db.commit()
+
+
+async def set_summary_completed(summary_id: str, model: str, db: AsyncSession) -> None:
+    await db.execute(
+        update(Summary)
+        .where(Summary.id == summary_id)
+        .values(status=SummaryStatus.COMPLETED, model=model, completed_at=func.now())
+    )
+    await db.commit()
+
+
+async def set_summary_failed(summary_id: str, error: str, db: AsyncSession) -> None:
+    await db.execute(
+        update(Summary)
+        .where(Summary.id == summary_id)
+        .values(status=SummaryStatus.FAILED, error=error)
+    )
+    await db.commit()
