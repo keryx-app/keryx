@@ -4,16 +4,25 @@ candidate ranking, generation orchestration, and staleness detection.
 
 import logging
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
+import inngest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.summaries import (
     SummaryCandidateItem,
+    SummaryItem,
+    insert_summary,
     select_group_candidates,
+    select_pending_summary,
     select_standalone_entry_candidates,
 )
-from api.crud.users import select_muted_tag_ids
+from api.crud.users import (
+    select_muted_tag_ids,
+    select_user_by_id,
+    update_user_last_seen_at,
+)
+from api.inngest.client import get_inngest_client
 
 logger = logging.getLogger(__name__)
 
@@ -86,3 +95,56 @@ async def select_ranked_topic_candidates(
         muted_tag_ids, window_start, window_end, db
     )
     return _rank_and_dedupe_candidates(groups + standalone)
+
+
+async def trigger_summary_generation(
+    user_id: uuid.UUID, db: AsyncSession
+) -> SummaryItem:
+    """Starts generating a summary for `user_id`, or returns the existing
+    one if generation is already in flight -- covers both "Generate" and
+    "Regenerate" in the UI, which are the same action from here.
+
+    Reads `User.last_seen_at` *before* overwriting it with `now` -- the
+    window formula needs the value from the user's previous summary
+    request, and writing first would make every request collapse to the
+    12h floor.
+    """
+    existing_pending = await select_pending_summary(user_id, db)
+    if existing_pending is not None:
+        return existing_pending
+
+    user = await select_user_by_id(user_id, db)
+    now = datetime.now(UTC)
+    window_start, window_end = compute_summary_window(
+        user.last_seen_at if user is not None else None, now
+    )
+
+    candidates = await select_ranked_topic_candidates(
+        user_id, window_start, window_end, db
+    )
+
+    summary = await insert_summary(user_id, window_start, window_end, db)
+    await update_user_last_seen_at(user_id, now, db)
+
+    try:
+        await get_inngest_client().send(
+            inngest.Event(
+                name="summary/requested",
+                data={
+                    "summary_id": summary.id,
+                    "user_id": str(user_id),
+                    "topics": [
+                        {"tag_id": candidate.tag_id, "entry_ids": candidate.entry_ids}
+                        for candidate in candidates
+                    ],
+                },
+            )
+        )
+    except Exception:
+        logger.exception(
+            "Failed to send summary/requested event for summary %s; it will "
+            "remain pending",
+            summary.id,
+        )
+
+    return summary

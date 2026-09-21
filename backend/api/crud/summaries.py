@@ -4,12 +4,15 @@
 """
 
 import logging
+import uuid
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
+from api.crud.news import NewsEntryTagItem
 from infrastructure.models.news import (
     NewsEntryModel,
     NewsGroup,
@@ -17,6 +20,7 @@ from infrastructure.models.news import (
     news_entry_tags,
     news_group_entries,
 )
+from infrastructure.models.summary import Summary, SummaryStatus, SummaryTopic
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +37,32 @@ class SummaryCandidateItem(BaseModel):
     source_count: int
     most_recent_date: datetime
     entry_ids: list[str]
+
+
+class SummaryTopicItem(BaseModel):
+    class Config:
+        from_attributes = True
+
+    id: str
+    position: int
+    tag: NewsEntryTagItem
+    text: str
+    sources_count: int
+
+
+class SummaryItem(BaseModel):
+    class Config:
+        from_attributes = True
+
+    id: str
+    status: SummaryStatus
+    window_start: datetime
+    window_end: datetime
+    model: str | None
+    error: str | None
+    created_at: datetime
+    completed_at: datetime | None
+    topics: list[SummaryTopicItem] = []
 
 
 async def select_group_candidates(
@@ -108,3 +138,79 @@ async def select_standalone_entry_candidates(
         )
         for entry_id, tag_id, date in result.all()
     ]
+
+
+def _to_summary_item(summary: Summary, topics: list[SummaryTopicItem]) -> SummaryItem:
+    return SummaryItem(
+        id=summary.id,
+        status=summary.status,
+        window_start=summary.window_start,
+        window_end=summary.window_end,
+        model=summary.model,
+        error=summary.error,
+        created_at=summary.created_at,
+        completed_at=summary.completed_at,
+        topics=topics,
+    )
+
+
+async def insert_summary(
+    user_id: uuid.UUID, window_start: datetime, window_end: datetime, db: AsyncSession
+) -> SummaryItem:
+    stmt = (
+        insert(Summary)
+        .values(user_id=user_id, window_start=window_start, window_end=window_end)
+        .returning(Summary)
+    )
+    result = await db.execute(stmt)
+    await db.commit()
+    return _to_summary_item(result.fetchone()[0], topics=[])
+
+
+async def select_pending_summary(
+    user_id: uuid.UUID, db: AsyncSession
+) -> SummaryItem | None:
+    """A summary can never have topics while PENDING (they're only inserted
+    once generation completes), so this skips eager-loading `topics`
+    entirely rather than joining tables that are guaranteed empty."""
+    stmt = (
+        select(Summary)
+        .where(Summary.user_id == user_id, Summary.status == SummaryStatus.PENDING)
+        .order_by(Summary.created_at.desc())
+        .limit(1)
+    )
+    result = await db.execute(stmt)
+    row = result.scalars().first()
+    return _to_summary_item(row, topics=[]) if row is not None else None
+
+
+async def select_latest_summary(
+    user_id: uuid.UUID, db: AsyncSession
+) -> SummaryItem | None:
+    stmt = (
+        select(Summary)
+        .options(
+            selectinload(Summary.topics)
+            .selectinload(SummaryTopic.tag)
+            .selectinload(Tag.category),
+            selectinload(Summary.topics).selectinload(SummaryTopic.entries),
+        )
+        .where(Summary.user_id == user_id)
+        .order_by(Summary.created_at.desc())
+        .limit(1)
+    )
+    result = await db.execute(stmt)
+    row = result.scalars().first()
+    if row is None:
+        return None
+    topics = [
+        SummaryTopicItem(
+            id=topic.id,
+            position=topic.position,
+            tag=NewsEntryTagItem.model_validate(topic.tag),
+            text=topic.text,
+            sources_count=len(topic.entries),
+        )
+        for topic in row.topics
+    ]
+    return _to_summary_item(row, topics=topics)
