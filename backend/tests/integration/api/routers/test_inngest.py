@@ -1,9 +1,9 @@
 """Integration test for the Inngest sync/execution endpoint
-(api/routers/inngest.py). This only checks that all five functions
+(api/routers/inngest.py). This only checks that all six functions
 (`extract_news_content`, `tag_news_entries`, `group_news_entries`,
-`refresh_user_feed_cache`, `refresh_feed_caches`) are registered and
-reachable -- actually running them requires a live Inngest Dev Server,
-which isn't exercised by the automated test suite. See
+`refresh_user_feed_cache`, `refresh_feed_caches`, `generate_summary`) are
+registered and reachable -- actually running them requires a live Inngest
+Dev Server, which isn't exercised by the automated test suite. See
 `api/inngest/functions.py`'s module docstring."""
 
 from httpx import ASGITransport, AsyncClient
@@ -17,4 +17,4 @@ async def test_inngest_endpoint_reports_the_registered_functions():
         response = await client.get("/inngest")
 
     assert response.status_code == 200
-    assert response.json()["function_count"] == 5
+    assert response.json()["function_count"] == 6

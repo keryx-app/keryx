@@ -1,5 +1,6 @@
 import logging
 import uuid
+from datetime import datetime
 
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -76,4 +77,21 @@ async def replace_user_tag_preferences(
     await db.execute(
         update(User).where(User.id == user_id).values(preferences_updated_at=func.now())
     )
+    await db.commit()
+
+
+async def select_user_by_id(user_id: uuid.UUID, db: AsyncSession) -> User | None:
+    result = await db.execute(select(User).where(User.id == user_id))
+    return result.scalar_one_or_none()
+
+
+async def update_user_last_seen_at(
+    user_id: uuid.UUID, now: datetime, db: AsyncSession
+) -> None:
+    """Sets `User.last_seen_at`. Only ever called from
+    `api.services.summaries.trigger_summary_generation`, after that
+    function has already read the *previous* value for its window
+    calculation -- see that function's docstring for why the read must
+    happen first."""
+    await db.execute(update(User).where(User.id == user_id).values(last_seen_at=now))
     await db.commit()

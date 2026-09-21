@@ -9,6 +9,7 @@ from api.routers.auth import api as auth
 from api.routers.inngest import mount_inngest
 from api.routers.news import api as news
 from api.routers.news_sources import api as news_sources
+from api.routers.summaries import api as summaries
 from api.routers.tags import api as tags
 from api.routers.users_me import api as users_me
 from api.settings import get_app_settings
@@ -49,6 +50,7 @@ app.include_router(admin.router, prefix="/admin")
 app.include_router(news_sources.router, prefix="/news-sources", tags=["News Sources"])
 app.include_router(news.router, prefix="/news", tags=["News"])
 app.include_router(tags.router, prefix="/tags", tags=["Tags"])
+app.include_router(summaries.router, prefix="/summaries", tags=["Summaries"])
 app.include_router(auth.router)
 app.include_router(users_me.router, prefix="/users/me", tags=["Users"])
 mount_inngest(app)
