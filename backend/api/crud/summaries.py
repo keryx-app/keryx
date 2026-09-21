@@ -214,3 +214,46 @@ async def select_latest_summary(
         for topic in row.topics
     ]
     return _to_summary_item(row, topics=topics)
+
+
+async def count_new_candidate_groups(
+    muted_tag_ids: list[str], since: datetime, db: AsyncSession
+) -> int:
+    """Number of distinct NewsGroups with at least one member entry
+    published strictly after `since` -- used by staleness detection's
+    NEW_CONTENT check (api.services.summaries)."""
+    stmt = (
+        select(func.count(func.distinct(NewsGroup.id)))
+        .select_from(NewsGroup)
+        .join(news_group_entries, news_group_entries.c.news_group_id == NewsGroup.id)
+        .join(NewsEntryModel, NewsEntryModel.id == news_group_entries.c.news_entry_id)
+        .where(NewsEntryModel.date > since)
+    )
+    if muted_tag_ids:
+        stmt = stmt.where(NewsGroup.tag_id.notin_(muted_tag_ids))
+    result = await db.execute(stmt)
+    return result.scalar_one()
+
+
+async def count_new_candidate_standalone_entries(
+    muted_tag_ids: list[str], since: datetime, db: AsyncSession
+) -> int:
+    """Number of tagged, ungrouped NewsEntryModel rows published strictly
+    after `since` -- used by staleness detection's NEW_CONTENT check."""
+    stmt = (
+        select(func.count(func.distinct(NewsEntryModel.id)))
+        .select_from(NewsEntryModel)
+        .join(news_entry_tags, news_entry_tags.c.news_entry_id == NewsEntryModel.id)
+        .outerjoin(
+            news_group_entries,
+            news_group_entries.c.news_entry_id == NewsEntryModel.id,
+        )
+        .where(
+            news_group_entries.c.news_entry_id.is_(None),
+            NewsEntryModel.date > since,
+        )
+    )
+    if muted_tag_ids:
+        stmt = stmt.where(news_entry_tags.c.tag_id.notin_(muted_tag_ids))
+    result = await db.execute(stmt)
+    return result.scalar_one()

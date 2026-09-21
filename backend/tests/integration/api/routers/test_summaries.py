@@ -3,14 +3,34 @@
 tests/integration/api/conftest.py for `authenticated_user`).
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, Mock, patch
 
 import httpx
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import update
 
+from api.crud.news import (
+    NewsItem,
+    insert_news_entries,
+    insert_news_source,
+    select_news_entry_ids_by_external_ids,
+)
+from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
+from api.crud.users import replace_user_tag_preferences
 from api.main import app
+from infrastructure.models.news import FeedType
 from infrastructure.models.summary import Summary, SummaryStatus
+from infrastructure.models.user import TagPreference
+
+
+async def complete_summary(db_session, summary_id: str, completed_at: datetime) -> None:
+    await db_session.execute(
+        update(Summary)
+        .where(Summary.id == summary_id)
+        .values(status=SummaryStatus.COMPLETED, completed_at=completed_at)
+    )
+    await db_session.commit()
 
 
 def mock_inngest_send():
@@ -158,3 +178,103 @@ async def test_get_latest_only_returns_the_callers_own_summary(
     response = await get_latest_summary()
 
     assert response.status_code == 404
+
+
+async def test_get_latest_is_not_stale_immediately_after_completion(
+    authenticated_user, db_session
+):
+    with mock_inngest_send():
+        created = await post_summary()
+    await complete_summary(db_session, created.json()["id"], datetime.now(UTC))
+
+    response = await get_latest_summary()
+
+    assert response.json()["is_stale"] is False
+    assert response.json()["stale_reasons"] == []
+
+
+async def test_get_latest_is_stale_from_age_past_six_hours(
+    authenticated_user, db_session
+):
+    with mock_inngest_send():
+        created = await post_summary()
+    await complete_summary(
+        db_session, created.json()["id"], datetime.now(UTC) - timedelta(hours=7)
+    )
+
+    response = await get_latest_summary()
+
+    assert response.json()["is_stale"] is True
+    assert "age" in response.json()["stale_reasons"]
+
+
+async def test_get_latest_is_stale_from_preferences_changed(
+    authenticated_user, db_session
+):
+    with mock_inngest_send():
+        created = await post_summary()
+    await complete_summary(db_session, created.json()["id"], datetime.now(UTC))
+
+    category = await insert_tag_category("Sports", db_session)
+    tag = await insert_tag("Football", category.id, db_session)
+    await replace_user_tag_preferences(
+        authenticated_user.id, {tag.id: TagPreference.MUTED}, db_session
+    )
+
+    response = await get_latest_summary()
+
+    assert response.json()["is_stale"] is True
+    assert "preferences_changed" in response.json()["stale_reasons"]
+
+
+async def test_get_latest_is_stale_from_new_content(authenticated_user, db_session):
+    with mock_inngest_send():
+        created = await post_summary()
+    window_end = datetime.now(UTC) - timedelta(hours=1)
+    await complete_summary(db_session, created.json()["id"], datetime.now(UTC))
+
+    await db_session.execute(
+        update(Summary)
+        .where(Summary.id == created.json()["id"])
+        .values(window_end=window_end)
+    )
+    await db_session.commit()
+
+    category = await insert_tag_category("Motorsport", db_session)
+    tag = await insert_tag("Formula 1", category.id, db_session)
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    await insert_news_entries(
+        [
+            NewsItem(
+                title=f"Fresh story {i}",
+                link=f"https://example.com/fresh-{i}",
+                pub_date=datetime.now(UTC) - timedelta(minutes=10),
+                external_id=f"fresh-{i}",
+            )
+            for i in range(3)
+        ],
+        source.id,
+        db_session,
+    )
+    entry_ids = await select_news_entry_ids_by_external_ids(
+        [f"fresh-{i}" for i in range(3)], db_session
+    )
+    for entry_id in entry_ids:
+        await set_news_entry_tag(entry_id, tag.id, db_session)
+
+    response = await get_latest_summary()
+
+    assert response.json()["is_stale"] is True
+    assert "new_content" in response.json()["stale_reasons"]
+
+
+async def test_get_latest_pending_summary_is_never_stale(authenticated_user):
+    with mock_inngest_send():
+        await post_summary()
+
+    response = await get_latest_summary()
+
+    assert response.json()["is_stale"] is False
+    assert response.json()["stale_reasons"] == []

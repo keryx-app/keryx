@@ -10,6 +10,8 @@ from sqlalchemy import select
 from api.crud.news import NewsItem, insert_news_entries, insert_news_source
 from api.crud.news_groups import add_entries_to_group, create_news_group
 from api.crud.summaries import (
+    count_new_candidate_groups,
+    count_new_candidate_standalone_entries,
     select_group_candidates,
     select_standalone_entry_candidates,
 )
@@ -159,3 +161,74 @@ async def test_select_standalone_entry_candidates_excludes_out_of_window_entries
     )
 
     assert candidates == []
+
+
+async def test_count_new_candidate_groups_counts_groups_with_a_post_cutoff_member(
+    db_session,
+):
+    tag_id = await make_tag(db_session)
+    entry_id = await make_entry(
+        db_session, "new-in-group", _NOW - timedelta(minutes=30)
+    )
+    await create_news_group("Fresh story", tag_id, [entry_id], db_session)
+
+    count = await count_new_candidate_groups([], _NOW - timedelta(hours=1), db_session)
+
+    assert count == 1
+
+
+async def test_count_new_candidate_groups_excludes_groups_with_no_post_cutoff_member(
+    db_session,
+):
+    tag_id = await make_tag(db_session)
+    entry_id = await make_entry(db_session, "old-in-group", _NOW - timedelta(hours=10))
+    await create_news_group("Stale story", tag_id, [entry_id], db_session)
+
+    count = await count_new_candidate_groups([], _NOW - timedelta(hours=1), db_session)
+
+    assert count == 0
+
+
+async def test_count_new_candidate_groups_excludes_muted_tags(db_session):
+    tag_id = await make_tag(db_session)
+    entry_id = await make_entry(
+        db_session, "muted-new-group", _NOW - timedelta(minutes=30)
+    )
+    await create_news_group("Fresh story", tag_id, [entry_id], db_session)
+
+    count = await count_new_candidate_groups(
+        [tag_id], _NOW - timedelta(hours=1), db_session
+    )
+
+    assert count == 0
+
+
+async def test_count_new_candidate_standalone_entries_counts_post_cutoff_entries(
+    db_session,
+):
+    tag_id = await make_tag(db_session)
+    entry_id = await make_entry(
+        db_session, "new-standalone", _NOW - timedelta(minutes=30)
+    )
+    await set_news_entry_tag(entry_id, tag_id, db_session)
+
+    count = await count_new_candidate_standalone_entries(
+        [], _NOW - timedelta(hours=1), db_session
+    )
+
+    assert count == 1
+
+
+async def test_count_new_candidate_standalone_entries_excludes_grouped_entries(
+    db_session,
+):
+    tag_id = await make_tag(db_session)
+    entry_id = await make_entry(db_session, "grouped-new", _NOW - timedelta(minutes=30))
+    await set_news_entry_tag(entry_id, tag_id, db_session)
+    await create_news_group("A story", tag_id, [entry_id], db_session)
+
+    count = await count_new_candidate_standalone_entries(
+        [], _NOW - timedelta(hours=1), db_session
+    )
+
+    assert count == 0

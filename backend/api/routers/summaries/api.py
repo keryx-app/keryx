@@ -7,7 +7,10 @@ from api.crud.summaries import SummaryItem
 from api.database import get_db
 from api.dependencies import get_current_user
 from api.routers.summaries.schemas import SummaryOut, SummaryTopicOut
-from api.services.summaries import get_latest_summary, trigger_summary_generation
+from api.services.summaries import (
+    get_latest_summary_with_staleness,
+    trigger_summary_generation,
+)
 from infrastructure.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -53,7 +56,11 @@ async def get_latest(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    summary = await get_latest_summary(user.id, db)
+    summary, stale_reasons = await get_latest_summary_with_staleness(user.id, db)
     if summary is None:
         raise HTTPException(status_code=404, detail="No summary found")
-    return _to_summary_out(summary, is_stale=False, stale_reasons=[])
+    return _to_summary_out(
+        summary,
+        is_stale=bool(stale_reasons),
+        stale_reasons=[r.value for r in stale_reasons],
+    )

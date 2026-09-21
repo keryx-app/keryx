@@ -2,6 +2,7 @@
 candidate ranking, generation orchestration, and staleness detection.
 """
 
+import enum
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -12,6 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.crud.summaries import (
     SummaryCandidateItem,
     SummaryItem,
+    count_new_candidate_groups,
+    count_new_candidate_standalone_entries,
     insert_summary,
     select_group_candidates,
     select_latest_summary,
@@ -24,6 +27,7 @@ from api.crud.users import (
     update_user_last_seen_at,
 )
 from api.inngest.client import get_inngest_client
+from infrastructure.models.summary import SummaryStatus
 
 logger = logging.getLogger(__name__)
 
@@ -151,7 +155,49 @@ async def trigger_summary_generation(
     return summary
 
 
-async def get_latest_summary(
+class StaleReason(enum.StrEnum):
+    """Why a completed summary no longer accurately reflects "since your
+    last visit". Computed fresh on every GET /summaries/latest call, never
+    persisted."""
+
+    NEW_CONTENT = "new_content"
+    AGE = "age"
+    PREFERENCES_CHANGED = "preferences_changed"
+
+
+def _is_stale_from_age(completed_at: datetime, now: datetime) -> bool:
+    return now - completed_at > _STALE_AGE
+
+
+def _is_stale_from_preferences(
+    preferences_updated_at: datetime | None, created_at: datetime
+) -> bool:
+    return preferences_updated_at is not None and preferences_updated_at > created_at
+
+
+async def get_latest_summary_with_staleness(
     user_id: uuid.UUID, db: AsyncSession
-) -> SummaryItem | None:
-    return await select_latest_summary(user_id, db)
+) -> tuple[SummaryItem | None, list[StaleReason]]:
+    summary = await select_latest_summary(user_id, db)
+    if summary is None or summary.status != SummaryStatus.COMPLETED:
+        return summary, []
+
+    reasons: list[StaleReason] = []
+    muted_tag_ids = await select_muted_tag_ids(user_id, db)
+    new_groups = await count_new_candidate_groups(muted_tag_ids, summary.window_end, db)
+    new_standalone = await count_new_candidate_standalone_entries(
+        muted_tag_ids, summary.window_end, db
+    )
+    if new_groups + new_standalone >= _STALE_NEW_CONTENT_THRESHOLD:
+        reasons.append(StaleReason.NEW_CONTENT)
+    if summary.completed_at is not None and _is_stale_from_age(
+        summary.completed_at, datetime.now(UTC)
+    ):
+        reasons.append(StaleReason.AGE)
+    user = await select_user_by_id(user_id, db)
+    if user is not None and _is_stale_from_preferences(
+        user.preferences_updated_at, summary.created_at
+    ):
+        reasons.append(StaleReason.PREFERENCES_CHANGED)
+
+    return summary, reasons

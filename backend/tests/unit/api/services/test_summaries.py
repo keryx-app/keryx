@@ -9,6 +9,8 @@ from datetime import UTC, datetime, timedelta
 from api.crud.summaries import SummaryCandidateItem
 from api.services.summaries import (
     _MAX_SUMMARY_TOPICS,
+    _is_stale_from_age,
+    _is_stale_from_preferences,
     _rank_and_dedupe_candidates,
     compute_summary_window,
 )
@@ -118,3 +120,35 @@ def test_rank_and_dedupe_caps_at_max_summary_topics():
     ranked = _rank_and_dedupe_candidates(candidates)
 
     assert len(ranked) == _MAX_SUMMARY_TOPICS
+
+
+def test_is_stale_from_age_fires_past_six_hours():
+    completed_at = _NOW - timedelta(hours=7)
+
+    assert _is_stale_from_age(completed_at, _NOW) is True
+
+
+def test_is_stale_from_age_does_not_fire_before_six_hours():
+    completed_at = _NOW - timedelta(hours=5)
+
+    assert _is_stale_from_age(completed_at, _NOW) is False
+
+
+def test_is_stale_from_preferences_fires_when_changed_after_creation():
+    created_at = _NOW - timedelta(hours=2)
+    preferences_updated_at = _NOW - timedelta(hours=1)
+
+    assert _is_stale_from_preferences(preferences_updated_at, created_at) is True
+
+
+def test_is_stale_from_preferences_does_not_fire_when_changed_before_creation():
+    created_at = _NOW - timedelta(hours=1)
+    preferences_updated_at = _NOW - timedelta(hours=2)
+
+    assert _is_stale_from_preferences(preferences_updated_at, created_at) is False
+
+
+def test_is_stale_from_preferences_does_not_fire_when_never_changed():
+    created_at = _NOW - timedelta(hours=1)
+
+    assert _is_stale_from_preferences(None, created_at) is False
