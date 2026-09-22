@@ -186,3 +186,22 @@ class InngestSettings(BaseSettings):
 def get_inngest_settings() -> InngestSettings:
     """Get cached Inngest settings instance."""
     return InngestSettings()
+
+
+class PubsubSettings(BaseSettings):
+    """Pubsub configuration settings."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    redis_url: str = Field(..., description="Redis connection URL")
+
+
+@lru_cache
+def get_pubsub_settings() -> PubsubSettings:
+    """Get cached pubsub settings instance."""
+    return PubsubSettings()

@@ -3,9 +3,11 @@
 tests/integration/conftest.py).
 """
 
+import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+import pytest
+from sqlalchemy import delete, select
 
 from api.crud.news import NewsItem, insert_news_entries, insert_news_source
 from api.crud.news_groups import add_entries_to_group, create_news_group
@@ -14,12 +16,34 @@ from api.crud.summaries import (
     count_new_candidate_standalone_entries,
     select_group_candidates,
     select_standalone_entry_candidates,
+    select_summary_status,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from infrastructure.models.news import FeedType, NewsEntryModel
+from infrastructure.models.summary import Summary, SummaryStatus
+from infrastructure.models.user import User
 
 _NOW = datetime(2026, 9, 20, 12, 0, tzinfo=UTC)
 _WINDOW_START = _NOW - timedelta(hours=12)
+
+
+@pytest.fixture
+async def user_id(db_session):
+    user = User(
+        email=f"summary-owner-{uuid.uuid4()}@example.com",
+        hashed_password="x",
+        is_active=True,
+        is_superuser=False,
+        is_verified=True,
+    )
+    db_session.add(user)
+    await db_session.commit()
+    await db_session.refresh(user)
+    created_user_id = user.id
+    yield created_user_id
+    await db_session.execute(delete(Summary).where(Summary.user_id == created_user_id))
+    await db_session.execute(delete(User).where(User.id == created_user_id))
+    await db_session.commit()
 
 
 async def make_tag(db_session, title="Formula 1", category_name="Motorsport") -> str:
@@ -232,3 +256,25 @@ async def test_count_new_candidate_standalone_entries_excludes_grouped_entries(
     )
 
     assert count == 0
+
+
+async def test_select_summary_status_returns_the_current_status(db_session, user_id):
+    now = datetime(2026, 9, 20, 12, 0, tzinfo=UTC)
+    summary = Summary(
+        user_id=user_id, window_start=now - timedelta(hours=12), window_end=now
+    )
+    db_session.add(summary)
+    await db_session.commit()
+    await db_session.refresh(summary)
+
+    status = await select_summary_status(summary.id, db_session)
+
+    assert status == SummaryStatus.PENDING
+
+
+async def test_select_summary_status_returns_none_for_an_unknown_id(db_session):
+    status = await select_summary_status(
+        "00000000-0000-0000-0000-000000000000", db_session
+    )
+
+    assert status is None
