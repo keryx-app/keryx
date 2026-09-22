@@ -1,0 +1,218 @@
+import type { ReactNode } from 'react'
+import { renderHook, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { summaryApi } from '../../api/summaryApi'
+import { useSummaryCard } from './useSummaryCard'
+
+vi.mock('../../api/summaryApi', () => ({
+  summaryApi: {
+    getLatestSummary: vi.fn(),
+    createSummary: vi.fn(),
+  },
+}))
+
+const getLatestSummaryMock = vi.mocked(summaryApi.getLatestSummary)
+const createSummaryMock = vi.mocked(summaryApi.createSummary)
+
+const notFoundError = () =>
+  Object.assign(new Error('Not Found'), {
+    isAxiosError: true,
+    response: { status: 404 },
+  })
+
+const createWrapper = () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  return ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  )
+}
+
+const pendingSummary = {
+  id: 's1',
+  status: 'pending' as const,
+  window_start: '2026-09-20T00:00:00Z',
+  window_end: '2026-09-20T12:00:00Z',
+  error: null,
+  created_at: '2026-09-20T12:00:00Z',
+  completed_at: null,
+  topics: [],
+  is_stale: false,
+  stale_reasons: [],
+}
+
+class FakeEventSource {
+  static instances: FakeEventSource[] = []
+  onmessage: (() => void) | null = null
+  onopen: (() => void) | null = null
+  closed = false
+
+  constructor(public url: string) {
+    FakeEventSource.instances.push(this)
+  }
+
+  close() {
+    this.closed = true
+  }
+}
+
+const completedSummary = {
+  ...pendingSummary,
+  status: 'completed' as const,
+  topics: [
+    {
+      id: 't1',
+      position: 0,
+      tag: {
+        id: 'tag-1',
+        title: 'Motorsport',
+        category: { id: 'c1', name: 'Sport' },
+      },
+      text: 'Norris took pole.',
+      sources_count: 1,
+    },
+  ],
+}
+
+describe('useSummaryCard', () => {
+  beforeEach(() => {
+    getLatestSummaryMock.mockReset()
+    createSummaryMock.mockReset()
+    FakeEventSource.instances = []
+    vi.stubGlobal('EventSource', FakeEventSource)
+  })
+
+  it('starts in a loading state', () => {
+    getLatestSummaryMock.mockReturnValue(new Promise(() => {}))
+
+    const { result } = renderHook(() => useSummaryCard(), {
+      wrapper: createWrapper(),
+    })
+
+    expect(result.current.isLoading).toBe(true)
+    expect(result.current.summary).toBeNull()
+  })
+
+  it('returns null when no summary exists yet (404)', async () => {
+    getLatestSummaryMock.mockRejectedValueOnce(notFoundError())
+
+    const { result } = renderHook(() => useSummaryCard(), {
+      wrapper: createWrapper(),
+    })
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.summary).toBeNull()
+    expect(result.current.isError).toBe(false)
+  })
+
+  it('surfaces a non-404 failure as isError', async () => {
+    getLatestSummaryMock.mockRejectedValueOnce(new Error('network down'))
+
+    const { result } = renderHook(() => useSummaryCard(), {
+      wrapper: createWrapper(),
+    })
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.isError).toBe(true)
+  })
+
+  it('returns the fetched summary', async () => {
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getLatestSummaryMock.mockResolvedValueOnce({ data: pendingSummary })
+
+    const { result } = renderHook(() => useSummaryCard(), {
+      wrapper: createWrapper(),
+    })
+
+    await waitFor(() => expect(result.current.summary).toEqual(pendingSummary))
+  })
+
+  it('seeds the cache with the pending summary generate() returns', async () => {
+    getLatestSummaryMock.mockRejectedValueOnce(notFoundError())
+    // @ts-expect-error only the fields the hook reads are relevant here
+    createSummaryMock.mockResolvedValueOnce({ data: pendingSummary })
+
+    const { result } = renderHook(() => useSummaryCard(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    result.current.generate()
+
+    await waitFor(() => expect(result.current.summary).toEqual(pendingSummary))
+  })
+
+  it('exposes isTriggering while the generate call is in flight', async () => {
+    getLatestSummaryMock.mockRejectedValueOnce(notFoundError())
+    createSummaryMock.mockReturnValue(new Promise(() => {}))
+
+    const { result } = renderHook(() => useSummaryCard(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    result.current.generate()
+
+    await waitFor(() => expect(result.current.isTriggering).toBe(true))
+  })
+
+  it('opens an EventSource while pending', async () => {
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getLatestSummaryMock.mockResolvedValueOnce({ data: pendingSummary })
+
+    renderHook(() => useSummaryCard(), { wrapper: createWrapper() })
+
+    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1))
+    expect(FakeEventSource.instances[0].url).toBe('/api/summaries/subscribe')
+  })
+
+  it('does not open an EventSource when there is no summary yet', async () => {
+    getLatestSummaryMock.mockRejectedValueOnce(notFoundError())
+
+    renderHook(() => useSummaryCard(), { wrapper: createWrapper() })
+
+    await waitFor(() => expect(getLatestSummaryMock).toHaveBeenCalledTimes(1))
+    expect(FakeEventSource.instances).toHaveLength(0)
+  })
+
+  it('invalidates the summary query when a message arrives', async () => {
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getLatestSummaryMock.mockResolvedValueOnce({ data: pendingSummary })
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getLatestSummaryMock.mockResolvedValueOnce({ data: completedSummary })
+
+    const { result } = renderHook(() => useSummaryCard(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1))
+
+    FakeEventSource.instances[0].onmessage?.()
+
+    await waitFor(() =>
+      expect(result.current.summary).toEqual(completedSummary),
+    )
+  })
+
+  it('closes the EventSource once the summary leaves pending', async () => {
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getLatestSummaryMock.mockResolvedValueOnce({ data: pendingSummary })
+
+    const { result } = renderHook(() => useSummaryCard(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1))
+    const opened = FakeEventSource.instances[0]
+
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getLatestSummaryMock.mockResolvedValueOnce({ data: completedSummary })
+    opened.onmessage?.()
+
+    await waitFor(() =>
+      expect(result.current.summary?.status).toBe('completed'),
+    )
+    expect(opened.closed).toBe(true)
+  })
+})

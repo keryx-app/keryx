@@ -256,6 +256,38 @@ export const SortDirection = {
 
 export type SortDirection = (typeof SortDirection)[keyof typeof SortDirection]
 
+export interface SummaryOut {
+  id: string
+  status: SummaryStatus
+  window_start: string
+  window_end: string
+  error: string | null
+  created_at: string
+  completed_at: string | null
+  topics: Array<SummaryTopicOut>
+  is_stale: boolean
+  stale_reasons: Array<string>
+}
+
+/**
+ * Outcome of a summary generation attempt (see api.services.summaries.generate_summary).
+ */
+
+export const SummaryStatus = {
+  Pending: 'pending',
+  Completed: 'completed',
+  Failed: 'failed',
+} as const
+
+export type SummaryStatus = (typeof SummaryStatus)[keyof typeof SummaryStatus]
+
+export interface SummaryTopicOut {
+  id: string
+  position: number
+  tag: NewsEntryTagOut
+  text: string
+  sources_count: number
+}
 export interface TagCategoriesOut {
   tag_categories: Array<TagCategoryOut>
 }
@@ -4478,6 +4510,323 @@ export class NewsSourcesApi extends BaseAPI {
   public listNewsSources(options?: RawAxiosRequestConfig) {
     return NewsSourcesApiFp(this.configuration)
       .listNewsSources(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+}
+
+/**
+ * SummariesApi - axios parameter creator
+ */
+export const SummariesApiAxiosParamCreator = function (
+  configuration?: Configuration,
+) {
+  return {
+    /**
+     *
+     * @summary Create Summary
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    createSummary: async (
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/summaries`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
+     * @summary Get Latest
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getLatestSummary: async (
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/summaries/latest`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
+     * @summary Subscribe
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    subscribeToSummaryEvents: async (
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/summaries/subscribe`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+  }
+}
+
+/**
+ * SummariesApi - functional programming interface
+ */
+export const SummariesApiFp = function (configuration?: Configuration) {
+  const localVarAxiosParamCreator = SummariesApiAxiosParamCreator(configuration)
+  return {
+    /**
+     *
+     * @summary Create Summary
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async createSummary(
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<SummaryOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.createSummary(options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['SummariesApi.createSummary']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
+     * @summary Get Latest
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async getLatestSummary(
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<SummaryOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.getLatestSummary(options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['SummariesApi.getLatestSummary']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
+     * @summary Subscribe
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async subscribeToSummaryEvents(
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<any>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.subscribeToSummaryEvents(options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['SummariesApi.subscribeToSummaryEvents']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+  }
+}
+
+/**
+ * SummariesApi - factory interface
+ */
+export const SummariesApiFactory = function (
+  configuration?: Configuration,
+  basePath?: string,
+  axios?: AxiosInstance,
+) {
+  const localVarFp = SummariesApiFp(configuration)
+  return {
+    /**
+     *
+     * @summary Create Summary
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    createSummary(options?: RawAxiosRequestConfig): AxiosPromise<SummaryOut> {
+      return localVarFp
+        .createSummary(options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
+     * @summary Get Latest
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getLatestSummary(
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<SummaryOut> {
+      return localVarFp
+        .getLatestSummary(options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
+     * @summary Subscribe
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    subscribeToSummaryEvents(
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<any> {
+      return localVarFp
+        .subscribeToSummaryEvents(options)
+        .then((request) => request(axios, basePath))
+    },
+  }
+}
+
+/**
+ * SummariesApi - object-oriented interface
+ */
+export class SummariesApi extends BaseAPI {
+  /**
+   *
+   * @summary Create Summary
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public createSummary(options?: RawAxiosRequestConfig) {
+    return SummariesApiFp(this.configuration)
+      .createSummary(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
+   * @summary Get Latest
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public getLatestSummary(options?: RawAxiosRequestConfig) {
+    return SummariesApiFp(this.configuration)
+      .getLatestSummary(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
+   * @summary Subscribe
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public subscribeToSummaryEvents(options?: RawAxiosRequestConfig) {
+    return SummariesApiFp(this.configuration)
+      .subscribeToSummaryEvents(options)
       .then((request) => request(this.axios, this.basePath))
   }
 }

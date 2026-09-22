@@ -86,6 +86,40 @@ async def test_generate_summary_generates_then_publishes():
     )
 
 
+async def test_generate_summary_restores_the_enum_after_step_memoization():
+    """Inngest memoizes step output as JSON, so a SummaryStatus (a StrEnum)
+    comes back from ctx.step.run as a plain str, not the enum -- reproduced
+    here by having the mocked select_summary_status return a str, the way
+    the real memoized step would. publish_summary_event must still receive
+    a SummaryStatus, not that raw str (regression test for the
+    'str' object has no attribute 'value' crash this caused)."""
+    from api.inngest.functions import generate_summary
+
+    ctx = _StubContext(
+        {
+            "summary_id": "summary-1",
+            "user_id": "user-1",
+            "topics": [{"tag_id": "tag-1", "entry_ids": ["entry-1"]}],
+        }
+    )
+
+    with (
+        patch("api.inngest.functions.generate_summary_content", AsyncMock()),
+        patch(
+            "api.inngest.functions.select_summary_status",
+            AsyncMock(return_value="completed"),
+        ),
+        patch(
+            "api.inngest.functions.publish_summary_event", AsyncMock()
+        ) as mock_publish,
+    ):
+        await generate_summary._handler(ctx)
+
+    mock_publish.assert_awaited_once_with(
+        "user-1", "summary-1", SummaryStatus.COMPLETED
+    )
+
+
 async def test_generate_summary_skips_publish_when_summary_row_is_gone():
     """An unknown summary_id (select_summary_status returns None) must not
     crash the publish step -- it just has nothing to announce."""

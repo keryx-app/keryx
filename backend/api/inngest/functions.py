@@ -197,4 +197,4 @@ async def generate_summary(ctx: inngest.Context) -> None:
 
     status = await ctx.step.run("select-summary-status", get_status)
     if status is not None:
-        await publish_summary_event(user_id, summary_id, status)
+        await publish_summary_event(user_id, summary_id, SummaryStatus(status))

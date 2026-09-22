@@ -3,6 +3,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import { useBookmarkedNews } from '../../hooks/useBookmarkedNews'
 import { BookmarkedNewsList } from '../BookmarkedNewsList'
 import { NewsList } from '../NewsList'
+import { SummaryCard } from '../SummaryCard'
 
 export const NewsTabs = () => {
   const { total } = useBookmarkedNews()
@@ -21,6 +22,7 @@ export const NewsTabs = () => {
         </TabsTab>
       </TabsList>
       <TabsPanel value="recent">
+        <SummaryCard />
         <NewsList />
       </TabsPanel>
       <TabsPanel value="bookmarked">
