@@ -36,12 +36,13 @@ describe('SummaryCard', () => {
     useSummaryCardMock.mockReset()
   })
 
-  it('renders nothing while loading', () => {
+  it('renders a skeleton while loading', () => {
     useSummaryCardMock.mockReturnValue(hookState({ isLoading: true }))
 
     const { container } = render(<SummaryCard />)
 
-    expect(container).toBeEmptyDOMElement()
+    expect(container).not.toBeEmptyDOMElement()
+    expect(screen.getAllByRole('status').length).toBeGreaterThan(0)
   })
 
   it('renders nothing on error', () => {
@@ -57,6 +58,12 @@ describe('SummaryCard', () => {
     useSummaryCardMock.mockReturnValue(state)
 
     render(<SummaryCard />)
+    expect(screen.getByText('No summary generated yet')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Get a quick overview of the stories you may have missed.',
+      ),
+    ).toBeInTheDocument()
     await userEvent.click(
       screen.getByRole('button', { name: 'Generate summary' }),
     )
