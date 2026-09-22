@@ -54,11 +54,25 @@ services:
       timeout: 5s
       retries: 5
 
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    ports:
+      - "6380:6379"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   api_app:
     build: ./backend
     container_name: api_app
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     ports:
       - "8000:8000"
@@ -78,6 +92,7 @@ services:
       - INNGEST_EVENT_KEY=${INNGEST_EVENT_KEY:-}
       - INNGEST_SIGNING_KEY=${INNGEST_SIGNING_KEY:-}
       - INNGEST_DEV_SERVER_URL=http://inngest:8288
+      - REDIS_URL=redis://redis:6379/0
     volumes:
       - ./backend:/app
       - /app/.venv
