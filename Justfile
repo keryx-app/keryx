@@ -82,10 +82,14 @@ e2e-db-reset:
 # (see playwright.config.ts for why that cap stays fixed: more workers
 # sharing one stack's CPU is what caused flaky timeouts in the first
 # place, whereas sharding gives each slice of tests its own dedicated
-# runner instead).
+# runner instead). `inngest` is included so any e2e test that depends on a
+# real background job completing (e.g. e2e/news-summary.spec.ts's summary
+# generation) actually gets one -- api_app's own event sends succeed either
+# way, but with no dev server listening, nothing ever runs the function and
+# the event's target just sits at whatever status it was created with.
 e2e shard="":
     just e2e-db-reset
-    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db docker compose up --build --force-recreate -d api_app frontend_app traefik
+    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db docker compose up --build --force-recreate -d api_app frontend_app traefik inngest
     # POSTGRES_DB=kerykes_e2e_db is required here too, not just on the line
     # above -- playwright depends_on traefik, which depends_on [api_app,
     # frontend_app], so `run playwright` re-resolves api_app's desired
@@ -114,7 +118,7 @@ e2e-ui:
     # table (e.g. login fails with `relation "users" does not exist`).
     # Forcing recreation removes whatever timing/caching decision was
     # producing that stale value.
-    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db docker compose up --build --force-recreate -d api_app frontend_app traefik
+    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db docker compose up --build --force-recreate -d api_app frontend_app traefik inngest
     BASE_URL=http://localhost npx playwright test --ui
 
 # Stop and remove all containers
