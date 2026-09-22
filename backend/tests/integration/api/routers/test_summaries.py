@@ -3,10 +3,14 @@
 tests/integration/api/conftest.py for `authenticated_user`).
 """
 
+import asyncio
+import json
+import socket
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, Mock, patch
 
 import httpx
+import uvicorn
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import update
 
@@ -19,6 +23,7 @@ from api.crud.news import (
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.users import replace_user_tag_preferences
 from api.main import app
+from api.services.pubsub import get_redis_client
 from infrastructure.models.news import FeedType
 from infrastructure.models.summary import Summary, SummaryStatus
 from infrastructure.models.user import TagPreference
@@ -278,3 +283,64 @@ async def test_get_latest_pending_summary_is_never_stale(authenticated_user):
 
     assert response.json()["is_stale"] is False
     assert response.json()["stale_reasons"] == []
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+async def test_subscribe_returns_401_when_unauthenticated():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/summaries/subscribe")
+
+    assert response.status_code == 401
+
+
+async def test_subscribe_streams_a_published_message(authenticated_user):
+    # httpx.ASGITransport fully drains the ASGI app's coroutine before
+    # returning any response at all (see
+    # httpx._transports.asgi.ASGITransport.handle_async_request's `await
+    # self.app(...)` call), which never happens for /subscribe's
+    # intentionally-infinite generator -- so this test runs a real uvicorn
+    # server instead. `authenticated_user`'s dependency override
+    # (app.dependency_overrides[get_current_user]) still applies, since the
+    # live server serves this exact same `app` object.
+    port = _free_port()
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    server = uvicorn.Server(config)
+    server_task = asyncio.create_task(server.serve())
+    while not server.started:
+        await asyncio.sleep(0.01)
+
+    async def publish_after_a_short_delay() -> None:
+        # Gives the endpoint's redis.subscribe() a moment to establish
+        # before this publishes -- a message published before the
+        # subscription exists would never be delivered.
+        await asyncio.sleep(0.3)
+        client = get_redis_client()
+        await client.publish(
+            f"user:{authenticated_user.id}:summaries",
+            json.dumps({"summary_id": "summary-1", "status": "completed"}),
+        )
+
+    try:
+        async with AsyncClient(base_url=f"http://127.0.0.1:{port}") as client:
+            asyncio.create_task(publish_after_a_short_delay())
+            async with client.stream(
+                "GET", "/summaries/subscribe", timeout=5
+            ) as response:
+                assert response.status_code == 200
+                async for line in response.aiter_lines():
+                    if line.startswith("data:"):
+                        payload = json.loads(line.removeprefix("data:").strip())
+                        assert payload == {
+                            "summary_id": "summary-1",
+                            "status": "completed",
+                        }
+                        break
+    finally:
+        server.should_exit = True
+        await server_task

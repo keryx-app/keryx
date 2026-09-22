@@ -17,14 +17,17 @@ this module has no direct unit test of its own.
 
 import inngest
 from api.crud.news import select_news_entries_by_ids
+from api.crud.summaries import select_summary_status
 from api.crud.users import select_all_user_ids
 from api.database import SessionLocal
 from api.inngest.client import get_inngest_client
 from api.services.content_extraction import extract_content_for_entry
 from api.services.grouping import group_news_entry
 from api.services.news import refresh_feed_cache_for_user
+from api.services.pubsub import publish_summary_event
 from api.services.summaries import generate_summary_content
 from api.services.tagging import classify_and_tag_news_entries
+from infrastructure.models.summary import SummaryStatus
 
 _EXTRACTION_CONCURRENCY_LIMIT = 5
 """Caps how many article fetches run in parallel within a single
@@ -179,6 +182,7 @@ async def refresh_feed_caches(ctx: inngest.Context) -> None:
 )
 async def generate_summary(ctx: inngest.Context) -> None:
     summary_id = ctx.event.data["summary_id"]
+    user_id = ctx.event.data["user_id"]
     topics = ctx.event.data["topics"]
 
     async def generate() -> None:
@@ -186,3 +190,11 @@ async def generate_summary(ctx: inngest.Context) -> None:
             await generate_summary_content(summary_id, topics, db)
 
     await ctx.step.run("generate-summary-content", generate)
+
+    async def get_status() -> SummaryStatus | None:
+        async with SessionLocal() as db:
+            return await select_summary_status(summary_id, db)
+
+    status = await ctx.step.run("select-summary-status", get_status)
+    if status is not None:
+        await publish_summary_event(user_id, summary_id, status)

@@ -310,3 +310,11 @@ async def set_summary_failed(summary_id: str, error: str, db: AsyncSession) -> N
         .values(status=SummaryStatus.FAILED, error=error)
     )
     await db.commit()
+
+
+async def select_summary_status(
+    summary_id: str, db: AsyncSession
+) -> SummaryStatus | None:
+    stmt = select(Summary.status).where(Summary.id == summary_id)
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none()

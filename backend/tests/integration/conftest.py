@@ -57,6 +57,7 @@ os.environ.setdefault("POSTGRES_HOST", "localhost")
 os.environ.setdefault("POSTGRES_PORT", "5433")
 os.environ.setdefault("POSTGRES_DB", "kerykes_test_db")
 os.environ.setdefault("ADMIN_API_KEY", "test-admin-api-key")
+os.environ.setdefault("REDIS_URL", "redis://localhost:6380/0")
 
 import pytest
 from sqlalchemy import delete
