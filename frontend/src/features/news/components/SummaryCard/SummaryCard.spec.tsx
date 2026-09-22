@@ -36,13 +36,27 @@ describe('SummaryCard', () => {
     useSummaryCardMock.mockReset()
   })
 
-  it('renders a skeleton while loading', () => {
+  it('renders the title with a content skeleton while loading, no button', () => {
     useSummaryCardMock.mockReturnValue(hookState({ isLoading: true }))
 
-    const { container } = render(<SummaryCard />)
+    render(<SummaryCard />)
 
-    expect(container).not.toBeEmptyDOMElement()
+    expect(screen.getByText('Catch up on the latest news')).toBeInTheDocument()
+    expect(screen.getByText('No summary generated yet')).toBeInTheDocument()
     expect(screen.getAllByRole('status').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('renders the same skeleton while a summary is pending', () => {
+    useSummaryCardMock.mockReturnValue(
+      hookState({ summary: { ...baseSummary, status: 'pending', topics: [] } }),
+    )
+
+    render(<SummaryCard />)
+
+    expect(screen.getByText('Catch up on the latest news')).toBeInTheDocument()
+    expect(screen.getAllByRole('status').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
   it('renders nothing on error', () => {
@@ -69,16 +83,6 @@ describe('SummaryCard', () => {
     )
 
     expect(state.generate).toHaveBeenCalledOnce()
-  })
-
-  it('shows a generating indicator while pending', () => {
-    useSummaryCardMock.mockReturnValue(
-      hookState({ summary: { ...baseSummary, status: 'pending', topics: [] } }),
-    )
-
-    render(<SummaryCard />)
-
-    expect(screen.getByText('Generating your summary…')).toBeInTheDocument()
   })
 
   it('shows a Retry button when generation failed', async () => {
