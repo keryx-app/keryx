@@ -88,6 +88,10 @@ services:
       - ENABLE_DOCS=${ENABLE_DOCS:-true}
       - ADMIN_API_KEY=${ADMIN_API_KEY:?ADMIN_API_KEY must be set}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY must be set}
+      - TOKEN_SECRET=${TOKEN_SECRET:?TOKEN_SECRET must be set}
+      - RESEND_API_KEY=${RESEND_API_KEY:?RESEND_API_KEY must be set}
+      - EMAIL_FROM_ADDRESS=${EMAIL_FROM_ADDRESS:-Keryx <noreply@keryx.app>}
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost}
       - INNGEST_APP_ID=${INNGEST_APP_ID:-keryx}
       - INNGEST_EVENT_KEY=${INNGEST_EVENT_KEY:-}
       - INNGEST_SIGNING_KEY=${INNGEST_SIGNING_KEY:-}

@@ -74,12 +74,50 @@ class AuthSettings(BaseSettings):
         default=True,
         description="Whether the auth cookie requires HTTPS; disable for e2e tests",
     )
+    token_secret: str = Field(
+        ...,
+        description=(
+            "Secret used to sign/verify fastapi-users' password-reset and "
+            "email-verification JWTs (UserManager.reset_password_token_secret "
+            "/ verification_token_secret)"
+        ),
+    )
 
 
 @lru_cache
 def get_auth_settings() -> AuthSettings:
     """Get cached auth settings instance."""
     return AuthSettings()
+
+
+class EmailSettings(BaseSettings):
+    """Outgoing transactional email settings (Resend)."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    resend_api_key: str = Field(..., description="API key for the Resend email API")
+    email_from_address: str = Field(
+        default="Keryx <noreply@keryx.app>",
+        description="From address used for outgoing transactional emails",
+    )
+    frontend_url: str = Field(
+        default="http://localhost",
+        description=(
+            "Base URL of the frontend, used to build links in outgoing "
+            "emails (e.g. the password-reset link)"
+        ),
+    )
+
+
+@lru_cache
+def get_email_settings() -> EmailSettings:
+    """Get cached email settings instance."""
+    return EmailSettings()
 
 
 class AppSettings(BaseSettings):
