@@ -23,6 +23,8 @@ jobs:
     env:
       ADMIN_API_KEY: ci-admin-api-key
       ANTHROPIC_API_KEY: ci-anthropic-api-key
+      TOKEN_SECRET: ci-token-secret
+      RESEND_API_KEY: ci-resend-api-key
     steps:
     - uses: actions/checkout@v4
 
