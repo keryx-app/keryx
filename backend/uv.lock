@@ -317,6 +317,7 @@ dependencies = [
     { name = "pydantic-ai-slim", extra = ["anthropic"] },
     { name = "redis" },
     { name = "requests" },
+    { name = "resend" },
     { name = "ruff" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "trafilatura" },
@@ -342,6 +343,7 @@ requires-dist = [
     { name = "pydantic-ai-slim", extras = ["anthropic"], specifier = ">=2.27.0" },
     { name = "redis", specifier = ">=5.2.1" },
     { name = "requests", specifier = ">=2.34.2" },
+    { name = "resend", specifier = ">=2.48.0" },
     { name = "ruff", specifier = ">=0.15.20" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.51" },
     { name = "trafilatura", specifier = ">=2.2.0" },
@@ -2879,6 +2881,19 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/f3/61/d7545dafb7ac2230c70d38d31cbfe4cc64f7144dc41f6e4e4b78ecd9f5bb/requests-toolbelt-1.0.0.tar.gz", hash = "sha256:7681a0a3d047012b5bdc0ee37d7f8f07ebe76ab08caeccfc3921ce23c88d5bc6", size = 206888, upload-time = "2023-05-01T04:11:33.229Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/3f/51/d4db610ef29373b879047326cbf6fa98b6c1969d6f6dc423279de2b1be2c/requests_toolbelt-1.0.0-py2.py3-none-any.whl", hash = "sha256:cccfdd665f0a24fcf4726e690f65639d272bb0637b9b92dfd91a5568ccf6bd06", size = 54481, upload-time = "2023-05-01T04:11:28.427Z" },
+]
+
+[[package]]
+name = "resend"
+version = "2.48.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "requests" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/54/bf/f7edd6e360b70e6e437cb968221b9bc5c0c354c34178ccff095fb7104447/resend-2.48.0.tar.gz", hash = "sha256:3a4a8ab1bfd70825f3e92e932cddcf7da36bc55f0afafa4a2df2f77e6f94997d", size = 63092, upload-time = "2026-09-25T18:38:01.047Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8a/97/088ebb3ca6376d8b58265110479b2a7c4a4a4eb85632e3bd18d8b45b4a5c/resend-2.48.0-py2.py3-none-any.whl", hash = "sha256:ff44f36f36f4612a4479ed10564995cc60da829a5bd2815b559380f00e2eadd8", size = 95500, upload-time = "2026-09-25T18:37:59.236Z" },
 ]
 
 [[package]]
