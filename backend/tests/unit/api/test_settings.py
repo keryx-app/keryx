@@ -1,6 +1,12 @@
 """Unit tests for `AppSettings` (api/settings.py)."""
 
-from api.settings import AnthropicSettings, AppSettings, AuthSettings, InngestSettings
+from api.settings import (
+    AnthropicSettings,
+    AppSettings,
+    AuthSettings,
+    EmailSettings,
+    InngestSettings,
+)
 
 
 def test_enable_docs_defaults_to_true():
@@ -59,3 +65,23 @@ def test_auth_settings_reads_token_secret_from_environment(monkeypatch):
     monkeypatch.setenv("TOKEN_SECRET", "test-token-secret")
 
     assert AuthSettings().token_secret == "test-token-secret"
+
+
+def test_email_settings_reads_resend_api_key_from_environment(monkeypatch):
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
+
+    assert EmailSettings().resend_api_key == "re_test_key"
+
+
+def test_email_settings_from_address_has_a_default(monkeypatch):
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
+    monkeypatch.delenv("EMAIL_FROM_ADDRESS", raising=False)
+
+    assert EmailSettings().email_from_address == "Keryx <noreply@keryx.app>"
+
+
+def test_email_settings_frontend_url_defaults_to_localhost(monkeypatch):
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
+    monkeypatch.delenv("FRONTEND_URL", raising=False)
+
+    assert EmailSettings().frontend_url == "http://localhost"
