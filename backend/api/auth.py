@@ -16,8 +16,6 @@ from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
 from api.database import AccessToken, User, get_access_token_db, get_user_db
 from api.settings import get_auth_settings
 
-SECRET = "SECRET"
-
 AUTH_TOKEN_LIFETIME_SECONDS = 60 * 60 * 24 * 7  # 7 days
 
 
@@ -25,8 +23,8 @@ logger = logging.getLogger(__name__)
 
 
 class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
-    reset_password_token_secret = SECRET
-    verification_token_secret = SECRET
+    reset_password_token_secret = get_auth_settings().token_secret
+    verification_token_secret = get_auth_settings().token_secret
 
     async def on_after_register(self, user: User, request: Request | None = None):
         logger.info(f"User {user.id} has registered.")

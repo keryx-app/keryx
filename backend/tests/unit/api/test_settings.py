@@ -1,6 +1,6 @@
 """Unit tests for `AppSettings` (api/settings.py)."""
 
-from api.settings import AnthropicSettings, AppSettings, InngestSettings
+from api.settings import AnthropicSettings, AppSettings, AuthSettings, InngestSettings
 
 
 def test_enable_docs_defaults_to_true():
@@ -53,3 +53,9 @@ def test_inngest_settings_app_id_reads_from_environment(monkeypatch):
     monkeypatch.setenv("INNGEST_APP_ID", "keryx-staging")
 
     assert InngestSettings().inngest_app_id == "keryx-staging"
+
+
+def test_auth_settings_reads_token_secret_from_environment(monkeypatch):
+    monkeypatch.setenv("TOKEN_SECRET", "test-token-secret")
+
+    assert AuthSettings().token_secret == "test-token-secret"

@@ -74,6 +74,14 @@ class AuthSettings(BaseSettings):
         default=True,
         description="Whether the auth cookie requires HTTPS; disable for e2e tests",
     )
+    token_secret: str = Field(
+        ...,
+        description=(
+            "Secret used to sign/verify fastapi-users' password-reset and "
+            "email-verification JWTs (UserManager.reset_password_token_secret "
+            "/ verification_token_secret)"
+        ),
+    )
 
 
 @lru_cache
