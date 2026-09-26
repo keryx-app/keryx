@@ -14,6 +14,7 @@ import { test, expect, type Page } from '@playwright/test';
 // below rely on (each assumes the previous test restored every topic to
 // 'Normal').
 const TEST_PASSWORD = 'super-secret-1';
+const ADMIN_API_KEY = process.env.ADMIN_API_KEY as string;
 let testEmail: string;
 
 type Preference = 'Muted' | 'Normal' | 'Priority';
@@ -26,6 +27,16 @@ const register = async (page: Page, email: string) => {
   await expect(
     page.getByText('Account created. You can now log in.'),
   ).toBeVisible();
+  // No inbox is available in e2e to click a real verification link, so this
+  // obtains a real verification token via the test-only /testing endpoint
+  // and posts it to the real /auth/verify (see
+  // docs/superpowers/plans/2026-09-26-email-verification.md).
+  const tokenResponse = await page.request.post(
+    '/api/testing/users/verification-token',
+    { headers: { 'X-API-Key': ADMIN_API_KEY }, data: { email } },
+  );
+  const { token } = await tokenResponse.json();
+  await page.request.post('/api/auth/verify', { data: { token } });
 };
 
 // A freshly registered user is redirected to /onboarding/topics on first

@@ -86,6 +86,7 @@ services:
       - DEBUG=${DEBUG:-false}
       - COOKIE_SECURE=${COOKIE_SECURE:-true}
       - ENABLE_DOCS=${ENABLE_DOCS:-true}
+      - ENABLE_TEST_ENDPOINTS=${ENABLE_TEST_ENDPOINTS:-false}
       - ADMIN_API_KEY=${ADMIN_API_KEY:?ADMIN_API_KEY must be set}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY must be set}
       - TOKEN_SECRET=${TOKEN_SECRET:?TOKEN_SECRET must be set}
@@ -200,6 +201,9 @@ services:
       - POSTGRES_PORT=5432
       - POSTGRES_DB=${POSTGRES_DB:-kerykes_db}
       - TOKEN_SECRET=${TOKEN_SECRET:?TOKEN_SECRET must be set}
+      - RESEND_API_KEY=${RESEND_API_KEY:?RESEND_API_KEY must be set}
+      - EMAIL_FROM_ADDRESS=${EMAIL_FROM_ADDRESS:-Keryx <noreply@keryx.app>}
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost}
 
   playwright:
     build:
@@ -210,6 +214,7 @@ services:
       - traefik
     environment:
       - BASE_URL=http://traefik
+      - ADMIN_API_KEY=${ADMIN_API_KEY:?ADMIN_API_KEY must be set}
       # Forwarded from the host so playwright.config.ts's CI-only settings
       # (workers: 1, retries: 2) actually activate inside this container
       # when GitHub Actions sets CI=true on the runner -- without this,
