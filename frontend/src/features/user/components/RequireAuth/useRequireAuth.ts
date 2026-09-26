@@ -12,8 +12,16 @@ export const useRequireAuth = () => {
   // nest the `next` param deeper on every re-render).
   const [next] = useState(() => location.href)
 
+  const needsVerification =
+    isAuthenticated && user != null && user.is_verified !== true
   const needsOnboarding =
     isAuthenticated && user != null && !user.has_completed_onboarding
 
-  return { isLoading, isAuthenticated, needsOnboarding, next }
+  return {
+    isLoading,
+    isAuthenticated,
+    needsVerification,
+    needsOnboarding,
+    next,
+  }
 }

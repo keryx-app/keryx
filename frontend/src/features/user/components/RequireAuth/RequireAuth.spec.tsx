@@ -49,6 +49,7 @@ describe('RequireAuth', () => {
         id: '1',
         email: 'jane@example.com',
         has_completed_onboarding: true,
+        is_verified: true,
       },
       isLoading: false,
       isAuthenticated: true,
@@ -82,12 +83,56 @@ describe('RequireAuth', () => {
     expect(redirect.dataset.next).toBe('/protected?tab=billing')
   })
 
+  it('redirects an authenticated user who has not verified their email', () => {
+    currentUserMock.mockReturnValue({
+      user: {
+        id: '1',
+        email: 'jane@example.com',
+        has_completed_onboarding: true,
+        is_verified: false,
+      },
+      isLoading: false,
+      isAuthenticated: true,
+    })
+
+    render(
+      <RequireAuth>
+        <p>Protected content</p>
+      </RequireAuth>,
+    )
+
+    expect(screen.queryByText('Protected content')).not.toBeInTheDocument()
+    expect(screen.getByTestId('navigate').dataset.to).toBe('/auth/verify-email')
+  })
+
+  it('does not apply the verification gate when skipVerificationGate is set', () => {
+    currentUserMock.mockReturnValue({
+      user: {
+        id: '1',
+        email: 'jane@example.com',
+        has_completed_onboarding: true,
+        is_verified: false,
+      },
+      isLoading: false,
+      isAuthenticated: true,
+    })
+
+    render(
+      <RequireAuth skipVerificationGate>
+        <p>Protected content</p>
+      </RequireAuth>,
+    )
+
+    expect(screen.getByText('Protected content')).toBeInTheDocument()
+  })
+
   it('redirects an authenticated user who has not completed onboarding', () => {
     currentUserMock.mockReturnValue({
       user: {
         id: '1',
         email: 'jane@example.com',
         has_completed_onboarding: false,
+        is_verified: true,
       },
       isLoading: false,
       isAuthenticated: true,
@@ -109,6 +154,7 @@ describe('RequireAuth', () => {
         id: '1',
         email: 'jane@example.com',
         has_completed_onboarding: false,
+        is_verified: true,
       },
       isLoading: false,
       isAuthenticated: true,
@@ -121,5 +167,26 @@ describe('RequireAuth', () => {
     )
 
     expect(screen.getByText('Protected content')).toBeInTheDocument()
+  })
+
+  it('prefers the verification gate over the onboarding gate when both apply', () => {
+    currentUserMock.mockReturnValue({
+      user: {
+        id: '1',
+        email: 'jane@example.com',
+        has_completed_onboarding: false,
+        is_verified: false,
+      },
+      isLoading: false,
+      isAuthenticated: true,
+    })
+
+    render(
+      <RequireAuth>
+        <p>Protected content</p>
+      </RequireAuth>,
+    )
+
+    expect(screen.getByTestId('navigate').dataset.to).toBe('/auth/verify-email')
   })
 })

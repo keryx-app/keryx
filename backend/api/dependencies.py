@@ -43,6 +43,21 @@ async def verify_admin_access(
         raise HTTPException(status_code=403, detail="Superuser privileges required")
 
 
+async def verify_test_api_key(
+    api_key: str | None = Depends(_admin_api_key_header),
+) -> None:
+    """Gate for every `/testing/*` route (see api/routers/testing/api.py).
+
+    Unlike `verify_admin_access`, this accepts only the static `X-API-Key`
+    header -- there's no notion of a superuser session for test-only
+    scaffolding. The route this guards is also only mounted at all when
+    `AppSettings.enable_test_endpoints` is true (api/main.py), so it's
+    unreachable in any environment twice over."""
+    settings = get_admin_settings()
+    if api_key is None or not secrets.compare_digest(api_key, settings.admin_api_key):
+        raise HTTPException(status_code=401, detail="Invalid or missing API key")
+
+
 @dataclass
 class PaginationParams:
     limit: int = Query(20, ge=1, le=100)

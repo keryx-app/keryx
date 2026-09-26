@@ -134,6 +134,14 @@ class AppSettings(BaseSettings):
         default=True,
         description="Whether to expose /docs, /redoc and /openapi.json",
     )
+    enable_test_endpoints: bool = Field(
+        default=False,
+        description=(
+            "Whether to mount /testing/*, test-only endpoints that let e2e "
+            "reach states (e.g. a valid email-verification token) it has no "
+            "real inbox to obtain otherwise. Never enabled outside e2e/dev."
+        ),
+    )
 
 
 @lru_cache

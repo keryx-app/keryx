@@ -29,6 +29,10 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
     async def on_after_register(self, user: User, request: Request | None = None):
         logger.info(f"User {user.id} has registered.")
+        try:
+            await self.request_verify(user, request)
+        except Exception:
+            logger.exception("Failed to start email verification for user %s", user.id)
 
     async def on_after_forgot_password(
         self, user: User, token: str, request: Request | None = None
@@ -52,6 +56,28 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             )
         except Exception:
             logger.exception("Failed to send password-reset email to user %s", user.id)
+
+    async def on_after_request_verify(
+        self, user: User, token: str, request: Request | None = None
+    ):
+        """Best-effort, same rationale as on_after_forgot_password: a send
+        failure must never fail the request that triggered it (here,
+        /auth/register or /auth/request-verify-token)."""
+        verify_url = f"{get_email_settings().frontend_url}/auth/verify?token={token}"
+        try:
+            await send_email(
+                to=user.email,
+                subject="Verify your Keryx email",
+                html=(
+                    f'<p>Click <a href="{verify_url}">here</a> to verify '
+                    "your Keryx account.</p>"
+                ),
+            )
+        except Exception:
+            logger.exception("Failed to send verification email to user %s", user.id)
+
+    async def on_after_verify(self, user: User, request: Request | None = None):
+        logger.info(f"User {user.id} has verified their email.")
 
     async def on_after_reset_password(self, user: User, request: Request | None = None):
         logger.info(f"User {user.id} has reset their password.")

@@ -11,6 +11,7 @@ from api.routers.news import api as news
 from api.routers.news_sources import api as news_sources
 from api.routers.summaries import api as summaries
 from api.routers.tags import api as tags
+from api.routers.testing import api as testing
 from api.routers.users_me import api as users_me
 from api.settings import get_app_settings
 from api.version import get_app_version
@@ -53,6 +54,8 @@ app.include_router(tags.router, prefix="/tags", tags=["Tags"])
 app.include_router(summaries.router, prefix="/summaries", tags=["Summaries"])
 app.include_router(auth.router)
 app.include_router(users_me.router, prefix="/users/me", tags=["Users"])
+if get_app_settings().enable_test_endpoints:
+    app.include_router(testing.router, prefix="/testing", tags=["Testing"])
 mount_inngest(app)
 
 
