@@ -131,6 +131,15 @@ services:
       - api_app
     ports:
       - "3000:3000"
+    environment:
+      # Disables the TanStack Devtools panel in e2e runs -- its router
+      # plugin renders an "Open match details for <path>" button per route,
+      # and Playwright's default `getByLabel` matches by substring, so any
+      # route whose path contains a word also used as a real form field
+      # label (e.g. /auth/forgot-password, /auth/reset-password vs. a
+      # "Password" field) collides with it in strict mode. See `just e2e`
+      # and `just e2e-ui`, which set VITE_E2E=true.
+      - VITE_E2E=${VITE_E2E:-false}
     volumes:
       - ./frontend:/app
       - /app/node_modules

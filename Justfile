@@ -89,21 +89,21 @@ e2e-db-reset:
 # the event's target just sits at whatever status it was created with.
 e2e shard="":
     just e2e-db-reset
-    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db docker compose up --build --force-recreate -d api_app frontend_app traefik inngest
-    # POSTGRES_DB=kerykes_e2e_db is required here too, not just on the line
-    # above -- playwright depends_on traefik, which depends_on [api_app,
-    # frontend_app], so `run playwright` re-resolves api_app's desired
-    # config as part of satisfying that chain. Without this, that
-    # resolution falls back to the default kerykes_db, which differs from
-    # what api_app was just started with above, so Compose recreates
-    # api_app against kerykes_db right before the tests run -- confirmed
-    # via `docker exec api_app env` showing POSTGRES_DB flip from
-    # kerykes_e2e_db to kerykes_db between the previous line and this one.
+    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db VITE_E2E=true docker compose up --build --force-recreate -d api_app frontend_app traefik inngest
+    # POSTGRES_DB=kerykes_e2e_db (and VITE_E2E=true) is required here too,
+    # not just on the line above -- playwright depends_on traefik, which
+    # depends_on [api_app, frontend_app], so `run playwright` re-resolves
+    # api_app's/frontend_app's desired config as part of satisfying that
+    # chain. Without this, that resolution falls back to the defaults,
+    # which differ from what was just started above, so Compose recreates
+    # those services right before the tests run -- confirmed via `docker
+    # exec api_app env` showing POSTGRES_DB flip from kerykes_e2e_db to
+    # kerykes_db between the previous line and this one.
     # kerykes_db is never migrated as part of e2e, so every request that
     # touches the DB then fails with e.g. `relation "users" does not
     # exist`. --force-recreate above is a second line of defense in case
     # api_app's own config resolution is ever similarly inconsistent.
-    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db docker compose --profile e2e run --build --rm playwright {{ if shard == "" { "" } else { "npx playwright test --shard=" + shard } }}
+    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db VITE_E2E=true docker compose --profile e2e run --build --rm playwright {{ if shard == "" { "" } else { "npx playwright test --shard=" + shard } }}
 
 # Open the Playwright UI to run and debug e2e tests interactively against the composed stack
 e2e-ui:
@@ -118,7 +118,7 @@ e2e-ui:
     # table (e.g. login fails with `relation "users" does not exist`).
     # Forcing recreation removes whatever timing/caching decision was
     # producing that stale value.
-    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db docker compose up --build --force-recreate -d api_app frontend_app traefik inngest
+    COOKIE_SECURE=false POSTGRES_DB=kerykes_e2e_db VITE_E2E=true docker compose up --build --force-recreate -d api_app frontend_app traefik inngest
     BASE_URL=http://localhost npx playwright test --ui
 
 # Stop and remove all containers
