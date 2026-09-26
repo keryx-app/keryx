@@ -1,3 +1,5 @@
+import { Link } from '@tanstack/react-router'
+
 import { useLoginForm, validateEmail, validatePassword } from './useLoginForm'
 
 export const LoginForm = () => {
@@ -67,6 +69,15 @@ export const LoginForm = () => {
           </div>
         )}
       </form.Field>
+
+      <div className="flex justify-end">
+        <Link
+          to="/auth/forgot-password"
+          className="text-sm text-muted-foreground hover:text-foreground hover:underline"
+        >
+          Forgot password?
+        </Link>
+      </div>
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 

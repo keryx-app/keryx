@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type * as ReactRouter from '@tanstack/react-router'
@@ -18,6 +19,9 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     ...actual,
     useNavigate: () => navigateMock,
     getRouteApi: () => ({ useSearch: useSearchMock }),
+    Link: ({ to, children }: { to: string; children?: ReactNode }) => (
+      <a href={to}>{children}</a>
+    ),
   }
 })
 
@@ -153,5 +157,13 @@ describe('LoginForm', () => {
     await fillAndSubmit('jane@example.com', 'super-secret')
 
     expect(localStorage.getItem(AUTH_HINT_STORAGE_KEY)).toBe('true')
+  })
+
+  it('renders a link to the forgot password page', () => {
+    render(<LoginForm />)
+
+    expect(
+      screen.getByRole('link', { name: 'Forgot password?' }),
+    ).toHaveAttribute('href', '/auth/forgot-password')
   })
 })
