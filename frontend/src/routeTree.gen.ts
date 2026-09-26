@@ -15,7 +15,9 @@ import { Route as NewsRouteImport } from './routes/news'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminSourcesRouteImport } from './routes/admin/sources'
 import { Route as AdminTagsRouteImport } from './routes/admin/tags'
+import { Route as AuthForgotPasswordRouteImport } from './routes/auth/forgot-password'
 import { Route as AuthLoginRouteImport } from './routes/auth/login'
+import { Route as AuthResetPasswordRouteImport } from './routes/auth/reset-password'
 import { Route as AuthSignupRouteImport } from './routes/auth/signup'
 import { Route as OnboardingTopicsRouteImport } from './routes/onboarding/topics'
 
@@ -49,9 +51,19 @@ const AdminTagsRoute = AdminTagsRouteImport.update({
   path: '/tags',
   getParentRoute: () => AdminRoute,
 } as any)
+const AuthForgotPasswordRoute = AuthForgotPasswordRouteImport.update({
+  id: '/auth/forgot-password',
+  path: '/auth/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthLoginRoute = AuthLoginRouteImport.update({
   id: '/auth/login',
   path: '/auth/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthResetPasswordRoute = AuthResetPasswordRouteImport.update({
+  id: '/auth/reset-password',
+  path: '/auth/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthSignupRoute = AuthSignupRouteImport.update({
@@ -71,7 +83,9 @@ export interface FileRoutesByFullPath {
   '/news': typeof NewsRoute
   '/admin/sources': typeof AdminSourcesRoute
   '/admin/tags': typeof AdminTagsRoute
+  '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/login': typeof AuthLoginRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/auth/signup': typeof AuthSignupRoute
   '/onboarding/topics': typeof OnboardingTopicsRoute
   '/admin/': typeof AdminIndexRoute
@@ -81,7 +95,9 @@ export interface FileRoutesByTo {
   '/news': typeof NewsRoute
   '/admin/sources': typeof AdminSourcesRoute
   '/admin/tags': typeof AdminTagsRoute
+  '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/login': typeof AuthLoginRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/auth/signup': typeof AuthSignupRoute
   '/onboarding/topics': typeof OnboardingTopicsRoute
   '/admin': typeof AdminIndexRoute
@@ -93,7 +109,9 @@ export interface FileRoutesById {
   '/news': typeof NewsRoute
   '/admin/sources': typeof AdminSourcesRoute
   '/admin/tags': typeof AdminTagsRoute
+  '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/login': typeof AuthLoginRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/auth/signup': typeof AuthSignupRoute
   '/onboarding/topics': typeof OnboardingTopicsRoute
   '/admin/': typeof AdminIndexRoute
@@ -106,7 +124,9 @@ export interface FileRouteTypes {
     | '/news'
     | '/admin/sources'
     | '/admin/tags'
+    | '/auth/forgot-password'
     | '/auth/login'
+    | '/auth/reset-password'
     | '/auth/signup'
     | '/onboarding/topics'
     | '/admin/'
@@ -116,7 +136,9 @@ export interface FileRouteTypes {
     | '/news'
     | '/admin/sources'
     | '/admin/tags'
+    | '/auth/forgot-password'
     | '/auth/login'
+    | '/auth/reset-password'
     | '/auth/signup'
     | '/onboarding/topics'
     | '/admin'
@@ -127,7 +149,9 @@ export interface FileRouteTypes {
     | '/news'
     | '/admin/sources'
     | '/admin/tags'
+    | '/auth/forgot-password'
     | '/auth/login'
+    | '/auth/reset-password'
     | '/auth/signup'
     | '/onboarding/topics'
     | '/admin/'
@@ -137,7 +161,9 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
   NewsRoute: typeof NewsRoute
+  AuthForgotPasswordRoute: typeof AuthForgotPasswordRoute
   AuthLoginRoute: typeof AuthLoginRoute
+  AuthResetPasswordRoute: typeof AuthResetPasswordRoute
   AuthSignupRoute: typeof AuthSignupRoute
   OnboardingTopicsRoute: typeof OnboardingTopicsRoute
 }
@@ -186,11 +212,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminTagsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/auth/forgot-password': {
+      id: '/auth/forgot-password'
+      path: '/auth/forgot-password'
+      fullPath: '/auth/forgot-password'
+      preLoaderRoute: typeof AuthForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/auth/login': {
       id: '/auth/login'
       path: '/auth/login'
       fullPath: '/auth/login'
       preLoaderRoute: typeof AuthLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/reset-password': {
+      id: '/auth/reset-password'
+      path: '/auth/reset-password'
+      fullPath: '/auth/reset-password'
+      preLoaderRoute: typeof AuthResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/signup': {
@@ -228,7 +268,9 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
   NewsRoute: NewsRoute,
+  AuthForgotPasswordRoute: AuthForgotPasswordRoute,
   AuthLoginRoute: AuthLoginRoute,
+  AuthResetPasswordRoute: AuthResetPasswordRoute,
   AuthSignupRoute: AuthSignupRoute,
   OnboardingTopicsRoute: OnboardingTopicsRoute,
 }
