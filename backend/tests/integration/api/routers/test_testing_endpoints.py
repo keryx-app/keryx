@@ -1,0 +1,89 @@
+"""Integration tests for the test-only /testing/* endpoints.
+
+These exist only so e2e can obtain a real, valid email-verification token
+without a real inbox to click a link from (see
+docs/superpowers/plans/2026-09-26-email-verification.md), and then exercise
+the actual `POST /auth/verify` endpoint with it -- unlike a direct DB write,
+this covers the real verify flow end to end. Gated by `verify_test_api_key`
+(api/dependencies.py) and only mounted at all when
+`AppSettings.enable_test_endpoints` is true (api/main.py); the integration
+test env sets ENABLE_TEST_ENDPOINTS=true (see tests/integration/conftest.py).
+"""
+
+import httpx
+import pytest
+from fastapi_users.password import PasswordHelper
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import delete
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.main import app
+from infrastructure.models.user import User
+
+ADMIN_API_KEY = "test-admin-api-key"
+_password_helper = PasswordHelper()
+
+
+@pytest.fixture(autouse=True)
+async def _cleanup_users(db_session: AsyncSession):
+    yield
+    await db_session.execute(delete(User))
+    await db_session.commit()
+
+
+@pytest.fixture
+async def unverified_user(db_session: AsyncSession) -> User:
+    user = User(
+        email="unverified@example.com",
+        hashed_password=_password_helper.hash("s3cr3t-password"),
+        is_active=True,
+        is_superuser=False,
+        is_verified=False,
+    )
+    db_session.add(user)
+    await db_session.commit()
+    await db_session.refresh(user)
+    return user
+
+
+async def post_verification_token(
+    email: str, headers: dict[str, str] | None = None
+) -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.post(
+            "/testing/users/verification-token",
+            json={"email": email},
+            headers={"X-API-Key": ADMIN_API_KEY} if headers is None else headers,
+        )
+
+
+async def post_verify(token: str) -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.post("/auth/verify", json={"token": token})
+
+
+async def test_generates_a_token_that_the_real_verify_endpoint_accepts(
+    unverified_user,
+):
+    token_response = await post_verification_token(unverified_user.email)
+    assert token_response.status_code == 200
+    token = token_response.json()["token"]
+
+    verify_response = await post_verify(token)
+
+    assert verify_response.status_code == 200
+    assert verify_response.json()["is_verified"] is True
+
+
+async def test_rejects_a_missing_api_key(unverified_user):
+    response = await post_verification_token(unverified_user.email, headers={})
+
+    assert response.status_code == 401
+
+
+async def test_returns_404_for_an_unknown_email():
+    response = await post_verification_token("no-such-user@example.com")
+
+    assert response.status_code == 404

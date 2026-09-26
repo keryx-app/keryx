@@ -60,6 +60,7 @@ os.environ.setdefault("ADMIN_API_KEY", "test-admin-api-key")
 os.environ.setdefault("REDIS_URL", "redis://localhost:6380/0")
 os.environ.setdefault("TOKEN_SECRET", "test-token-secret")
 os.environ.setdefault("RESEND_API_KEY", "test-resend-key")
+os.environ.setdefault("ENABLE_TEST_ENDPOINTS", "true")
 
 import pytest
 from sqlalchemy import delete
