@@ -63,12 +63,14 @@ async def seed_user() -> None:
             user_manager, TEST_USER_EMAIL, TEST_USER_PASSWORD, is_superuser=False
         )
 
-        # These accounts predate the topic-onboarding page; mark them done so
-        # e2e specs that log in as them land straight on /news.
+        # These accounts predate topic-onboarding and email verification;
+        # mark them done/verified so e2e specs that log in as them land
+        # straight on /news instead of /onboarding/topics or
+        # /auth/verify-email.
         await db.execute(
             update(User)
             .where(User.email.in_([SUPERUSER_EMAIL, TEST_USER_EMAIL]))
-            .values(has_completed_onboarding=True)
+            .values(has_completed_onboarding=True, is_verified=True)
         )
         await db.commit()
 
