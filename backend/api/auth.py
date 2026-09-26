@@ -38,7 +38,9 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         email is registered (fastapi-users' router responds 202 either
         way). A failed send just means no email goes out for this
         request; the user can ask again."""
-        reset_url = f"{get_email_settings().frontend_url}/reset-password?token={token}"
+        reset_url = (
+            f"{get_email_settings().frontend_url}/auth/reset-password?token={token}"
+        )
         try:
             await send_email(
                 to=user.email,
