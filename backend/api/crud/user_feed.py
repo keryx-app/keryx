@@ -31,26 +31,54 @@ async def replace_user_feed_cache(
     await db.commit()
 
 
-async def select_user_feed_cache_page(
-    user_id: uuid.UUID, limit: int, offset: int, db: AsyncSession
-) -> list[str]:
-    stmt = (
+def _item_ids_for_tag(user_id: uuid.UUID, tag_id: str):
+    """Cached item ids (for `user_id`) whose tag is `tag_id` -- the same
+    two-path resolution `select_tag_counts_for_user_feed` uses (`NewsGroup.
+    tag_id` directly for a grouped item, the `news_entry_tags` join table
+    for a standalone one), scoped to one tag instead of aggregated across
+    all of them. Returns a `Select`, meant to be used inside `.in_(...)`.
+    """
+    group_items = (
         select(UserFeedItem.item_id)
-        .where(UserFeedItem.user_id == user_id)
-        .order_by(UserFeedItem.rank)
-        .limit(limit)
-        .offset(offset)
+        .join(NewsGroup, NewsGroup.id == UserFeedItem.item_id)
+        .where(UserFeedItem.user_id == user_id, NewsGroup.tag_id == tag_id)
     )
+    entry_items = (
+        select(UserFeedItem.item_id)
+        .join(
+            news_entry_tags,
+            news_entry_tags.c.news_entry_id == UserFeedItem.item_id,
+        )
+        .where(UserFeedItem.user_id == user_id, news_entry_tags.c.tag_id == tag_id)
+    )
+    return group_items.union_all(entry_items)
+
+
+async def select_user_feed_cache_page(
+    user_id: uuid.UUID,
+    limit: int,
+    offset: int,
+    db: AsyncSession,
+    tag_id: str | None = None,
+) -> list[str]:
+    stmt = select(UserFeedItem.item_id).where(UserFeedItem.user_id == user_id)
+    if tag_id is not None:
+        stmt = stmt.where(UserFeedItem.item_id.in_(_item_ids_for_tag(user_id, tag_id)))
+    stmt = stmt.order_by(UserFeedItem.rank).limit(limit).offset(offset)
     result = await db.execute(stmt)
     return [row.item_id for row in result.fetchall()]
 
 
-async def count_user_feed_cache(user_id: uuid.UUID, db: AsyncSession) -> int:
+async def count_user_feed_cache(
+    user_id: uuid.UUID, db: AsyncSession, tag_id: str | None = None
+) -> int:
     stmt = (
         select(func.count())
         .select_from(UserFeedItem)
         .where(UserFeedItem.user_id == user_id)
     )
+    if tag_id is not None:
+        stmt = stmt.where(UserFeedItem.item_id.in_(_item_ids_for_tag(user_id, tag_id)))
     result = await db.execute(stmt)
     return result.scalar_one()
 
