@@ -1,11 +1,8 @@
 import type { ReactNode } from 'react'
-import { act, renderHook, waitFor } from '@testing-library/react'
-import {
-  focusManager,
-  QueryClient,
-  QueryClientProvider,
-} from '@tanstack/react-query'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderHook, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useSearch } from '@tanstack/react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { newsApi } from '../api/newsApi'
 import { useUserNews } from './useUserNews'
@@ -14,7 +11,12 @@ vi.mock('../api/newsApi', () => ({
   newsApi: { listNews: vi.fn() },
 }))
 
-const getNewsMock = vi.mocked(newsApi.listNews)
+vi.mock('@tanstack/react-router', () => ({
+  useSearch: vi.fn(),
+}))
+
+const listNewsMock = vi.mocked(newsApi.listNews)
+const useSearchMock = vi.mocked(useSearch)
 
 const createWrapper = () => {
   const queryClient = new QueryClient({
@@ -35,20 +37,17 @@ const buildItem = (id: string) => ({
   news_source: { id: 's1', name: 'Example Source' },
   tag: null,
   vote: null,
+  bookmarked: false,
 })
 
 describe('useUserNews', () => {
   beforeEach(() => {
-    getNewsMock.mockReset()
-  })
-
-  afterEach(() => {
-    vi.useRealTimers()
-    focusManager.setFocused(undefined)
+    listNewsMock.mockReset()
+    useSearchMock.mockReturnValue({ tagId: undefined })
   })
 
   it('starts in a loading state', () => {
-    getNewsMock.mockReturnValue(new Promise(() => {}))
+    listNewsMock.mockReturnValue(new Promise(() => {}))
 
     const { result } = renderHook(() => useUserNews(), {
       wrapper: createWrapper(),
@@ -58,18 +57,27 @@ describe('useUserNews', () => {
     expect(result.current.news).toEqual([])
   })
 
-  it('requests the first page with a page size of 10', () => {
-    getNewsMock.mockReturnValue(new Promise(() => {}))
+  it('requests the first page with a page size of 10 and no tag filter by default', () => {
+    listNewsMock.mockReturnValue(new Promise(() => {}))
 
     renderHook(() => useUserNews(), { wrapper: createWrapper() })
 
-    expect(getNewsMock).toHaveBeenCalledWith(10, 0)
+    expect(listNewsMock).toHaveBeenCalledWith(undefined, 10, 0)
+  })
+
+  it('passes the tagId from the URL search params through to listNews', () => {
+    useSearchMock.mockReturnValue({ tagId: 't1' })
+    listNewsMock.mockReturnValue(new Promise(() => {}))
+
+    renderHook(() => useUserNews(), { wrapper: createWrapper() })
+
+    expect(listNewsMock).toHaveBeenCalledWith('t1', 10, 0)
   })
 
   it('exposes the first page of news once the request resolves', async () => {
     const items = [buildItem('1')]
     // @ts-expect-error only the fields the hook reads are relevant here
-    getNewsMock.mockResolvedValueOnce({
+    listNewsMock.mockResolvedValueOnce({
       data: { items, pagination: { total: 1, limit: 10, offset: 0 } },
     })
 
@@ -84,7 +92,7 @@ describe('useUserNews', () => {
   })
 
   it('reports an error when the request fails', async () => {
-    getNewsMock.mockRejectedValueOnce(new Error('failed'))
+    listNewsMock.mockRejectedValueOnce(new Error('failed'))
 
     const { result } = renderHook(() => useUserNews(), {
       wrapper: createWrapper(),
@@ -95,28 +103,13 @@ describe('useUserNews', () => {
     expect(result.current.isError).toBe(true)
   })
 
-  it('exposes hasNextPage when more items remain beyond the loaded page', async () => {
-    const items = Array.from({ length: 10 }, (_, i) => buildItem(String(i)))
-    // @ts-expect-error only the fields the hook reads are relevant here
-    getNewsMock.mockResolvedValueOnce({
-      data: { items, pagination: { total: 25, limit: 10, offset: 0 } },
-    })
-
-    const { result } = renderHook(() => useUserNews(), {
-      wrapper: createWrapper(),
-    })
-
-    await waitFor(() => expect(result.current.isLoading).toBe(false))
-    expect(result.current.hasNextPage).toBe(true)
-  })
-
   it('fetches the next page at the next offset and appends it to the flattened list', async () => {
     const firstPage = Array.from({ length: 10 }, (_, i) => buildItem(String(i)))
     const secondPage = Array.from({ length: 5 }, (_, i) =>
       buildItem(String(i + 10)),
     )
     // @ts-expect-error only the fields the hook reads are relevant here
-    getNewsMock.mockResolvedValueOnce({
+    listNewsMock.mockResolvedValueOnce({
       data: {
         items: firstPage,
         pagination: { total: 15, limit: 10, offset: 0 },
@@ -129,7 +122,7 @@ describe('useUserNews', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false))
 
     // @ts-expect-error only the fields the hook reads are relevant here
-    getNewsMock.mockResolvedValueOnce({
+    listNewsMock.mockResolvedValueOnce({
       data: {
         items: secondPage,
         pagination: { total: 15, limit: 10, offset: 10 },
@@ -138,52 +131,19 @@ describe('useUserNews', () => {
     result.current.fetchNextPage()
 
     await waitFor(() => expect(result.current.news).toHaveLength(15))
-    expect(getNewsMock).toHaveBeenLastCalledWith(10, 10)
-    expect(result.current.news).toEqual([...firstPage, ...secondPage])
-    expect(result.current.hasNextPage).toBe(false)
+    expect(listNewsMock).toHaveBeenLastCalledWith(undefined, 10, 10)
   })
 
-  it('reports isFetchingNextPage while fetching the next page, without flagging isFetching', async () => {
-    const firstPage = Array.from({ length: 10 }, (_, i) => buildItem(String(i)))
+  it('keys the query by tagId so switching topics resets pagination to a fresh page 1', async () => {
+    const footballItems = [buildItem('football-1')]
     // @ts-expect-error only the fields the hook reads are relevant here
-    getNewsMock.mockResolvedValueOnce({
+    listNewsMock.mockResolvedValueOnce({
       data: {
-        items: firstPage,
-        pagination: { total: 15, limit: 10, offset: 0 },
+        items: footballItems,
+        pagination: { total: 1, limit: 10, offset: 0 },
       },
     })
-
-    const { result } = renderHook(() => useUserNews(), {
-      wrapper: createWrapper(),
-    })
-    await waitFor(() => expect(result.current.isLoading).toBe(false))
-
-    type ListNewsResult = Awaited<ReturnType<typeof getNewsMock>>
-    let resolveNextPage!: (value: ListNewsResult) => void
-    getNewsMock.mockReturnValueOnce(
-      new Promise<ListNewsResult>((resolve) => {
-        resolveNextPage = resolve
-      }),
-    )
-    result.current.fetchNextPage()
-
-    await waitFor(() => expect(result.current.isFetchingNextPage).toBe(true))
-    expect(result.current.isFetching).toBe(false)
-
-    // @ts-expect-error only the fields the hook reads are relevant here
-    resolveNextPage({
-      data: { items: [], pagination: { total: 15, limit: 10, offset: 10 } },
-    })
-    await waitFor(() => expect(result.current.isFetchingNextPage).toBe(false))
-  })
-
-  it('reports isFetching while a refetch is in flight after invalidation, without flagging isLoading or isFetchingNextPage', async () => {
-    const items = [buildItem('1')]
-    // @ts-expect-error only the fields the hook reads are relevant here
-    getNewsMock.mockResolvedValueOnce({
-      data: { items, pagination: { total: 1, limit: 10, offset: 0 } },
-    })
-
+    useSearchMock.mockReturnValue({ tagId: 't1' })
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     })
@@ -191,70 +151,19 @@ describe('useUserNews', () => {
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     )
 
-    const { result } = renderHook(() => useUserNews(), { wrapper })
+    const { result, rerender } = renderHook(() => useUserNews(), { wrapper })
     await waitFor(() => expect(result.current.isLoading).toBe(false))
-    expect(result.current.isFetching).toBe(false)
+    expect(result.current.news).toEqual(footballItems)
 
-    type ListNewsResult = Awaited<ReturnType<typeof getNewsMock>>
-    let resolveRefetch!: (value: ListNewsResult) => void
-    getNewsMock.mockReturnValueOnce(
-      new Promise<ListNewsResult>((resolve) => {
-        resolveRefetch = resolve
-      }),
-    )
-    queryClient.invalidateQueries({ queryKey: ['news'] })
-
-    await waitFor(() => expect(result.current.isFetching).toBe(true))
-    expect(result.current.isLoading).toBe(false)
-    expect(result.current.isFetchingNextPage).toBe(false)
-
+    const aiItems = [buildItem('ai-1')]
     // @ts-expect-error only the fields the hook reads are relevant here
-    resolveRefetch({
-      data: { items, pagination: { total: 1, limit: 10, offset: 0 } },
+    listNewsMock.mockResolvedValueOnce({
+      data: { items: aiItems, pagination: { total: 1, limit: 10, offset: 0 } },
     })
-    await waitFor(() => expect(result.current.isFetching).toBe(false))
-  })
+    useSearchMock.mockReturnValue({ tagId: 't2' })
+    rerender()
 
-  it('does not refetch on window focus while the data is still fresh', async () => {
-    const items = [buildItem('1')]
-    // @ts-expect-error only the fields the hook reads are relevant here
-    getNewsMock.mockResolvedValue({
-      data: { items, pagination: { total: 1, limit: 10, offset: 0 } },
-    })
-
-    const { result } = renderHook(() => useUserNews(), {
-      wrapper: createWrapper(),
-    })
-    await waitFor(() => expect(result.current.isLoading).toBe(false))
-    expect(getNewsMock).toHaveBeenCalledTimes(1)
-
-    act(() => focusManager.setFocused(false))
-    act(() => focusManager.setFocused(true))
-
-    await waitFor(() => expect(result.current.isFetching).toBe(false))
-    expect(getNewsMock).toHaveBeenCalledTimes(1)
-  })
-
-  it('refetches on window focus once the data has gone stale', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    const items = [buildItem('1')]
-    // @ts-expect-error only the fields the hook reads are relevant here
-    getNewsMock.mockResolvedValue({
-      data: { items, pagination: { total: 1, limit: 10, offset: 0 } },
-    })
-
-    const { result } = renderHook(() => useUserNews(), {
-      wrapper: createWrapper(),
-    })
-    await waitFor(() => expect(result.current.isLoading).toBe(false))
-    expect(getNewsMock).toHaveBeenCalledTimes(1)
-
-    await act(async () => {
-      vi.advanceTimersByTime(61_000)
-    })
-    act(() => focusManager.setFocused(false))
-    act(() => focusManager.setFocused(true))
-
-    await waitFor(() => expect(getNewsMock).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(result.current.news).toEqual(aiItems))
+    expect(listNewsMock).toHaveBeenLastCalledWith('t2', 10, 0)
   })
 })

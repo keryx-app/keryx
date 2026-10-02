@@ -1,4 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
+import { useSearch } from '@tanstack/react-router'
 
 import { QueryKeys } from '@/lib/query-keys'
 
@@ -7,6 +8,8 @@ import { newsApi } from '../api/newsApi'
 const PAGE_SIZE = 10
 
 export const useUserNews = () => {
+  const { tagId } = useSearch({ from: '/news' })
+
   const {
     data,
     isLoading,
@@ -16,9 +19,9 @@ export const useUserNews = () => {
     hasNextPage,
     fetchNextPage,
   } = useInfiniteQuery({
-    queryKey: [QueryKeys.News],
+    queryKey: [QueryKeys.News, tagId],
     queryFn: async ({ pageParam }) => {
-      const response = await newsApi.listNews(PAGE_SIZE, pageParam)
+      const response = await newsApi.listNews(tagId, PAGE_SIZE, pageParam)
       return response.data
     },
     initialPageParam: 0,

@@ -27,12 +27,22 @@ export const TagPills = () => {
         onValueChange={(value) =>
           selectTag(value === 'all' ? undefined : value)
         }
+        className="flex flex-wrap gap-2 bg-transparent p-0"
       >
-        <RadioGroupItem value="all" aria-label="All">
+        <RadioGroupItem
+          value="all"
+          aria-label="All"
+          className={PILL_CLASS_NAME}
+        >
           All
         </RadioGroupItem>
         {tags.map((tag) => (
-          <RadioGroupItem key={tag.id} value={tag.id} aria-label={tag.title}>
+          <RadioGroupItem
+            key={tag.id}
+            value={tag.id}
+            aria-label={tag.title}
+            className={PILL_CLASS_NAME}
+          >
             {tag.title}
           </RadioGroupItem>
         ))}
@@ -40,3 +50,12 @@ export const TagPills = () => {
     </div>
   )
 }
+
+// Each pill looks like its own standalone button (visible border + background),
+// not the fused/connected segmented-track look `RadioGroupItem` has elsewhere
+// (e.g. TopicPreferencesFields) -- separated by the parent's `gap-2` instead of
+// sharing one background strip. Selected state uses Keryx's brand gold
+// (--color-gold, see styles.css), matching the same soft tint/border/text
+// treatment SummaryCard already uses for gold accents.
+const PILL_CLASS_NAME =
+  'rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground data-checked:border-gold data-checked:bg-gold/10 data-checked:text-gold data-checked:shadow-none'

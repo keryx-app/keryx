@@ -4,6 +4,7 @@ import { useBookmarkedNews } from '../../hooks/useBookmarkedNews'
 import { BookmarkedNewsList } from '../BookmarkedNewsList'
 import { NewsList } from '../NewsList'
 import { SummaryCard } from '../SummaryCard'
+import { TagPills } from '../TagPills'
 
 export const NewsTabs = () => {
   const { total } = useBookmarkedNews()
@@ -23,6 +24,7 @@ export const NewsTabs = () => {
       </TabsList>
       <TabsPanel value="recent">
         <SummaryCard />
+        <TagPills />
         <NewsList />
       </TabsPanel>
       <TabsPanel value="bookmarked">
