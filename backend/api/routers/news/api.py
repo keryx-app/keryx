@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.news import NewsEntryItem
@@ -54,11 +54,12 @@ def _to_feed_item_out(item: NewsGroupItem | NewsEntryItem) -> FeedItemOut:
 )
 async def get_news(
     pagination: PaginationParams = Depends(),
+    tag_id: str | None = Query(default=None),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     items, total = await list_news_for_user(
-        user.id, pagination.limit, pagination.offset, db
+        user.id, pagination.limit, pagination.offset, db, tag_id=tag_id
     )
     return PaginatedNewsOut(
         items=[_to_feed_item_out(item) for item in items],
