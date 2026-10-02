@@ -5,6 +5,7 @@ import { useSearch } from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { newsApi } from '../api/newsApi'
+import { useFeedTags } from './useFeedTags'
 import { useUserNews } from './useUserNews'
 
 vi.mock('../api/newsApi', () => ({
@@ -15,8 +16,13 @@ vi.mock('@tanstack/react-router', () => ({
   useSearch: vi.fn(),
 }))
 
+vi.mock('./useFeedTags', () => ({
+  useFeedTags: vi.fn(),
+}))
+
 const listNewsMock = vi.mocked(newsApi.listNews)
 const useSearchMock = vi.mocked(useSearch)
+const useFeedTagsMock = vi.mocked(useFeedTags)
 
 const createWrapper = () => {
   const queryClient = new QueryClient({
@@ -25,6 +31,17 @@ const createWrapper = () => {
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
+}
+
+const footballTag = {
+  id: 't1',
+  title: 'Football',
+  category: { id: 'c1', name: 'Sports' },
+}
+const aiTag = {
+  id: 't2',
+  title: 'AI',
+  category: { id: 'c2', name: 'Technology' },
 }
 
 const buildItem = (id: string) => ({
@@ -43,7 +60,11 @@ const buildItem = (id: string) => ({
 describe('useUserNews', () => {
   beforeEach(() => {
     listNewsMock.mockReset()
-    useSearchMock.mockReturnValue({ tagId: undefined })
+    useSearchMock.mockReturnValue({ tag: undefined })
+    useFeedTagsMock.mockReturnValue({
+      tags: [footballTag, aiTag],
+      isLoading: false,
+    })
   })
 
   it('starts in a loading state', () => {
@@ -65,13 +86,22 @@ describe('useUserNews', () => {
     expect(listNewsMock).toHaveBeenCalledWith(undefined, 10, 0)
   })
 
-  it('passes the tagId from the URL search params through to listNews', () => {
-    useSearchMock.mockReturnValue({ tagId: 't1' })
+  it('resolves the tag slug from the URL into a real tag id for listNews', () => {
+    useSearchMock.mockReturnValue({ tag: 'football' })
     listNewsMock.mockReturnValue(new Promise(() => {}))
 
     renderHook(() => useUserNews(), { wrapper: createWrapper() })
 
     expect(listNewsMock).toHaveBeenCalledWith('t1', 10, 0)
+  })
+
+  it('falls back to the raw slug when it matches no known tag, instead of showing the unfiltered feed', () => {
+    useSearchMock.mockReturnValue({ tag: 'nonexistent-slug' })
+    listNewsMock.mockReturnValue(new Promise(() => {}))
+
+    renderHook(() => useUserNews(), { wrapper: createWrapper() })
+
+    expect(listNewsMock).toHaveBeenCalledWith('nonexistent-slug', 10, 0)
   })
 
   it('exposes the first page of news once the request resolves', async () => {
@@ -134,7 +164,7 @@ describe('useUserNews', () => {
     expect(listNewsMock).toHaveBeenLastCalledWith(undefined, 10, 10)
   })
 
-  it('keys the query by tagId so switching topics resets pagination to a fresh page 1', async () => {
+  it('keys the query by the resolved tag id so switching topics resets pagination to a fresh page 1', async () => {
     const footballItems = [buildItem('football-1')]
     // @ts-expect-error only the fields the hook reads are relevant here
     listNewsMock.mockResolvedValueOnce({
@@ -143,7 +173,7 @@ describe('useUserNews', () => {
         pagination: { total: 1, limit: 10, offset: 0 },
       },
     })
-    useSearchMock.mockReturnValue({ tagId: 't1' })
+    useSearchMock.mockReturnValue({ tag: 'football' })
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     })
@@ -160,7 +190,7 @@ describe('useUserNews', () => {
     listNewsMock.mockResolvedValueOnce({
       data: { items: aiItems, pagination: { total: 1, limit: 10, offset: 0 } },
     })
-    useSearchMock.mockReturnValue({ tagId: 't2' })
+    useSearchMock.mockReturnValue({ tag: 'ai' })
     rerender()
 
     await waitFor(() => expect(result.current.news).toEqual(aiItems))

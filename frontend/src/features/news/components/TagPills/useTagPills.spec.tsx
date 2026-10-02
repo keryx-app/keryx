@@ -52,8 +52,8 @@ describe('useTagPills', () => {
     })
   })
 
-  it('exposes the tags and isLoading from useFeedTags and the current tagId from the URL', () => {
-    useSearchMock.mockReturnValue({ tagId: 't1' })
+  it('exposes the tags and isLoading from useFeedTags and resolves the selected tag id from the URL slug', () => {
+    useSearchMock.mockReturnValue({ tag: 'football' })
 
     const { result } = renderHook(() => useTagPills(), {
       wrapper: createWrapper(),
@@ -65,7 +65,7 @@ describe('useTagPills', () => {
   })
 
   it('exposes isLoading true while useFeedTags is loading', () => {
-    useSearchMock.mockReturnValue({ tagId: undefined })
+    useSearchMock.mockReturnValue({ tag: undefined })
     useFeedTagsMock.mockReturnValue({ tags: [], isLoading: true })
 
     const { result } = renderHook(() => useTagPills(), {
@@ -75,8 +75,8 @@ describe('useTagPills', () => {
     expect(result.current.isLoading).toBe(true)
   })
 
-  it('has no selected tag when the URL has no tagId', () => {
-    useSearchMock.mockReturnValue({ tagId: undefined })
+  it('has no selected tag when the URL has no tag slug', () => {
+    useSearchMock.mockReturnValue({ tag: undefined })
 
     const { result } = renderHook(() => useTagPills(), {
       wrapper: createWrapper(),
@@ -85,8 +85,18 @@ describe('useTagPills', () => {
     expect(result.current.selectedTagId).toBeUndefined()
   })
 
-  it('navigates with the chosen tagId merged into the existing search params', () => {
-    useSearchMock.mockReturnValue({ tagId: undefined })
+  it('has no selected tag when the URL slug matches nothing in the feed', () => {
+    useSearchMock.mockReturnValue({ tag: 'nonexistent' })
+
+    const { result } = renderHook(() => useTagPills(), {
+      wrapper: createWrapper(),
+    })
+
+    expect(result.current.selectedTagId).toBeUndefined()
+  })
+
+  it('navigates with the chosen tag slugified from the selected tag title', () => {
+    useSearchMock.mockReturnValue({ tag: undefined })
 
     const { result } = renderHook(() => useTagPills(), {
       wrapper: createWrapper(),
@@ -95,11 +105,11 @@ describe('useTagPills', () => {
 
     expect(navigateMock).toHaveBeenCalledWith({ search: expect.any(Function) })
     const [[{ search: searchUpdater }]] = navigateMock.mock.calls
-    expect(searchUpdater({ tagId: undefined })).toEqual({ tagId: 't2' })
+    expect(searchUpdater({ tag: undefined })).toEqual({ tag: 'ai' })
   })
 
-  it('navigates with tagId cleared when selecting "All"', () => {
-    useSearchMock.mockReturnValue({ tagId: 't1' })
+  it('navigates with the tag slug cleared when selecting "All"', () => {
+    useSearchMock.mockReturnValue({ tag: 'football' })
 
     const { result } = renderHook(() => useTagPills(), {
       wrapper: createWrapper(),
@@ -107,6 +117,6 @@ describe('useTagPills', () => {
     result.current.selectTag(undefined)
 
     const [[{ search: searchUpdater }]] = navigateMock.mock.calls
-    expect(searchUpdater({ tagId: 't1' })).toEqual({ tagId: undefined })
+    expect(searchUpdater({ tag: 'football' })).toEqual({ tag: undefined })
   })
 })

@@ -4,11 +4,24 @@ import { useSearch } from '@tanstack/react-router'
 import { QueryKeys } from '@/lib/query-keys'
 
 import { newsApi } from '../api/newsApi'
+import { findTagBySlug } from '../utils/tagSlug'
+import { useFeedTags } from './useFeedTags'
 
 const PAGE_SIZE = 10
 
 export const useUserNews = () => {
-  const { tagId } = useSearch({ from: '/news' })
+  const { tag } = useSearch({ from: '/news' })
+  const { tags } = useFeedTags()
+  // The URL carries a human-readable slug (e.g. "health-and-medicine"), not
+  // the real tag id the backend's `tag_id` filter expects, so it's resolved
+  // against the feed-tags list here. While that list is still loading, or
+  // if the slug matches nothing in it (a stale/unknown link), falling back
+  // to the raw slug string itself means the backend's equality filter can
+  // never match a real tag id and naturally returns zero results -- the
+  // same "pass straight through, let the backend return empty" behavior
+  // relied on for an unresolvable tag_id, rather than silently showing the
+  // unfiltered feed while unresolved.
+  const tagId = tag ? (findTagBySlug(tags, tag)?.id ?? tag) : undefined
 
   const {
     data,
