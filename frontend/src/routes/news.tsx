@@ -5,6 +5,9 @@ import { NewsTabs } from '@/features/news/components/NewsTabs'
 import { TopicsButton } from '@/features/tags/components/TopicsButton'
 
 export const Route = createFileRoute('/news')({
+  validateSearch: (search: Record<string, unknown>): { tag?: string } => ({
+    tag: typeof search.tag === 'string' ? search.tag : undefined,
+  }),
   component: NewsPage,
 })
 

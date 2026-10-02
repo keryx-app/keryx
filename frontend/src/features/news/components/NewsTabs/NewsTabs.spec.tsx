@@ -6,6 +6,7 @@ import { useBookmarkedNews } from '../../hooks/useBookmarkedNews'
 import { BookmarkedNewsList } from '../BookmarkedNewsList'
 import { NewsList } from '../NewsList'
 import { SummaryCard } from '../SummaryCard'
+import { TagPills } from '../TagPills'
 import { NewsTabs } from '.'
 
 vi.mock('../../hooks/useBookmarkedNews', () => ({
@@ -24,10 +25,15 @@ vi.mock('../SummaryCard', () => ({
   SummaryCard: vi.fn(() => <div>Summary card</div>),
 }))
 
+vi.mock('../TagPills', () => ({
+  TagPills: vi.fn(() => <div>Tag pills</div>),
+}))
+
 const useBookmarkedNewsMock = vi.mocked(useBookmarkedNews)
 const NewsListMock = vi.mocked(NewsList)
 const BookmarkedNewsListMock = vi.mocked(BookmarkedNewsList)
 const SummaryCardMock = vi.mocked(SummaryCard)
+const TagPillsMock = vi.mocked(TagPills)
 
 const bookmarkedNewsState = (overrides = {}) => ({
   news: [],
@@ -47,6 +53,7 @@ describe('NewsTabs', () => {
     NewsListMock.mockClear()
     BookmarkedNewsListMock.mockClear()
     SummaryCardMock.mockClear()
+    TagPillsMock.mockClear()
     useBookmarkedNewsMock.mockReturnValue(bookmarkedNewsState())
   })
 
@@ -61,16 +68,18 @@ describe('NewsTabs', () => {
     render(<NewsTabs />)
 
     expect(screen.getByText('Summary card')).toBeInTheDocument()
+    expect(screen.getByText('Tag pills')).toBeInTheDocument()
     expect(screen.getByText('Recent list')).toBeInTheDocument()
     expect(screen.queryByText('Bookmarked list')).not.toBeInTheDocument()
   })
 
-  it('does not render the summary card on the Bookmarked panel', async () => {
+  it('does not render the summary card or tag pills on the Bookmarked panel', async () => {
     render(<NewsTabs />)
 
     await userEvent.click(screen.getByRole('tab', { name: /^Bookmarked/ }))
 
     expect(screen.queryByText('Summary card')).not.toBeInTheDocument()
+    expect(screen.queryByText('Tag pills')).not.toBeInTheDocument()
   })
 
   it('shows the bookmark count badge when there are bookmarks', () => {
