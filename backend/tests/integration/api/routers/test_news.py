@@ -805,3 +805,119 @@ async def test_get_feed_tags_counts_a_group_as_a_single_item(
     assert response.status_code == 200
     titles = {tag["title"] for tag in response.json()["tags"]}
     assert titles == {"Football", "AI"}
+
+
+async def test_get_news_filters_by_tag_id_matching_standalone_entries(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    football_tag,
+    ai_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-football")
+    await create_news_entry(reuters_source.id, "ext-ai")
+    await tag_news_entry("ext-football", football_tag.id)
+    await tag_news_entry("ext-ai", ai_tag.id)
+
+    response = await get_news(
+        params={"tag_id": football_tag.id}, user=authenticated_user
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [item["external_id"] for item in body["items"]] == ["ext-football"]
+    assert body["pagination"]["total"] == 1
+
+
+async def test_get_news_filters_by_tag_id_matching_grouped_entries(
+    authenticated_user,
+    reuters_source,
+    ap_source,
+    create_news_entry,
+    tag_news_entry,
+    group_news_entries,
+    football_tag,
+    ai_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-1")
+    await create_news_entry(ap_source.id, "ext-2")
+    await create_news_entry(reuters_source.id, "ext-ai")
+    await tag_news_entry("ext-1", football_tag.id)
+    await tag_news_entry("ext-2", football_tag.id)
+    await tag_news_entry("ext-ai", ai_tag.id)
+    await group_news_entries("Shared story", football_tag.id, ["ext-1", "ext-2"])
+
+    response = await get_news(
+        params={"tag_id": football_tag.id}, user=authenticated_user
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["pagination"]["total"] == 1
+    [item] = body["items"]
+    assert item["type"] == "group"
+    assert {entry["external_id"] for entry in item["entries"]} == {"ext-1", "ext-2"}
+
+
+async def test_get_news_with_tag_id_matching_nothing_returns_empty_page(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    football_tag,
+    ai_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-football")
+    await tag_news_entry("ext-football", football_tag.id)
+
+    response = await get_news(params={"tag_id": ai_tag.id}, user=authenticated_user)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["items"] == []
+    assert body["pagination"]["total"] == 0
+
+
+async def test_get_news_without_tag_id_returns_every_tagged_entry(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    football_tag,
+    ai_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-football")
+    await create_news_entry(reuters_source.id, "ext-ai")
+    await tag_news_entry("ext-football", football_tag.id)
+    await tag_news_entry("ext-ai", ai_tag.id)
+
+    response = await get_news(user=authenticated_user)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert {item["external_id"] for item in body["items"]} == {"ext-football", "ext-ai"}
+
+
+async def test_get_news_tag_id_filter_respects_pagination(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    football_tag,
+):
+    for i in range(3):
+        await create_news_entry(
+            reuters_source.id, f"ext-{i}", pub_date=f"2024-01-0{i + 1}T10:00:00Z"
+        )
+        await tag_news_entry(f"ext-{i}", football_tag.id)
+
+    response = await get_news(
+        params={"tag_id": football_tag.id, "limit": 1, "offset": 1},
+        user=authenticated_user,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["items"]) == 1
+    assert body["pagination"] == {"total": 3, "limit": 1, "offset": 1}

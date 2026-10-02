@@ -86,10 +86,16 @@ async def register_news_source(
 
 
 async def list_news_for_user(
-    user_id: uuid.UUID, limit: int, offset: int, db: AsyncSession
+    user_id: uuid.UUID,
+    limit: int,
+    offset: int,
+    db: AsyncSession,
+    tag_id: str | None = None,
 ) -> tuple[list[NewsGroupItem | NewsEntryItem], int]:
-    total = await count_user_feed_cache(user_id, db)
-    item_ids = await select_user_feed_cache_page(user_id, limit, offset, db)
+    total = await count_user_feed_cache(user_id, db, tag_id=tag_id)
+    item_ids = await select_user_feed_cache_page(
+        user_id, limit, offset, db, tag_id=tag_id
+    )
 
     groups = await select_news_groups_by_ids(item_ids, user_id, db)
     groups_by_id = {group.id: group for group in groups}
