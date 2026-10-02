@@ -149,6 +149,65 @@ test.describe('news topics', () => {
     await expect(page.getByText('AI update 1')).toBeVisible();
   });
 
+  test('shows topic pills above the news list', async ({ page }) => {
+    const pills = page.getByRole('radiogroup', {
+      name: 'Filter news by topic',
+    });
+    await expect(pills).toBeVisible();
+    await expect(pills.getByRole('radio', { name: 'All' })).toBeChecked();
+    await expect(pills.getByRole('radio', { name: 'Football' })).toBeVisible();
+    await expect(pills.getByRole('radio', { name: 'Cricket' })).toBeVisible();
+    await expect(pills.getByRole('radio', { name: 'AI' })).toBeVisible();
+  });
+
+  test('selecting a topic pill filters the feed to that topic', async ({
+    page,
+  }) => {
+    const pills = page.getByRole('radiogroup', {
+      name: 'Filter news by topic',
+    });
+    await pills.getByRole('radio', { name: 'Football' }).click();
+
+    await expect(page).toHaveURL(/tag=football/);
+    await expect(page.getByText('Football update 1')).toBeVisible();
+    await expect(page.getByText('Cricket update 1')).not.toBeVisible();
+    await expect(page.getByText('AI update 1')).not.toBeVisible();
+  });
+
+  test('the selected topic pill survives a reload', async ({ page }) => {
+    const pills = page.getByRole('radiogroup', {
+      name: 'Filter news by topic',
+    });
+    await pills.getByRole('radio', { name: 'Cricket' }).click();
+    await expect(page.getByText('Cricket update 1')).toBeVisible();
+
+    await page.reload();
+
+    await expect(page).toHaveURL(/tag=cricket/);
+    await expect(
+      page
+        .getByRole('radiogroup', { name: 'Filter news by topic' })
+        .getByRole('radio', { name: 'Cricket' }),
+    ).toBeChecked();
+    await expect(page.getByText('Cricket update 1')).toBeVisible();
+    await expect(page.getByText('Football update 1')).not.toBeVisible();
+  });
+
+  test('clicking "All" clears the topic filter', async ({ page }) => {
+    const pills = page.getByRole('radiogroup', {
+      name: 'Filter news by topic',
+    });
+    await pills.getByRole('radio', { name: 'Football' }).click();
+    await expect(page.getByText('Cricket update 1')).not.toBeVisible();
+
+    await pills.getByRole('radio', { name: 'All' }).click();
+
+    await expect(page).not.toHaveURL(/tag=/);
+    await expect(page.getByText('Football update 1')).toBeVisible();
+    await expect(page.getByText('Cricket update 1')).toBeVisible();
+    await expect(page.getByText('AI update 1')).toBeVisible();
+  });
+
   test('a preference change is not applied until Save is clicked', async ({
     page,
   }) => {
