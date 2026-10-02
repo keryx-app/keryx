@@ -137,6 +137,9 @@ export interface Detail {}
 export interface ErrorModel {
   detail: Detail
 }
+export interface FeedTagsOut {
+  tags: Array<NewsEntryTagOut>
+}
 /**
  * Enum representing the type of feed.
  */
@@ -3920,13 +3923,58 @@ export const NewsApiAxiosParamCreator = function (
     },
     /**
      *
+     * @summary Get Feed Tags
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    listFeedTags: async (
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/news/tags`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
      * @summary Get News
+     * @param {string | null} [tagId]
      * @param {number} [limit]
      * @param {number} [offset]
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     listNews: async (
+      tagId?: string | null,
       limit?: number,
       offset?: number,
       options: RawAxiosRequestConfig = {},
@@ -3948,6 +3996,10 @@ export const NewsApiAxiosParamCreator = function (
       const localVarQueryParameter = {} as any
 
       // authentication APIKeyCookie required
+
+      if (tagId !== undefined) {
+        localVarQueryParameter['tag_id'] = tagId
+      }
 
       if (limit !== undefined) {
         localVarQueryParameter['limit'] = limit
@@ -4141,13 +4193,41 @@ export const NewsApiFp = function (configuration?: Configuration) {
     },
     /**
      *
+     * @summary Get Feed Tags
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async listFeedTags(
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<FeedTagsOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.listFeedTags(options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['NewsApi.listFeedTags']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
      * @summary Get News
+     * @param {string | null} [tagId]
      * @param {number} [limit]
      * @param {number} [offset]
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     async listNews(
+      tagId?: string | null,
       limit?: number,
       offset?: number,
       options?: RawAxiosRequestConfig,
@@ -4158,6 +4238,7 @@ export const NewsApiFp = function (configuration?: Configuration) {
       ) => AxiosPromise<PaginatedNewsOut>
     > {
       const localVarAxiosArgs = await localVarAxiosParamCreator.listNews(
+        tagId,
         limit,
         offset,
         options,
@@ -4268,19 +4349,32 @@ export const NewsApiFactory = function (
     },
     /**
      *
+     * @summary Get Feed Tags
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    listFeedTags(options?: RawAxiosRequestConfig): AxiosPromise<FeedTagsOut> {
+      return localVarFp
+        .listFeedTags(options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
      * @summary Get News
+     * @param {string | null} [tagId]
      * @param {number} [limit]
      * @param {number} [offset]
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     listNews(
+      tagId?: string | null,
       limit?: number,
       offset?: number,
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<PaginatedNewsOut> {
       return localVarFp
-        .listNews(limit, offset, options)
+        .listNews(tagId, limit, offset, options)
         .then((request) => request(axios, basePath))
     },
   }
@@ -4367,19 +4461,33 @@ export class NewsApi extends BaseAPI {
 
   /**
    *
+   * @summary Get Feed Tags
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public listFeedTags(options?: RawAxiosRequestConfig) {
+    return NewsApiFp(this.configuration)
+      .listFeedTags(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
    * @summary Get News
+   * @param {string | null} [tagId]
    * @param {number} [limit]
    * @param {number} [offset]
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
   public listNews(
+    tagId?: string | null,
     limit?: number,
     offset?: number,
     options?: RawAxiosRequestConfig,
   ) {
     return NewsApiFp(this.configuration)
-      .listNews(limit, offset, options)
+      .listNews(tagId, limit, offset, options)
       .then((request) => request(this.axios, this.basePath))
   }
 }
