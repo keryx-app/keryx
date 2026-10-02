@@ -38,6 +38,7 @@ from infrastructure.models.news import FeedType
 from infrastructure.models.user import TagPreference, User, VoteType
 
 NEWS_URL = "/news"
+FEED_TAGS_URL = "/news/tags"
 
 
 async def get_news(
@@ -56,6 +57,17 @@ async def get_news(
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         return await client.get(NEWS_URL, params=params)
+
+
+async def get_feed_tags(*, user: User | None = None) -> httpx.Response:
+    """Mirrors `get_news`'s cache-refresh-then-request shape -- `GET
+    /news/tags` reads the same `user_feed_items` cache `GET /news` does."""
+    if user is not None:
+        async with SessionLocal() as db:
+            await refresh_feed_cache_for_user(user.id, db)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.get(FEED_TAGS_URL)
 
 
 @pytest.fixture
@@ -677,3 +689,119 @@ async def test_get_news_reflects_bookmarked_status_for_entries_within_a_group(
         entry["external_id"]: entry["bookmarked"] for entry in item["entries"]
     }
     assert bookmarked_by_external_id == {"ext-1": True, "ext-2": False}
+
+
+async def test_get_feed_tags_returns_401_when_unauthenticated():
+    response = await get_feed_tags()
+
+    assert response.status_code == 401
+
+
+async def test_get_feed_tags_returns_tags_present_in_feed(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    football_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-football")
+    await tag_news_entry("ext-football", football_tag.id)
+
+    response = await get_feed_tags(user=authenticated_user)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "tags": [
+            {
+                "id": football_tag.id,
+                "title": "Football",
+                "category": {"id": football_tag.category_id, "name": "Sports"},
+            }
+        ]
+    }
+
+
+async def test_get_feed_tags_excludes_untagged_entries(
+    authenticated_user, reuters_source, create_news_entry
+):
+    await create_news_entry(reuters_source.id, "ext-untagged")
+
+    response = await get_feed_tags(user=authenticated_user)
+
+    assert response.status_code == 200
+    assert response.json() == {"tags": []}
+
+
+async def test_get_feed_tags_excludes_tags_the_user_has_muted(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    mute_tags,
+    football_tag,
+    ai_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-football")
+    await create_news_entry(reuters_source.id, "ext-ai")
+    await tag_news_entry("ext-football", football_tag.id)
+    await tag_news_entry("ext-ai", ai_tag.id)
+    await mute_tags([football_tag.id])
+
+    response = await get_feed_tags(user=authenticated_user)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "tags": [
+            {
+                "id": ai_tag.id,
+                "title": "AI",
+                "category": {"id": ai_tag.category_id, "name": "Technology"},
+            }
+        ]
+    }
+
+
+async def test_get_feed_tags_orders_by_frequency_descending(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    football_tag,
+    ai_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-football")
+    await create_news_entry(reuters_source.id, "ext-ai-1")
+    await create_news_entry(reuters_source.id, "ext-ai-2")
+    await tag_news_entry("ext-football", football_tag.id)
+    await tag_news_entry("ext-ai-1", ai_tag.id)
+    await tag_news_entry("ext-ai-2", ai_tag.id)
+
+    response = await get_feed_tags(user=authenticated_user)
+
+    assert response.status_code == 200
+    assert [tag["title"] for tag in response.json()["tags"]] == ["AI", "Football"]
+
+
+async def test_get_feed_tags_counts_a_group_as_a_single_item(
+    authenticated_user,
+    reuters_source,
+    ap_source,
+    create_news_entry,
+    tag_news_entry,
+    group_news_entries,
+    football_tag,
+    ai_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-1")
+    await create_news_entry(ap_source.id, "ext-2")
+    await create_news_entry(reuters_source.id, "ext-ai")
+    await tag_news_entry("ext-1", football_tag.id)
+    await tag_news_entry("ext-2", football_tag.id)
+    await tag_news_entry("ext-ai", ai_tag.id)
+    await group_news_entries("Shared story", football_tag.id, ["ext-1", "ext-2"])
+
+    response = await get_feed_tags(user=authenticated_user)
+
+    assert response.status_code == 200
+    titles = {tag["title"] for tag in response.json()["tags"]}
+    assert titles == {"Football", "AI"}

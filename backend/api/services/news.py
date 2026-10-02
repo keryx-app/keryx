@@ -25,13 +25,14 @@ from api.crud.news_groups import NewsGroupItem, select_news_groups_by_ids
 from api.crud.user_feed import (
     count_user_feed_cache,
     replace_user_feed_cache,
+    select_tag_counts_for_user_feed,
     select_user_feed_cache_page,
 )
 from api.crud.users import select_muted_tag_ids
 from api.crud.votes import select_votes_for_entries
 from api.inngest.client import get_inngest_client
 from api.readers.rss_reader import RssNewsReader
-from infrastructure.models.news import FeedType
+from infrastructure.models.news import FeedType, Tag
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +117,16 @@ async def list_news_for_user(
         for item_id in item_ids
     ]
     return items, total
+
+
+async def list_feed_tags_for_user(user_id: uuid.UUID, db: AsyncSession) -> list[Tag]:
+    """Tags present in `user_id`'s feed, ordered by frequency (most entries
+    first) -- backs the topic-filter pill row on the Recent News page.
+    Counts drive the ordering in `select_tag_counts_for_user_feed` but are
+    not exposed to callers here.
+    """
+    tag_counts = await select_tag_counts_for_user_feed(user_id, db)
+    return [tag for tag, _count in tag_counts]
 
 
 async def refresh_feed_cache_for_user(user_id: uuid.UUID, db: AsyncSession) -> None:

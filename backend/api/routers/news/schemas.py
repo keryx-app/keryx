@@ -31,6 +31,10 @@ class NewsEntryTagOut(BaseModel):
         from_attributes = True
 
 
+class FeedTagsOut(BaseModel):
+    tags: list[NewsEntryTagOut]
+
+
 class NewsEntryOut(BaseModel):
     id: str
     title: str
