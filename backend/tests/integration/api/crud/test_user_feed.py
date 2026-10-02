@@ -11,11 +11,27 @@ tests use plain string ids rather than persisting real news entries.
 `user_feed_items` via its foreign key, so no extra cleanup is needed here.
 """
 
+from api.crud.news import (
+    NewsItem,
+    insert_news_entries,
+    insert_news_source,
+    select_news_entry_ids_by_external_ids,
+)
+from api.crud.news_groups import create_news_group
+from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.user_feed import (
     count_user_feed_cache,
     replace_user_feed_cache,
     select_user_feed_cache_page,
 )
+from infrastructure.models.news import FeedType
+
+_PUB_DATE = "2024-01-01T10:00:00Z"
+
+
+async def _entry_id(external_id: str, db_session) -> str:
+    [entry_id] = await select_news_entry_ids_by_external_ids([external_id], db_session)
+    return entry_id
 
 
 async def test_replace_feed_cache_stores_items_in_rank_order(db_session, test_user):
@@ -67,4 +83,172 @@ async def test_count_user_feed_cache_counts_every_row_regardless_of_page_size(
         test_user.id, ["item-a", "item-b", "item-c"], db_session
     )
 
+    assert await count_user_feed_cache(test_user.id, db_session) == 3
+
+
+async def test_select_user_feed_cache_page_filters_by_tag_id_for_standalone_entries(
+    db_session, test_user
+):
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    sports = await insert_tag_category("Sports", db_session)
+    football_tag = await insert_tag("Football", sports.id, db_session)
+    tech = await insert_tag_category("Technology", db_session)
+    ai_tag = await insert_tag("AI", tech.id, db_session)
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="A",
+                link="https://example.com/a",
+                pub_date=_PUB_DATE,
+                external_id="ext-a",
+            ),
+            NewsItem(
+                title="B",
+                link="https://example.com/b",
+                pub_date=_PUB_DATE,
+                external_id="ext-b",
+            ),
+        ],
+        source.id,
+        db_session,
+    )
+    football_entry_id = await _entry_id("ext-a", db_session)
+    ai_entry_id = await _entry_id("ext-b", db_session)
+    await set_news_entry_tag(football_entry_id, football_tag.id, db_session)
+    await set_news_entry_tag(ai_entry_id, ai_tag.id, db_session)
+    await replace_user_feed_cache(
+        test_user.id, [football_entry_id, ai_entry_id], db_session
+    )
+
+    page = await select_user_feed_cache_page(
+        test_user.id, 10, 0, db_session, tag_id=football_tag.id
+    )
+
+    assert page == [football_entry_id]
+
+
+async def test_select_user_feed_cache_page_filters_by_tag_id_for_grouped_entries(
+    db_session, test_user
+):
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    category = await insert_tag_category("Sports", db_session)
+    football_tag = await insert_tag("Football", category.id, db_session)
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="A",
+                link="https://example.com/a",
+                pub_date=_PUB_DATE,
+                external_id="ext-a",
+            ),
+            NewsItem(
+                title="B",
+                link="https://example.com/b",
+                pub_date=_PUB_DATE,
+                external_id="ext-b",
+            ),
+        ],
+        source.id,
+        db_session,
+    )
+    entry_1_id = await _entry_id("ext-a", db_session)
+    entry_2_id = await _entry_id("ext-b", db_session)
+    await set_news_entry_tag(entry_1_id, football_tag.id, db_session)
+    await set_news_entry_tag(entry_2_id, football_tag.id, db_session)
+    group_id = await create_news_group(
+        "Shared story", football_tag.id, [entry_1_id, entry_2_id], db_session
+    )
+    await replace_user_feed_cache(test_user.id, [group_id], db_session)
+
+    page = await select_user_feed_cache_page(
+        test_user.id, 10, 0, db_session, tag_id=football_tag.id
+    )
+
+    assert page == [group_id]
+
+
+async def test_select_user_feed_cache_page_with_tag_id_matching_nothing_returns_empty(
+    db_session, test_user
+):
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    category = await insert_tag_category("Sports", db_session)
+    football_tag = await insert_tag("Football", category.id, db_session)
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="A",
+                link="https://example.com/a",
+                pub_date=_PUB_DATE,
+                external_id="ext-a",
+            )
+        ],
+        source.id,
+        db_session,
+    )
+    entry_id = await _entry_id("ext-a", db_session)
+    await set_news_entry_tag(entry_id, football_tag.id, db_session)
+    await replace_user_feed_cache(test_user.id, [entry_id], db_session)
+
+    page = await select_user_feed_cache_page(
+        test_user.id, 10, 0, db_session, tag_id="nonexistent-tag-id"
+    )
+
+    assert page == []
+
+
+async def test_count_user_feed_cache_with_tag_id_counts_only_matching_items(
+    db_session, test_user
+):
+    source = await insert_news_source(
+        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+    )
+    sports = await insert_tag_category("Sports", db_session)
+    football_tag = await insert_tag("Football", sports.id, db_session)
+    tech = await insert_tag_category("Technology", db_session)
+    ai_tag = await insert_tag("AI", tech.id, db_session)
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="A",
+                link="https://example.com/a",
+                pub_date=_PUB_DATE,
+                external_id="ext-a",
+            ),
+            NewsItem(
+                title="B",
+                link="https://example.com/b",
+                pub_date=_PUB_DATE,
+                external_id="ext-b",
+            ),
+            NewsItem(
+                title="C",
+                link="https://example.com/c",
+                pub_date=_PUB_DATE,
+                external_id="ext-c",
+            ),
+        ],
+        source.id,
+        db_session,
+    )
+    entry_1_id = await _entry_id("ext-a", db_session)
+    entry_2_id = await _entry_id("ext-b", db_session)
+    entry_3_id = await _entry_id("ext-c", db_session)
+    await set_news_entry_tag(entry_1_id, football_tag.id, db_session)
+    await set_news_entry_tag(entry_2_id, football_tag.id, db_session)
+    await set_news_entry_tag(entry_3_id, ai_tag.id, db_session)
+    await replace_user_feed_cache(
+        test_user.id, [entry_1_id, entry_2_id, entry_3_id], db_session
+    )
+
+    assert (
+        await count_user_feed_cache(test_user.id, db_session, tag_id=football_tag.id)
+        == 2
+    )
+    assert await count_user_feed_cache(test_user.id, db_session, tag_id=ai_tag.id) == 1
     assert await count_user_feed_cache(test_user.id, db_session) == 3

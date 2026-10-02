@@ -10,7 +10,9 @@ from api.dependencies import PaginationParams, get_current_user
 from api.routers.news.schemas import (
     BookmarkOut,
     FeedItemOut,
+    FeedTagsOut,
     NewsEntryFeedItemOut,
+    NewsEntryTagOut,
     NewsGroupOut,
     PaginatedNewsOut,
     PaginationOut,
@@ -25,7 +27,7 @@ from api.services.bookmarks import (
     list_bookmarked_news_for_user,
     remove_bookmark,
 )
-from api.services.news import list_news_for_user
+from api.services.news import list_feed_tags_for_user, list_news_for_user
 from api.services.votes import (
     NewsEntryNotFoundError as VoteNotFoundError,
 )
@@ -64,6 +66,17 @@ async def get_news(
             total=total, limit=pagination.limit, offset=pagination.offset
         ),
     )
+
+
+@router.get(
+    "/tags", status_code=200, response_model=FeedTagsOut, operation_id="listFeedTags"
+)
+async def get_feed_tags(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    tags = await list_feed_tags_for_user(user.id, db)
+    return FeedTagsOut(tags=[NewsEntryTagOut.model_validate(tag) for tag in tags])
 
 
 @router.post(
