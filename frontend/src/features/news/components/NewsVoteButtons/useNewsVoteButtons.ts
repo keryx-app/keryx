@@ -35,20 +35,24 @@ export const useNewsVoteButtons = ({
       }
     },
     onMutate: async (change: VoteChange) => {
+      // The cache key is [QueryKeys.News, tagId] (useUserNews), not the bare
+      // [QueryKeys.News] -- queryKey filters below match by prefix, so this
+      // reaches every tagId variant currently cached, not just whichever
+      // filter happens to be active right now.
       await queryClient.cancelQueries({ queryKey: [QueryKeys.News] })
-      const previous = queryClient.getQueryData<NewsCache>([QueryKeys.News])
-      if (previous) {
-        queryClient.setQueryData<NewsCache>(
-          [QueryKeys.News],
-          patchVoteInNewsCache(previous, newsEntryId, change),
-        )
-      }
+      const previous = queryClient.getQueriesData<NewsCache>({
+        queryKey: [QueryKeys.News],
+      })
+      queryClient.setQueriesData<NewsCache>(
+        { queryKey: [QueryKeys.News] },
+        (data) => data && patchVoteInNewsCache(data, newsEntryId, change),
+      )
       return { previous }
     },
     onError: (_error, _change, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData([QueryKeys.News], context.previous)
-      }
+      context?.previous.forEach(([queryKey, data]) => {
+        queryClient.setQueryData(queryKey, data)
+      })
     },
     // Deliberately no onSettled invalidate: NewsList shows its full-screen
     // loader whenever the news query is fetching, so a refetch here would

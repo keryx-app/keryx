@@ -29,20 +29,25 @@ export const useBookmarkButton = ({
       }
     },
     onMutate: async (nextBookmarked: boolean) => {
+      // The cache key is [QueryKeys.News, tagId] (useUserNews), not the bare
+      // [QueryKeys.News] -- queryKey filters below match by prefix, so this
+      // reaches every tagId variant currently cached, not just whichever
+      // filter happens to be active right now.
       await queryClient.cancelQueries({ queryKey: [QueryKeys.News] })
-      const previous = queryClient.getQueryData<NewsCache>([QueryKeys.News])
-      if (previous) {
-        queryClient.setQueryData<NewsCache>(
-          [QueryKeys.News],
-          patchBookmarkInNewsCache(previous, newsEntryId, nextBookmarked),
-        )
-      }
+      const previous = queryClient.getQueriesData<NewsCache>({
+        queryKey: [QueryKeys.News],
+      })
+      queryClient.setQueriesData<NewsCache>(
+        { queryKey: [QueryKeys.News] },
+        (data) =>
+          data && patchBookmarkInNewsCache(data, newsEntryId, nextBookmarked),
+      )
       return { previous }
     },
     onError: (_error, _nextBookmarked, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData([QueryKeys.News], context.previous)
-      }
+      context?.previous.forEach(([queryKey, data]) => {
+        queryClient.setQueryData(queryKey, data)
+      })
     },
     // The `news` cache is patched optimistically above, but the separate
     // `bookmarks` list (and its tab count) isn't -- inserting/removing a

@@ -1,11 +1,13 @@
-import { randomUUID } from 'node:crypto';
+import { test, expect, type Page, type TestInfo } from '@playwright/test';
 
-import { test, expect, type Page } from '@playwright/test';
-
-// Isolates this file's tag-preference mutations from the read-only shared
-// fixture user, the same way e2e/news-topics.spec.ts does.
+// Isolates this file's tag-preference mutations by logging in as a
+// dedicated, pre-seeded fixture account per browser project (see
+// backend/scripts/seed_user.py) instead of sharing the read-only seeded
+// fixture, the same way e2e/news-topics.spec.ts does.
 const TEST_PASSWORD = 'super-secret-1';
-let testEmail: string;
+
+const emailFor = (testInfo: TestInfo) =>
+  `e2e-news-groups-${testInfo.project.name}@keryx.news`;
 
 // Every seeded topic except AI (see backend/scripts/seed_news.py's
 // SEED_NEWS_ENTRIES) -- muted so the feed's first page is exactly AI's 7
@@ -24,45 +26,17 @@ const OTHER_TOPICS = [
 
 const GROUP_TITLE = 'AI and the future of work';
 
-const ADMIN_API_KEY = process.env.ADMIN_API_KEY as string;
-
-const register = async (page: Page, email: string) => {
-  await page.goto('/auth/signup');
+const login = async (page: Page, email: string) => {
+  await page.goto('/auth/login');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(TEST_PASSWORD);
-  await page.getByRole('button', { name: 'Sign up' }).click();
-  await expect(
-    page.getByText('Account created. You can now log in.'),
-  ).toBeVisible();
-  // No inbox is available in e2e to click a real verification link, so this
-  // obtains a real verification token via the test-only /testing endpoint
-  // and posts it to the real /auth/verify (see
-  // docs/superpowers/plans/2026-09-26-email-verification.md).
-  const tokenResponse = await page.request.post(
-    '/api/testing/users/verification-token',
-    { headers: { 'X-API-Key': ADMIN_API_KEY }, data: { email } },
-  );
-  const { token } = await tokenResponse.json();
-  await page.request.post('/api/auth/verify', { data: { token } });
-};
-
-const completeOnboarding = async (page: Page) => {
-  await page.goto('/auth/login');
-  await page.getByLabel('Email').fill(testEmail);
-  await page.getByLabel('Password').fill(TEST_PASSWORD);
-  await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page).toHaveURL(/\/onboarding\/topics$/);
-  await page.getByRole('button', { name: 'Skip for now' }).click();
-  await expect(page).toHaveURL(/\/news$/);
-};
-
-const login = async (page: Page) => {
-  await page.goto('/auth/login');
-  await page.getByLabel('Email').fill(testEmail);
-  await page.getByLabel('Password').fill(TEST_PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page).toHaveURL(/\/news$/);
-  await expect(page.getByRole('heading', { name: 'News' })).toBeVisible();
+  // See setTopicPreference in news-topics.spec.ts for why this needs a
+  // longer-than-default timeout under parallel-worker CPU contention.
+  await expect(page.getByRole('heading', { name: 'News' })).toBeVisible({
+    timeout: 15_000,
+  });
 };
 
 // Muting is only setup here -- it's exercised for real by
@@ -83,17 +57,15 @@ const muteOtherTopics = async (page: Page) => {
 };
 
 test.describe('news groups', () => {
-  test.beforeAll(async ({ browser }) => {
-    testEmail = `e2e-news-groups-${randomUUID()}@example.com`;
+  test.beforeAll(async ({ browser }, testInfo) => {
     const page = await browser.newPage();
-    await register(page, testEmail);
-    await completeOnboarding(page);
+    await login(page, emailFor(testInfo));
     await muteOtherTopics(page);
     await page.close();
   });
 
-  test.beforeEach(async ({ page }) => {
-    await login(page);
+  test.beforeEach(async ({ page }, testInfo) => {
+    await login(page, emailFor(testInfo));
     await page.goto('/news');
   });
 

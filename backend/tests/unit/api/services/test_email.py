@@ -8,7 +8,7 @@ import pytest
 import resend
 
 from api.services.email import send_email
-from api.settings import EmailSettings
+from api.settings import AppSettings, EmailSettings
 
 
 def _fake_settings() -> EmailSettings:
@@ -19,11 +19,19 @@ def _fake_settings() -> EmailSettings:
     )
 
 
+def _fake_app_settings(*, enable_test_endpoints: bool) -> AppSettings:
+    return AppSettings(enable_test_endpoints=enable_test_endpoints)
+
+
 async def test_send_email_calls_resend_with_expected_payload():
     mock_send = AsyncMock(return_value={"id": "email-id"})
 
     with (
         patch("api.services.email.get_email_settings", return_value=_fake_settings()),
+        patch(
+            "api.services.email.get_app_settings",
+            return_value=_fake_app_settings(enable_test_endpoints=False),
+        ),
         patch.object(resend.Emails, "send_async", mock_send),
     ):
         await send_email("user@example.com", "Reset your password", "<p>link</p>")
@@ -51,7 +59,27 @@ async def test_send_email_propagates_resend_errors():
 
     with (
         patch("api.services.email.get_email_settings", return_value=_fake_settings()),
+        patch(
+            "api.services.email.get_app_settings",
+            return_value=_fake_app_settings(enable_test_endpoints=False),
+        ),
         patch.object(resend.Emails, "send_async", mock_send),
         pytest.raises(resend.exceptions.ResendError),
     ):
         await send_email("user@example.com", "Reset your password", "<p>link</p>")
+
+
+async def test_send_email_skips_the_real_send_when_test_endpoints_are_enabled():
+    mock_send = AsyncMock(return_value={"id": "email-id"})
+
+    with (
+        patch("api.services.email.get_email_settings", return_value=_fake_settings()),
+        patch(
+            "api.services.email.get_app_settings",
+            return_value=_fake_app_settings(enable_test_endpoints=True),
+        ),
+        patch.object(resend.Emails, "send_async", mock_send),
+    ):
+        await send_email("user@example.com", "Reset your password", "<p>link</p>")
+
+    mock_send.assert_not_awaited()

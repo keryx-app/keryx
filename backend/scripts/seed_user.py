@@ -1,16 +1,17 @@
-"""Seed the database with an admin superuser account and a regular test
-account, both used by e2e tests and local dev."""
+"""Seed the database with an admin superuser account, a regular test
+account, and a set of per-(spec x browser-project) e2e fixture accounts --
+all used by e2e tests and local dev."""
 
 import asyncio
 import logging
 
-from fastapi_users.exceptions import UserAlreadyExists
+from fastapi_users.exceptions import UserNotExists
 from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
 from sqlalchemy import delete, update
 
 from api.auth import UserManager
 from api.database import SessionLocal
-from api.routers.auth.schemas import UserCreate, UserUpdate
+from api.routers.auth.schemas import UserUpdate
 
 # Imported (but unused directly) so the `tags` table (defined by the `Tag`
 # model) is registered in Base.metadata before `selected_tags`'s foreign key
@@ -26,19 +27,59 @@ SUPERUSER_PASSWORD = "123456"
 TEST_USER_EMAIL = "test@keryx.news"
 TEST_USER_PASSWORD = "123456"
 
+# e2e specs that mutate persistent per-user state (votes, bookmarks, tag
+# preferences, summaries) register their own account rather than sharing
+# TEST_USER_EMAIL, so that chromium/firefox/webkit -- which `just e2e` runs
+# as concurrent Playwright projects against this same database -- don't
+# race each other's writes to the same rows. Seeding one already-verified,
+# already-onboarded account per (spec x project) combo up front lets those
+# specs log straight in instead of each driving a real signup +
+# verification round trip, while keeping that per-project isolation.
+E2E_FIXTURE_PASSWORD = "super-secret-1"
+E2E_FIXTURE_SLUGS = [
+    "news-bookmarks",
+    "news-voting",
+    "news-groups",
+    "news-topics",
+    "news-summary",
+]
+E2E_FIXTURE_PROJECTS = ["chromium", "firefox", "webkit"]
+E2E_FIXTURE_EMAILS = [
+    f"e2e-{slug}-{project}@keryx.news"
+    for slug in E2E_FIXTURE_SLUGS
+    for project in E2E_FIXTURE_PROJECTS
+]
+
 
 async def _get_or_create_user(
     user_manager: UserManager, email: str, password: str, is_superuser: bool
 ) -> User:
+    """Creates the user by writing directly through `user_manager.user_db`,
+    deliberately bypassing `UserManager.create()` -- which unconditionally
+    fires `on_after_register` -> `request_verify` (api/auth.py), sending a
+    real verification email through Resend for every account created.
+    These seeded accounts are marked verified by this script in the same
+    run (see the UPDATE below) and never go through a real inbox, so that
+    email is pure waste -- and since `e2e-db-reset` fully drops and
+    recreates the database, every seed run after a reset re-creates every
+    account from scratch, multiplying the real sends further and burning
+    through Resend's daily quota for no reason.
+    """
     try:
-        user = await user_manager.create(
-            UserCreate(email=email, password=password, is_superuser=is_superuser)
+        user = await user_manager.get_by_email(email)
+        logger.info("Skipping existing user: %s", email)
+    except UserNotExists:
+        user = await user_manager.user_db.create(
+            {
+                "email": email,
+                "hashed_password": user_manager.password_helper.hash(password),
+                "is_active": True,
+                "is_superuser": is_superuser,
+                "is_verified": False,
+            }
         )
         logger.info("Created user: %s", email)
         return user
-    except UserAlreadyExists:
-        user = await user_manager.get_by_email(email)
-        logger.info("Skipping existing user: %s", email)
 
     # A pre-existing row (e.g. admin@keryx.news, seeded as non-superuser
     # before this account was repurposed) needs its is_superuser flag
@@ -62,14 +103,21 @@ async def seed_user() -> None:
         test_user = await _get_or_create_user(
             user_manager, TEST_USER_EMAIL, TEST_USER_PASSWORD, is_superuser=False
         )
+        for email in E2E_FIXTURE_EMAILS:
+            await _get_or_create_user(
+                user_manager, email, E2E_FIXTURE_PASSWORD, is_superuser=False
+            )
 
-        # These accounts predate topic-onboarding and email verification;
-        # mark them done/verified so e2e specs that log in as them land
-        # straight on /news instead of /onboarding/topics or
-        # /auth/verify-email.
+        # These accounts predate topic-onboarding and email verification (or,
+        # for the E2E_FIXTURE_EMAILS accounts, are seeded pre-verified by
+        # design -- see the comment above); mark them done/verified so e2e
+        # specs that log in as them land straight on /news instead of
+        # /onboarding/topics or /auth/verify-email.
         await db.execute(
             update(User)
-            .where(User.email.in_([SUPERUSER_EMAIL, TEST_USER_EMAIL]))
+            .where(
+                User.email.in_([SUPERUSER_EMAIL, TEST_USER_EMAIL, *E2E_FIXTURE_EMAILS])
+            )
             .values(has_completed_onboarding=True, is_verified=True)
         )
         await db.commit()

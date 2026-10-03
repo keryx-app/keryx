@@ -36,11 +36,16 @@ const newsData = (bookmarked: boolean) => ({
   ],
 })
 
+// useUserNews caches under [QueryKeys.News, tagId], never the bare
+// [QueryKeys.News] -- seeding both the "All" (tagId undefined) and a
+// filtered variant here catches a hook that only patches the bare key and
+// silently no-ops against the real cache (see useBookmarkButton.ts).
 const setup = (bookmarked: boolean) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  queryClient.setQueryData([QueryKeys.News], newsData(bookmarked))
+  queryClient.setQueryData([QueryKeys.News, undefined], newsData(bookmarked))
+  queryClient.setQueryData([QueryKeys.News, 'tag-1'], newsData(bookmarked))
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
@@ -51,9 +56,15 @@ const setup = (bookmarked: boolean) => {
   return { result, queryClient }
 }
 
-const cachedBookmarked = (queryClient: QueryClient): boolean =>
-  (queryClient.getQueryData([QueryKeys.News]) as ReturnType<typeof newsData>)
-    .pages[0].items[0].bookmarked
+const cachedBookmarked = (
+  queryClient: QueryClient,
+  tagId: string | undefined = undefined,
+): boolean =>
+  (
+    queryClient.getQueryData([QueryKeys.News, tagId]) as ReturnType<
+      typeof newsData
+    >
+  ).pages[0].items[0].bookmarked
 
 describe('useBookmarkButton', () => {
   beforeEach(() => {
@@ -77,6 +88,10 @@ describe('useBookmarkButton', () => {
     act(() => result.current.toggleBookmark())
 
     await waitFor(() => expect(cachedBookmarked(queryClient)).toBe(true))
+    // Also patched under the filtered tagId variant -- a button doesn't
+    // know which filter is currently active, so every cached News entry
+    // needs to stay consistent regardless.
+    expect(cachedBookmarked(queryClient, 'tag-1')).toBe(true)
     expect(createBookmarkMock).toHaveBeenCalledWith('e1')
     expect(deleteBookmarkMock).not.toHaveBeenCalled()
   })
@@ -87,6 +102,7 @@ describe('useBookmarkButton', () => {
     act(() => result.current.toggleBookmark())
 
     await waitFor(() => expect(cachedBookmarked(queryClient)).toBe(false))
+    expect(cachedBookmarked(queryClient, 'tag-1')).toBe(false)
     expect(deleteBookmarkMock).toHaveBeenCalledWith('e1')
     expect(createBookmarkMock).not.toHaveBeenCalled()
   })
