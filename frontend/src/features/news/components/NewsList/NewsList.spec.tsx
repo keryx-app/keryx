@@ -37,7 +37,7 @@ const entry = {
   url: 'https://example.com/1',
   date: '2026-08-03T12:00:00Z',
   external_id: null,
-  news_source: { id: 's1', name: 'Reuters' },
+  news_feed: { id: 's1', name: 'Reuters' },
   tag: null,
 }
 
@@ -53,7 +53,7 @@ const group = {
       url: 'https://example.com/2',
       date: '2026-08-03T11:00:00Z',
       external_id: null,
-      news_source: { id: 's2', name: 'AP' },
+      news_feed: { id: 's2', name: 'AP' },
       tag: null,
     },
   ],

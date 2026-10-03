@@ -4,13 +4,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { adminApi } from '../../api/adminApi'
-import { useNewsSourceStatsTable } from './useNewsSourceStatsTable'
+import { useNewsFeedStatsTable } from './useNewsFeedStatsTable'
 
 vi.mock('../../api/adminApi', () => ({
-  adminApi: { adminListNewsSources: vi.fn() },
+  adminApi: { adminListNewsFeeds: vi.fn() },
 }))
 
-const adminListNewsSourcesMock = vi.mocked(adminApi.adminListNewsSources)
+const adminListNewsFeedsMock = vi.mocked(adminApi.adminListNewsFeeds)
 
 const createWrapper = () => {
   const queryClient = new QueryClient({
@@ -22,27 +22,27 @@ const createWrapper = () => {
   return wrapper
 }
 
-describe('useNewsSourceStatsTable', () => {
+describe('useNewsFeedStatsTable', () => {
   beforeEach(() => {
-    adminListNewsSourcesMock.mockReset()
+    adminListNewsFeedsMock.mockReset()
   })
 
   it('returns an empty list while the request is loading', () => {
-    adminListNewsSourcesMock.mockReturnValue(new Promise(() => {}))
+    adminListNewsFeedsMock.mockReturnValue(new Promise(() => {}))
 
-    const { result } = renderHook(() => useNewsSourceStatsTable(), {
+    const { result } = renderHook(() => useNewsFeedStatsTable(), {
       wrapper: createWrapper(),
     })
 
     expect(result.current.isLoading).toBe(true)
-    expect(result.current.newsSources).toEqual([])
+    expect(result.current.newsFeeds).toEqual([])
   })
 
-  it('exposes the news sources once loaded', async () => {
+  it('exposes the news feeds once loaded', async () => {
     // @ts-expect-error only the fields the hook reads are relevant here
-    adminListNewsSourcesMock.mockResolvedValue({
+    adminListNewsFeedsMock.mockResolvedValue({
       data: {
-        news_sources: [
+        news_feeds: [
           {
             id: 's1',
             name: 'Reuters',
@@ -54,13 +54,13 @@ describe('useNewsSourceStatsTable', () => {
       },
     })
 
-    const { result } = renderHook(() => useNewsSourceStatsTable(), {
+    const { result } = renderHook(() => useNewsFeedStatsTable(), {
       wrapper: createWrapper(),
     })
 
     await waitFor(() => expect(result.current.isLoading).toBe(false))
 
-    expect(result.current.newsSources).toEqual([
+    expect(result.current.newsFeeds).toEqual([
       {
         id: 's1',
         name: 'Reuters',
@@ -72,9 +72,9 @@ describe('useNewsSourceStatsTable', () => {
   })
 
   it('reports an error state when the request fails', async () => {
-    adminListNewsSourcesMock.mockRejectedValue(new Error('network error'))
+    adminListNewsFeedsMock.mockRejectedValue(new Error('network error'))
 
-    const { result } = renderHook(() => useNewsSourceStatsTable(), {
+    const { result } = renderHook(() => useNewsFeedStatsTable(), {
       wrapper: createWrapper(),
     })
 
@@ -83,33 +83,30 @@ describe('useNewsSourceStatsTable', () => {
 
   it('fetches without sort params on mount', async () => {
     // @ts-expect-error only the fields the hook reads are relevant here
-    adminListNewsSourcesMock.mockResolvedValue({ data: { news_sources: [] } })
+    adminListNewsFeedsMock.mockResolvedValue({ data: { news_feeds: [] } })
 
-    renderHook(() => useNewsSourceStatsTable(), { wrapper: createWrapper() })
+    renderHook(() => useNewsFeedStatsTable(), { wrapper: createWrapper() })
 
     await waitFor(() =>
-      expect(adminListNewsSourcesMock).toHaveBeenCalledWith(
-        undefined,
-        undefined,
-      ),
+      expect(adminListNewsFeedsMock).toHaveBeenCalledWith(undefined, undefined),
     )
   })
 
   it('sorts ascending on the first toggle of a field, then descending on the next', async () => {
     // @ts-expect-error only the fields the hook reads are relevant here
-    adminListNewsSourcesMock.mockResolvedValue({ data: { news_sources: [] } })
+    adminListNewsFeedsMock.mockResolvedValue({ data: { news_feeds: [] } })
 
-    const { result } = renderHook(() => useNewsSourceStatsTable(), {
+    const { result } = renderHook(() => useNewsFeedStatsTable(), {
       wrapper: createWrapper(),
     })
-    await waitFor(() => expect(adminListNewsSourcesMock).toHaveBeenCalled())
-    adminListNewsSourcesMock.mockClear()
+    await waitFor(() => expect(adminListNewsFeedsMock).toHaveBeenCalled())
+    adminListNewsFeedsMock.mockClear()
 
     act(() => {
       result.current.toggleSort('total_ingested')
     })
     await waitFor(() =>
-      expect(adminListNewsSourcesMock).toHaveBeenCalledWith(
+      expect(adminListNewsFeedsMock).toHaveBeenCalledWith(
         'total_ingested',
         'asc',
       ),
@@ -117,12 +114,12 @@ describe('useNewsSourceStatsTable', () => {
     expect(result.current.sortBy).toBe('total_ingested')
     expect(result.current.sortDir).toBe('asc')
 
-    adminListNewsSourcesMock.mockClear()
+    adminListNewsFeedsMock.mockClear()
     act(() => {
       result.current.toggleSort('total_ingested')
     })
     await waitFor(() =>
-      expect(adminListNewsSourcesMock).toHaveBeenCalledWith(
+      expect(adminListNewsFeedsMock).toHaveBeenCalledWith(
         'total_ingested',
         'desc',
       ),
@@ -132,25 +129,25 @@ describe('useNewsSourceStatsTable', () => {
 
   it('resets to ascending when switching to a different sort field', async () => {
     // @ts-expect-error only the fields the hook reads are relevant here
-    adminListNewsSourcesMock.mockResolvedValue({ data: { news_sources: [] } })
+    adminListNewsFeedsMock.mockResolvedValue({ data: { news_feeds: [] } })
 
-    const { result } = renderHook(() => useNewsSourceStatsTable(), {
+    const { result } = renderHook(() => useNewsFeedStatsTable(), {
       wrapper: createWrapper(),
     })
-    await waitFor(() => expect(adminListNewsSourcesMock).toHaveBeenCalled())
+    await waitFor(() => expect(adminListNewsFeedsMock).toHaveBeenCalled())
 
     act(() => {
       result.current.toggleSort('total_ingested')
     })
     await waitFor(() => expect(result.current.sortBy).toBe('total_ingested'))
 
-    adminListNewsSourcesMock.mockClear()
+    adminListNewsFeedsMock.mockClear()
     act(() => {
       result.current.toggleSort('ingested_last_24h')
     })
 
     await waitFor(() =>
-      expect(adminListNewsSourcesMock).toHaveBeenCalledWith(
+      expect(adminListNewsFeedsMock).toHaveBeenCalledWith(
         'ingested_last_24h',
         'asc',
       ),

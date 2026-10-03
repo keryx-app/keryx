@@ -39,7 +39,7 @@ describe('NewsFeedEntry', () => {
           url: 'https://example.com/1',
           date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
           external_id: null,
-          news_source: { id: 's1', name: 'Reuters' },
+          news_feed: { id: 's1', name: 'Reuters' },
           tag: null,
         }}
       />,
@@ -60,7 +60,7 @@ describe('NewsFeedEntry', () => {
           url: 'https://example.com/1',
           date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
           external_id: null,
-          news_source: { id: 's1', name: 'Reuters' },
+          news_feed: { id: 's1', name: 'Reuters' },
           tag: null,
         }}
       />,
@@ -80,7 +80,7 @@ describe('NewsFeedEntry', () => {
           url: 'https://example.com/1',
           date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
           external_id: null,
-          news_source: { id: 's1', name: 'Reuters' },
+          news_feed: { id: 's1', name: 'Reuters' },
           tag: {
             id: 't1',
             title: 'Football',
@@ -105,7 +105,7 @@ describe('NewsFeedEntry', () => {
           url: 'https://example.com/1',
           date: NOW.toISOString(),
           external_id: null,
-          news_source: { id: 's1', name: 'Reuters' },
+          news_feed: { id: 's1', name: 'Reuters' },
           tag: null,
           vote: 'upvote',
         }}
@@ -127,7 +127,7 @@ describe('NewsFeedEntry', () => {
           url: 'https://example.com/1',
           date: NOW.toISOString(),
           external_id: null,
-          news_source: { id: 's1', name: 'Reuters' },
+          news_feed: { id: 's1', name: 'Reuters' },
           tag: null,
         }}
       />,
@@ -148,7 +148,7 @@ describe('NewsFeedEntry', () => {
           url: 'https://example.com/1',
           date: NOW.toISOString(),
           external_id: null,
-          news_source: { id: 's1', name: 'Reuters' },
+          news_feed: { id: 's1', name: 'Reuters' },
           tag: null,
           bookmarked: true,
         }}
@@ -170,7 +170,7 @@ describe('NewsFeedEntry', () => {
           url: 'https://example.com/1',
           date: NOW.toISOString(),
           external_id: null,
-          news_source: { id: 's1', name: 'Reuters' },
+          news_feed: { id: 's1', name: 'Reuters' },
           tag: null,
         }}
       />,

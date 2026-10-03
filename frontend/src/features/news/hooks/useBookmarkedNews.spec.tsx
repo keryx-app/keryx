@@ -28,7 +28,7 @@ const buildItem = (id: string) => ({
   url: `https://example.com/${id}`,
   date: '2026-07-30T00:00:00Z',
   external_id: null,
-  news_source: { id: 's1', name: 'Example Source' },
+  news_feed: { id: 's1', name: 'Example Source' },
   tag: null,
   vote: null,
   bookmarked: true,
