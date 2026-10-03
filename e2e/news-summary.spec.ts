@@ -1,45 +1,16 @@
-import { randomUUID } from 'node:crypto';
-
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type TestInfo } from '@playwright/test';
 
 // Generating a summary mutates persistent per-user state (the `summaries`
 // table, User.last_seen_at) and this file also mutes every tag for its user
-// -- like e2e/news-groups.spec.ts -- so it registers its own user rather
-// than sharing the read-only seeded fixture, keeping it isolated from the
-// chromium/firefox/webkit projects `just e2e` runs in parallel.
+// -- like e2e/news-groups.spec.ts -- so it logs in as a dedicated,
+// pre-seeded fixture account per browser project (see
+// backend/scripts/seed_user.py) instead of sharing the read-only seeded
+// fixture, keeping it isolated from the chromium/firefox/webkit projects
+// `just e2e` runs in parallel.
 const TEST_PASSWORD = 'super-secret-1';
-const ADMIN_API_KEY = process.env.ADMIN_API_KEY as string;
-let testEmail: string;
 
-const register = async (page: Page, email: string) => {
-  await page.goto('/auth/signup');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(TEST_PASSWORD);
-  await page.getByRole('button', { name: 'Sign up' }).click();
-  await expect(
-    page.getByText('Account created. You can now log in.'),
-  ).toBeVisible();
-  // No inbox is available in e2e to click a real verification link, so this
-  // obtains a real verification token via the test-only /testing endpoint
-  // and posts it to the real /auth/verify (see
-  // docs/superpowers/plans/2026-09-26-email-verification.md).
-  const tokenResponse = await page.request.post(
-    '/api/testing/users/verification-token',
-    { headers: { 'X-API-Key': ADMIN_API_KEY }, data: { email } },
-  );
-  const { token } = await tokenResponse.json();
-  await page.request.post('/api/auth/verify', { data: { token } });
-};
-
-const completeOnboarding = async (page: Page) => {
-  await page.goto('/auth/login');
-  await page.getByLabel('Email').fill(testEmail);
-  await page.getByLabel('Password').fill(TEST_PASSWORD);
-  await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page).toHaveURL(/\/onboarding\/topics$/);
-  await page.getByRole('button', { name: 'Skip for now' }).click();
-  await expect(page).toHaveURL(/\/news$/);
-};
+const emailFor = (testInfo: TestInfo) =>
+  `e2e-news-summary-${testInfo.project.name}@keryx.news`;
 
 // Muting every tag makes the summary's candidate window empty regardless of
 // what's seeded -- generate_summary_content then skips the LLM call
@@ -57,27 +28,29 @@ const muteAllTags = async (page: Page) => {
   await page.request.put('/api/users/me/tags', { data: { preferences } });
 };
 
-const login = async (page: Page) => {
+const login = async (page: Page, email: string) => {
   await page.goto('/auth/login');
-  await page.getByLabel('Email').fill(testEmail);
+  await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(TEST_PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page).toHaveURL(/\/news$/);
-  await expect(page.getByRole('heading', { name: 'News' })).toBeVisible();
+  // See setTopicPreference in news-topics.spec.ts for why this needs a
+  // longer-than-default timeout under parallel-worker CPU contention.
+  await expect(page.getByRole('heading', { name: 'News' })).toBeVisible({
+    timeout: 15_000,
+  });
 };
 
 test.describe('news summary digest', () => {
-  test.beforeAll(async ({ browser }) => {
-    testEmail = `e2e-news-summary-${randomUUID()}@example.com`;
+  test.beforeAll(async ({ browser }, testInfo) => {
     const page = await browser.newPage();
-    await register(page, testEmail);
-    await completeOnboarding(page);
+    await login(page, emailFor(testInfo));
     await muteAllTags(page);
     await page.close();
   });
 
-  test.beforeEach(async ({ page }) => {
-    await login(page);
+  test.beforeEach(async ({ page }, testInfo) => {
+    await login(page, emailFor(testInfo));
     await page.goto('/news');
   });
 
@@ -126,11 +99,13 @@ test.describe('news summary digest', () => {
 
     await page.reload();
 
+    // See setTopicPreference in news-topics.spec.ts for why this needs a
+    // longer-than-default timeout under parallel-worker CPU contention.
     await expect(
       page.getByText('Nothing new since your last visit.'),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15_000 });
     await expect(
       page.getByRole('button', { name: 'Generate summary' }),
-    ).not.toBeVisible();
+    ).not.toBeVisible({ timeout: 15_000 });
   });
 });

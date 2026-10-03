@@ -1,70 +1,68 @@
-import { randomUUID } from 'node:crypto';
-
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type TestInfo } from '@playwright/test';
 
 // Bookmarking mutates persistent per-user state (the `bookmarks` table), so
-// -- like e2e/news-voting.spec.ts -- this file registers its own user
-// rather than sharing the read-only seeded fixture, keeping it isolated
-// from the chromium/firefox/webkit projects `just e2e` runs in parallel.
+// this file logs in as a dedicated, pre-seeded fixture account per browser
+// project (see backend/scripts/seed_user.py) instead of sharing the
+// read-only seeded fixture -- keeping it isolated from the
+// chromium/firefox/webkit projects `just e2e` runs in parallel.
 const TEST_PASSWORD = 'super-secret-1';
-const ADMIN_API_KEY = process.env.ADMIN_API_KEY as string;
-let testEmail: string;
 
-const register = async (page: Page, email: string) => {
-  await page.goto('/auth/signup');
+const emailFor = (testInfo: TestInfo) =>
+  `e2e-news-bookmarks-${testInfo.project.name}@keryx.news`;
+
+const login = async (page: Page, email: string) => {
+  await page.goto('/auth/login');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(TEST_PASSWORD);
-  await page.getByRole('button', { name: 'Sign up' }).click();
-  await expect(
-    page.getByText('Account created. You can now log in.'),
-  ).toBeVisible();
-  // No inbox is available in e2e to click a real verification link, so this
-  // obtains a real verification token via the test-only /testing endpoint
-  // and posts it to the real /auth/verify (see
-  // docs/superpowers/plans/2026-09-26-email-verification.md).
-  const tokenResponse = await page.request.post(
-    '/api/testing/users/verification-token',
-    { headers: { 'X-API-Key': ADMIN_API_KEY }, data: { email } },
-  );
-  const { token } = await tokenResponse.json();
-  await page.request.post('/api/auth/verify', { data: { token } });
-};
-
-// A freshly registered user is redirected to /onboarding/topics on first
-// login. Clear it once (via "Skip for now") so every later login() in this
-// file lands straight on /news, the way it did before onboarding existed.
-const completeOnboarding = async (page: Page) => {
-  await page.goto('/auth/login');
-  await page.getByLabel('Email').fill(testEmail);
-  await page.getByLabel('Password').fill(TEST_PASSWORD);
-  await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page).toHaveURL(/\/onboarding\/topics$/);
-  await page.getByRole('button', { name: 'Skip for now' }).click();
-  await expect(page).toHaveURL(/\/news$/);
-};
-
-const login = async (page: Page) => {
-  await page.goto('/auth/login');
-  await page.getByLabel('Email').fill(testEmail);
   await page.getByLabel('Password').fill(TEST_PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
   // See news-voting.spec.ts's login() for why this waits on the feed
   // heading rather than just the URL.
   await expect(page).toHaveURL(/\/news$/);
-  await expect(page.getByRole('heading', { name: 'News' })).toBeVisible();
+  // See setTopicPreference in news-topics.spec.ts for why this needs a
+  // longer-than-default timeout under parallel-worker CPU contention.
+  await expect(page.getByRole('heading', { name: 'News' })).toBeVisible({
+    timeout: 15_000,
+  });
 };
 
+// Unlike a freshly-registered-per-run account, this fixture account
+// persists across every `just e2e`/single-test invocation until the next
+// full `just e2e-db-reset` -- so a bookmark left over from an earlier run
+// would otherwise make e.g. "Add bookmark" on the first item unfindable
+// (it's already "Remove bookmark"). Clearing every bookmark up front keeps
+// each test's assumption of a clean slate true regardless of DB-reset
+// cadence.
+const clearBookmarks = async (page: Page) => {
+  for (;;) {
+    const response = await page.request.get(
+      '/api/news/bookmarks?limit=100&offset=0',
+    );
+    const { items } = (await response.json()) as { items: { id: string }[] };
+    if (items.length === 0) return;
+    for (const item of items) {
+      await page.request.delete(`/api/news/${item.id}/bookmarks`);
+    }
+  }
+};
+
+// All 4 tests below share one fixture account (see emailFor), and the last
+// one asserts an exact Bookmarked-tab count -- a number that's only
+// well-defined if nothing else is concurrently bookmarking/unbookmarking on
+// this same account while it reads and asserts. Serializing keeps that
+// correct without needing every other test to also account for siblings
+// mutating the same shared total (same rationale as news-topics.spec.ts).
+test.describe.configure({ mode: 'serial' });
+
 test.describe('news bookmarks', () => {
-  test.beforeAll(async ({ browser }) => {
-    testEmail = `e2e-news-bookmarks-${randomUUID()}@example.com`;
+  test.beforeAll(async ({ browser }, testInfo) => {
     const page = await browser.newPage();
-    await register(page, testEmail);
-    await completeOnboarding(page);
+    await login(page, emailFor(testInfo));
+    await clearBookmarks(page);
     await page.close();
   });
 
-  test.beforeEach(async ({ page }) => {
-    await login(page);
+  test.beforeEach(async ({ page }, testInfo) => {
+    await login(page, emailFor(testInfo));
     await page.goto('/news');
   });
 
@@ -95,8 +93,16 @@ test.describe('news bookmarks', () => {
     const removeButton = firstItem.getByRole('button', {
       name: 'Remove bookmark',
     });
-    await expect(removeButton).toHaveAttribute('aria-pressed', 'true');
-    await expect(removeButton).toHaveCSS('color', 'rgb(199, 172, 132)');
+    // Bumped timeouts below: each follows a click that triggers an async
+    // mutation + refetch, which the default 5s expect timeout can miss
+    // under parallel-worker CPU contention (see setTopicPreference in
+    // news-topics.spec.ts for the same rationale).
+    await expect(removeButton).toHaveAttribute('aria-pressed', 'true', {
+      timeout: 15_000,
+    });
+    await expect(removeButton).toHaveCSS('color', 'rgb(199, 172, 132)', {
+      timeout: 15_000,
+    });
 
     await page.reload();
     const item = recentPanel(page)
@@ -105,7 +111,7 @@ test.describe('news bookmarks', () => {
       .first();
     await expect(
       item.getByRole('button', { name: 'Remove bookmark' }),
-    ).toHaveAttribute('aria-pressed', 'true');
+    ).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
 
     await page.getByRole('tab', { name: /^Bookmarked/ }).click();
     await expect(
@@ -116,20 +122,23 @@ test.describe('news bookmarks', () => {
   test('removing a bookmark from Recent news clears the icon and removes it from the Bookmarked tab', async ({
     page,
   }) => {
-    // A different row than the test above, so the two can run in parallel
-    // without fighting over the same entry's bookmark.
+    // A different row than the test above, so each test's assertions stay
+    // about its own entry regardless of residual state an earlier test in
+    // this serial file left behind.
     const row = recentPanel(page).getByRole('listitem').nth(1);
     await expect(row).toBeVisible();
     const title = ((await row.getByRole('link').textContent()) ?? '').trim();
 
     await row.getByRole('button', { name: 'Add bookmark' }).click();
     const removeButton = row.getByRole('button', { name: 'Remove bookmark' });
-    await expect(removeButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(removeButton).toHaveAttribute('aria-pressed', 'true', {
+      timeout: 15_000,
+    });
 
     await removeButton.click();
     await expect(
       row.getByRole('button', { name: 'Add bookmark' }),
-    ).toHaveAttribute('aria-pressed', 'false');
+    ).toHaveAttribute('aria-pressed', 'false', { timeout: 15_000 });
 
     await page.getByRole('tab', { name: /^Bookmarked/ }).click();
     await expect(
@@ -146,7 +155,7 @@ test.describe('news bookmarks', () => {
     await row.getByRole('button', { name: 'Add bookmark' }).click();
     await expect(
       row.getByRole('button', { name: 'Remove bookmark' }),
-    ).toHaveAttribute('aria-pressed', 'true');
+    ).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
 
     await page.getByRole('tab', { name: /^Bookmarked/ }).click();
     const bookmarkedRow = bookmarkedPanel(page)
@@ -168,10 +177,32 @@ test.describe('news bookmarks', () => {
     const rows = recentPanel(page).getByRole('listitem');
     await expect(rows.first()).toBeVisible();
 
+    // The badge counts every bookmark on this account, and the first test
+    // in this serial file leaves its own bookmark in place (the other two
+    // clean up after themselves) -- so the real starting count here isn't
+    // necessarily 0. Reading it first and asserting the badge advances by
+    // exactly 1 (then 2) keeps this correct regardless of what order the
+    // tests above left the account in.
+    const bookmarksResponse = await page.request.get(
+      '/api/news/bookmarks?limit=1&offset=0',
+    );
+    const { pagination } = (await bookmarksResponse.json()) as {
+      pagination: { total: number };
+    };
+    const initialCount = pagination.total;
+
     await rows.nth(3).getByRole('button', { name: 'Add bookmark' }).click();
-    await expect(page.getByRole('tab', { name: 'Bookmarked 1' })).toBeVisible();
+    await expect(
+      page.getByRole('tab', { name: `Bookmarked ${initialCount + 1}` }),
+    ).toBeVisible({
+      timeout: 15_000,
+    });
 
     await rows.nth(4).getByRole('button', { name: 'Add bookmark' }).click();
-    await expect(page.getByRole('tab', { name: 'Bookmarked 2' })).toBeVisible();
+    await expect(
+      page.getByRole('tab', { name: `Bookmarked ${initialCount + 2}` }),
+    ).toBeVisible({
+      timeout: 15_000,
+    });
   });
 });

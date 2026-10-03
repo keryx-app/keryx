@@ -15,7 +15,11 @@ const login = async (page: Page) => {
   // mid-transition lets a following page.goto() race the settling navigation,
   // which Firefox/WebKit abort (NS_BINDING_ABORTED / "Frame load interrupted").
   await expect(page).toHaveURL(/\/news$/);
-  await expect(page.getByRole('heading', { name: 'News' })).toBeVisible();
+  // See setTopicPreference in news-topics.spec.ts for why this needs a
+  // longer-than-default timeout under parallel-worker CPU contention.
+  await expect(page.getByRole('heading', { name: 'News' })).toBeVisible({
+    timeout: 15_000,
+  });
 };
 
 test.describe('news', () => {
@@ -64,8 +68,12 @@ test.describe('news', () => {
 
     await page.goto('/');
 
-    await expect(page).toHaveURL(/\/news$/);
-    await expect(page.getByRole('heading', { name: 'News' })).toBeVisible();
+    // See setTopicPreference in news-topics.spec.ts for why this needs a
+    // longer-than-default timeout under parallel-worker CPU contention.
+    await expect(page).toHaveURL(/\/news$/, { timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: 'News' })).toBeVisible({
+      timeout: 15_000,
+    });
   });
 
   test('shows the marketing homepage to a signed-out visitor', async ({

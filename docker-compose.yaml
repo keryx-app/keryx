@@ -215,14 +215,20 @@ services:
     environment:
       - BASE_URL=http://traefik
       - ADMIN_API_KEY=${ADMIN_API_KEY:?ADMIN_API_KEY must be set}
-      # Forwarded from the host so playwright.config.ts's CI-only settings
-      # (workers: 1, retries: 2) actually activate inside this container
-      # when GitHub Actions sets CI=true on the runner -- without this,
-      # `docker compose run` never passes it through, so playwright always
-      # runs in its local-style full-parallelism, zero-retry mode, even in
-      # CI, which is prone to timing-sensitive flakes (e.g. signup/login
-      # requests) under a CI runner's more limited resources.
-      - CI=${CI:-}
+      # Always true (not forwarded from the host) so playwright.config.ts's
+      # CI-only settings (workers: 2, retries: 2) always activate inside
+      # this container -- its resource profile (several browsers competing
+      # for the same Docker Desktop CPU budget as postgres/redis/api_app/
+      # frontend_app/traefik/inngest, all run from this same `docker
+      # compose`) is identical whether a human invokes `just e2e` locally
+      # or a GitHub Actions runner does, so both need the same constrained,
+      # retry-tolerant profile. Forwarding the host's own CI var instead
+      # left a human's local `just e2e` running fully unconstrained, which
+      # routinely blew fixed assertion/test timeouts under that contention
+      # (e2e/playwright UI mode, which runs its browsers on the host
+      # instead of in this container, doesn't hit this and stays
+      # unconstrained intentionally).
+      - CI=true
     volumes:
       - ./playwright-report:/app/playwright-report
       - ./test-results:/app/test-results

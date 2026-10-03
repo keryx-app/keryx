@@ -1,60 +1,26 @@
-import { randomUUID } from 'node:crypto';
-
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type TestInfo } from '@playwright/test';
 
 // Every test below mutates persistent per-user state (the rows in
 // selected_tags), unlike the rest of the e2e suite. Playwright runs each
 // browser as its own "project" in parallel against the same backend (see
 // `just e2e`, which runs chromium/firefox/webkit together), so if these tests
 // shared the seeded admin fixture the way the read-only specs do, concurrent
-// projects would race each other's preference changes. Registering one fresh
-// user per project run instead (see beforeAll below) gives each project its
-// own isolated preferences -- test.describe.configure({ mode: 'serial' })
-// still keeps this file's tests ordered *within* a project, which the tests
-// below rely on (each assumes the previous test restored every topic to
-// 'Normal').
+// projects would race each other's preference changes. Logging in as a
+// dedicated, pre-seeded fixture account per browser project (see
+// backend/scripts/seed_user.py) instead gives each project its own isolated
+// preferences -- test.describe.configure({ mode: 'serial' }) still keeps
+// this file's tests ordered *within* a project, which the tests below rely
+// on (each assumes the previous test restored every topic to 'Normal').
 const TEST_PASSWORD = 'super-secret-1';
-const ADMIN_API_KEY = process.env.ADMIN_API_KEY as string;
-let testEmail: string;
 
 type Preference = 'Muted' | 'Normal' | 'Priority';
 
-const register = async (page: Page, email: string) => {
-  await page.goto('/auth/signup');
+const emailFor = (testInfo: TestInfo) =>
+  `e2e-news-topics-${testInfo.project.name}@keryx.news`;
+
+const login = async (page: Page, email: string) => {
+  await page.goto('/auth/login');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(TEST_PASSWORD);
-  await page.getByRole('button', { name: 'Sign up' }).click();
-  await expect(
-    page.getByText('Account created. You can now log in.'),
-  ).toBeVisible();
-  // No inbox is available in e2e to click a real verification link, so this
-  // obtains a real verification token via the test-only /testing endpoint
-  // and posts it to the real /auth/verify (see
-  // docs/superpowers/plans/2026-09-26-email-verification.md).
-  const tokenResponse = await page.request.post(
-    '/api/testing/users/verification-token',
-    { headers: { 'X-API-Key': ADMIN_API_KEY }, data: { email } },
-  );
-  const { token } = await tokenResponse.json();
-  await page.request.post('/api/auth/verify', { data: { token } });
-};
-
-// A freshly registered user is redirected to /onboarding/topics on first
-// login. Clear it once (via "Skip for now") so every later login() in this
-// file lands straight on /news, the way it did before onboarding existed.
-const completeOnboarding = async (page: Page) => {
-  await page.goto('/auth/login');
-  await page.getByLabel('Email').fill(testEmail);
-  await page.getByLabel('Password').fill(TEST_PASSWORD);
-  await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page).toHaveURL(/\/onboarding\/topics$/);
-  await page.getByRole('button', { name: 'Skip for now' }).click();
-  await expect(page).toHaveURL(/\/news$/);
-};
-
-const login = async (page: Page) => {
-  await page.goto('/auth/login');
-  await page.getByLabel('Email').fill(testEmail);
   await page.getByLabel('Password').fill(TEST_PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
   // The homepage redirects a signed-in visitor on to their feed. Wait for the
@@ -64,7 +30,12 @@ const login = async (page: Page) => {
   // mid-transition lets a following page.goto() race the settling navigation,
   // which Firefox/WebKit abort (NS_BINDING_ABORTED / "Frame load interrupted").
   await expect(page).toHaveURL(/\/news$/);
-  await expect(page.getByRole('heading', { name: 'News' })).toBeVisible();
+  // Same longer-than-default timeout as setTopicPreference below -- under
+  // parallel-worker CPU contention the default 5s expect timeout can miss
+  // this too.
+  await expect(page.getByRole('heading', { name: 'News' })).toBeVisible({
+    timeout: 15_000,
+  });
 };
 
 // Opens the topics dialog, sets one topic's preference, saves, and waits for
@@ -89,19 +60,30 @@ const setTopicPreference = async (
   ).not.toBeVisible({ timeout: 15_000 });
 };
 
+// Every mutating test below restores its topic to 'Normal' before it ends,
+// but a run that fails partway through wouldn't get that far -- and unlike
+// a freshly-registered-per-run account, this fixture account persists
+// across every `just e2e`/single-test invocation until the next full
+// `just e2e-db-reset`. PUT replaces every stored preference row wholesale
+// (api/crud/users.py's replace_user_tag_preferences), so an empty list
+// wipes any leftover Muted/Priority state back to the all-'Normal' default
+// regardless of how the previous run ended.
+const resetTagPreferences = async (page: Page) => {
+  await page.request.put('/api/users/me/tags', { data: { preferences: [] } });
+};
+
 test.describe.configure({ mode: 'serial' });
 
 test.describe('news topics', () => {
-  test.beforeAll(async ({ browser }) => {
-    testEmail = `e2e-news-topics-${randomUUID()}@example.com`;
+  test.beforeAll(async ({ browser }, testInfo) => {
     const page = await browser.newPage();
-    await register(page, testEmail);
-    await completeOnboarding(page);
+    await login(page, emailFor(testInfo));
+    await resetTagPreferences(page);
     await page.close();
   });
 
-  test.beforeEach(async ({ page }) => {
-    await login(page);
+  test.beforeEach(async ({ page }, testInfo) => {
+    await login(page, emailFor(testInfo));
     await page.goto('/news');
   });
 
@@ -116,9 +98,11 @@ test.describe('news topics', () => {
   }) => {
     await page.getByRole('button', { name: 'Topics', exact: true }).click();
 
+    // See setTopicPreference below for why this needs a longer-than-default
+    // timeout under parallel-worker CPU contention.
     await expect(
       page.getByRole('heading', { name: 'Your topics' }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15_000 });
 
     // Seeded categories, see backend/scripts/data/tags.json.
     await expect(page.getByRole('heading', { name: 'Sports' })).toBeVisible();
@@ -242,19 +226,29 @@ test.describe('news topics', () => {
   }) => {
     await setTopicPreference(page, 'Football', 'Muted');
 
-    await expect(page.getByText('Football update 1')).not.toBeVisible();
-    await expect(page.getByText('Cricket update 1')).toBeVisible();
+    // See setTopicPreference above for why these need a longer-than-default
+    // timeout under parallel-worker CPU contention.
+    await expect(page.getByText('Football update 1')).not.toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByText('Cricket update 1')).toBeVisible({
+      timeout: 15_000,
+    });
 
     await page.reload();
-    await expect(page.getByText('Cricket update 1')).toBeVisible();
-    await expect(page.getByText('Football update 1')).not.toBeVisible();
+    await expect(page.getByText('Cricket update 1')).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByText('Football update 1')).not.toBeVisible({
+      timeout: 15_000,
+    });
 
     await page.getByRole('button', { name: 'Topics', exact: true }).click();
     await expect(
       page
         .getByRole('radiogroup', { name: 'Football' })
         .getByRole('radio', { name: 'Football: Muted' }),
-    ).toBeChecked();
+    ).toBeChecked({ timeout: 15_000 });
     await page.getByRole('button', { name: 'Close' }).click();
 
     await setTopicPreference(page, 'Football', 'Normal'); // restore default

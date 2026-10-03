@@ -1,51 +1,18 @@
-import { randomUUID } from 'node:crypto';
+import { test, expect, type Page, type TestInfo } from '@playwright/test';
 
-import { test, expect, type Page } from '@playwright/test';
-
-// Casting a vote mutates persistent per-user state (the `votes` table), so --
-// like e2e/news-topics.spec.ts -- this file registers its own user rather
-// than sharing the read-only seeded fixture, keeping it isolated from the
+// Casting a vote mutates persistent per-user state (the `votes` table), so
+// this file logs in as a dedicated, pre-seeded fixture account per browser
+// project (see backend/scripts/seed_user.py) instead of sharing the
+// read-only seeded fixture -- keeping it isolated from the
 // chromium/firefox/webkit projects `just e2e` runs in parallel.
 const TEST_PASSWORD = 'super-secret-1';
-const ADMIN_API_KEY = process.env.ADMIN_API_KEY as string;
-let testEmail: string;
 
-const register = async (page: Page, email: string) => {
-  await page.goto('/auth/signup');
+const emailFor = (testInfo: TestInfo) =>
+  `e2e-news-voting-${testInfo.project.name}@keryx.news`;
+
+const login = async (page: Page, email: string) => {
+  await page.goto('/auth/login');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(TEST_PASSWORD);
-  await page.getByRole('button', { name: 'Sign up' }).click();
-  await expect(
-    page.getByText('Account created. You can now log in.'),
-  ).toBeVisible();
-  // No inbox is available in e2e to click a real verification link, so this
-  // obtains a real verification token via the test-only /testing endpoint
-  // and posts it to the real /auth/verify (see
-  // docs/superpowers/plans/2026-09-26-email-verification.md).
-  const tokenResponse = await page.request.post(
-    '/api/testing/users/verification-token',
-    { headers: { 'X-API-Key': ADMIN_API_KEY }, data: { email } },
-  );
-  const { token } = await tokenResponse.json();
-  await page.request.post('/api/auth/verify', { data: { token } });
-};
-
-// A freshly registered user is redirected to /onboarding/topics on first
-// login. Clear it once (via "Skip for now") so every later login() in this
-// file lands straight on /news, the way it did before onboarding existed.
-const completeOnboarding = async (page: Page) => {
-  await page.goto('/auth/login');
-  await page.getByLabel('Email').fill(testEmail);
-  await page.getByLabel('Password').fill(TEST_PASSWORD);
-  await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page).toHaveURL(/\/onboarding\/topics$/);
-  await page.getByRole('button', { name: 'Skip for now' }).click();
-  await expect(page).toHaveURL(/\/news$/);
-};
-
-const login = async (page: Page) => {
-  await page.goto('/auth/login');
-  await page.getByLabel('Email').fill(testEmail);
   await page.getByLabel('Password').fill(TEST_PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
   // The homepage redirects a signed-in visitor on to their feed. Wait for the
@@ -55,20 +22,38 @@ const login = async (page: Page) => {
   // mid-transition lets a following page.goto() race the settling navigation,
   // which Firefox/WebKit abort (NS_BINDING_ABORTED / "Frame load interrupted").
   await expect(page).toHaveURL(/\/news$/);
-  await expect(page.getByRole('heading', { name: 'News' })).toBeVisible();
+  // See setTopicPreference in news-topics.spec.ts for why this needs a
+  // longer-than-default timeout under parallel-worker CPU contention.
+  await expect(page.getByRole('heading', { name: 'News' })).toBeVisible({
+    timeout: 15_000,
+  });
+};
+
+// Unlike a freshly-registered-per-run account, this fixture account
+// persists across every `just e2e`/single-test invocation until the next
+// full `just e2e-db-reset` -- so a vote left over from an earlier run would
+// otherwise make this run's "clicking Upvote colours the arrow" assertions
+// start from the wrong state. Both tests below only ever touch the first
+// two feed items, so clearing votes on just those (DELETE is a no-op if
+// there's nothing to clear) is enough to guarantee a clean slate.
+const clearVotes = async (page: Page) => {
+  const response = await page.request.get('/api/news?limit=2&offset=0');
+  const { items } = (await response.json()) as { items: { id: string }[] };
+  for (const item of items) {
+    await page.request.delete(`/api/news/${item.id}/vote`);
+  }
 };
 
 test.describe('news voting', () => {
-  test.beforeAll(async ({ browser }) => {
-    testEmail = `e2e-news-voting-${randomUUID()}@example.com`;
+  test.beforeAll(async ({ browser }, testInfo) => {
     const page = await browser.newPage();
-    await register(page, testEmail);
-    await completeOnboarding(page);
+    await login(page, emailFor(testInfo));
+    await clearVotes(page);
     await page.close();
   });
 
-  test.beforeEach(async ({ page }) => {
-    await login(page);
+  test.beforeEach(async ({ page }, testInfo) => {
+    await login(page, emailFor(testInfo));
     await page.goto('/news');
   });
 
@@ -80,9 +65,13 @@ test.describe('news voting', () => {
     const title = ((await firstItem.getByRole('link').textContent()) ?? '').trim();
 
     await firstItem.getByRole('button', { name: 'Upvote' }).click();
+    // Bumped timeouts below: each follows a click that triggers an async
+    // mutation + refetch, which the default 5s expect timeout can miss
+    // under parallel-worker CPU contention (see setTopicPreference in
+    // news-topics.spec.ts for the same rationale).
     await expect(
       firstItem.getByRole('button', { name: 'Upvote' }),
-    ).toHaveAttribute('aria-pressed', 'true');
+    ).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
 
     await page.reload();
     const item = page
@@ -92,15 +81,17 @@ test.describe('news voting', () => {
     await expect(item.getByRole('button', { name: 'Upvote' })).toHaveAttribute(
       'aria-pressed',
       'true',
+      { timeout: 15_000 },
     );
 
     await item.getByRole('button', { name: 'Downvote' }).click();
     await expect(
       item.getByRole('button', { name: 'Downvote' }),
-    ).toHaveAttribute('aria-pressed', 'true');
+    ).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
     await expect(item.getByRole('button', { name: 'Upvote' })).toHaveAttribute(
       'aria-pressed',
       'false',
+      { timeout: 15_000 },
     );
   });
 
@@ -115,19 +106,24 @@ test.describe('news voting', () => {
 
     const upvote = row.getByRole('button', { name: 'Upvote' });
     await upvote.click();
-    await expect(upvote).toHaveAttribute('aria-pressed', 'true');
+    await expect(upvote).toHaveAttribute('aria-pressed', 'true', {
+      timeout: 15_000,
+    });
 
     await upvote.click();
-    await expect(upvote).toHaveAttribute('aria-pressed', 'false');
+    await expect(upvote).toHaveAttribute('aria-pressed', 'false', {
+      timeout: 15_000,
+    });
 
     await page.reload();
     const item = page.getByRole('listitem').filter({ hasText: title }).first();
     await expect(item.getByRole('button', { name: 'Upvote' })).toHaveAttribute(
       'aria-pressed',
       'false',
+      { timeout: 15_000 },
     );
     await expect(
       item.getByRole('button', { name: 'Downvote' }),
-    ).toHaveAttribute('aria-pressed', 'false');
+    ).toHaveAttribute('aria-pressed', 'false', { timeout: 15_000 });
   });
 });

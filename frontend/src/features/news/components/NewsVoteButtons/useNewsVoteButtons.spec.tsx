@@ -38,11 +38,16 @@ const newsData = (vote: CacheVote) => ({
   ],
 })
 
+// useUserNews caches under [QueryKeys.News, tagId], never the bare
+// [QueryKeys.News] -- seeding both the "All" (tagId undefined) and a
+// filtered variant here catches a hook that only patches the bare key and
+// silently no-ops against the real cache (see useNewsVoteButtons.ts).
 const setup = (vote: CacheVote = null) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  queryClient.setQueryData([QueryKeys.News], newsData(vote))
+  queryClient.setQueryData([QueryKeys.News, undefined], newsData(vote))
+  queryClient.setQueryData([QueryKeys.News, 'tag-1'], newsData(vote))
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
@@ -53,9 +58,15 @@ const setup = (vote: CacheVote = null) => {
   return { result, queryClient }
 }
 
-const cachedVote = (queryClient: QueryClient): CacheVote =>
-  (queryClient.getQueryData([QueryKeys.News]) as ReturnType<typeof newsData>)
-    .pages[0].items[0].vote
+const cachedVote = (
+  queryClient: QueryClient,
+  tagId: string | undefined = undefined,
+): CacheVote =>
+  (
+    queryClient.getQueryData([QueryKeys.News, tagId]) as ReturnType<
+      typeof newsData
+    >
+  ).pages[0].items[0].vote
 
 describe('useNewsVoteButtons', () => {
   beforeEach(() => {
@@ -82,6 +93,10 @@ describe('useNewsVoteButtons', () => {
     act(() => result.current.upvote())
 
     await waitFor(() => expect(cachedVote(queryClient)).toBe('upvote'))
+    // Also patched under the filtered tagId variant -- a button doesn't
+    // know which filter is currently active, so every cached News entry
+    // needs to stay consistent regardless.
+    expect(cachedVote(queryClient, 'tag-1')).toBe('upvote')
     expect(castVoteMock).toHaveBeenCalledWith('e1', { vote_type: 'upvote' })
   })
 
