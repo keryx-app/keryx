@@ -171,7 +171,9 @@ test.describe('news topics', () => {
     await pills.getByRole('radio', { name: 'Football' }).click();
 
     await expect(page).toHaveURL(/tag=football/);
-    await expect(page.getByText('Football update 1')).toBeVisible();
+    await expect(
+      page.getByText('Football update 1', { exact: true }),
+    ).toBeVisible();
     await expect(page.getByText('Cricket update 1')).not.toBeVisible();
     await expect(page.getByText('AI update 1')).not.toBeVisible();
   });
@@ -181,7 +183,9 @@ test.describe('news topics', () => {
       name: 'Filter news by topic',
     });
     await pills.getByRole('radio', { name: 'Cricket' }).click();
-    await expect(page.getByText('Cricket update 1')).toBeVisible();
+    await expect(
+      page.getByText('Cricket update 1', { exact: true }),
+    ).toBeVisible();
 
     await page.reload();
 
@@ -191,7 +195,9 @@ test.describe('news topics', () => {
         .getByRole('radiogroup', { name: 'Filter news by topic' })
         .getByRole('radio', { name: 'Cricket' }),
     ).toBeChecked();
-    await expect(page.getByText('Cricket update 1')).toBeVisible();
+    await expect(
+      page.getByText('Cricket update 1', { exact: true }),
+    ).toBeVisible();
     await expect(page.getByText('Football update 1')).not.toBeVisible();
   });
 
