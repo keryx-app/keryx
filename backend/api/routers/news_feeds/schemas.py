@@ -3,7 +3,7 @@ from pydantic import BaseModel
 from infrastructure.models.news import FeedType
 
 
-class NewsSourceOut(BaseModel):
+class NewsFeedOut(BaseModel):
     id: str
     name: str
     feed_url: str
@@ -13,11 +13,11 @@ class NewsSourceOut(BaseModel):
         from_attributes = True
 
 
-class NewsSourceIn(BaseModel):
+class NewsFeedIn(BaseModel):
     name: str
     feed_url: str
     feed_type: FeedType
 
 
-class NewsSourcesOut(BaseModel):
-    news_sources: list[NewsSourceOut]
+class NewsFeedsOut(BaseModel):
+    news_feeds: list[NewsFeedOut]

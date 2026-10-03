@@ -9,17 +9,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.crud.bookmarks import select_bookmarked_entry_ids_for_entries
 from api.crud.news import (
     NewsEntryItem,
-    NewsSourceItem,
-    NewsSourceWithStatsItem,
+    NewsFeedItem,
+    NewsFeedWithStatsItem,
     count_news_entries_filtered,
     insert_news_entries,
-    insert_news_source,
+    insert_news_feed,
     select_all_news_feed_item_ids,
     select_news_entries_by_ids,
     select_news_entries_filtered,
     select_news_entry_ids_by_external_ids,
-    select_news_source_stats,
-    select_news_sources,
+    select_news_feed_stats,
+    select_news_feeds,
 )
 from api.crud.news_groups import NewsGroupItem, select_news_groups_by_ids
 from api.crud.user_feed import (
@@ -49,13 +49,13 @@ class IncompatibleFilterError(ValueError):
 
 
 async def ingest_news_entries(db: AsyncSession):
-    news_sources = await select_news_sources(db)
+    news_feeds = await select_news_feeds(db)
     new_items = []
-    for source in news_sources:
-        logger.info("Ingesting news entries for news source: %s", source.name)
-        reader = RssNewsReader(source.feed_url)
+    for feed in news_feeds:
+        logger.info("Ingesting news entries for news feed: %s", feed.name)
+        reader = RssNewsReader(feed.feed_url)
         news_items = [item async for item in reader.read()]
-        new_items.extend(await insert_news_entries(news_items, source.id, db))
+        new_items.extend(await insert_news_entries(news_items, feed.id, db))
 
     if not new_items:
         return
@@ -75,14 +75,14 @@ async def ingest_news_entries(db: AsyncSession):
         )
 
 
-async def list_news_sources(db: AsyncSession):
-    return await select_news_sources(db)
+async def list_news_feeds(db: AsyncSession):
+    return await select_news_feeds(db)
 
 
-async def register_news_source(
+async def register_news_feed(
     name: str, feed_url: str, feed_type: FeedType, db: AsyncSession
-) -> NewsSourceItem:
-    return await insert_news_source(name, feed_url, feed_type, db)
+) -> NewsFeedItem:
+    return await insert_news_feed(name, feed_url, feed_type, db)
 
 
 async def list_news_for_user(
@@ -149,7 +149,7 @@ async def refresh_feed_cache_for_user(user_id: uuid.UUID, db: AsyncSession) -> N
 
 async def list_news_entries_admin(
     tag_id: str | None,
-    source_id: str | None,
+    feed_id: str | None,
     uncategorized_only: bool,
     limit: int,
     offset: int,
@@ -158,9 +158,9 @@ async def list_news_entries_admin(
     if uncategorized_only and tag_id is not None:
         raise IncompatibleFilterError()
 
-    total = await count_news_entries_filtered(tag_id, source_id, uncategorized_only, db)
+    total = await count_news_entries_filtered(tag_id, feed_id, uncategorized_only, db)
     items = await select_news_entries_filtered(
-        tag_id, source_id, uncategorized_only, limit, offset, db
+        tag_id, feed_id, uncategorized_only, limit, offset, db
     )
     return items, total
 
@@ -168,9 +168,9 @@ async def list_news_entries_admin(
 _SOURCE_HEALTH_RECENT_WINDOW_HOURS = 24
 
 
-class NewsSourceSortField(enum.StrEnum):
-    """Which per-source ingestion stat `list_news_sources_with_stats` can
-    sort by -- matches the attribute names on `NewsSourceStatsItem`, since
+class NewsFeedSortField(enum.StrEnum):
+    """Which per-feed ingestion stat `list_news_feeds_with_stats` can
+    sort by -- matches the attribute names on `NewsFeedStatsItem`, since
     `sort_by` is used directly as a `getattr` key below."""
 
     TOTAL_INGESTED = "total_ingested"
@@ -182,23 +182,23 @@ class SortDirection(enum.StrEnum):
     DESC = "desc"
 
 
-async def list_news_sources_with_stats(
+async def list_news_feeds_with_stats(
     db: AsyncSession,
-    sort_by: NewsSourceSortField | None = None,
+    sort_by: NewsFeedSortField | None = None,
     sort_dir: SortDirection = SortDirection.ASC,
-) -> list[NewsSourceWithStatsItem]:
-    sources = await select_news_sources(db)
+) -> list[NewsFeedWithStatsItem]:
+    feeds = await select_news_feeds(db)
     cutoff = datetime.now(UTC) - timedelta(hours=_SOURCE_HEALTH_RECENT_WINDOW_HOURS)
-    stats_by_source_id = await select_news_source_stats(cutoff, db)
+    stats_by_feed_id = await select_news_feed_stats(cutoff, db)
     items = [
-        NewsSourceWithStatsItem(
-            id=source.id,
-            name=source.name,
-            feed_url=source.feed_url,
-            feed_type=source.feed_type,
-            stats=stats_by_source_id[source.id],
+        NewsFeedWithStatsItem(
+            id=feed.id,
+            name=feed.name,
+            feed_url=feed.feed_url,
+            feed_type=feed.feed_type,
+            stats=stats_by_feed_id[feed.id],
         )
-        for source in sources
+        for feed in feeds
     ]
     if sort_by is not None:
         items.sort(

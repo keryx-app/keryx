@@ -22,7 +22,7 @@ router = APIRouter()
 )
 async def list_news_entries_endpoint(
     tag_id: str | None = Query(None),
-    source_id: str | None = Query(None, description="Filter by publisher"),
+    feed_id: str | None = Query(None, description="Filter by publisher"),
     uncategorized: bool = Query(
         False, description="Only entries with classification_status=uncategorized"
     ),
@@ -31,7 +31,7 @@ async def list_news_entries_endpoint(
 ):
     try:
         items, total = await list_news_entries_admin(
-            tag_id, source_id, uncategorized, pagination.limit, pagination.offset, db
+            tag_id, feed_id, uncategorized, pagination.limit, pagination.offset, db
         )
     except IncompatibleFilterError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
