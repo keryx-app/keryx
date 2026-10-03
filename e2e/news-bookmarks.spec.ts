@@ -114,9 +114,12 @@ test.describe('news bookmarks', () => {
     ).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
 
     await page.getByRole('tab', { name: /^Bookmarked/ }).click();
+    // Bumped timeout: races the Bookmarked panel's refetch after bookmarking
+    // (see setTopicPreference in news-topics.spec.ts for the same
+    // rationale).
     await expect(
       bookmarkedPanel(page).getByRole('listitem').filter({ hasText: title }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15_000 });
   });
 
   test('removing a bookmark from Recent news clears the icon and removes it from the Bookmarked tab', async ({
@@ -141,9 +144,12 @@ test.describe('news bookmarks', () => {
     ).toHaveAttribute('aria-pressed', 'false', { timeout: 15_000 });
 
     await page.getByRole('tab', { name: /^Bookmarked/ }).click();
+    // Bumped timeout: races the Bookmarked panel's refetch after the
+    // removal (see setTopicPreference in news-topics.spec.ts for the same
+    // rationale).
     await expect(
       bookmarkedPanel(page).getByRole('listitem').filter({ hasText: title }),
-    ).toHaveCount(0);
+    ).toHaveCount(0, { timeout: 15_000 });
   });
 
   test('removing a bookmark directly from the Bookmarked tab removes it from that list', async ({
@@ -158,17 +164,20 @@ test.describe('news bookmarks', () => {
     ).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
 
     await page.getByRole('tab', { name: /^Bookmarked/ }).click();
+    // Bumped timeouts below: each races the Bookmarked panel's refetch
+    // after a bookmark mutation (see setTopicPreference in
+    // news-topics.spec.ts for the same rationale).
     const bookmarkedRow = bookmarkedPanel(page)
       .getByRole('listitem')
       .filter({ hasText: title });
-    await expect(bookmarkedRow).toBeVisible();
+    await expect(bookmarkedRow).toBeVisible({ timeout: 15_000 });
 
     await bookmarkedRow
       .getByRole('button', { name: 'Remove bookmark' })
       .click();
     await expect(
       bookmarkedPanel(page).getByRole('listitem').filter({ hasText: title }),
-    ).toHaveCount(0);
+    ).toHaveCount(0, { timeout: 15_000 });
   });
 
   test('the Bookmarked tab shows a count badge matching the number of bookmarks', async ({

@@ -41,6 +41,19 @@ const login = async (page: Page, email: string) => {
   });
 };
 
+// Generating a summary is a one-shot action for this account -- there's no
+// endpoint to reset it once a test has triggered it, unlike bookmarks/
+// votes/tag preferences elsewhere in this suite (see clearBookmarks in
+// news-bookmarks.spec.ts for that pattern). The two tests below that
+// generate one would otherwise race each other for which gets to see "no
+// summary yet": whichever runs second always finds the button already
+// gone, consistently -- not a flaky timing issue, since there's no later
+// state for a retry to catch up to. Serializing fixes the race; "a
+// completed summary persists across a reload" below is also rewritten to
+// rely on the generation test immediately before it rather than generating
+// its own.
+test.describe.configure({ mode: 'serial' });
+
 test.describe('news summary digest', () => {
   test.beforeAll(async ({ browser }, testInfo) => {
     const page = await browser.newPage();
@@ -92,10 +105,12 @@ test.describe('news summary digest', () => {
   });
 
   test('a completed summary persists across a reload', async ({ page }) => {
-    await page.getByRole('button', { name: 'Generate summary' }).click();
+    // Relies on the previous (serial) test having already generated this
+    // account's one summary -- see the describe-level comment above for
+    // why this doesn't generate its own.
     await expect(
       page.getByText('Nothing new since your last visit.'),
-    ).toBeVisible({ timeout: 20_000 });
+    ).toBeVisible({ timeout: 15_000 });
 
     await page.reload();
 
