@@ -11,7 +11,7 @@ from sqlalchemy import insert, select, update
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
-    insert_news_source,
+    insert_news_feed,
     select_news_entry_ids_by_external_ids,
     set_news_entries_classification_status,
 )
@@ -46,7 +46,7 @@ works."""
 async def test_news_group_can_be_created_and_linked_to_an_entry(db_session):
     category = await insert_tag_category("Politics", db_session)
     tag = await insert_tag("Europe Politics", category.id, db_session)
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     [entry] = await insert_news_entries(
@@ -90,7 +90,7 @@ async def test_news_group_can_be_created_and_linked_to_an_entry(db_session):
 
 
 async def test_news_entry_embedding_column_defaults_to_none(db_session):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     await insert_news_entries(
@@ -117,7 +117,7 @@ async def test_news_entry_embedding_column_defaults_to_none(db_session):
 
 
 async def _make_classified_entry(
-    db_session, source_id, tag_id, external_id, title="A headline", ingested_at=None
+    db_session, feed_id, tag_id, external_id, title="A headline", ingested_at=None
 ):
     [entry] = await insert_news_entries(
         [
@@ -128,7 +128,7 @@ async def _make_classified_entry(
                 external_id=external_id,
             )
         ],
-        source_id,
+        feed_id,
         db_session,
     )
     [entry_id] = await select_news_entry_ids_by_external_ids([external_id], db_session)
@@ -149,7 +149,7 @@ async def _make_classified_entry(
 async def test_select_news_entry_grouping_info_returns_tag_id_and_status(db_session):
     category = await insert_tag_category("Politics", db_session)
     tag = await insert_tag("Europe Politics", category.id, db_session)
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     entry_id = await _make_classified_entry(
@@ -167,7 +167,7 @@ async def test_select_news_entry_grouping_info_returns_tag_id_and_status(db_sess
 async def test_select_news_entry_grouping_info_returns_none_for_pending_entry(
     db_session,
 ):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     [entry] = await insert_news_entries(
@@ -194,7 +194,7 @@ async def test_select_news_entry_grouping_info_returns_none_for_pending_entry(
 
 
 async def test_set_news_entry_embedding_persists_the_vector(db_session):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     category = await insert_tag_category("Politics", db_session)
@@ -209,7 +209,7 @@ async def test_set_news_entry_embedding_persists_the_vector(db_session):
 
 
 async def test_select_embedding_candidates_filters_by_tag_and_window(db_session):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     category = await insert_tag_category("Politics", db_session)
@@ -261,7 +261,7 @@ async def test_select_embedding_candidates_filters_by_tag_and_window(db_session)
 
 
 async def test_create_news_group_persists_title_tag_and_members(db_session):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     category = await insert_tag_category("Politics", db_session)
@@ -284,7 +284,7 @@ async def test_create_news_group_persists_title_tag_and_members(db_session):
 
 
 async def test_add_entries_to_group_is_idempotent_on_retry(db_session):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     category = await insert_tag_category("Politics", db_session)
@@ -301,7 +301,7 @@ async def test_add_entries_to_group_is_idempotent_on_retry(db_session):
 
 
 async def test_merge_news_groups_reassigns_members_and_deletes_absorbed(db_session):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     category = await insert_tag_category("Politics", db_session)
@@ -322,7 +322,7 @@ async def test_merge_news_groups_reassigns_members_and_deletes_absorbed(db_sessi
 
 
 async def test_update_news_group_title_overwrites_existing_title(db_session):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     category = await insert_tag_category("Politics", db_session)
@@ -339,7 +339,7 @@ async def test_update_news_group_title_overwrites_existing_title(db_session):
 async def test_select_news_group_member_titles_returns_every_members_title(
     db_session,
 ):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     category = await insert_tag_category("Politics", db_session)
@@ -358,7 +358,7 @@ async def test_select_news_group_member_titles_returns_every_members_title(
 
 
 async def test_select_oldest_group_id_picks_the_earliest_created(db_session):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     category = await insert_tag_category("Politics", db_session)
@@ -374,7 +374,7 @@ async def test_select_oldest_group_id_picks_the_earliest_created(db_session):
 
 
 async def test_select_news_group_id_by_title_finds_an_existing_group(db_session):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     category = await insert_tag_category("Politics", db_session)

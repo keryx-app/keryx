@@ -20,7 +20,7 @@ real ISO string is passed even though these tests don't care about dates.
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
-    insert_news_source,
+    insert_news_feed,
     select_news_entry_ids_by_external_ids,
 )
 from api.crud.news_groups import create_news_group
@@ -39,7 +39,7 @@ async def _entry_id(external_id: str, db_session) -> str:
 async def test_select_tag_counts_counts_a_group_item_as_one_item_for_its_tag(
     db_session, test_user
 ):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     category = await insert_tag_category("Sports", db_session)
@@ -79,7 +79,7 @@ async def test_select_tag_counts_counts_a_group_item_as_one_item_for_its_tag(
 async def test_select_tag_counts_counts_standalone_entries_individually(
     db_session, test_user
 ):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     category = await insert_tag_category("Technology", db_session)
@@ -114,7 +114,7 @@ async def test_select_tag_counts_counts_standalone_entries_individually(
 
 
 async def test_select_tag_counts_excludes_untagged_entries(db_session, test_user):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     await insert_news_entries(
@@ -138,7 +138,7 @@ async def test_select_tag_counts_excludes_untagged_entries(db_session, test_user
 
 
 async def test_select_tag_counts_orders_by_frequency_descending(db_session, test_user):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     sports = await insert_tag_category("Sports", db_session)
@@ -188,7 +188,7 @@ async def test_select_tag_counts_orders_by_frequency_descending(db_session, test
 
 
 async def test_select_tag_counts_eager_loads_category(db_session, test_user):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     category = await insert_tag_category("Sports", db_session)

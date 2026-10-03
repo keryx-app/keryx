@@ -1,4 +1,4 @@
-"""Integration tests for the `/admin/news-sources` endpoints
+"""Integration tests for the `/admin/news-feeds` endpoints
 
 These use a real ASGI app instance and a real Postgres instance (see
 tests/integration/conftest.py) -- no mocking -- since the behavior under test
@@ -17,49 +17,49 @@ from api.crud.news import (
     select_news_entry_ids_by_external_ids,
 )
 from api.main import app
-from infrastructure.models.news import FeedType, NewsEntryModel, NewsSource
+from infrastructure.models.news import FeedType, NewsEntryModel, NewsFeed
 
 ADMIN_API_KEY = "test-admin-api-key"
 
 
-async def get_admin_news_sources(
+async def get_admin_news_feeds(
     headers: dict[str, str] | None = None,
     params: dict | None = None,
 ) -> httpx.Response:
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         return await client.get(
-            "/admin/news-sources",
+            "/admin/news-feeds",
             params=params,
             headers={"X-API-Key": ADMIN_API_KEY} if headers is None else headers,
         )
 
 
-async def post_admin_news_source(
+async def post_admin_news_feed(
     payload: dict, headers: dict[str, str] | None = None
 ) -> httpx.Response:
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         return await client.post(
-            "/admin/news-sources",
+            "/admin/news-feeds",
             json=payload,
             headers={"X-API-Key": ADMIN_API_KEY} if headers is None else headers,
         )
 
 
-async def fetch_all(db_session) -> list[NewsSource]:
-    result = await db_session.execute(select(NewsSource))
+async def fetch_all(db_session) -> list[NewsFeed]:
+    result = await db_session.execute(select(NewsFeed))
     return list(result.scalars().all())
 
 
-async def test_create_news_source_persists_row_and_returns_201(db_session):
+async def test_create_news_feed_persists_row_and_returns_201(db_session):
     payload = {
         "name": "Reuters",
         "feed_url": "https://example.com/reuters.xml",
         "feed_type": "rss",
     }
 
-    response = await post_admin_news_source(payload)
+    response = await post_admin_news_feed(payload)
 
     assert response.status_code == 201
     body = response.json()
@@ -76,62 +76,62 @@ async def test_create_news_source_persists_row_and_returns_201(db_session):
     assert rows[0].feed_type == FeedType.RSS
 
 
-async def test_create_news_source_with_invalid_feed_type_returns_422(db_session):
+async def test_create_news_feed_with_invalid_feed_type_returns_422(db_session):
     payload = {
         "name": "Reuters",
         "feed_url": "https://example.com/reuters.xml",
         "feed_type": "atom",
     }
 
-    response = await post_admin_news_source(payload)
+    response = await post_admin_news_feed(payload)
 
     assert response.status_code == 422
     assert await fetch_all(db_session) == []
 
 
-async def test_create_news_source_returns_401_when_api_key_missing(db_session):
+async def test_create_news_feed_returns_401_when_api_key_missing(db_session):
     payload = {
         "name": "Reuters",
         "feed_url": "https://example.com/reuters.xml",
         "feed_type": "rss",
     }
 
-    response = await post_admin_news_source(payload, headers={})
+    response = await post_admin_news_feed(payload, headers={})
 
     assert response.status_code == 401
     assert await fetch_all(db_session) == []
 
 
-async def test_create_news_source_returns_401_when_api_key_wrong(db_session):
+async def test_create_news_feed_returns_401_when_api_key_wrong(db_session):
     payload = {
         "name": "Reuters",
         "feed_url": "https://example.com/reuters.xml",
         "feed_type": "rss",
     }
 
-    response = await post_admin_news_source(payload, headers={"X-API-Key": "wrong-key"})
+    response = await post_admin_news_feed(payload, headers={"X-API-Key": "wrong-key"})
 
     assert response.status_code == 401
     assert await fetch_all(db_session) == []
 
 
-async def test_get_news_sources_returns_empty_list_when_none_exist(db_session):
-    response = await get_admin_news_sources()
+async def test_get_news_feeds_returns_empty_list_when_none_exist(db_session):
+    response = await get_admin_news_feeds()
 
     assert response.status_code == 200
-    assert response.json() == {"news_sources": []}
+    assert response.json() == {"news_feeds": []}
 
 
-async def test_get_news_sources_returns_all_created_sources(db_session):
+async def test_get_news_feeds_returns_all_created_sources(db_session):
     created_responses = [
-        await post_admin_news_source(
+        await post_admin_news_feed(
             {
                 "name": "Reuters",
                 "feed_url": "https://example.com/reuters.xml",
                 "feed_type": "rss",
             }
         ),
-        await post_admin_news_source(
+        await post_admin_news_feed(
             {
                 "name": "AP",
                 "feed_url": "https://example.com/ap.xml",
@@ -141,33 +141,33 @@ async def test_get_news_sources_returns_all_created_sources(db_session):
     ]
     created_ids = {response.json()["id"] for response in created_responses}
 
-    response = await get_admin_news_sources()
+    response = await get_admin_news_feeds()
 
     assert response.status_code == 200
     body = response.json()
-    assert {source["id"] for source in body["news_sources"]} == created_ids
-    names_by_id = {source["id"]: source["name"] for source in body["news_sources"]}
+    assert {source["id"] for source in body["news_feeds"]} == created_ids
+    names_by_id = {source["id"]: source["name"] for source in body["news_feeds"]}
     for created in created_responses:
         created_body = created.json()
         assert names_by_id[created_body["id"]] == created_body["name"]
 
 
-async def test_get_news_sources_returns_401_when_api_key_missing(db_session):
-    response = await get_admin_news_sources(headers={})
+async def test_get_news_feeds_returns_401_when_api_key_missing(db_session):
+    response = await get_admin_news_feeds(headers={})
 
     assert response.status_code == 401
 
 
-async def test_get_news_sources_returns_401_when_api_key_wrong(db_session):
-    response = await get_admin_news_sources(headers={"X-API-Key": "wrong-key"})
+async def test_get_news_feeds_returns_401_when_api_key_wrong(db_session):
+    response = await get_admin_news_feeds(headers={"X-API-Key": "wrong-key"})
 
     assert response.status_code == 401
 
 
-async def test_get_news_sources_includes_stats_with_zero_counts_for_new_source(
+async def test_get_news_feeds_includes_stats_with_zero_counts_for_new_source(
     db_session,
 ):
-    created = await post_admin_news_source(
+    created = await post_admin_news_feed(
         {
             "name": "Reuters",
             "feed_url": "https://example.com/reuters.xml",
@@ -176,16 +176,16 @@ async def test_get_news_sources_includes_stats_with_zero_counts_for_new_source(
     )
     created_id = created.json()["id"]
 
-    response = await get_admin_news_sources()
+    response = await get_admin_news_feeds()
 
     assert response.status_code == 200
-    [source] = response.json()["news_sources"]
+    [source] = response.json()["news_feeds"]
     assert source["id"] == created_id
     assert source["stats"] == {"total_ingested": 0, "ingested_last_24h": 0}
 
 
-async def test_get_news_sources_stats_reflect_ingested_entries(db_session):
-    created = await post_admin_news_source(
+async def test_get_news_feeds_stats_reflect_ingested_entries(db_session):
+    created = await post_admin_news_feed(
         {
             "name": "Reuters",
             "feed_url": "https://example.com/reuters.xml",
@@ -206,22 +206,22 @@ async def test_get_news_sources_stats_reflect_ingested_entries(db_session):
         db_session,
     )
 
-    response = await get_admin_news_sources()
+    response = await get_admin_news_feeds()
 
-    [source] = response.json()["news_sources"]
+    [source] = response.json()["news_feeds"]
     assert source["stats"]["total_ingested"] == 1
     assert source["stats"]["ingested_last_24h"] == 1
 
 
-async def test_get_news_sources_sorts_by_total_ingested_descending(db_session):
-    high = await post_admin_news_source(
+async def test_get_news_feeds_sorts_by_total_ingested_descending(db_session):
+    high = await post_admin_news_feed(
         {
             "name": "Reuters",
             "feed_url": "https://example.com/reuters.xml",
             "feed_type": "rss",
         }
     )
-    low = await post_admin_news_source(
+    low = await post_admin_news_feed(
         {
             "name": "AP",
             "feed_url": "https://example.com/ap.xml",
@@ -247,24 +247,24 @@ async def test_get_news_sources_sorts_by_total_ingested_descending(db_session):
         db_session,
     )
 
-    response = await get_admin_news_sources(
+    response = await get_admin_news_feeds(
         params={"sort_by": "total_ingested", "sort_dir": "desc"}
     )
 
     assert response.status_code == 200
-    ids = [source["id"] for source in response.json()["news_sources"]]
+    ids = [source["id"] for source in response.json()["news_feeds"]]
     assert ids == [high.json()["id"], low.json()["id"]]
 
 
-async def test_get_news_sources_sorts_by_total_ingested_ascending(db_session):
-    high = await post_admin_news_source(
+async def test_get_news_feeds_sorts_by_total_ingested_ascending(db_session):
+    high = await post_admin_news_feed(
         {
             "name": "Reuters",
             "feed_url": "https://example.com/reuters.xml",
             "feed_type": "rss",
         }
     )
-    low = await post_admin_news_source(
+    low = await post_admin_news_feed(
         {
             "name": "AP",
             "feed_url": "https://example.com/ap.xml",
@@ -290,24 +290,24 @@ async def test_get_news_sources_sorts_by_total_ingested_ascending(db_session):
         db_session,
     )
 
-    response = await get_admin_news_sources(
+    response = await get_admin_news_feeds(
         params={"sort_by": "total_ingested", "sort_dir": "asc"}
     )
 
     assert response.status_code == 200
-    ids = [source["id"] for source in response.json()["news_sources"]]
+    ids = [source["id"] for source in response.json()["news_feeds"]]
     assert ids == [low.json()["id"], high.json()["id"]]
 
 
-async def test_get_news_sources_sorts_by_ingested_last_24h_ascending(db_session):
-    stale = await post_admin_news_source(
+async def test_get_news_feeds_sorts_by_ingested_last_24h_ascending(db_session):
+    stale = await post_admin_news_feed(
         {
             "name": "Reuters",
             "feed_url": "https://example.com/reuters.xml",
             "feed_type": "rss",
         }
     )
-    fresh = await post_admin_news_source(
+    fresh = await post_admin_news_feed(
         {
             "name": "AP",
             "feed_url": "https://example.com/ap.xml",
@@ -348,23 +348,23 @@ async def test_get_news_sources_sorts_by_ingested_last_24h_ascending(db_session)
     )
     await db_session.commit()
 
-    response = await get_admin_news_sources(
+    response = await get_admin_news_feeds(
         params={"sort_by": "ingested_last_24h", "sort_dir": "asc"}
     )
 
     assert response.status_code == 200
-    ids = [source["id"] for source in response.json()["news_sources"]]
+    ids = [source["id"] for source in response.json()["news_feeds"]]
     assert ids == [stale.json()["id"], fresh.json()["id"]]
 
 
-async def test_get_news_sources_returns_422_for_invalid_sort_by(db_session):
-    response = await get_admin_news_sources(params={"sort_by": "bogus"})
+async def test_get_news_feeds_returns_422_for_invalid_sort_by(db_session):
+    response = await get_admin_news_feeds(params={"sort_by": "bogus"})
 
     assert response.status_code == 422
 
 
-async def test_get_news_sources_returns_422_for_invalid_sort_dir(db_session):
-    response = await get_admin_news_sources(
+async def test_get_news_feeds_returns_422_for_invalid_sort_dir(db_session):
+    response = await get_admin_news_feeds(
         params={"sort_by": "total_ingested", "sort_dir": "bogus"}
     )
 

@@ -21,22 +21,22 @@ from api.crud.bookmarks import (
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
-    insert_news_source,
+    insert_news_feed,
     select_news_entry_ids_by_external_ids,
 )
 from infrastructure.models.news import FeedType
 
 
 @pytest.fixture
-async def source_id(db_session) -> str:
-    source = await insert_news_source(
+async def feed_id(db_session) -> str:
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     return source.id
 
 
 @pytest.fixture
-def make_entry(db_session, source_id):
+def make_entry(db_session, feed_id):
     async def _make_entry(external_id: str) -> str:
         item = NewsItem(
             title="A News Title",
@@ -44,7 +44,7 @@ def make_entry(db_session, source_id):
             pub_date=datetime(2024, 1, 1, 10, 0, 0, tzinfo=UTC),
             external_id=external_id,
         )
-        await insert_news_entries([item], source_id, db_session)
+        await insert_news_entries([item], feed_id, db_session)
         [entry_id] = await select_news_entry_ids_by_external_ids(
             [external_id], db_session
         )

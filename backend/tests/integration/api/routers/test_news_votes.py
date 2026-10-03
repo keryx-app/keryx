@@ -17,7 +17,7 @@ from httpx import ASGITransport, AsyncClient
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
-    insert_news_source,
+    insert_news_feed,
     select_news_entry_ids_by_external_ids,
 )
 from api.main import app
@@ -40,7 +40,7 @@ async def delete_vote(entry_id: str) -> httpx.Response:
 
 @pytest.fixture
 async def entry_id(db_session) -> str:
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     item = NewsItem(

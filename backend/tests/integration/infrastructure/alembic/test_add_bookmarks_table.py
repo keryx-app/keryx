@@ -18,7 +18,7 @@ from alembic.config import Config
 from sqlalchemy import delete, select, text
 from sqlalchemy.exc import IntegrityError
 
-from api.crud.news import NewsItem, insert_news_entries, insert_news_source
+from api.crud.news import NewsItem, insert_news_entries, insert_news_feed
 from infrastructure.models.news import FeedType, NewsEntryModel
 from infrastructure.models.user import Bookmark, User
 
@@ -40,7 +40,7 @@ async def _make_user(db_session, email: str) -> uuid.UUID:
 
 
 async def _make_news_entry_id(db_session, external_id: str) -> str:
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     await insert_news_entries(

@@ -16,7 +16,7 @@ from alembic.config import Config
 from fastapi_users.password import PasswordHelper
 from sqlalchemy import text
 
-from api.crud.news import insert_news_source
+from api.crud.news import insert_news_feed
 from infrastructure.models.news import FeedType
 from infrastructure.models.user import User
 
@@ -33,8 +33,12 @@ def _alembic_config() -> Config:
 
 
 async def _insert_raw_entry(
-    db_session, *, source_id, url, external_id, title, ingested_at
+    db_session, *, feed_id, url, external_id, title, ingested_at
 ) -> str:
+    """Inserts directly against the pre-migration schema -- called only
+    while downgraded past this ticket's news_sources->news_feeds rename
+    (which sits after this migration in the chain), so the column here is
+    still `news_source_id`, not the current `news_feed_id`."""
     entry_id = str(uuid.uuid4())
     await db_session.execute(
         text(
@@ -44,7 +48,7 @@ async def _insert_raw_entry(
                  news_source_id, classification_status)
             VALUES
                 (:id, :title, :url, :date, :ingested_at, :external_id,
-                 :source_id, 'pending')
+                 :feed_id, 'pending')
             """
         ),
         {
@@ -54,7 +58,7 @@ async def _insert_raw_entry(
             "date": datetime(2024, 1, 1, tzinfo=UTC),
             "ingested_at": ingested_at,
             "external_id": external_id,
-            "source_id": source_id,
+            "feed_id": feed_id,
         },
     )
     await db_session.commit()
@@ -75,7 +79,7 @@ async def test_migration_merges_existing_duplicate_group(db_session):
     upgrade-to-head, the test DB is left a revision behind and later
     tests break. Recover with `uv run alembic upgrade head`.
     """
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "BBC Sport", "https://feeds.bbci.co.uk/sport/rss.xml", FeedType.RSS, db_session
     )
     url = "https://www.bbc.co.uk/sport/football/articles/xyz"
@@ -102,7 +106,7 @@ async def test_migration_merges_existing_duplicate_group(db_session):
     try:
         first_id = await _insert_raw_entry(
             db_session,
-            source_id=source.id,
+            feed_id=source.id,
             url=url,
             external_id=f"{url}#0",
             title="First version",
@@ -110,7 +114,7 @@ async def test_migration_merges_existing_duplicate_group(db_session):
         )
         second_id = await _insert_raw_entry(
             db_session,
-            source_id=source.id,
+            feed_id=source.id,
             url=url,
             external_id=f"{url}#1",
             title="Second version",
@@ -118,7 +122,7 @@ async def test_migration_merges_existing_duplicate_group(db_session):
         )
         third_id = await _insert_raw_entry(
             db_session,
-            source_id=source.id,
+            feed_id=source.id,
             url=url,
             external_id=f"{url}#2",
             title="Third version",
@@ -229,7 +233,7 @@ async def test_migration_untagged_survivor_adopts_newest_tagged_loser(db_session
     most-recently-ingested loser that has one -- so a genuinely
     duplicated article does not vanish from tag-filtered feeds.
     """
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "BBC Sport", "https://feeds.bbci.co.uk/sport/rss.xml", FeedType.RSS, db_session
     )
     url = "https://www.bbc.co.uk/sport/football/articles/adopt"
@@ -239,7 +243,7 @@ async def test_migration_untagged_survivor_adopts_newest_tagged_loser(db_session
     try:
         survivor_id = await _insert_raw_entry(
             db_session,
-            source_id=source.id,
+            feed_id=source.id,
             url=url,
             external_id=f"{url}#0",
             title="Untagged survivor",
@@ -247,7 +251,7 @@ async def test_migration_untagged_survivor_adopts_newest_tagged_loser(db_session
         )
         old_loser_id = await _insert_raw_entry(
             db_session,
-            source_id=source.id,
+            feed_id=source.id,
             url=url,
             external_id=f"{url}#1",
             title="Older tagged loser",
@@ -255,7 +259,7 @@ async def test_migration_untagged_survivor_adopts_newest_tagged_loser(db_session
         )
         new_loser_id = await _insert_raw_entry(
             db_session,
-            source_id=source.id,
+            feed_id=source.id,
             url=url,
             external_id=f"{url}#2",
             title="Newer tagged loser",

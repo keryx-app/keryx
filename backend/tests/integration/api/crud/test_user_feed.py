@@ -14,7 +14,7 @@ tests use plain string ids rather than persisting real news entries.
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
-    insert_news_source,
+    insert_news_feed,
     select_news_entry_ids_by_external_ids,
 )
 from api.crud.news_groups import create_news_group
@@ -89,7 +89,7 @@ async def test_count_user_feed_cache_counts_every_row_regardless_of_page_size(
 async def test_select_user_feed_cache_page_filters_by_tag_id_for_standalone_entries(
     db_session, test_user
 ):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     sports = await insert_tag_category("Sports", db_session)
@@ -132,7 +132,7 @@ async def test_select_user_feed_cache_page_filters_by_tag_id_for_standalone_entr
 async def test_select_user_feed_cache_page_filters_by_tag_id_for_grouped_entries(
     db_session, test_user
 ):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     category = await insert_tag_category("Sports", db_session)
@@ -174,7 +174,7 @@ async def test_select_user_feed_cache_page_filters_by_tag_id_for_grouped_entries
 async def test_select_user_feed_cache_page_with_tag_id_matching_nothing_returns_empty(
     db_session, test_user
 ):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     category = await insert_tag_category("Sports", db_session)
@@ -205,7 +205,7 @@ async def test_select_user_feed_cache_page_with_tag_id_matching_nothing_returns_
 async def test_count_user_feed_cache_with_tag_id_counts_only_matching_items(
     db_session, test_user
 ):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     sports = await insert_tag_category("Sports", db_session)
