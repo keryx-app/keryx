@@ -9,17 +9,17 @@ import {
   TableRow,
 } from '@/components/ui/table'
 
-import { useNewsSourceStatsTable } from './useNewsSourceStatsTable'
+import { useNewsFeedStatsTable } from './useNewsFeedStatsTable'
 
-export const NewsSourceStatsTable = () => {
-  const { newsSources, isLoading, isError, sortBy, sortDir, toggleSort } =
-    useNewsSourceStatsTable()
+export const NewsFeedStatsTable = () => {
+  const { newsFeeds, isLoading, isError, sortBy, sortDir, toggleSort } =
+    useNewsFeedStatsTable()
 
-  if (isLoading) return <LoadingIndicator label="Loading news sources…" />
+  if (isLoading) return <LoadingIndicator label="Loading news feeds…" />
 
-  if (isError) return <p>Failed to load news sources.</p>
+  if (isError) return <p>Failed to load news feeds.</p>
 
-  if (newsSources.length === 0) return <p>No news sources configured.</p>
+  if (newsFeeds.length === 0) return <p>No news feeds configured.</p>
 
   return (
     <Table>
@@ -43,13 +43,13 @@ export const NewsSourceStatsTable = () => {
         </TableRow>
       </TableHeader>
       <TableBody>
-        {newsSources.map((source) => (
-          <TableRow key={source.id}>
-            <TableCell>{source.name}</TableCell>
-            <TableCell>{source.feed_url}</TableCell>
-            <TableCell>{source.feed_type}</TableCell>
-            <TableCell>{source.stats.total_ingested}</TableCell>
-            <TableCell>{source.stats.ingested_last_24h}</TableCell>
+        {newsFeeds.map((feed) => (
+          <TableRow key={feed.id}>
+            <TableCell>{feed.name}</TableCell>
+            <TableCell>{feed.feed_url}</TableCell>
+            <TableCell>{feed.feed_type}</TableCell>
+            <TableCell>{feed.stats.total_ingested}</TableCell>
+            <TableCell>{feed.stats.ingested_last_24h}</TableCell>
           </TableRow>
         ))}
       </TableBody>

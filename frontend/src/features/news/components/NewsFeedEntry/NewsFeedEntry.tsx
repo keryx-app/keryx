@@ -21,7 +21,7 @@ export const NewsFeedEntry = ({ entry }: NewsFeedEntryProps) => (
         {entry.title}
       </a>
       <p className="flex flex-wrap items-center text-sm text-muted-foreground">
-        <span>{entry.news_source.name}</span>
+        <span>{entry.news_feed.name}</span>
         {entry.tag && (
           <>
             <span aria-hidden="true"> | </span>

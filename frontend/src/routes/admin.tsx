@@ -20,11 +20,11 @@ function AdminLayout() {
             Tagging health
           </Link>
           <Link
-            to="/admin/sources"
+            to="/admin/feeds"
             className="border-b-2 border-transparent px-1 pb-2 text-sm font-medium text-muted-foreground hover:text-foreground"
             activeProps={{ className: 'border-primary text-foreground' }}
           >
-            News sources
+            News feeds
           </Link>
         </nav>
         <Outlet />

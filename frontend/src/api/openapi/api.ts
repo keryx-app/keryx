@@ -50,21 +50,21 @@ export interface AdminNewsEntryOut {
   url: string
   date: string
   external_id: string | null
-  news_source: ApiRoutersNewsSchemasNewsSourceOut
+  news_feed: ApiRoutersNewsSchemasNewsFeedOut
   tag: NewsEntryTagOut | null
   classification_status: ClassificationStatus
 }
 
-export interface AdminNewsSourceOut {
+export interface AdminNewsFeedOut {
   id: string
   name: string
   feed_url: string
   feed_type: FeedType
-  stats: NewsSourceStatsOut
+  stats: NewsFeedStatsOut
 }
 
-export interface AdminNewsSourcesOut {
-  news_sources: Array<AdminNewsSourceOut>
+export interface AdminNewsFeedsOut {
+  news_feeds: Array<AdminNewsFeedOut>
 }
 export interface ApiRoutersAdminSchemasTagOut {
   id: string
@@ -74,17 +74,17 @@ export interface ApiRoutersAdminSchemasTagOut {
 export interface ApiRoutersAdminSchemasTagsOut {
   tags: Array<ApiRoutersAdminSchemasTagOut>
 }
-export interface ApiRoutersNewsSchemasNewsSourceOut {
-  id: string
-  name: string
-}
-export interface ApiRoutersNewsSourcesSchemasNewsSourceOut {
+export interface ApiRoutersNewsFeedsSchemasNewsFeedOut {
   id: string
   name: string
   feed_url: string
   feed_type: FeedType
 }
 
+export interface ApiRoutersNewsSchemasNewsFeedOut {
+  id: string
+  name: string
+}
 export interface ApiRoutersTagsSchemasTagOut {
   id: string
   title: string
@@ -167,7 +167,7 @@ export interface NewsEntryFeedItemOut {
   url: string
   date: string
   external_id: string | null
-  news_source: ApiRoutersNewsSchemasNewsSourceOut
+  news_feed: ApiRoutersNewsSchemasNewsFeedOut
   tag: NewsEntryTagOut | null
   vote?: VoteType | null
   bookmarked?: boolean
@@ -187,7 +187,7 @@ export interface NewsEntryOut {
   url: string
   date: string
   external_id: string | null
-  news_source: ApiRoutersNewsSchemasNewsSourceOut
+  news_feed: ApiRoutersNewsSchemasNewsFeedOut
   tag: NewsEntryTagOut | null
   vote?: VoteType | null
   bookmarked?: boolean
@@ -201,6 +201,31 @@ export interface NewsEntryTagOut {
   id: string
   title: string
   category: NewsEntryTagCategoryOut
+}
+export interface NewsFeedIn {
+  name: string
+  feed_url: string
+  feed_type: FeedType
+}
+
+/**
+ * Which per-feed ingestion stat `list_news_feeds_with_stats` can sort by -- matches the attribute names on `NewsFeedStatsItem`, since `sort_by` is used directly as a `getattr` key below.
+ */
+
+export const NewsFeedSortField = {
+  TotalIngested: 'total_ingested',
+  IngestedLast24h: 'ingested_last_24h',
+} as const
+
+export type NewsFeedSortField =
+  (typeof NewsFeedSortField)[keyof typeof NewsFeedSortField]
+
+export interface NewsFeedStatsOut {
+  total_ingested: number
+  ingested_last_24h: number
+}
+export interface NewsFeedsOut {
+  news_feeds: Array<ApiRoutersNewsFeedsSchemasNewsFeedOut>
 }
 export interface NewsGroupOut {
   type?: NewsGroupOutTypeEnum
@@ -217,31 +242,6 @@ export const NewsGroupOutTypeEnum = {
 export type NewsGroupOutTypeEnum =
   (typeof NewsGroupOutTypeEnum)[keyof typeof NewsGroupOutTypeEnum]
 
-export interface NewsSourceIn {
-  name: string
-  feed_url: string
-  feed_type: FeedType
-}
-
-/**
- * Which per-source ingestion stat `list_news_sources_with_stats` can sort by -- matches the attribute names on `NewsSourceStatsItem`, since `sort_by` is used directly as a `getattr` key below.
- */
-
-export const NewsSourceSortField = {
-  TotalIngested: 'total_ingested',
-  IngestedLast24h: 'ingested_last_24h',
-} as const
-
-export type NewsSourceSortField =
-  (typeof NewsSourceSortField)[keyof typeof NewsSourceSortField]
-
-export interface NewsSourceStatsOut {
-  total_ingested: number
-  ingested_last_24h: number
-}
-export interface NewsSourcesOut {
-  news_sources: Array<ApiRoutersNewsSourcesSchemasNewsSourceOut>
-}
 export interface PaginatedNewsOut {
   items: Array<ItemsInner>
   pagination: PaginationOut
@@ -835,7 +835,7 @@ export const AdminApiAxiosParamCreator = function (
      *
      * @summary List News Entries Endpoint
      * @param {string | null} [tagId]
-     * @param {string | null} [sourceId] Filter by publisher
+     * @param {string | null} [feedId] Filter by publisher
      * @param {boolean} [uncategorized] Only entries with classification_status&#x3D;uncategorized
      * @param {number} [limit]
      * @param {number} [offset]
@@ -844,7 +844,7 @@ export const AdminApiAxiosParamCreator = function (
      */
     adminListNewsEntries: async (
       tagId?: string | null,
-      sourceId?: string | null,
+      feedId?: string | null,
       uncategorized?: boolean,
       limit?: number,
       offset?: number,
@@ -879,8 +879,8 @@ export const AdminApiAxiosParamCreator = function (
         localVarQueryParameter['tag_id'] = tagId
       }
 
-      if (sourceId !== undefined) {
-        localVarQueryParameter['source_id'] = sourceId
+      if (feedId !== undefined) {
+        localVarQueryParameter['feed_id'] = feedId
       }
 
       if (uncategorized !== undefined) {
@@ -913,18 +913,18 @@ export const AdminApiAxiosParamCreator = function (
     },
     /**
      *
-     * @summary Get News Sources
-     * @param {NewsSourceSortField | null} [sortBy] Sort news sources by an ingestion stat
+     * @summary Get News Feeds
+     * @param {NewsFeedSortField | null} [sortBy] Sort news feeds by an ingestion stat
      * @param {SortDirection} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    adminListNewsSources: async (
-      sortBy?: NewsSourceSortField | null,
+    adminListNewsFeeds: async (
+      sortBy?: NewsFeedSortField | null,
       sortDir?: SortDirection,
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
-      const localVarPath = `/admin/news-sources`
+      const localVarPath = `/admin/news-feeds`
       // use dummy base URL string because the URL constructor only accepts absolute URLs.
       const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
       let baseOptions
@@ -1217,18 +1217,18 @@ export const AdminApiAxiosParamCreator = function (
     },
     /**
      *
-     * @summary Create News Source
-     * @param {NewsSourceIn} newsSourceIn
+     * @summary Create News Feed
+     * @param {NewsFeedIn} newsFeedIn
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    createNewsSource: async (
-      newsSourceIn: NewsSourceIn,
+    createNewsFeed: async (
+      newsFeedIn: NewsFeedIn,
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
-      // verify required parameter 'newsSourceIn' is not null or undefined
-      assertParamExists('createNewsSource', 'newsSourceIn', newsSourceIn)
-      const localVarPath = `/admin/news-sources`
+      // verify required parameter 'newsFeedIn' is not null or undefined
+      assertParamExists('createNewsFeed', 'newsFeedIn', newsFeedIn)
+      const localVarPath = `/admin/news-feeds`
       // use dummy base URL string because the URL constructor only accepts absolute URLs.
       const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
       let baseOptions
@@ -1265,7 +1265,7 @@ export const AdminApiAxiosParamCreator = function (
         ...options.headers,
       }
       localVarRequestOptions.data = serializeDataIfNeeded(
-        newsSourceIn,
+        newsFeedIn,
         localVarRequestOptions,
         configuration,
       )
@@ -1570,7 +1570,7 @@ export const AdminApiFp = function (configuration?: Configuration) {
      *
      * @summary List News Entries Endpoint
      * @param {string | null} [tagId]
-     * @param {string | null} [sourceId] Filter by publisher
+     * @param {string | null} [feedId] Filter by publisher
      * @param {boolean} [uncategorized] Only entries with classification_status&#x3D;uncategorized
      * @param {number} [limit]
      * @param {number} [offset]
@@ -1579,7 +1579,7 @@ export const AdminApiFp = function (configuration?: Configuration) {
      */
     async adminListNewsEntries(
       tagId?: string | null,
-      sourceId?: string | null,
+      feedId?: string | null,
       uncategorized?: boolean,
       limit?: number,
       offset?: number,
@@ -1593,7 +1593,7 @@ export const AdminApiFp = function (configuration?: Configuration) {
       const localVarAxiosArgs =
         await localVarAxiosParamCreator.adminListNewsEntries(
           tagId,
-          sourceId,
+          feedId,
           uncategorized,
           limit,
           offset,
@@ -1614,31 +1614,31 @@ export const AdminApiFp = function (configuration?: Configuration) {
     },
     /**
      *
-     * @summary Get News Sources
-     * @param {NewsSourceSortField | null} [sortBy] Sort news sources by an ingestion stat
+     * @summary Get News Feeds
+     * @param {NewsFeedSortField | null} [sortBy] Sort news feeds by an ingestion stat
      * @param {SortDirection} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async adminListNewsSources(
-      sortBy?: NewsSourceSortField | null,
+    async adminListNewsFeeds(
+      sortBy?: NewsFeedSortField | null,
       sortDir?: SortDirection,
       options?: RawAxiosRequestConfig,
     ): Promise<
       (
         axios?: AxiosInstance,
         basePath?: string,
-      ) => AxiosPromise<AdminNewsSourcesOut>
+      ) => AxiosPromise<AdminNewsFeedsOut>
     > {
       const localVarAxiosArgs =
-        await localVarAxiosParamCreator.adminListNewsSources(
+        await localVarAxiosParamCreator.adminListNewsFeeds(
           sortBy,
           sortDir,
           options,
         )
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap['AdminApi.adminListNewsSources']?.[
+        operationServerMap['AdminApi.adminListNewsFeeds']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -1779,22 +1779,24 @@ export const AdminApiFp = function (configuration?: Configuration) {
     },
     /**
      *
-     * @summary Create News Source
-     * @param {NewsSourceIn} newsSourceIn
+     * @summary Create News Feed
+     * @param {NewsFeedIn} newsFeedIn
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async createNewsSource(
-      newsSourceIn: NewsSourceIn,
+    async createNewsFeed(
+      newsFeedIn: NewsFeedIn,
       options?: RawAxiosRequestConfig,
     ): Promise<
       (axios?: AxiosInstance, basePath?: string) => AxiosPromise<any>
     > {
-      const localVarAxiosArgs =
-        await localVarAxiosParamCreator.createNewsSource(newsSourceIn, options)
+      const localVarAxiosArgs = await localVarAxiosParamCreator.createNewsFeed(
+        newsFeedIn,
+        options,
+      )
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap['AdminApi.createNewsSource']?.[
+        operationServerMap['AdminApi.createNewsFeed']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -1959,7 +1961,7 @@ export const AdminApiFactory = function (
      *
      * @summary List News Entries Endpoint
      * @param {string | null} [tagId]
-     * @param {string | null} [sourceId] Filter by publisher
+     * @param {string | null} [feedId] Filter by publisher
      * @param {boolean} [uncategorized] Only entries with classification_status&#x3D;uncategorized
      * @param {number} [limit]
      * @param {number} [offset]
@@ -1968,7 +1970,7 @@ export const AdminApiFactory = function (
      */
     adminListNewsEntries(
       tagId?: string | null,
-      sourceId?: string | null,
+      feedId?: string | null,
       uncategorized?: boolean,
       limit?: number,
       offset?: number,
@@ -1977,7 +1979,7 @@ export const AdminApiFactory = function (
       return localVarFp
         .adminListNewsEntries(
           tagId,
-          sourceId,
+          feedId,
           uncategorized,
           limit,
           offset,
@@ -1987,19 +1989,19 @@ export const AdminApiFactory = function (
     },
     /**
      *
-     * @summary Get News Sources
-     * @param {NewsSourceSortField | null} [sortBy] Sort news sources by an ingestion stat
+     * @summary Get News Feeds
+     * @param {NewsFeedSortField | null} [sortBy] Sort news feeds by an ingestion stat
      * @param {SortDirection} [sortDir] Sort direction, ignored when sort_by is unset
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    adminListNewsSources(
-      sortBy?: NewsSourceSortField | null,
+    adminListNewsFeeds(
+      sortBy?: NewsFeedSortField | null,
       sortDir?: SortDirection,
       options?: RawAxiosRequestConfig,
-    ): AxiosPromise<AdminNewsSourcesOut> {
+    ): AxiosPromise<AdminNewsFeedsOut> {
       return localVarFp
-        .adminListNewsSources(sortBy, sortDir, options)
+        .adminListNewsFeeds(sortBy, sortDir, options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -2064,17 +2066,17 @@ export const AdminApiFactory = function (
     },
     /**
      *
-     * @summary Create News Source
-     * @param {NewsSourceIn} newsSourceIn
+     * @summary Create News Feed
+     * @param {NewsFeedIn} newsFeedIn
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    createNewsSource(
-      newsSourceIn: NewsSourceIn,
+    createNewsFeed(
+      newsFeedIn: NewsFeedIn,
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<any> {
       return localVarFp
-        .createNewsSource(newsSourceIn, options)
+        .createNewsFeed(newsFeedIn, options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -2208,7 +2210,7 @@ export class AdminApi extends BaseAPI {
    *
    * @summary List News Entries Endpoint
    * @param {string | null} [tagId]
-   * @param {string | null} [sourceId] Filter by publisher
+   * @param {string | null} [feedId] Filter by publisher
    * @param {boolean} [uncategorized] Only entries with classification_status&#x3D;uncategorized
    * @param {number} [limit]
    * @param {number} [offset]
@@ -2217,7 +2219,7 @@ export class AdminApi extends BaseAPI {
    */
   public adminListNewsEntries(
     tagId?: string | null,
-    sourceId?: string | null,
+    feedId?: string | null,
     uncategorized?: boolean,
     limit?: number,
     offset?: number,
@@ -2226,7 +2228,7 @@ export class AdminApi extends BaseAPI {
     return AdminApiFp(this.configuration)
       .adminListNewsEntries(
         tagId,
-        sourceId,
+        feedId,
         uncategorized,
         limit,
         offset,
@@ -2237,19 +2239,19 @@ export class AdminApi extends BaseAPI {
 
   /**
    *
-   * @summary Get News Sources
-   * @param {NewsSourceSortField | null} [sortBy] Sort news sources by an ingestion stat
+   * @summary Get News Feeds
+   * @param {NewsFeedSortField | null} [sortBy] Sort news feeds by an ingestion stat
    * @param {SortDirection} [sortDir] Sort direction, ignored when sort_by is unset
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public adminListNewsSources(
-    sortBy?: NewsSourceSortField | null,
+  public adminListNewsFeeds(
+    sortBy?: NewsFeedSortField | null,
     sortDir?: SortDirection,
     options?: RawAxiosRequestConfig,
   ) {
     return AdminApiFp(this.configuration)
-      .adminListNewsSources(sortBy, sortDir, options)
+      .adminListNewsFeeds(sortBy, sortDir, options)
       .then((request) => request(this.axios, this.basePath))
   }
 
@@ -2315,17 +2317,17 @@ export class AdminApi extends BaseAPI {
 
   /**
    *
-   * @summary Create News Source
-   * @param {NewsSourceIn} newsSourceIn
+   * @summary Create News Feed
+   * @param {NewsFeedIn} newsFeedIn
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public createNewsSource(
-    newsSourceIn: NewsSourceIn,
+  public createNewsFeed(
+    newsFeedIn: NewsFeedIn,
     options?: RawAxiosRequestConfig,
   ) {
     return AdminApiFp(this.configuration)
-      .createNewsSource(newsSourceIn, options)
+      .createNewsFeed(newsFeedIn, options)
       .then((request) => request(this.axios, this.basePath))
   }
 
@@ -4493,22 +4495,22 @@ export class NewsApi extends BaseAPI {
 }
 
 /**
- * NewsSourcesApi - axios parameter creator
+ * NewsFeedsApi - axios parameter creator
  */
-export const NewsSourcesApiAxiosParamCreator = function (
+export const NewsFeedsApiAxiosParamCreator = function (
   configuration?: Configuration,
 ) {
   return {
     /**
      *
-     * @summary Get News Sources
+     * @summary Get News Feeds
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    listNewsSources: async (
+    listNewsFeeds: async (
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
-      const localVarPath = `/news-sources`
+      const localVarPath = `/news-feeds`
       // use dummy base URL string because the URL constructor only accepts absolute URLs.
       const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
       let baseOptions
@@ -4544,28 +4546,27 @@ export const NewsSourcesApiAxiosParamCreator = function (
 }
 
 /**
- * NewsSourcesApi - functional programming interface
+ * NewsFeedsApi - functional programming interface
  */
-export const NewsSourcesApiFp = function (configuration?: Configuration) {
-  const localVarAxiosParamCreator =
-    NewsSourcesApiAxiosParamCreator(configuration)
+export const NewsFeedsApiFp = function (configuration?: Configuration) {
+  const localVarAxiosParamCreator = NewsFeedsApiAxiosParamCreator(configuration)
   return {
     /**
      *
-     * @summary Get News Sources
+     * @summary Get News Feeds
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async listNewsSources(
+    async listNewsFeeds(
       options?: RawAxiosRequestConfig,
     ): Promise<
-      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<NewsSourcesOut>
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<NewsFeedsOut>
     > {
       const localVarAxiosArgs =
-        await localVarAxiosParamCreator.listNewsSources(options)
+        await localVarAxiosParamCreator.listNewsFeeds(options)
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
-        operationServerMap['NewsSourcesApi.listNewsSources']?.[
+        operationServerMap['NewsFeedsApi.listNewsFeeds']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -4580,44 +4581,42 @@ export const NewsSourcesApiFp = function (configuration?: Configuration) {
 }
 
 /**
- * NewsSourcesApi - factory interface
+ * NewsFeedsApi - factory interface
  */
-export const NewsSourcesApiFactory = function (
+export const NewsFeedsApiFactory = function (
   configuration?: Configuration,
   basePath?: string,
   axios?: AxiosInstance,
 ) {
-  const localVarFp = NewsSourcesApiFp(configuration)
+  const localVarFp = NewsFeedsApiFp(configuration)
   return {
     /**
      *
-     * @summary Get News Sources
+     * @summary Get News Feeds
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    listNewsSources(
-      options?: RawAxiosRequestConfig,
-    ): AxiosPromise<NewsSourcesOut> {
+    listNewsFeeds(options?: RawAxiosRequestConfig): AxiosPromise<NewsFeedsOut> {
       return localVarFp
-        .listNewsSources(options)
+        .listNewsFeeds(options)
         .then((request) => request(axios, basePath))
     },
   }
 }
 
 /**
- * NewsSourcesApi - object-oriented interface
+ * NewsFeedsApi - object-oriented interface
  */
-export class NewsSourcesApi extends BaseAPI {
+export class NewsFeedsApi extends BaseAPI {
   /**
    *
-   * @summary Get News Sources
+   * @summary Get News Feeds
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public listNewsSources(options?: RawAxiosRequestConfig) {
-    return NewsSourcesApiFp(this.configuration)
-      .listNewsSources(options)
+  public listNewsFeeds(options?: RawAxiosRequestConfig) {
+    return NewsFeedsApiFp(this.configuration)
+      .listNewsFeeds(options)
       .then((request) => request(this.axios, this.basePath))
   }
 }
