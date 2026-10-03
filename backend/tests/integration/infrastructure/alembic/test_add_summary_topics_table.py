@@ -6,7 +6,7 @@ infrastructure/models/summary.py).
 Runs against the real test Postgres database (see
 tests/integration/conftest.py). `summaries` is not cleared by the shared
 `db_session` fixture, so every test here deletes its own rows; `tags` /
-`news_entries` / `news_sources` / `tag_categories` *are* cleared by that
+`news_entries` / `news_feeds` / `tag_categories` *are* cleared by that
 fixture, so each test creates the tag/entry data it needs.
 """
 
@@ -19,7 +19,7 @@ from alembic.config import Config
 from sqlalchemy import delete, select, text
 from sqlalchemy.orm import selectinload
 
-from api.crud.news import NewsItem, insert_news_entries, insert_news_source
+from api.crud.news import NewsItem, insert_news_entries, insert_news_feed
 from api.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import FeedType, NewsEntryModel
 from infrastructure.models.summary import Summary, SummaryTopic, summary_topic_entries
@@ -68,7 +68,7 @@ async def tag_id(db_session) -> str:
 
 @pytest.fixture
 async def entry_id(db_session) -> str:
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     await insert_news_entries(

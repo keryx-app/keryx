@@ -1,17 +1,17 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useNewsSourceStatsTable } from './useNewsSourceStatsTable'
-import { NewsSourceStatsTable } from '.'
+import { useNewsFeedStatsTable } from './useNewsFeedStatsTable'
+import { NewsFeedStatsTable } from '.'
 
-vi.mock('./useNewsSourceStatsTable', () => ({
-  useNewsSourceStatsTable: vi.fn(),
+vi.mock('./useNewsFeedStatsTable', () => ({
+  useNewsFeedStatsTable: vi.fn(),
 }))
 
-const useNewsSourceStatsTableMock = vi.mocked(useNewsSourceStatsTable)
+const useNewsFeedStatsTableMock = vi.mocked(useNewsFeedStatsTable)
 
 const baseState = {
-  newsSources: [],
+  newsFeeds: [],
   isLoading: false,
   isError: false,
   sortBy: null,
@@ -19,46 +19,46 @@ const baseState = {
   toggleSort: vi.fn(),
 }
 
-describe('NewsSourceStatsTable', () => {
+describe('NewsFeedStatsTable', () => {
   beforeEach(() => {
-    useNewsSourceStatsTableMock.mockReset()
+    useNewsFeedStatsTableMock.mockReset()
     baseState.toggleSort.mockReset()
   })
 
-  it('renders a loading message while news sources are being fetched', () => {
-    useNewsSourceStatsTableMock.mockReturnValue({
+  it('renders a loading message while news feeds are being fetched', () => {
+    useNewsFeedStatsTableMock.mockReturnValue({
       ...baseState,
       isLoading: true,
     })
 
-    render(<NewsSourceStatsTable />)
+    render(<NewsFeedStatsTable />)
 
-    expect(screen.getByText('Loading news sources…')).toBeInTheDocument()
+    expect(screen.getByText('Loading news feeds…')).toBeInTheDocument()
   })
 
   it('renders an error message when the request fails', () => {
-    useNewsSourceStatsTableMock.mockReturnValue({
+    useNewsFeedStatsTableMock.mockReturnValue({
       ...baseState,
       isError: true,
     })
 
-    render(<NewsSourceStatsTable />)
+    render(<NewsFeedStatsTable />)
 
-    expect(screen.getByText('Failed to load news sources.')).toBeInTheDocument()
+    expect(screen.getByText('Failed to load news feeds.')).toBeInTheDocument()
   })
 
-  it('renders an empty state when there are no news sources', () => {
-    useNewsSourceStatsTableMock.mockReturnValue({ ...baseState })
+  it('renders an empty state when there are no news feeds', () => {
+    useNewsFeedStatsTableMock.mockReturnValue({ ...baseState })
 
-    render(<NewsSourceStatsTable />)
+    render(<NewsFeedStatsTable />)
 
-    expect(screen.getByText('No news sources configured.')).toBeInTheDocument()
+    expect(screen.getByText('No news feeds configured.')).toBeInTheDocument()
   })
 
-  it('renders each news source as a table row with its stats', () => {
-    useNewsSourceStatsTableMock.mockReturnValue({
+  it('renders each news feed as a table row with its stats', () => {
+    useNewsFeedStatsTableMock.mockReturnValue({
       ...baseState,
-      newsSources: [
+      newsFeeds: [
         {
           id: 's1',
           name: 'Reuters',
@@ -69,7 +69,7 @@ describe('NewsSourceStatsTable', () => {
       ],
     })
 
-    render(<NewsSourceStatsTable />)
+    render(<NewsFeedStatsTable />)
 
     expect(screen.getByText('Reuters')).toBeInTheDocument()
     expect(screen.getByText('https://reuters.example/feed')).toBeInTheDocument()
@@ -78,10 +78,10 @@ describe('NewsSourceStatsTable', () => {
     expect(screen.getByText('8')).toBeInTheDocument()
   })
 
-  it('renders multiple news sources as separate rows', () => {
-    useNewsSourceStatsTableMock.mockReturnValue({
+  it('renders multiple news feeds as separate rows', () => {
+    useNewsFeedStatsTableMock.mockReturnValue({
       ...baseState,
-      newsSources: [
+      newsFeeds: [
         {
           id: 's1',
           name: 'Reuters',
@@ -99,15 +99,15 @@ describe('NewsSourceStatsTable', () => {
       ],
     })
 
-    render(<NewsSourceStatsTable />)
+    render(<NewsFeedStatsTable />)
 
     expect(screen.getAllByRole('row')).toHaveLength(3)
   })
 
   it('marks the Total ingested header as unsorted by default', () => {
-    useNewsSourceStatsTableMock.mockReturnValue({
+    useNewsFeedStatsTableMock.mockReturnValue({
       ...baseState,
-      newsSources: [
+      newsFeeds: [
         {
           id: 's1',
           name: 'Reuters',
@@ -118,7 +118,7 @@ describe('NewsSourceStatsTable', () => {
       ],
     })
 
-    render(<NewsSourceStatsTable />)
+    render(<NewsFeedStatsTable />)
 
     expect(
       screen.getByRole('columnheader', { name: 'Total ingested' }),
@@ -126,11 +126,11 @@ describe('NewsSourceStatsTable', () => {
   })
 
   it('marks the active sort column with its direction', () => {
-    useNewsSourceStatsTableMock.mockReturnValue({
+    useNewsFeedStatsTableMock.mockReturnValue({
       ...baseState,
       sortBy: 'ingested_last_24h',
       sortDir: 'desc',
-      newsSources: [
+      newsFeeds: [
         {
           id: 's1',
           name: 'Reuters',
@@ -141,7 +141,7 @@ describe('NewsSourceStatsTable', () => {
       ],
     })
 
-    render(<NewsSourceStatsTable />)
+    render(<NewsFeedStatsTable />)
 
     expect(
       screen.getByRole('columnheader', { name: 'Ingested last 24h' }),
@@ -149,9 +149,9 @@ describe('NewsSourceStatsTable', () => {
   })
 
   it('calls toggleSort with the clicked field', () => {
-    useNewsSourceStatsTableMock.mockReturnValue({
+    useNewsFeedStatsTableMock.mockReturnValue({
       ...baseState,
-      newsSources: [
+      newsFeeds: [
         {
           id: 's1',
           name: 'Reuters',
@@ -162,7 +162,7 @@ describe('NewsSourceStatsTable', () => {
       ],
     })
 
-    render(<NewsSourceStatsTable />)
+    render(<NewsFeedStatsTable />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Total ingested' }))
 

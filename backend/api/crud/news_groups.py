@@ -247,7 +247,7 @@ async def select_news_groups_by_ids(
             news_group_entries.c.news_entry_id == NewsEntryModel.id,
         )
         .options(
-            selectinload(NewsEntryModel.news_source),
+            selectinload(NewsEntryModel.news_feed),
             selectinload(NewsEntryModel.tags).selectinload(Tag.category),
         )
         .where(news_group_entries.c.news_group_id.in_(groups_by_id.keys()))

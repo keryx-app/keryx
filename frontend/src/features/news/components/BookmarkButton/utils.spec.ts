@@ -15,7 +15,7 @@ const entry = (id: string, bookmarked = false) => ({
   url: `https://example.com/${id}`,
   date: '2026-08-01T00:00:00Z',
   external_id: null,
-  news_source: { id: 's1', name: 'Reuters' },
+  news_feed: { id: 's1', name: 'Reuters' },
   tag: null,
   bookmarked,
 })

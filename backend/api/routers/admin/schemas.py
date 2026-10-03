@@ -2,7 +2,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel
 
-from api.routers.news.schemas import NewsEntryTagOut, NewsSourceOut, PaginationOut
+from api.routers.news.schemas import NewsEntryTagOut, NewsFeedOut, PaginationOut
 from infrastructure.models.news import ClassificationStatus, FeedType
 
 
@@ -65,7 +65,7 @@ class AdminNewsEntryOut(BaseModel):
     url: str
     date: datetime
     external_id: str | None
-    news_source: NewsSourceOut
+    news_feed: NewsFeedOut
     tag: NewsEntryTagOut | None
     classification_status: ClassificationStatus
 
@@ -78,7 +78,7 @@ class AdminNewsEntriesOut(BaseModel):
     pagination: PaginationOut
 
 
-class NewsSourceStatsOut(BaseModel):
+class NewsFeedStatsOut(BaseModel):
     total_ingested: int
     ingested_last_24h: int
 
@@ -86,16 +86,16 @@ class NewsSourceStatsOut(BaseModel):
         from_attributes = True
 
 
-class AdminNewsSourceOut(BaseModel):
+class AdminNewsFeedOut(BaseModel):
     id: str
     name: str
     feed_url: str
     feed_type: FeedType
-    stats: NewsSourceStatsOut
+    stats: NewsFeedStatsOut
 
     class Config:
         from_attributes = True
 
 
-class AdminNewsSourcesOut(BaseModel):
-    news_sources: list[AdminNewsSourceOut]
+class AdminNewsFeedsOut(BaseModel):
+    news_feeds: list[AdminNewsFeedOut]

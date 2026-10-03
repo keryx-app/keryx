@@ -8,7 +8,7 @@ API, which unit tests must never do.
 import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from api.crud.news import NewsEntryItem, NewsSourceItem
+from api.crud.news import NewsEntryItem, NewsFeedItem
 from api.crud.tags import TagCategoryItem, TagItem
 from api.services.tagging import (
     _CONTENT_TRUNCATION_CHARS,
@@ -30,7 +30,7 @@ def make_entry(id_: str, title: str, content: str | None = None) -> NewsEntryIte
         url="https://example.com/article",
         date="2026-01-01T00:00:00Z",
         external_id=f"ext-{id_}",
-        news_source=NewsSourceItem(
+        news_feed=NewsFeedItem(
             id="source-1",
             name="Reuters",
             feed_url="https://example.com/reuters.xml",

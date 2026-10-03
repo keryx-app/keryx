@@ -18,12 +18,12 @@ from api.crud.news import (
     count_news_entries_by_classification_status,
     count_news_entries_filtered,
     insert_news_entries,
-    insert_news_source,
+    insert_news_feed,
     select_all_news_feed_item_ids,
     select_news_entries_by_ids,
     select_news_entries_filtered,
     select_news_entry_ids_by_external_ids,
-    select_news_source_stats,
+    select_news_feed_stats,
     set_news_entries_classification_status,
     set_news_entry_content,
 )
@@ -51,20 +51,20 @@ async def fetch_all(db_session) -> list[NewsEntryModel]:
 
 
 @pytest.fixture
-async def source_id(db_session) -> str:
-    """A persisted `NewsSource` id, since `news_entries.news_source_id` is not null."""
-    source = await insert_news_source(
+async def feed_id(db_session) -> str:
+    """A persisted `NewsFeed` id, since `news_entries.news_feed_id` is not null."""
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     return source.id
 
 
 async def test_insert_news_entries_persists_new_items_and_returns_them(
-    db_session, source_id
+    db_session, feed_id
 ):
     items = [make_news_item("ext-1"), make_news_item("ext-2")]
 
-    created = await insert_news_entries(items, source_id, db_session)
+    created = await insert_news_entries(items, feed_id, db_session)
 
     assert created == items
 
@@ -76,7 +76,7 @@ async def test_insert_news_entries_persists_new_items_and_returns_them(
 
 
 async def test_insert_news_entries_republish_updates_existing_row_in_place(
-    db_session, source_id
+    db_session, feed_id
 ):
     """A re-publish arrives with the same <link> (so the same url) but a
     bumped guid. It must update title/date on the existing row, keep the
@@ -88,7 +88,7 @@ async def test_insert_news_entries_republish_updates_existing_row_in_place(
         pub_date=datetime(2024, 1, 1, 10, 0, tzinfo=UTC),
         external_id="https://bbc.co.uk/sport/articles/abc#0",
     )
-    await insert_news_entries([original], source_id, db_session)
+    await insert_news_entries([original], feed_id, db_session)
     [original_row] = await fetch_all(db_session)
 
     republish = NewsItem(
@@ -97,7 +97,7 @@ async def test_insert_news_entries_republish_updates_existing_row_in_place(
         pub_date=datetime(2024, 1, 1, 15, 30, tzinfo=UTC),
         external_id="https://bbc.co.uk/sport/articles/abc#1",
     )
-    created = await insert_news_entries([republish], source_id, db_session)
+    created = await insert_news_entries([republish], feed_id, db_session)
 
     assert created == []
 
@@ -112,10 +112,10 @@ async def test_insert_news_entries_republish_updates_existing_row_in_place(
 
 
 async def test_insert_news_entries_with_mixed_new_and_republished_returns_only_new(
-    db_session, source_id
+    db_session, feed_id
 ):
     existing = make_news_item("ext-existing")
-    await insert_news_entries([existing], source_id, db_session)
+    await insert_news_entries([existing], feed_id, db_session)
 
     new_item = make_news_item("ext-new")
     mixed_batch = [
@@ -123,7 +123,7 @@ async def test_insert_news_entries_with_mixed_new_and_republished_returns_only_n
         new_item,
     ]
 
-    created = await insert_news_entries(mixed_batch, source_id, db_session)
+    created = await insert_news_entries(mixed_batch, feed_id, db_session)
 
     assert created == [new_item]
 
@@ -134,7 +134,7 @@ async def test_insert_news_entries_with_mixed_new_and_republished_returns_only_n
     }
 
 
-async def test_insert_news_entries_dedupes_within_a_single_batch(db_session, source_id):
+async def test_insert_news_entries_dedupes_within_a_single_batch(db_session, feed_id):
     """Two items in one fetch with the same link must produce one row, not
     raise 'ON CONFLICT DO UPDATE command cannot affect row a second time'.
     First occurrence wins.
@@ -152,7 +152,7 @@ async def test_insert_news_entries_dedupes_within_a_single_batch(db_session, sou
         external_id="x-b",
     )
 
-    created = await insert_news_entries([first, second], source_id, db_session)
+    created = await insert_news_entries([first, second], feed_id, db_session)
 
     assert created == [first]
 
@@ -162,9 +162,9 @@ async def test_insert_news_entries_dedupes_within_a_single_batch(db_session, sou
 
 
 async def test_insert_news_entries_with_empty_list_returns_empty_list(
-    db_session, source_id
+    db_session, feed_id
 ):
-    created = await insert_news_entries([], source_id, db_session)
+    created = await insert_news_entries([], feed_id, db_session)
 
     assert created == []
 
@@ -173,14 +173,14 @@ async def test_insert_news_entries_with_empty_list_returns_empty_list(
 
 
 async def test_select_news_entries_by_ids_returns_only_matching_entries(
-    db_session, source_id
+    db_session, feed_id
 ):
     await insert_news_entries(
         [
             make_news_item("ext-1", title="First"),
             make_news_item("ext-2", title="Second"),
         ],
-        source_id,
+        feed_id,
         db_session,
     )
     rows = await fetch_all(db_session)
@@ -193,9 +193,9 @@ async def test_select_news_entries_by_ids_returns_only_matching_entries(
 
 
 async def test_select_news_entries_by_ids_includes_tag_and_category_when_tagged(
-    db_session, source_id
+    db_session, feed_id
 ):
-    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+    await insert_news_entries([make_news_item("ext-1")], feed_id, db_session)
     [entry] = await fetch_all(db_session)
     category = await insert_tag_category("Sports", db_session)
     tag = await insert_tag("Football", category.id, db_session)
@@ -209,9 +209,9 @@ async def test_select_news_entries_by_ids_includes_tag_and_category_when_tagged(
 
 
 async def test_select_news_entries_by_ids_returns_none_tag_when_untagged(
-    db_session, source_id
+    db_session, feed_id
 ):
-    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+    await insert_news_entries([make_news_item("ext-1")], feed_id, db_session)
     [entry] = await fetch_all(db_session)
 
     [item] = await select_news_entries_by_ids([entry.id], db_session)
@@ -220,9 +220,9 @@ async def test_select_news_entries_by_ids_returns_none_tag_when_untagged(
 
 
 async def test_select_news_entries_by_ids_with_empty_list_returns_empty_list(
-    db_session, source_id
+    db_session, feed_id
 ):
-    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+    await insert_news_entries([make_news_item("ext-1")], feed_id, db_session)
 
     result = await select_news_entries_by_ids([], db_session)
 
@@ -230,10 +230,10 @@ async def test_select_news_entries_by_ids_with_empty_list_returns_empty_list(
 
 
 async def test_select_news_entry_ids_by_external_ids_returns_matching_ids(
-    db_session, source_id
+    db_session, feed_id
 ):
     await insert_news_entries(
-        [make_news_item("ext-1"), make_news_item("ext-2")], source_id, db_session
+        [make_news_item("ext-1"), make_news_item("ext-2")], feed_id, db_session
     )
     rows = await fetch_all(db_session)
     expected_id = next(row.id for row in rows if row.external_id == "ext-1")
@@ -244,9 +244,9 @@ async def test_select_news_entry_ids_by_external_ids_returns_matching_ids(
 
 
 async def test_select_news_entry_ids_by_external_ids_with_empty_list_returns_empty_list(
-    db_session, source_id
+    db_session, feed_id
 ):
-    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+    await insert_news_entries([make_news_item("ext-1")], feed_id, db_session)
 
     result = await select_news_entry_ids_by_external_ids([], db_session)
 
@@ -254,11 +254,11 @@ async def test_select_news_entry_ids_by_external_ids_with_empty_list_returns_emp
 
 
 async def test_set_news_entries_classification_status_updates_all_given_ids(
-    db_session, source_id
+    db_session, feed_id
 ):
     await insert_news_entries(
         [make_news_item("ext-1"), make_news_item("ext-2"), make_news_item("ext-3")],
-        source_id,
+        feed_id,
         db_session,
     )
     rows = await fetch_all(db_session)
@@ -280,9 +280,9 @@ async def test_set_news_entries_classification_status_updates_all_given_ids(
 
 
 async def test_set_news_entries_classification_status_with_empty_list_is_a_noop(
-    db_session, source_id
+    db_session, feed_id
 ):
-    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+    await insert_news_entries([make_news_item("ext-1")], feed_id, db_session)
 
     await set_news_entries_classification_status(
         [], ClassificationStatus.FAILED, "claude-haiku-4-5", db_session
@@ -294,7 +294,7 @@ async def test_set_news_entries_classification_status_with_empty_list_is_a_noop(
 
 
 async def test_count_news_entries_by_classification_status_filters_by_status_and_date(
-    db_session, source_id
+    db_session, feed_id
 ):
     await insert_news_entries(
         [
@@ -306,7 +306,7 @@ async def test_count_news_entries_by_classification_status_filters_by_status_and
                 pub_date=datetime(2024, 2, 15, 10, 0, 0, tzinfo=UTC),
             ),
         ],
-        source_id,
+        feed_id,
         db_session,
     )
     rows = await fetch_all(db_session)
@@ -332,9 +332,9 @@ async def test_count_news_entries_by_classification_status_filters_by_status_and
 
 
 async def test_count_news_entries_by_classification_status_excludes_other_statuses(
-    db_session, source_id
+    db_session, feed_id
 ):
-    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+    await insert_news_entries([make_news_item("ext-1")], feed_id, db_session)
 
     count = await count_news_entries_by_classification_status(
         ClassificationStatus.UNCATEGORIZED,
@@ -347,10 +347,10 @@ async def test_count_news_entries_by_classification_status_excludes_other_status
 
 
 async def test_classification_status_defaults_to_pending_on_new_entry(
-    db_session, source_id
+    db_session, feed_id
 ):
     [created] = await insert_news_entries(
-        [make_news_item("ext-1")], source_id, db_session
+        [make_news_item("ext-1")], feed_id, db_session
     )
 
     [item] = await select_news_entries_by_ids(
@@ -360,13 +360,13 @@ async def test_classification_status_defaults_to_pending_on_new_entry(
     assert item.classification_status == ClassificationStatus.PENDING
 
 
-async def test_select_news_entries_filtered_by_tag_id(db_session, source_id):
+async def test_select_news_entries_filtered_by_tag_id(db_session, feed_id):
     category = await insert_tag_category("Sports", db_session)
     football = await insert_tag("Football", category.id, db_session)
     ai = await insert_tag("AI", category.id, db_session)
     await insert_news_entries(
         [make_news_item("ext-football"), make_news_item("ext-ai")],
-        source_id,
+        feed_id,
         db_session,
     )
     entry_ids = await select_news_entry_ids_by_external_ids(
@@ -385,26 +385,24 @@ async def test_select_news_entries_filtered_by_tag_id(db_session, source_id):
     assert [item.id for item in items] == [football_id]
 
 
-async def test_select_news_entries_filtered_by_source_id(db_session, source_id):
-    other_source = await insert_news_source(
+async def test_select_news_entries_filtered_by_feed_id(db_session, feed_id):
+    other_source = await insert_news_feed(
         "AP", "https://example.com/ap.xml", FeedType.RSS, db_session
     )
-    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+    await insert_news_entries([make_news_item("ext-1")], feed_id, db_session)
     await insert_news_entries([make_news_item("ext-2")], other_source.id, db_session)
 
-    total = await count_news_entries_filtered(None, source_id, False, db_session)
-    items = await select_news_entries_filtered(
-        None, source_id, False, 20, 0, db_session
-    )
+    total = await count_news_entries_filtered(None, feed_id, False, db_session)
+    items = await select_news_entries_filtered(None, feed_id, False, 20, 0, db_session)
 
     assert total == 1
-    assert items[0].news_source.id == source_id
+    assert items[0].news_feed.id == feed_id
 
 
-async def test_select_news_entries_filtered_uncategorized_only(db_session, source_id):
+async def test_select_news_entries_filtered_uncategorized_only(db_session, feed_id):
     await insert_news_entries(
         [make_news_item("ext-pending"), make_news_item("ext-uncategorized")],
-        source_id,
+        feed_id,
         db_session,
     )
     entry_ids = await select_news_entry_ids_by_external_ids(
@@ -422,10 +420,10 @@ async def test_select_news_entries_filtered_uncategorized_only(db_session, sourc
     assert items[0].id == uncategorized_id
 
 
-async def test_ingested_at_defaults_to_now_on_insert(db_session, source_id):
+async def test_ingested_at_defaults_to_now_on_insert(db_session, feed_id):
     before = datetime.now(UTC)
 
-    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+    await insert_news_entries([make_news_item("ext-1")], feed_id, db_session)
 
     rows = await fetch_all(db_session)
     after = datetime.now(UTC)
@@ -433,11 +431,11 @@ async def test_ingested_at_defaults_to_now_on_insert(db_session, source_id):
     assert before <= row.ingested_at <= after
 
 
-async def test_select_news_source_stats_counts_total_and_last_24h(db_session):
-    reuters = await insert_news_source(
+async def test_select_news_feed_stats_counts_total_and_last_24h(db_session):
+    reuters = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
-    empty_source = await insert_news_source(
+    empty_source = await insert_news_feed(
         "AP", "https://example.com/ap.xml", FeedType.RSS, db_session
     )
     await insert_news_entries(
@@ -453,7 +451,7 @@ async def test_select_news_source_stats_counts_total_and_last_24h(db_session):
     )
     await db_session.commit()
 
-    stats = await select_news_source_stats(
+    stats = await select_news_feed_stats(
         datetime.now(UTC) - timedelta(hours=24), db_session
     )
 
@@ -463,10 +461,8 @@ async def test_select_news_source_stats_counts_total_and_last_24h(db_session):
     assert stats[empty_source.id].ingested_last_24h == 0
 
 
-async def test_select_news_entries_by_ids_defaults_content_to_none(
-    db_session, source_id
-):
-    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+async def test_select_news_entries_by_ids_defaults_content_to_none(db_session, feed_id):
+    await insert_news_entries([make_news_item("ext-1")], feed_id, db_session)
     [entry] = await fetch_all(db_session)
 
     [item] = await select_news_entries_by_ids([entry.id], db_session)
@@ -474,8 +470,8 @@ async def test_select_news_entries_by_ids_defaults_content_to_none(
     assert item.content is None
 
 
-async def test_set_news_entry_content_persists_and_overwrites(db_session, source_id):
-    await insert_news_entries([make_news_item("ext-1")], source_id, db_session)
+async def test_set_news_entry_content_persists_and_overwrites(db_session, feed_id):
+    await insert_news_entries([make_news_item("ext-1")], feed_id, db_session)
     [entry] = await fetch_all(db_session)
 
     await set_news_entry_content(entry.id, "Clean article text.", db_session)
@@ -488,12 +484,12 @@ async def test_set_news_entry_content_persists_and_overwrites(db_session, source
 
 
 async def test_select_all_news_feed_item_ids_returns_every_matching_item(
-    db_session, source_id
+    db_session, feed_id
 ):
     category = await insert_tag_category("Politics", db_session)
     tag = await insert_tag("Europe Politics", category.id, db_session)
     for i in range(3):
-        await insert_news_entries([make_news_item(f"ext-{i}")], source_id, db_session)
+        await insert_news_entries([make_news_item(f"ext-{i}")], feed_id, db_session)
     entry_ids = await select_news_entry_ids_by_external_ids(
         ["ext-0", "ext-1", "ext-2"], db_session
     )
@@ -508,12 +504,12 @@ async def test_select_all_news_feed_item_ids_returns_every_matching_item(
 
 
 async def test_select_all_news_feed_item_ids_collapses_a_group_into_one_key(
-    db_session, source_id
+    db_session, feed_id
 ):
     category = await insert_tag_category("Politics", db_session)
     tag = await insert_tag("Europe Politics", category.id, db_session)
     items = [make_news_item("ext-a"), make_news_item("ext-b")]
-    await insert_news_entries(items, source_id, db_session)
+    await insert_news_entries(items, feed_id, db_session)
     entry_ids = await select_news_entry_ids_by_external_ids(
         ["ext-a", "ext-b"], db_session
     )

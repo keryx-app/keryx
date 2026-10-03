@@ -7,7 +7,7 @@ those dependencies mocked, matching tests/unit/api/services/test_tagging.py.
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
-from api.crud.news import NewsEntryItem, NewsSourceItem
+from api.crud.news import NewsEntryItem, NewsFeedItem
 from api.crud.summaries import SummaryCandidateItem
 from api.crud.tags import TagItem
 from api.services.summaries import (
@@ -169,7 +169,7 @@ def make_news_entry(id_: str, title: str) -> NewsEntryItem:
         url=f"https://example.com/{id_}",
         date=_NOW,
         external_id=f"ext-{id_}",
-        news_source=NewsSourceItem(
+        news_feed=NewsFeedItem(
             id="source-1",
             name="Reuters",
             feed_url="https://example.com/reuters.xml",

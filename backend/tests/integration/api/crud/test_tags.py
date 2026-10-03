@@ -14,7 +14,7 @@ from sqlalchemy import select
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
-    insert_news_source,
+    insert_news_feed,
     select_news_entry_ids_by_external_ids,
 )
 from api.crud.tags import (
@@ -41,7 +41,7 @@ from api.crud.tags import (
 from infrastructure.models.news import (
     FeedType,
     NewsEntryModel,
-    NewsSource,
+    NewsFeed,
     Tag,
     TagCategory,
     news_entry_tags,
@@ -229,14 +229,14 @@ async def test_delete_tag_removes_its_news_entry_associations_only(db_session):
     no ON DELETE clause, so a bare `DELETE FROM tags` would otherwise fail
     with a foreign key violation whenever the tag is still applied to a news
     entry) -- and must not touch the news entry itself."""
-    news_source = NewsSource(
+    news_feed = NewsFeed(
         name="Reuters",
         feed_url="https://example.com/reuters.xml",
         feed_type=FeedType.RSS,
     )
-    db_session.add(news_source)
+    db_session.add(news_feed)
     await db_session.commit()
-    await db_session.refresh(news_source)
+    await db_session.refresh(news_feed)
 
     await insert_news_entries(
         [
@@ -247,7 +247,7 @@ async def test_delete_tag_removes_its_news_entry_associations_only(db_session):
                 external_id="ext-1",
             )
         ],
-        news_source.id,
+        news_feed.id,
         db_session,
     )
     news_entry_row = (
@@ -278,14 +278,14 @@ async def test_delete_tag_removes_its_news_entry_associations_only(db_session):
 
 
 async def _create_news_entry_row(db_session, external_id: str) -> NewsEntryModel:
-    news_source = NewsSource(
+    news_feed = NewsFeed(
         name="Reuters",
         feed_url="https://example.com/reuters.xml",
         feed_type=FeedType.RSS,
     )
-    db_session.add(news_source)
+    db_session.add(news_feed)
     await db_session.commit()
-    await db_session.refresh(news_source)
+    await db_session.refresh(news_feed)
 
     await insert_news_entries(
         [
@@ -296,7 +296,7 @@ async def _create_news_entry_row(db_session, external_id: str) -> NewsEntryModel
                 external_id=external_id,
             )
         ],
-        news_source.id,
+        news_feed.id,
         db_session,
     )
     return (
@@ -505,6 +505,6 @@ async def test_select_tag_distribution_ignores_sort_dir_when_sort_by_is_unset(
 
 
 async def _make_source(db_session):
-    return await insert_news_source(
+    return await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )

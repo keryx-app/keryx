@@ -11,13 +11,13 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import select, text
 
-from api.crud.news import NewsItem, insert_news_entries, insert_news_source
+from api.crud.news import NewsItem, insert_news_entries, insert_news_feed
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from infrastructure.models.news import ClassificationStatus, FeedType, NewsEntryModel
 
 
 async def test_new_entry_defaults_to_pending_status_with_no_model(db_session):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     await insert_news_entries(
@@ -91,7 +91,7 @@ async def test_migration_backfills_existing_rows_from_tag_presence(db_session):
     until fixed. Re-run the migration command from Task 1's Step 5 to
     recover (`alembic upgrade head` is idempotent).
     """
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     await insert_news_entries(

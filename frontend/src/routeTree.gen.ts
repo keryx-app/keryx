@@ -13,7 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as NewsRouteImport } from './routes/news'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
-import { Route as AdminSourcesRouteImport } from './routes/admin/sources'
+import { Route as AdminFeedsRouteImport } from './routes/admin/feeds'
 import { Route as AdminTagsRouteImport } from './routes/admin/tags'
 import { Route as AuthForgotPasswordRouteImport } from './routes/auth/forgot-password'
 import { Route as AuthLoginRouteImport } from './routes/auth/login'
@@ -43,9 +43,9 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdminRoute,
 } as any)
-const AdminSourcesRoute = AdminSourcesRouteImport.update({
-  id: '/sources',
-  path: '/sources',
+const AdminFeedsRoute = AdminFeedsRouteImport.update({
+  id: '/feeds',
+  path: '/feeds',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminTagsRoute = AdminTagsRouteImport.update({
@@ -93,7 +93,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/news': typeof NewsRoute
-  '/admin/sources': typeof AdminSourcesRoute
+  '/admin/feeds': typeof AdminFeedsRoute
   '/admin/tags': typeof AdminTagsRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/login': typeof AuthLoginRoute
@@ -107,7 +107,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/news': typeof NewsRoute
-  '/admin/sources': typeof AdminSourcesRoute
+  '/admin/feeds': typeof AdminFeedsRoute
   '/admin/tags': typeof AdminTagsRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/login': typeof AuthLoginRoute
@@ -123,7 +123,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/news': typeof NewsRoute
-  '/admin/sources': typeof AdminSourcesRoute
+  '/admin/feeds': typeof AdminFeedsRoute
   '/admin/tags': typeof AdminTagsRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/login': typeof AuthLoginRoute
@@ -140,7 +140,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/news'
-    | '/admin/sources'
+    | '/admin/feeds'
     | '/admin/tags'
     | '/auth/forgot-password'
     | '/auth/login'
@@ -154,7 +154,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/news'
-    | '/admin/sources'
+    | '/admin/feeds'
     | '/admin/tags'
     | '/auth/forgot-password'
     | '/auth/login'
@@ -169,7 +169,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/news'
-    | '/admin/sources'
+    | '/admin/feeds'
     | '/admin/tags'
     | '/auth/forgot-password'
     | '/auth/login'
@@ -224,11 +224,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRoute
     }
-    '/admin/sources': {
-      id: '/admin/sources'
-      path: '/sources'
-      fullPath: '/admin/sources'
-      preLoaderRoute: typeof AdminSourcesRouteImport
+    '/admin/feeds': {
+      id: '/admin/feeds'
+      path: '/feeds'
+      fullPath: '/admin/feeds'
+      preLoaderRoute: typeof AdminFeedsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/tags': {
@@ -291,13 +291,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface AdminRouteChildren {
-  AdminSourcesRoute: typeof AdminSourcesRoute
+  AdminFeedsRoute: typeof AdminFeedsRoute
   AdminTagsRoute: typeof AdminTagsRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
-  AdminSourcesRoute: AdminSourcesRoute,
+  AdminFeedsRoute: AdminFeedsRoute,
   AdminTagsRoute: AdminTagsRoute,
   AdminIndexRoute: AdminIndexRoute,
 }

@@ -18,7 +18,7 @@ from api.crud.entities import (
     link_entities_to_news_entry,
     select_entity_names_by_link_count,
 )
-from api.crud.news import NewsItem, insert_news_entries, insert_news_source
+from api.crud.news import NewsItem, insert_news_entries, insert_news_feed
 from infrastructure.models.news import (
     Entity,
     FeedType,
@@ -28,14 +28,14 @@ from infrastructure.models.news import (
 
 
 @pytest.fixture
-async def source_id(db_session) -> str:
-    source = await insert_news_source(
+async def feed_id(db_session) -> str:
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     return source.id
 
 
-async def _make_news_entry(db_session, source_id: str, external_id: str) -> str:
+async def _make_news_entry(db_session, feed_id: str, external_id: str) -> str:
     """Persists one news entry and returns its id -- Task 2's tests link
     entities to it."""
     await insert_news_entries(
@@ -47,7 +47,7 @@ async def _make_news_entry(db_session, source_id: str, external_id: str) -> str:
                 external_id=external_id,
             )
         ],
-        source_id,
+        feed_id,
         db_session,
     )
     result = await db_session.execute(
@@ -109,8 +109,8 @@ async def test_get_or_create_entities_returns_empty_for_empty_input(db_session):
     assert await get_or_create_entities([], db_session) == {}
 
 
-async def test_link_entities_to_news_entry_is_idempotent(db_session, source_id):
-    entry_id = await _make_news_entry(db_session, source_id, "ext-link-1")
+async def test_link_entities_to_news_entry_is_idempotent(db_session, feed_id):
+    entry_id = await _make_news_entry(db_session, feed_id, "ext-link-1")
     ids = list(
         (await get_or_create_entities(["Greenland", "Denmark"], db_session)).values()
     )
@@ -129,10 +129,10 @@ async def test_link_entities_to_news_entry_is_idempotent(db_session, source_id):
 
 
 async def test_select_entity_names_by_link_count_orders_by_link_count(
-    db_session, source_id
+    db_session, feed_id
 ):
-    entry_a = await _make_news_entry(db_session, source_id, "ext-a")
-    entry_b = await _make_news_entry(db_session, source_id, "ext-b")
+    entry_a = await _make_news_entry(db_session, feed_id, "ext-a")
+    entry_b = await _make_news_entry(db_session, feed_id, "ext-b")
     ids = await get_or_create_entities(["Popular", "Middling", "Lonely"], db_session)
 
     await link_entities_to_news_entry(

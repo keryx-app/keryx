@@ -122,17 +122,17 @@ class Entity(Base):
     )
 
 
-class NewsSource(Base):
-    """Model representing a news source."""
+class NewsFeed(Base):
+    """Model representing a news feed."""
 
-    __tablename__ = "news_sources"
+    __tablename__ = "news_feeds"
 
     id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     name = mapped_column(String, nullable=False)
     feed_url = mapped_column(String, nullable=False)
     feed_type = mapped_column(Enum(FeedType), nullable=False, default=FeedType.RSS)
-    # relationship to the news entries that belong to this source
-    news_entries = relationship("NewsEntryModel", back_populates="news_source")
+    # relationship to the news entries that belong to this feed
+    news_entries = relationship("NewsEntryModel", back_populates="news_feed")
 
 
 class NewsGroup(Base):
@@ -185,9 +185,9 @@ class NewsEntryModel(Base):
     # unique: BBC bumps a `#N` fragment on the guid every time an article is
     # edited, so one article has many external_ids. `url` is the dedup key.
     external_id = mapped_column(String, nullable=True)
-    # relationship to the news source that this entry belongs to
-    news_source_id = mapped_column(ForeignKey("news_sources.id"), nullable=False)
-    news_source = relationship("NewsSource", back_populates="news_entries")
+    # relationship to the news feed that this entry belongs to
+    news_feed_id = mapped_column(ForeignKey("news_feeds.id"), nullable=False)
+    news_feed = relationship("NewsFeed", back_populates="news_entries")
     # relationship to the tags used to label this entry
     tags = relationship("Tag", secondary=news_entry_tags, back_populates="news_entries")
     # relationship to the entities (keywords) extracted from this entry

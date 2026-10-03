@@ -5,7 +5,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
 from api.crud.news import (
-    insert_news_source,
+    insert_news_feed,
     select_news_entry_ids_by_external_ids,
     set_news_entries_classification_status,
 )
@@ -88,9 +88,9 @@ async def fetch_all(db_session) -> list[NewsEntryModel]:
     return list(result.scalars().all())
 
 
-async def create_news_source(db_session) -> None:
-    """`ingest_news_entries` iterates persisted news sources, so tests need one."""
-    await insert_news_source(
+async def create_news_feed(db_session) -> None:
+    """`ingest_news_entries` iterates persisted news feeds, so tests need one."""
+    await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
 
@@ -110,7 +110,7 @@ async def test_ingest_persists_well_formed_items_and_returns_201(db_session):
             "guid-2",
         ),
     )
-    await create_news_source(db_session)
+    await create_news_feed(db_session)
 
     with mock_feed(feed_xml), mock_inngest_send():
         response = await post_ingest()
@@ -141,7 +141,7 @@ async def test_ingest_called_twice_with_same_feed_does_not_duplicate_rows(db_ses
             "guid-2",
         ),
     )
-    await create_news_source(db_session)
+    await create_news_feed(db_session)
 
     with mock_feed(feed_xml), mock_inngest_send():
         first_response = await post_ingest()
@@ -161,8 +161,8 @@ async def test_ingest_persists_other_sources_when_one_source_times_out(db_sessio
     source in the batch -- this reproduces the recurring httpx.ReadTimeout
     seen in production, which previously failed the whole request."""
     working_url = "https://example.com/working.xml"
-    await insert_news_source("Working Source", working_url, FeedType.RSS, db_session)
-    await insert_news_source(
+    await insert_news_feed("Working Source", working_url, FeedType.RSS, db_session)
+    await insert_news_feed(
         "Flaky Source", "https://example.com/flaky.xml", FeedType.RSS, db_session
     )
     feed_xml = make_feed_xml(
@@ -203,7 +203,7 @@ async def test_ingest_skips_malformed_item_and_persists_well_formed_ones(db_sess
       </channel>
     </rss>
     """
-    await create_news_source(db_session)
+    await create_news_feed(db_session)
 
     with mock_feed(feed_xml), mock_inngest_send():
         response = await post_ingest()
@@ -238,7 +238,7 @@ async def test_ingest_sends_inngest_event_with_new_entry_ids(db_session):
             "guid-1",
         ),
     )
-    await create_news_source(db_session)
+    await create_news_feed(db_session)
     mock_client = Mock()
     mock_client.send = AsyncMock(return_value=["event-id"])
 
@@ -262,7 +262,7 @@ async def test_ingest_skips_inngest_event_when_no_new_entries(db_session):
       </channel>
     </rss>
     """
-    await create_news_source(db_session)
+    await create_news_feed(db_session)
     mock_client = Mock()
     mock_client.send = AsyncMock(return_value=["event-id"])
 
@@ -287,7 +287,7 @@ async def test_ingest_succeeds_even_when_inngest_send_fails(db_session):
             "guid-1",
         ),
     )
-    await create_news_source(db_session)
+    await create_news_feed(db_session)
     mock_client = Mock()
     mock_client.send = AsyncMock(side_effect=httpx.ConnectError("connection refused"))
 
@@ -340,7 +340,7 @@ async def test_ingest_stats_defaults_to_last_30_days_and_includes_every_tag(db_s
 async def test_ingest_stats_uncategorized_count_reflects_entries_left_uncategorized(
     db_session,
 ):
-    await create_news_source(db_session)
+    await create_news_feed(db_session)
     feed_xml = make_feed_xml(
         (
             "Unclear story",
@@ -375,7 +375,7 @@ async def test_ingest_stats_uncategorized_count_reflects_entries_left_uncategori
 async def test_ingest_stats_counts_entries_within_explicit_range(db_session):
     category = await insert_tag_category("Sports", db_session)
     football = await insert_tag("Football", category.id, db_session)
-    await create_news_source(db_session)
+    await create_news_feed(db_session)
     feed_xml = make_feed_xml(
         (
             "A goal",
@@ -413,7 +413,7 @@ async def test_ingest_stats_sorts_distribution_by_count_descending(db_session):
     category = await insert_tag_category("Sports", db_session)
     football = await insert_tag("Football", category.id, db_session)
     await insert_tag("Basketball", category.id, db_session)
-    await create_news_source(db_session)
+    await create_news_feed(db_session)
     feed_xml = make_feed_xml(
         (
             "A goal",
@@ -461,7 +461,7 @@ async def test_ingest_stats_includes_tag_percentage_per_entry(db_session):
     # Sports category with Football, which has 1.
     await insert_tag("Basketball", sports.id, db_session)
     elections = await insert_tag("Elections", politics.id, db_session)
-    await create_news_source(db_session)
+    await create_news_feed(db_session)
     feed_xml = make_feed_xml(
         (
             "A goal",
@@ -523,7 +523,7 @@ async def test_ingest_stats_sorts_distribution_by_tag_percentage_descending(
     politics = await insert_tag_category("Politics", db_session)
     football = await insert_tag("Football", sports.id, db_session)
     elections = await insert_tag("Elections", politics.id, db_session)
-    await create_news_source(db_session)
+    await create_news_feed(db_session)
     feed_xml = make_feed_xml(
         (
             "A goal",

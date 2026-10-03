@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from infrastructure.models.user import VoteType
 
 
-class NewsSourceOut(BaseModel):
+class NewsFeedOut(BaseModel):
     id: str
     name: str
 
@@ -41,7 +41,7 @@ class NewsEntryOut(BaseModel):
     url: str
     date: datetime
     external_id: str | None
-    news_source: NewsSourceOut
+    news_feed: NewsFeedOut
     tag: NewsEntryTagOut | None
     vote: VoteType | None = None
     bookmarked: bool = False

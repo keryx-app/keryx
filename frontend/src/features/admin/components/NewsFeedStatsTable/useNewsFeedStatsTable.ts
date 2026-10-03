@@ -5,18 +5,16 @@ import type { SortDirection } from '@/components/SortableTableHead'
 import { QueryKeys } from '@/lib/query-keys'
 
 import { adminApi } from '../../api/adminApi'
-import type { AdminListNewsSourcesSortByEnum } from '@/api/openapi'
+import type { NewsFeedSortField } from '@/api/openapi'
 
-export const useNewsSourceStatsTable = () => {
-  const [sortBy, setSortBy] = useState<AdminListNewsSourcesSortByEnum | null>(
-    null,
-  )
+export const useNewsFeedStatsTable = () => {
+  const [sortBy, setSortBy] = useState<NewsFeedSortField | null>(null)
   const [sortDir, setSortDir] = useState<SortDirection>('asc')
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: [QueryKeys.AdminNewsSources, sortBy, sortDir],
+    queryKey: [QueryKeys.AdminNewsFeeds, sortBy, sortDir],
     queryFn: async () => {
-      const response = await adminApi.adminListNewsSources(
+      const response = await adminApi.adminListNewsFeeds(
         sortBy ?? undefined,
         sortBy ? sortDir : undefined,
       )
@@ -25,7 +23,7 @@ export const useNewsSourceStatsTable = () => {
     refetchOnWindowFocus: false,
   })
 
-  const toggleSort = (field: AdminListNewsSourcesSortByEnum) => {
+  const toggleSort = (field: NewsFeedSortField) => {
     if (sortBy !== field) {
       setSortBy(field)
       setSortDir('asc')
@@ -35,7 +33,7 @@ export const useNewsSourceStatsTable = () => {
   }
 
   return {
-    newsSources: data?.news_sources ?? [],
+    newsFeeds: data?.news_feeds ?? [],
     isLoading,
     isError,
     sortBy,

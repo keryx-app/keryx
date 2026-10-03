@@ -31,13 +31,13 @@ settings at module import time.
 
 ## Isolation
 
-`insert_news_entries` and `insert_news_source` call `db.commit()` internally,
+`insert_news_entries` and `insert_news_feed` call `db.commit()` internally,
 so tests can't rely on an outer rollback-only transaction for isolation the
 way one normally would. Instead, the `db_session` fixture below deletes every
-row from `news_entries`, `selected_tags`, and `news_sources` both before and
+row from `news_entries`, `selected_tags`, and `news_feeds` both before and
 after each test, so each test starts and ends with empty tables regardless of
 pass/fail/crash. `news_entries` and `selected_tags` are deleted first since
-they have foreign keys to `news_sources`/`tags`.
+they have foreign keys to `news_feeds`/`tags`.
 
 ## Running
 
@@ -70,8 +70,8 @@ from api.database import SessionLocal
 from infrastructure.models.news import (
     Entity,
     NewsEntryModel,
+    NewsFeed,
     NewsGroup,
-    NewsSource,
     Tag,
     TagCategory,
     news_entry_entities,
@@ -103,7 +103,7 @@ async def db_session() -> AsyncSession:
 
     Clears `news_entry_tags`, `news_entry_entities`, `votes`, `bookmarks`,
     `news_group_entries`, `news_entries`, `selected_tags`, `news_groups`,
-    `tags`, `entities`, `news_sources`, and `tag_categories` before and
+    `tags`, `entities`, `news_feeds`, and `tag_categories` before and
     after the test so tests never see rows left over from a previous run
     and never leave rows behind for the next one. Association tables are
     cleared before the tables they reference; `news_groups` before `tags`
@@ -120,7 +120,7 @@ async def db_session() -> AsyncSession:
         await session.execute(delete(NewsGroup))
         await session.execute(delete(Tag))
         await session.execute(delete(Entity))
-        await session.execute(delete(NewsSource))
+        await session.execute(delete(NewsFeed))
         await session.execute(delete(TagCategory))
         await session.commit()
         try:
@@ -136,6 +136,6 @@ async def db_session() -> AsyncSession:
             await session.execute(delete(NewsGroup))
             await session.execute(delete(Tag))
             await session.execute(delete(Entity))
-            await session.execute(delete(NewsSource))
+            await session.execute(delete(NewsFeed))
             await session.execute(delete(TagCategory))
             await session.commit()

@@ -24,7 +24,7 @@ from api.crud.bookmarks import insert_bookmark
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
-    insert_news_source,
+    insert_news_feed,
     select_news_entry_ids_by_external_ids,
 )
 from api.crud.news_groups import create_news_group
@@ -72,18 +72,18 @@ async def get_feed_tags(*, user: User | None = None) -> httpx.Response:
 
 @pytest.fixture
 async def reuters_source(db_session):
-    """A persisted `NewsSource` a test can create news entries under."""
-    return await insert_news_source(
+    """A persisted `NewsFeed` a test can create news entries under."""
+    return await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
 
 
 @pytest.fixture
 async def ap_source(db_session):
-    """A second persisted `NewsSource`, distinct from `reuters_source`, so a
+    """A second persisted `NewsFeed`, distinct from `reuters_source`, so a
     test can assert that a tagged entry is included regardless of which
     source it belongs to -- the endpoint no longer filters by source."""
-    return await insert_news_source(
+    return await insert_news_feed(
         "AP", "https://example.com/ap.xml", FeedType.RSS, db_session
     )
 
@@ -110,7 +110,7 @@ def create_news_entry(db_session):
     each test needs a different combination of source/external_id/pub_date."""
 
     async def _create_news_entry(
-        source_id: str,
+        feed_id: str,
         external_id: str,
         title: str = "A News Title",
         pub_date: str = "2024-01-01T10:00:00Z",
@@ -121,7 +121,7 @@ def create_news_entry(db_session):
             pub_date=pub_date,
             external_id=external_id,
         )
-        [created] = await insert_news_entries([item], source_id, db_session)
+        [created] = await insert_news_entries([item], feed_id, db_session)
         return created
 
     return _create_news_entry
@@ -324,7 +324,7 @@ async def test_get_news_orders_by_personalized_score_over_pure_recency(
     ]
 
 
-async def test_get_news_includes_nested_news_source_without_feed_url_or_feed_type(
+async def test_get_news_includes_nested_news_feed_without_feed_url_or_feed_type(
     authenticated_user,
     reuters_source,
     create_news_entry,
@@ -338,7 +338,7 @@ async def test_get_news_includes_nested_news_source_without_feed_url_or_feed_typ
 
     assert response.status_code == 200
     [item] = response.json()["items"]
-    assert item["news_source"] == {
+    assert item["news_feed"] == {
         "id": reuters_source.id,
         "name": "Reuters",
     }
@@ -365,7 +365,7 @@ async def test_get_news_includes_tag_and_category_when_entry_is_tagged(
     }
 
 
-async def test_get_news_includes_entries_regardless_of_news_source(
+async def test_get_news_includes_entries_regardless_of_news_feed(
     authenticated_user,
     reuters_source,
     ap_source,
@@ -373,7 +373,7 @@ async def test_get_news_includes_entries_regardless_of_news_source(
     tag_news_entry,
     football_tag,
 ):
-    """Which news source an entry came from does not matter -- only whether
+    """Which news feed an entry came from does not matter -- only whether
     the user has muted its tag."""
     await create_news_entry(ap_source.id, "ext-ap")
     await tag_news_entry("ext-ap", football_tag.id)

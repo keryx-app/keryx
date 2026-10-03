@@ -89,7 +89,7 @@ describe('useNewsList', () => {
           url: 'https://example.com/1',
           date: '2026-08-03T00:00:00Z',
           external_id: null,
-          news_source: { id: 's1', name: 'Reuters' },
+          news_feed: { id: 's1', name: 'Reuters' },
           tag: null,
         },
       ],

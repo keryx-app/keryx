@@ -18,7 +18,7 @@ from api.crud.bookmarks import insert_bookmark, select_bookmark
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
-    insert_news_source,
+    insert_news_feed,
     select_news_entry_ids_by_external_ids,
 )
 from api.crud.votes import upsert_vote
@@ -41,7 +41,7 @@ async def delete_bookmark_via_api(entry_id: str) -> httpx.Response:
 
 @pytest.fixture
 async def entry_id(db_session) -> str:
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     item = NewsItem(
@@ -163,7 +163,7 @@ async def test_list_returns_a_bookmarked_entry_as_a_standalone_entry_item(
 async def test_list_excludes_entries_that_are_not_bookmarked(
     authenticated_user, db_session
 ):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     await insert_news_entries(
@@ -188,7 +188,7 @@ async def test_list_excludes_entries_that_are_not_bookmarked(
 async def test_list_orders_by_most_recently_bookmarked_first(
     authenticated_user, db_session
 ):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     await insert_news_entries(
@@ -223,7 +223,7 @@ async def test_list_orders_by_most_recently_bookmarked_first(
 async def test_list_pages_through_results_with_limit_and_offset(
     authenticated_user, db_session
 ):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     items = [

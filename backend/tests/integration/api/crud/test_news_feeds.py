@@ -1,29 +1,29 @@
-"""Integration tests for `insert_news_source` and `select_news_sources`
+"""Integration tests for `insert_news_feed` and `select_news_feeds`
 (api/crud/news.py).
 
 These run against a real Postgres instance (see tests/integration/conftest.py
 for connection settings and cleanup) so the round trip through the real
-`news_sources` table -- including the `feed_type` enum column -- is
+`news_feeds` table -- including the `feed_type` enum column -- is
 exercised for real, rather than assumed via a mock.
 """
 
 from sqlalchemy import select
 
-from api.crud.news import NewsSourceItem, insert_news_source, select_news_sources
-from infrastructure.models.news import FeedType, NewsSource
+from api.crud.news import NewsFeedItem, insert_news_feed, select_news_feeds
+from infrastructure.models.news import FeedType, NewsFeed
 
 
-async def fetch_all(db_session) -> list[NewsSource]:
-    result = await db_session.execute(select(NewsSource))
+async def fetch_all(db_session) -> list[NewsFeed]:
+    result = await db_session.execute(select(NewsFeed))
     return list(result.scalars().all())
 
 
-async def test_insert_news_source_persists_row_and_returns_it(db_session):
-    created = await insert_news_source(
+async def test_insert_news_feed_persists_row_and_returns_it(db_session):
+    created = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
 
-    assert isinstance(created, NewsSourceItem)
+    assert isinstance(created, NewsFeedItem)
     assert created.name == "Reuters"
     assert created.feed_url == "https://example.com/reuters.xml"
     assert created.feed_type == FeedType.RSS
@@ -37,11 +37,11 @@ async def test_insert_news_source_persists_row_and_returns_it(db_session):
     assert rows[0].feed_type == FeedType.RSS
 
 
-async def test_insert_news_source_assigns_distinct_ids_to_each_row(db_session):
-    first = await insert_news_source(
+async def test_insert_news_feed_assigns_distinct_ids_to_each_row(db_session):
+    first = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
-    second = await insert_news_source(
+    second = await insert_news_feed(
         "AP", "https://example.com/ap.xml", FeedType.RSS, db_session
     )
 
@@ -51,15 +51,15 @@ async def test_insert_news_source_assigns_distinct_ids_to_each_row(db_session):
     assert {row.id for row in rows} == {first.id, second.id}
 
 
-async def test_select_news_sources_returns_all_inserted_sources(db_session):
-    reuters = await insert_news_source(
+async def test_select_news_feeds_returns_all_inserted_sources(db_session):
+    reuters = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
-    ap = await insert_news_source(
+    ap = await insert_news_feed(
         "AP", "https://example.com/ap.xml", FeedType.RSS, db_session
     )
 
-    sources = await select_news_sources(db_session)
+    sources = await select_news_feeds(db_session)
 
     assert {source.id for source in sources} == {reuters.id, ap.id}
     sources_by_id = {source.id: source for source in sources}
@@ -67,7 +67,7 @@ async def test_select_news_sources_returns_all_inserted_sources(db_session):
     assert sources_by_id[ap.id] == ap
 
 
-async def test_select_news_sources_with_no_rows_returns_empty_list(db_session):
-    sources = await select_news_sources(db_session)
+async def test_select_news_feeds_with_no_rows_returns_empty_list(db_session):
+    sources = await select_news_feeds(db_session)
 
     assert sources == []

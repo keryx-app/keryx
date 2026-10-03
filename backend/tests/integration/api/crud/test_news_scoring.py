@@ -38,7 +38,7 @@ from fastapi_users.password import PasswordHelper
 from sqlalchemy import delete, select
 
 from api.crud.entities import get_or_create_entities, link_entities_to_news_entry
-from api.crud.news import NewsItem, insert_news_entries, insert_news_source
+from api.crud.news import NewsItem, insert_news_entries, insert_news_feed
 from api.crud.news_scoring import build_news_score_expression
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.users import replace_user_tag_preferences
@@ -58,8 +58,8 @@ def expected_recency(hours_old: float) -> float:
 
 
 @pytest.fixture
-async def source_id(db_session) -> str:
-    source = await insert_news_source(
+async def feed_id(db_session) -> str:
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     return source.id
@@ -84,7 +84,7 @@ async def other_tag_id(db_session) -> str:
 
 
 @pytest.fixture
-def make_entry(db_session, source_id, general_tag_id):
+def make_entry(db_session, feed_id, general_tag_id):
     """Factory: persists a news entry at a given age (hours before "now"),
     tagged with `general_tag_id` so it's always eligible for scoring."""
 
@@ -96,7 +96,7 @@ def make_entry(db_session, source_id, general_tag_id):
             pub_date=pub_date,
             external_id=external_id,
         )
-        [created] = await insert_news_entries([item], source_id, db_session)
+        [created] = await insert_news_entries([item], feed_id, db_session)
         result = await db_session.execute(
             select(NewsEntryModel.id).where(
                 NewsEntryModel.external_id == created.external_id
@@ -532,7 +532,7 @@ async def test_score_reflects_preference_change_made_after_votes_accumulated(
     assert score_after == pytest.approx(score_before + 1.0, abs=1e-3)
 
 
-async def test_untagged_article_scores_null(db_session, test_user, source_id):
+async def test_untagged_article_scores_null(db_session, test_user, feed_id):
     """An entry with no tag at all makes the tag_weight subquery return zero
     rows -- SQL NULL -- which poisons the whole `+` expression to NULL.
     Production never actually reaches this: `select_news_entries_excluding_
@@ -547,7 +547,7 @@ async def test_untagged_article_scores_null(db_session, test_user, source_id):
         pub_date=datetime.now(UTC) - timedelta(hours=5),
         external_id="ext-untagged",
     )
-    await insert_news_entries([item], source_id, db_session)
+    await insert_news_entries([item], feed_id, db_session)
 
     assert await score_for(test_user.id, "ext-untagged", db_session) is None
 
@@ -602,7 +602,7 @@ async def test_future_dated_article_scores_higher_than_a_fresh_one(
 
 
 async def test_timezone_naive_pub_date_does_not_crash_scoring(
-    db_session, test_user, source_id, general_tag_id
+    db_session, test_user, feed_id, general_tag_id
 ):
     """`NewsEntryModel.date` is a `timestamptz` column (infrastructure/
     models/news.py), but `NewsItem.pub_date` has no validator enforcing
@@ -621,7 +621,7 @@ async def test_timezone_naive_pub_date_does_not_crash_scoring(
         pub_date=naive_pub_date,
         external_id="ext-naive",
     )
-    [created] = await insert_news_entries([item], source_id, db_session)
+    [created] = await insert_news_entries([item], feed_id, db_session)
     entry_id = (
         await db_session.execute(
             select(NewsEntryModel.id).where(
@@ -638,7 +638,7 @@ async def test_timezone_naive_pub_date_does_not_crash_scoring(
 
 
 async def test_identical_inputs_produce_identical_scores(
-    db_session, test_user, source_id, general_tag_id
+    db_session, test_user, feed_id, general_tag_id
 ):
     """Two entries with the exact same `date`, same tag, and no entities
     score bit-for-bit identically -- a real tie, not an accidental
@@ -660,7 +660,7 @@ async def test_identical_inputs_produce_identical_scores(
             external_id="ext-twin-b",
         ),
     ]
-    await insert_news_entries(items, source_id, db_session)
+    await insert_news_entries(items, feed_id, db_session)
     for external_id in ("ext-twin-a", "ext-twin-b"):
         entry_id = (
             await db_session.execute(

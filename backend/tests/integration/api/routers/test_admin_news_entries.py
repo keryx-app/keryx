@@ -12,7 +12,7 @@ from httpx import ASGITransport, AsyncClient
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
-    insert_news_source,
+    insert_news_feed,
     select_news_entry_ids_by_external_ids,
     set_news_entries_classification_status,
 )
@@ -41,7 +41,7 @@ async def test_returns_401_when_api_key_missing(db_session):
 
 
 async def test_returns_all_entries_when_unfiltered(db_session):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     await insert_news_entries(
@@ -67,7 +67,7 @@ async def test_returns_all_entries_when_unfiltered(db_session):
 
 
 async def test_filters_by_tag_id(db_session):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     category = await insert_tag_category("Sports", db_session)
@@ -104,11 +104,11 @@ async def test_filters_by_tag_id(db_session):
     assert [item["id"] for item in body["items"]] == [football_id]
 
 
-async def test_filters_by_source_id(db_session):
-    reuters = await insert_news_source(
+async def test_filters_by_feed_id(db_session):
+    reuters = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
-    ap = await insert_news_source(
+    ap = await insert_news_feed(
         "AP", "https://example.com/ap.xml", FeedType.RSS, db_session
     )
     await insert_news_entries(
@@ -136,7 +136,7 @@ async def test_filters_by_source_id(db_session):
         db_session,
     )
 
-    response = await get_news_entries(params={"source_id": reuters.id})
+    response = await get_news_entries(params={"feed_id": reuters.id})
 
     assert response.status_code == 200
     body = response.json()
@@ -144,7 +144,7 @@ async def test_filters_by_source_id(db_session):
 
 
 async def test_filters_uncategorized_only(db_session):
-    source = await insert_news_source(
+    source = await insert_news_feed(
         "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
     )
     await insert_news_entries(

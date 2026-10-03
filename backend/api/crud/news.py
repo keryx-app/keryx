@@ -14,7 +14,7 @@ from infrastructure.models.news import (
     ClassificationStatus,
     FeedType,
     NewsEntryModel,
-    NewsSource,
+    NewsFeed,
     Tag,
     news_group_entries,
 )
@@ -30,7 +30,7 @@ class NewsItem(BaseModel):
     external_id: str
 
 
-class NewsSourceItem(BaseModel):
+class NewsFeedItem(BaseModel):
     class Config:
         from_attributes = True
 
@@ -40,13 +40,13 @@ class NewsSourceItem(BaseModel):
     feed_type: FeedType
 
 
-class NewsSourceStatsItem(BaseModel):
+class NewsFeedStatsItem(BaseModel):
     total_ingested: int
     ingested_last_24h: int
 
 
-class NewsSourceWithStatsItem(NewsSourceItem):
-    stats: NewsSourceStatsItem
+class NewsFeedWithStatsItem(NewsFeedItem):
+    stats: NewsFeedStatsItem
 
 
 class NewsEntryTagItem(BaseModel):
@@ -67,7 +67,7 @@ class NewsEntryItem(BaseModel):
     url: str
     date: datetime
     external_id: str | None
-    news_source: NewsSourceItem
+    news_feed: NewsFeedItem
     tag: NewsEntryTagItem | None = None
     # Defaults to PENDING (matching the column's own DB default) rather
     # than being required, since `tests/unit/api/services/test_tagging.py`
@@ -92,7 +92,7 @@ class NewsEntryItem(BaseModel):
 
 
 async def insert_news_entries(
-    news_items: list[NewsItem], source_id: str, db: AsyncSession
+    news_items: list[NewsItem], feed_id: str, db: AsyncSession
 ) -> list[NewsItem]:
     """Upsert a batch of feed items, keyed on `url` (the article's <link>).
 
@@ -123,7 +123,7 @@ async def insert_news_entries(
                 "url": item.link,
                 "date": item.pub_date,
                 "external_id": item.external_id,
-                "news_source_id": source_id,
+                "news_feed_id": feed_id,
             }
             for item in deduped
         ]
@@ -154,24 +154,24 @@ async def insert_news_entries(
     return created_items
 
 
-async def select_news_sources(db: AsyncSession) -> list[NewsSourceItem]:
-    q = select(NewsSource)
+async def select_news_feeds(db: AsyncSession) -> list[NewsFeedItem]:
+    q = select(NewsFeed)
     result = await db.execute(q)
-    return [NewsSourceItem.model_validate(row[0]) for row in result.fetchall()]
+    return [NewsFeedItem.model_validate(row[0]) for row in result.fetchall()]
 
 
-async def insert_news_source(
+async def insert_news_feed(
     name: str, feed_url: str, feed_type: FeedType, db: AsyncSession
-) -> NewsSourceItem:
+) -> NewsFeedItem:
     stmt = (
-        insert(NewsSource)
+        insert(NewsFeed)
         .values(name=name, feed_url=feed_url, feed_type=feed_type)
-        .returning(NewsSource)
+        .returning(NewsFeed)
     )
     result = await db.execute(stmt)
     await db.commit()
-    created_source = result.fetchone()[0]
-    return NewsSourceItem.model_validate(created_source)
+    created_feed = result.fetchone()[0]
+    return NewsFeedItem.model_validate(created_feed)
 
 
 def _has_non_muted_tag(muted_tag_ids: list[str]):
@@ -192,7 +192,7 @@ async def select_news_entries_by_ids(
     stmt = (
         select(NewsEntryModel)
         .options(
-            selectinload(NewsEntryModel.news_source),
+            selectinload(NewsEntryModel.news_feed),
             selectinload(NewsEntryModel.tags).selectinload(Tag.category),
         )
         .where(NewsEntryModel.id.in_(entry_ids))
@@ -286,15 +286,15 @@ async def count_news_entries_by_classification_status(
 
 
 def _apply_news_entry_filters(
-    stmt, tag_id: str | None, source_id: str | None, uncategorized_only: bool
+    stmt, tag_id: str | None, feed_id: str | None, uncategorized_only: bool
 ):
     """Shared WHERE-clause builder for the two functions below, so the
     filter semantics used for the paginated `items` query and its matching
     `total` count can never drift apart."""
     if tag_id is not None:
         stmt = stmt.where(NewsEntryModel.tags.any(Tag.id == tag_id))
-    if source_id is not None:
-        stmt = stmt.where(NewsEntryModel.news_source_id == source_id)
+    if feed_id is not None:
+        stmt = stmt.where(NewsEntryModel.news_feed_id == feed_id)
     if uncategorized_only:
         stmt = stmt.where(
             NewsEntryModel.classification_status == ClassificationStatus.UNCATEGORIZED
@@ -304,19 +304,19 @@ def _apply_news_entry_filters(
 
 async def count_news_entries_filtered(
     tag_id: str | None,
-    source_id: str | None,
+    feed_id: str | None,
     uncategorized_only: bool,
     db: AsyncSession,
 ) -> int:
     stmt = select(func.count()).select_from(NewsEntryModel)
-    stmt = _apply_news_entry_filters(stmt, tag_id, source_id, uncategorized_only)
+    stmt = _apply_news_entry_filters(stmt, tag_id, feed_id, uncategorized_only)
     result = await db.execute(stmt)
     return result.scalar_one()
 
 
 async def select_news_entries_filtered(
     tag_id: str | None,
-    source_id: str | None,
+    feed_id: str | None,
     uncategorized_only: bool,
     limit: int,
     offset: int,
@@ -325,41 +325,41 @@ async def select_news_entries_filtered(
     stmt = (
         select(NewsEntryModel)
         .options(
-            selectinload(NewsEntryModel.news_source),
+            selectinload(NewsEntryModel.news_feed),
             selectinload(NewsEntryModel.tags).selectinload(Tag.category),
         )
         .order_by(NewsEntryModel.date.desc())
         .limit(limit)
         .offset(offset)
     )
-    stmt = _apply_news_entry_filters(stmt, tag_id, source_id, uncategorized_only)
+    stmt = _apply_news_entry_filters(stmt, tag_id, feed_id, uncategorized_only)
     result = await db.execute(stmt)
     return [NewsEntryItem.model_validate(row[0]) for row in result.fetchall()]
 
 
-async def select_news_source_stats(
+async def select_news_feed_stats(
     cutoff: datetime, db: AsyncSession
-) -> dict[str, NewsSourceStatsItem]:
-    """Per-source total and last-24h ingestion counts, keyed by source id.
+) -> dict[str, NewsFeedStatsItem]:
+    """Per-feed total and last-24h ingestion counts, keyed by feed id.
 
-    Left-joins from NewsSource so every source appears even with zero
+    Left-joins from NewsFeed so every feed appears even with zero
     entries -- func.count(NewsEntryModel.id) skips the resulting NULL row
     in that case, giving 0 rather than 1.
     """
     recent_case = case((NewsEntryModel.ingested_at >= cutoff, 1))
     stmt = (
         select(
-            NewsSource.id,
+            NewsFeed.id,
             func.count(NewsEntryModel.id),
             func.count(recent_case),
         )
-        .outerjoin(NewsEntryModel, NewsEntryModel.news_source_id == NewsSource.id)
-        .group_by(NewsSource.id)
+        .outerjoin(NewsEntryModel, NewsEntryModel.news_feed_id == NewsFeed.id)
+        .group_by(NewsFeed.id)
     )
     result = await db.execute(stmt)
     return {
-        source_id: NewsSourceStatsItem(total_ingested=total, ingested_last_24h=recent)
-        for source_id, total, recent in result.all()
+        feed_id: NewsFeedStatsItem(total_ingested=total, ingested_last_24h=recent)
+        for feed_id, total, recent in result.all()
     }
 
 
