@@ -1,0 +1,43 @@
+name: E2E Tests
+
+on:
+  pull_request:
+
+jobs:
+  e2e-tests:
+    # Sharded across 4 independent runners instead of one job running the
+    # full suite serially -- each shard gets its own dedicated stack/CPU, so
+    # this doesn't fight the worker cap in playwright.config.ts (that cap
+    # exists because more *workers sharing one stack* caused flaky timeouts;
+    # more *shards on separate runners* doesn't hit that problem). fail-fast:
+    # false means a failing shard doesn't cancel the others mid-run, so a
+    # single flake doesn't hide results from the rest of the matrix. Kept in
+    # sync with the e2e-tests job in continuous-deployment.yml (the deploy
+    # gate on a push to main) -- this one is the equivalent check while a PR
+    # is still open.
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      ADMIN_API_KEY: ci-admin-api-key
+      ANTHROPIC_API_KEY: ci-anthropic-api-key
+      TOKEN_SECRET: ci-token-secret
+      RESEND_API_KEY: ci-resend-api-key
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: extractions/setup-just@v2
+    - name: Run e2e tests (shard ${{ matrix.shard }}/4)
+      run: just e2e ${{ matrix.shard }}/4
+    - uses: actions/upload-artifact@v4
+      if: ${{ !cancelled() }}
+      with:
+        name: playwright-report-${{ matrix.shard }}
+        path: playwright-report/
+        retention-days: 30
+    - name: Stop application stack
+      if: always()
+      run: just down
