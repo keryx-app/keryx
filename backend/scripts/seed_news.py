@@ -30,13 +30,13 @@ from api.crud.news import (
 )
 from api.crud.tags import select_tag_by_title, set_news_entry_tag
 from api.database import SessionLocal
-from api.services.news import list_news_sources
+from api.services.news import list_news_feeds
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 # tag_title -> (source_name, entry_count). source_name must match an entry in
-# scripts/data/news_sources.json (seeded by seed_news_sources.py, which must
+# scripts/data/news_feeds.json (seeded by seed_news_feeds.py, which must
 # run before this script). One tag per tag_categories.json category is
 # seeded so every category has at least one topic with news to show; Football
 # and Cricket (Sports) additionally have deliberate, e2e-relied-upon counts
@@ -69,15 +69,15 @@ EXTERNAL_ID_PREFIX = "e2e-seed"
 
 async def seed_news() -> None:
     async with SessionLocal() as db:
-        sources = await list_news_sources(db)
+        sources = await list_news_feeds(db)
         sources_by_name = {source.name: source for source in sources}
 
         for tag_title, (source_name, count) in SEED_NEWS_ENTRIES.items():
             source = sources_by_name.get(source_name)
             if source is None:
                 logger.warning(
-                    "Skipping seed news for tag %s: unknown news source %s "
-                    "(has seed_news_sources run?)",
+                    "Skipping seed news for tag %s: unknown news feed %s "
+                    "(has seed_news_feeds run?)",
                     tag_title,
                     source_name,
                 )
