@@ -210,3 +210,32 @@ async def test_returns_422_when_tag_id_combined_with_uncategorized(db_session):
     )
 
     assert response.status_code == 422
+
+
+async def test_reports_is_paywalled_from_the_entrys_source(db_session):
+    paywalled_source = await insert_news_source("Paywalled Source", True, db_session)
+    paywalled_feed = await insert_news_feed(
+        "Paywalled Feed",
+        "https://example.com/paywalled.xml",
+        FeedType.RSS,
+        paywalled_source.id,
+        db_session,
+    )
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="Behind the paywall",
+                link="https://example.com/paywalled-article",
+                pub_date="2024-01-01T10:00:00Z",
+                external_id="ext-paywalled",
+            )
+        ],
+        paywalled_feed.id,
+        db_session,
+    )
+
+    response = await get_news_entries()
+
+    assert response.status_code == 200
+    [item] = response.json()["items"]
+    assert item["is_paywalled"] is True

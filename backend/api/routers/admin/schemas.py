@@ -66,6 +66,7 @@ class AdminNewsEntryOut(BaseModel):
     date: datetime
     external_id: str | None
     news_feed: NewsFeedOut
+    is_paywalled: bool
     tag: NewsEntryTagOut | None
     classification_status: ClassificationStatus
 

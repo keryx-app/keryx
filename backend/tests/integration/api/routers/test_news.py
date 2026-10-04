@@ -96,6 +96,19 @@ async def ap_source(db_session):
 
 
 @pytest.fixture
+async def paywalled_source(db_session):
+    """A persisted `NewsFeed` belonging to a paywalled `NewsSource`."""
+    news_source = await insert_news_source("Paywalled Test Source", True, db_session)
+    return await insert_news_feed(
+        "Paywalled Feed",
+        "https://example.com/paywalled.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
+    )
+
+
+@pytest.fixture
 async def football_tag(db_session):
     """A persisted `Tag` (under a "Sports" category)."""
     category = await insert_tag_category("Sports", db_session)
@@ -928,3 +941,52 @@ async def test_get_news_tag_id_filter_respects_pagination(
     body = response.json()
     assert len(body["items"]) == 1
     assert body["pagination"] == {"total": 3, "limit": 1, "offset": 1}
+
+
+async def test_get_news_reports_is_paywalled_for_standalone_entries(
+    authenticated_user,
+    reuters_source,
+    paywalled_source,
+    create_news_entry,
+    tag_news_entry,
+    football_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-free")
+    await create_news_entry(paywalled_source.id, "ext-paywalled")
+    await tag_news_entry("ext-free", football_tag.id)
+    await tag_news_entry("ext-paywalled", football_tag.id)
+
+    response = await get_news(user=authenticated_user)
+
+    assert response.status_code == 200
+    body = response.json()
+    is_paywalled_by_external_id = {
+        item["external_id"]: item["is_paywalled"] for item in body["items"]
+    }
+    assert is_paywalled_by_external_id == {"ext-free": False, "ext-paywalled": True}
+
+
+async def test_get_news_reports_is_paywalled_for_entries_within_a_group(
+    authenticated_user,
+    reuters_source,
+    paywalled_source,
+    create_news_entry,
+    tag_news_entry,
+    group_news_entries,
+    football_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-free")
+    await create_news_entry(paywalled_source.id, "ext-paywalled")
+    await tag_news_entry("ext-free", football_tag.id)
+    await tag_news_entry("ext-paywalled", football_tag.id)
+    await group_news_entries(
+        "Shared story", football_tag.id, ["ext-free", "ext-paywalled"]
+    )
+
+    response = await get_news(user=authenticated_user)
+
+    [item] = response.json()["items"]
+    is_paywalled_by_external_id = {
+        entry["external_id"]: entry["is_paywalled"] for entry in item["entries"]
+    }
+    assert is_paywalled_by_external_id == {"ext-free": False, "ext-paywalled": True}
