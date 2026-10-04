@@ -990,3 +990,115 @@ async def test_get_news_reports_is_paywalled_for_entries_within_a_group(
         entry["external_id"]: entry["is_paywalled"] for entry in item["entries"]
     }
     assert is_paywalled_by_external_id == {"ext-free": False, "ext-paywalled": True}
+
+
+async def test_get_news_excludes_a_fully_paywalled_standalone_entry_when_hide_paywalled(
+    authenticated_user,
+    reuters_source,
+    paywalled_source,
+    create_news_entry,
+    tag_news_entry,
+    football_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-free")
+    await create_news_entry(paywalled_source.id, "ext-paywalled")
+    await tag_news_entry("ext-free", football_tag.id)
+    await tag_news_entry("ext-paywalled", football_tag.id)
+
+    response = await get_news(params={"hide_paywalled": True}, user=authenticated_user)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [item["external_id"] for item in body["items"]] == ["ext-free"]
+    assert body["pagination"]["total"] == 1
+
+
+async def test_get_news_excludes_a_fully_paywalled_group_when_hide_paywalled(
+    authenticated_user,
+    paywalled_source,
+    create_news_entry,
+    tag_news_entry,
+    group_news_entries,
+    football_tag,
+):
+    await create_news_entry(paywalled_source.id, "ext-1")
+    await create_news_entry(paywalled_source.id, "ext-2")
+    await tag_news_entry("ext-1", football_tag.id)
+    await tag_news_entry("ext-2", football_tag.id)
+    await group_news_entries("Shared story", football_tag.id, ["ext-1", "ext-2"])
+
+    response = await get_news(params={"hide_paywalled": True}, user=authenticated_user)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["items"] == []
+    assert body["pagination"]["total"] == 0
+
+
+async def test_get_news_keeps_a_mixed_group_but_drops_its_paywalled_entries(
+    authenticated_user,
+    reuters_source,
+    paywalled_source,
+    create_news_entry,
+    tag_news_entry,
+    group_news_entries,
+    football_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-free")
+    await create_news_entry(paywalled_source.id, "ext-paywalled")
+    await tag_news_entry("ext-free", football_tag.id)
+    await tag_news_entry("ext-paywalled", football_tag.id)
+    await group_news_entries(
+        "Shared story", football_tag.id, ["ext-free", "ext-paywalled"]
+    )
+
+    response = await get_news(params={"hide_paywalled": True}, user=authenticated_user)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["pagination"]["total"] == 1
+    [item] = body["items"]
+    assert item["type"] == "group"
+    assert [entry["external_id"] for entry in item["entries"]] == ["ext-free"]
+
+
+async def test_get_news_pagination_total_matches_filtered_results_not_raw_count(
+    authenticated_user,
+    reuters_source,
+    paywalled_source,
+    create_news_entry,
+    tag_news_entry,
+    football_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-free-1")
+    await create_news_entry(reuters_source.id, "ext-free-2")
+    await create_news_entry(paywalled_source.id, "ext-paywalled")
+    for external_id in ("ext-free-1", "ext-free-2", "ext-paywalled"):
+        await tag_news_entry(external_id, football_tag.id)
+
+    response = await get_news(
+        params={"hide_paywalled": True, "limit": 1, "offset": 0},
+        user=authenticated_user,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["items"]) == 1
+    assert body["pagination"]["total"] == 2
+
+
+async def test_get_news_includes_paywalled_content_by_default(
+    authenticated_user,
+    paywalled_source,
+    create_news_entry,
+    tag_news_entry,
+    football_tag,
+):
+    await create_news_entry(paywalled_source.id, "ext-paywalled")
+    await tag_news_entry("ext-paywalled", football_tag.id)
+
+    response = await get_news(user=authenticated_user)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [item["external_id"] for item in body["items"]] == ["ext-paywalled"]
