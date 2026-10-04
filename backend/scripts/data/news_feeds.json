@@ -33,7 +33,8 @@
         "name": "TechCrunch",
         "feed_url": "https://techcrunch.com/feed/",
         "feed_type": "rss",
-        "source": "TechCrunch"
+        "source": "TechCrunch",
+        "is_paywalled": true
     },
     {
         "name": "Wired",

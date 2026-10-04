@@ -51,6 +51,7 @@ export interface AdminNewsEntryOut {
   date: string
   external_id: string | null
   news_feed: ApiRoutersNewsSchemasNewsFeedOut
+  is_paywalled: boolean
   tag: NewsEntryTagOut | null
   classification_status: ClassificationStatus
 }
@@ -168,6 +169,7 @@ export interface NewsEntryFeedItemOut {
   date: string
   external_id: string | null
   news_feed: ApiRoutersNewsSchemasNewsFeedOut
+  is_paywalled: boolean
   tag: NewsEntryTagOut | null
   vote?: VoteType | null
   bookmarked?: boolean
@@ -188,6 +190,7 @@ export interface NewsEntryOut {
   date: string
   external_id: string | null
   news_feed: ApiRoutersNewsSchemasNewsFeedOut
+  is_paywalled: boolean
   tag: NewsEntryTagOut | null
   vote?: VoteType | null
   bookmarked?: boolean
@@ -206,6 +209,7 @@ export interface NewsFeedIn {
   name: string
   feed_url: string
   feed_type: FeedType
+  news_source_id: string
 }
 
 /**
@@ -367,6 +371,12 @@ export interface ValidationError {
   type: string
   input?: any
   ctx?: object
+}
+export interface VerificationTokenIn {
+  email: string
+}
+export interface VerificationTokenOut {
+  token: string
 }
 export interface VoteIn {
   vote_type: VoteType
@@ -3970,6 +3980,7 @@ export const NewsApiAxiosParamCreator = function (
      *
      * @summary Get News
      * @param {string | null} [tagId]
+     * @param {boolean} [hidePaywalled]
      * @param {number} [limit]
      * @param {number} [offset]
      * @param {*} [options] Override http request option.
@@ -3977,6 +3988,7 @@ export const NewsApiAxiosParamCreator = function (
      */
     listNews: async (
       tagId?: string | null,
+      hidePaywalled?: boolean,
       limit?: number,
       offset?: number,
       options: RawAxiosRequestConfig = {},
@@ -4001,6 +4013,10 @@ export const NewsApiAxiosParamCreator = function (
 
       if (tagId !== undefined) {
         localVarQueryParameter['tag_id'] = tagId
+      }
+
+      if (hidePaywalled !== undefined) {
+        localVarQueryParameter['hide_paywalled'] = hidePaywalled
       }
 
       if (limit !== undefined) {
@@ -4223,6 +4239,7 @@ export const NewsApiFp = function (configuration?: Configuration) {
      *
      * @summary Get News
      * @param {string | null} [tagId]
+     * @param {boolean} [hidePaywalled]
      * @param {number} [limit]
      * @param {number} [offset]
      * @param {*} [options] Override http request option.
@@ -4230,6 +4247,7 @@ export const NewsApiFp = function (configuration?: Configuration) {
      */
     async listNews(
       tagId?: string | null,
+      hidePaywalled?: boolean,
       limit?: number,
       offset?: number,
       options?: RawAxiosRequestConfig,
@@ -4241,6 +4259,7 @@ export const NewsApiFp = function (configuration?: Configuration) {
     > {
       const localVarAxiosArgs = await localVarAxiosParamCreator.listNews(
         tagId,
+        hidePaywalled,
         limit,
         offset,
         options,
@@ -4364,6 +4383,7 @@ export const NewsApiFactory = function (
      *
      * @summary Get News
      * @param {string | null} [tagId]
+     * @param {boolean} [hidePaywalled]
      * @param {number} [limit]
      * @param {number} [offset]
      * @param {*} [options] Override http request option.
@@ -4371,12 +4391,13 @@ export const NewsApiFactory = function (
      */
     listNews(
       tagId?: string | null,
+      hidePaywalled?: boolean,
       limit?: number,
       offset?: number,
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<PaginatedNewsOut> {
       return localVarFp
-        .listNews(tagId, limit, offset, options)
+        .listNews(tagId, hidePaywalled, limit, offset, options)
         .then((request) => request(axios, basePath))
     },
   }
@@ -4477,6 +4498,7 @@ export class NewsApi extends BaseAPI {
    *
    * @summary Get News
    * @param {string | null} [tagId]
+   * @param {boolean} [hidePaywalled]
    * @param {number} [limit]
    * @param {number} [offset]
    * @param {*} [options] Override http request option.
@@ -4484,12 +4506,13 @@ export class NewsApi extends BaseAPI {
    */
   public listNews(
     tagId?: string | null,
+    hidePaywalled?: boolean,
     limit?: number,
     offset?: number,
     options?: RawAxiosRequestConfig,
   ) {
     return NewsApiFp(this.configuration)
-      .listNews(tagId, limit, offset, options)
+      .listNews(tagId, hidePaywalled, limit, offset, options)
       .then((request) => request(this.axios, this.basePath))
   }
 }
@@ -5065,6 +5088,170 @@ export class TagsApi extends BaseAPI {
   public listTags(options?: RawAxiosRequestConfig) {
     return TagsApiFp(this.configuration)
       .listTags(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+}
+
+/**
+ * TestingApi - axios parameter creator
+ */
+export const TestingApiAxiosParamCreator = function (
+  configuration?: Configuration,
+) {
+  return {
+    /**
+     * Builds the same JWT `UserManager.request_verify` would email to the user, without sending an email -- mirrors `BaseUserManager.request_verify` exactly (see fastapi_users.manager).
+     * @summary Generate Verification Token
+     * @param {VerificationTokenIn} verificationTokenIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    testingGenerateVerificationToken: async (
+      verificationTokenIn: VerificationTokenIn,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'verificationTokenIn' is not null or undefined
+      assertParamExists(
+        'testingGenerateVerificationToken',
+        'verificationTokenIn',
+        verificationTokenIn,
+      )
+      const localVarPath = `/testing/users/verification-token`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyHeader required
+      await setApiKeyToObject(
+        localVarHeaderParameter,
+        'X-API-Key',
+        configuration,
+      )
+
+      localVarHeaderParameter['Content-Type'] = 'application/json'
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+      localVarRequestOptions.data = serializeDataIfNeeded(
+        verificationTokenIn,
+        localVarRequestOptions,
+        configuration,
+      )
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+  }
+}
+
+/**
+ * TestingApi - functional programming interface
+ */
+export const TestingApiFp = function (configuration?: Configuration) {
+  const localVarAxiosParamCreator = TestingApiAxiosParamCreator(configuration)
+  return {
+    /**
+     * Builds the same JWT `UserManager.request_verify` would email to the user, without sending an email -- mirrors `BaseUserManager.request_verify` exactly (see fastapi_users.manager).
+     * @summary Generate Verification Token
+     * @param {VerificationTokenIn} verificationTokenIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async testingGenerateVerificationToken(
+      verificationTokenIn: VerificationTokenIn,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<VerificationTokenOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.testingGenerateVerificationToken(
+          verificationTokenIn,
+          options,
+        )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['TestingApi.testingGenerateVerificationToken']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+  }
+}
+
+/**
+ * TestingApi - factory interface
+ */
+export const TestingApiFactory = function (
+  configuration?: Configuration,
+  basePath?: string,
+  axios?: AxiosInstance,
+) {
+  const localVarFp = TestingApiFp(configuration)
+  return {
+    /**
+     * Builds the same JWT `UserManager.request_verify` would email to the user, without sending an email -- mirrors `BaseUserManager.request_verify` exactly (see fastapi_users.manager).
+     * @summary Generate Verification Token
+     * @param {VerificationTokenIn} verificationTokenIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    testingGenerateVerificationToken(
+      verificationTokenIn: VerificationTokenIn,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<VerificationTokenOut> {
+      return localVarFp
+        .testingGenerateVerificationToken(verificationTokenIn, options)
+        .then((request) => request(axios, basePath))
+    },
+  }
+}
+
+/**
+ * TestingApi - object-oriented interface
+ */
+export class TestingApi extends BaseAPI {
+  /**
+   * Builds the same JWT `UserManager.request_verify` would email to the user, without sending an email -- mirrors `BaseUserManager.request_verify` exactly (see fastapi_users.manager).
+   * @summary Generate Verification Token
+   * @param {VerificationTokenIn} verificationTokenIn
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public testingGenerateVerificationToken(
+    verificationTokenIn: VerificationTokenIn,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return TestingApiFp(this.configuration)
+      .testingGenerateVerificationToken(verificationTokenIn, options)
       .then((request) => request(this.axios, this.basePath))
   }
 }
