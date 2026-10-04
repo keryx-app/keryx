@@ -2,146 +2,175 @@
     {
         "name": "New York Times - Politics",
         "feed_url": "https://www.nytimes.com/svc/collections/v1/publish/https://www.nytimes.com/section/politics/rss.xml",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "The New York Times"
     },
     {
         "name": "BBC News - World",
         "feed_url": "https://feeds.bbci.co.uk/news/world/rss.xml",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "BBC"
     },
     {
         "name": "Financial Times - International",
         "feed_url": "https://www.ft.com/rss/home/international",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "Financial Times"
     },
     {
         "name": "Wall Street Journal - Business",
         "feed_url": "https://feeds.content.dowjones.io/public/rss/WSJcomUSBusiness",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "The Wall Street Journal"
     },
     {
         "name": "Formula 1 - Latest News",
         "feed_url": "https://www.formula1.com/en/latest/all.xml",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "Formula 1"
     },
     {
         "name": "TechCrunch",
         "feed_url": "https://techcrunch.com/feed/",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "TechCrunch"
     },
     {
         "name": "Wired",
         "feed_url": "https://www.wired.com/feed/rss",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "Wired"
     },
     {
         "name": "The Verge",
         "feed_url": "https://www.theverge.com/rss/index.xml",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "The Verge"
     },
     {
         "name": "BBC Sport",
         "feed_url": "https://feeds.bbci.co.uk/sport/rss.xml",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "BBC"
     },
     {
         "name": "European Parliament News",
         "feed_url": "https://www.europarl.europa.eu/rss/doc/articles/en.xml",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "European Parliament"
     },
     {
         "name": "The Guardian - Sports",
         "feed_url": "https://www.theguardian.com/uk/sport/rss",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "The Guardian"
     },
     {
         "name": "The Guardian - World",
         "feed_url": "https://www.theguardian.com/world/rss",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "The Guardian"
     },
     {
         "name": "The Guardian - Europe",
         "feed_url": "https://www.theguardian.com/world/europe-news/rss",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "The Guardian"
     },
     {
         "name": "The Guardian - US News",
         "feed_url": "https://www.theguardian.com/us-news/rss",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "The Guardian"
     },
     {
         "name": "The Guardian - Americas",
         "feed_url": "https://www.theguardian.com/world/americas/rss",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "The Guardian"
     },
     {
         "name": "The Guardian - Asia",
         "feed_url": "https://www.theguardian.com/world/asia/rss",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "The Guardian"
     },
     {
         "name": "The Guardian - Australia",
         "feed_url": "https://www.theguardian.com/australia-news/rss",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "The Guardian"
     },
     {
         "name": "The Guardian - Middle East",
         "feed_url": "https://www.theguardian.com/world/middleeast/rss",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "The Guardian"
     },
     {
         "name": "The Guardian - Africa",
         "feed_url": "https://www.theguardian.com/world/africa/rss",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "The Guardian"
     },
     {
         "name": "ESPN Top Headlines",
         "feed_url": "https://www.espn.com/espn/rss/news",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "ESPN"
     },
     {
         "name": "ESPN Football News",
         "feed_url": "https://www.espn.com/espn/rss/soccer/news",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "ESPN"
     },
     {
         "name": "ESPN NBA",
         "feed_url": "https://www.espn.com/espn/rss/nba/news",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "ESPN"
     },
     {
         "name": "Euronews - World",
         "feed_url": "https://www.euronews.com/rss?format=mrss&level=theme&name=news",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "Euronews"
     },
     {
         "name": "Euronews - Europe",
         "feed_url": "https://www.euronews.com/rss?format=mrss&level=vertical&name=my-europe",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "Euronews"
     },
     {
         "name": "Euronews - Culture",
         "feed_url": "https://www.euronews.com/rss?format=mrss&level=vertical&name=culture",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "Euronews"
     },
     {
         "name": "Euronews - No Comment",
         "feed_url": "https://www.euronews.com/rss?format=mrss&level=program&name=nocomment",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "Euronews"
     },
     {
         "name": "Euronews - Sport",
         "feed_url": "https://www.euronews.com/rss?format=mrss&level=theme&name=sport",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "Euronews"
     },
     {
         "name": "Euronews - Travel",
         "feed_url": "https://www.euronews.com/rss?format=mrss&level=vertical&name=travel",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "Euronews"
     },
     {
         "name": "Euronews - Next",
         "feed_url": "https://www.euronews.com/rss?format=mrss&level=vertical&name=next",
-        "feed_type": "rss"
+        "feed_type": "rss",
+        "source": "Euronews"
     }
 ]
