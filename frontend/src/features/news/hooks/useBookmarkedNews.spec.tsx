@@ -29,6 +29,7 @@ const buildItem = (id: string) => ({
   date: '2026-07-30T00:00:00Z',
   external_id: null,
   news_feed: { id: 's1', name: 'Example Source' },
+  is_paywalled: false,
   tag: null,
   vote: null,
   bookmarked: true,

@@ -38,6 +38,7 @@ const entry = {
   date: '2026-08-03T12:00:00Z',
   external_id: null,
   news_feed: { id: 's1', name: 'Reuters' },
+  is_paywalled: false,
   tag: null,
 }
 
@@ -54,6 +55,7 @@ const group = {
       date: '2026-08-03T11:00:00Z',
       external_id: null,
       news_feed: { id: 's2', name: 'AP' },
+      is_paywalled: false,
       tag: null,
     },
   ],

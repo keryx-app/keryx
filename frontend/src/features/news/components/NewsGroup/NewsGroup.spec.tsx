@@ -22,6 +22,7 @@ const buildGroup = (entryCount: number) => ({
     date: '2026-08-03T11:00:00Z',
     external_id: null,
     news_feed: { id: `s${i + 1}`, name: `Source ${i + 1}` },
+    is_paywalled: false,
     tag: null,
   })),
 })

@@ -40,6 +40,7 @@ describe('NewsFeedEntry', () => {
           date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
           external_id: null,
           news_feed: { id: 's1', name: 'Reuters' },
+          is_paywalled: false,
           tag: null,
         }}
       />,
@@ -61,6 +62,7 @@ describe('NewsFeedEntry', () => {
           date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
           external_id: null,
           news_feed: { id: 's1', name: 'Reuters' },
+          is_paywalled: false,
           tag: null,
         }}
       />,
@@ -81,6 +83,7 @@ describe('NewsFeedEntry', () => {
           date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
           external_id: null,
           news_feed: { id: 's1', name: 'Reuters' },
+          is_paywalled: false,
           tag: {
             id: 't1',
             title: 'Football',
@@ -106,6 +109,7 @@ describe('NewsFeedEntry', () => {
           date: NOW.toISOString(),
           external_id: null,
           news_feed: { id: 's1', name: 'Reuters' },
+          is_paywalled: false,
           tag: null,
           vote: 'upvote',
         }}
@@ -128,6 +132,7 @@ describe('NewsFeedEntry', () => {
           date: NOW.toISOString(),
           external_id: null,
           news_feed: { id: 's1', name: 'Reuters' },
+          is_paywalled: false,
           tag: null,
         }}
       />,
@@ -149,6 +154,7 @@ describe('NewsFeedEntry', () => {
           date: NOW.toISOString(),
           external_id: null,
           news_feed: { id: 's1', name: 'Reuters' },
+          is_paywalled: false,
           tag: null,
           bookmarked: true,
         }}
@@ -171,6 +177,7 @@ describe('NewsFeedEntry', () => {
           date: NOW.toISOString(),
           external_id: null,
           news_feed: { id: 's1', name: 'Reuters' },
+          is_paywalled: false,
           tag: null,
         }}
       />,

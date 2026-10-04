@@ -93,6 +93,7 @@ describe('useBookmarkedNewsList', () => {
           date: '2026-08-03T00:00:00Z',
           external_id: null,
           news_feed: { id: 's1', name: 'Reuters' },
+          is_paywalled: false,
           tag: null,
           bookmarked: true,
         },
