@@ -35,7 +35,9 @@ async def seed_news_feeds() -> None:
             if feed["feed_url"] in existing_feed_urls:
                 logger.info("Skipping existing news feed: %s", feed["name"])
                 continue
-            news_source = await get_or_create_news_source(feed["source"], False, db)
+            news_source = await get_or_create_news_source(
+                feed["source"], feed.get("is_paywalled", False), db
+            )
             await register_news_feed(
                 feed["name"],
                 feed["feed_url"],

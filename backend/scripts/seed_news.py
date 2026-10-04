@@ -45,6 +45,11 @@ logger = logging.getLogger(__name__)
 #    alone spans multiple pages and exercises infinite scroll.
 #  - Cricket: fewer than PAGE_SIZE and clearly separate from Football, so
 #    switching between the two topics produces a visibly different list.
+#  - AI: sourced from TechCrunch, the one news_feeds.json entry seeded as
+#    paywalled (see seed_news_feeds.py/news_feeds.json), so e2e/news-
+#    paywall.spec.ts has a deterministic set of paywalled standalone
+#    entries, and seed_news_groups.py's group (built from two of these AI
+#    entries) comes out fully paywalled too.
 SEED_NEWS_ENTRIES: dict[str, tuple[str, int]] = {
     # Sports
     "Football": ("ESPN Football News", 25),

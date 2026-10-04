@@ -18,6 +18,11 @@ seeded topic's ~1h-old entries (see `_RECENCY_WEIGHT`/`_HALF_LIFE_HOURS` in
 `api/crud/news_scoring.py`), so the resulting group never displaces
 anything on that default view's first page.
 
+Both grouped entries come from TechCrunch, the one source seeded as
+paywalled (see seed_news.py's SEED_NEWS_ENTRIES comment), so this group
+comes out fully paywalled -- e2e/news-paywall.spec.ts relies on that to
+assert a fully-paywalled group disappears entirely under `hide_paywalled`.
+
 Guarded by `select_news_group_id_by_title` so re-seeding converges to the
 same state instead of creating a duplicate group every run, mirroring
 `seed_tags.py`'s check-then-create pattern.
