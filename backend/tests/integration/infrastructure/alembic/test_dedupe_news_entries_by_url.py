@@ -16,7 +16,7 @@ from alembic.config import Config
 from fastapi_users.password import PasswordHelper
 from sqlalchemy import text
 
-from api.crud.news import insert_news_feed
+from api.crud.news import insert_news_feed, insert_news_source
 from infrastructure.models.news import FeedType
 from infrastructure.models.user import User
 
@@ -79,8 +79,13 @@ async def test_migration_merges_existing_duplicate_group(db_session):
     upgrade-to-head, the test DB is left a revision behind and later
     tests break. Recover with `uv run alembic upgrade head`.
     """
+    news_source = await insert_news_source("Test Source", False, db_session)
     source = await insert_news_feed(
-        "BBC Sport", "https://feeds.bbci.co.uk/sport/rss.xml", FeedType.RSS, db_session
+        "BBC Sport",
+        "https://feeds.bbci.co.uk/sport/rss.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
     )
     url = "https://www.bbc.co.uk/sport/football/articles/xyz"
 
@@ -233,8 +238,13 @@ async def test_migration_untagged_survivor_adopts_newest_tagged_loser(db_session
     most-recently-ingested loser that has one -- so a genuinely
     duplicated article does not vanish from tag-filtered feeds.
     """
+    news_source = await insert_news_source("Test Source", False, db_session)
     source = await insert_news_feed(
-        "BBC Sport", "https://feeds.bbci.co.uk/sport/rss.xml", FeedType.RSS, db_session
+        "BBC Sport",
+        "https://feeds.bbci.co.uk/sport/rss.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
     )
     url = "https://www.bbc.co.uk/sport/football/articles/adopt"
 

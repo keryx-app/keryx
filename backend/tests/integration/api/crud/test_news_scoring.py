@@ -38,7 +38,12 @@ from fastapi_users.password import PasswordHelper
 from sqlalchemy import delete, select
 
 from api.crud.entities import get_or_create_entities, link_entities_to_news_entry
-from api.crud.news import NewsItem, insert_news_entries, insert_news_feed
+from api.crud.news import (
+    NewsItem,
+    insert_news_entries,
+    insert_news_feed,
+    insert_news_source,
+)
 from api.crud.news_scoring import build_news_score_expression
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.users import replace_user_tag_preferences
@@ -59,8 +64,13 @@ def expected_recency(hours_old: float) -> float:
 
 @pytest.fixture
 async def feed_id(db_session) -> str:
+    news_source = await insert_news_source("Test Source", False, db_session)
     source = await insert_news_feed(
-        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
     )
     return source.id
 

@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from api.crud.news import (
     insert_news_feed,
+    insert_news_source,
     select_news_entry_ids_by_external_ids,
     set_news_entries_classification_status,
 )
@@ -90,8 +91,13 @@ async def fetch_all(db_session) -> list[NewsEntryModel]:
 
 async def create_news_feed(db_session) -> None:
     """`ingest_news_entries` iterates persisted news feeds, so tests need one."""
+    news_source = await insert_news_source("Test Source", False, db_session)
     await insert_news_feed(
-        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
     )
 
 
@@ -160,10 +166,17 @@ async def test_ingest_persists_other_sources_when_one_source_times_out(db_sessio
     """One slow/unreachable feed must not abort ingestion for every other
     source in the batch -- this reproduces the recurring httpx.ReadTimeout
     seen in production, which previously failed the whole request."""
+    news_source = await insert_news_source("Test Source", False, db_session)
     working_url = "https://example.com/working.xml"
-    await insert_news_feed("Working Source", working_url, FeedType.RSS, db_session)
     await insert_news_feed(
-        "Flaky Source", "https://example.com/flaky.xml", FeedType.RSS, db_session
+        "Working Source", working_url, FeedType.RSS, news_source.id, db_session
+    )
+    await insert_news_feed(
+        "Flaky Source",
+        "https://example.com/flaky.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
     )
     feed_xml = make_feed_xml(
         (

@@ -18,7 +18,12 @@ from api.crud.entities import (
     link_entities_to_news_entry,
     select_entity_names_by_link_count,
 )
-from api.crud.news import NewsItem, insert_news_entries, insert_news_feed
+from api.crud.news import (
+    NewsItem,
+    insert_news_entries,
+    insert_news_feed,
+    insert_news_source,
+)
 from infrastructure.models.news import (
     Entity,
     FeedType,
@@ -29,8 +34,13 @@ from infrastructure.models.news import (
 
 @pytest.fixture
 async def feed_id(db_session) -> str:
+    news_source = await insert_news_source("Test Source", False, db_session)
     source = await insert_news_feed(
-        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
     )
     return source.id
 

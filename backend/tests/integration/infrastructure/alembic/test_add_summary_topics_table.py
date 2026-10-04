@@ -19,7 +19,12 @@ from alembic.config import Config
 from sqlalchemy import delete, select, text
 from sqlalchemy.orm import selectinload
 
-from api.crud.news import NewsItem, insert_news_entries, insert_news_feed
+from api.crud.news import (
+    NewsItem,
+    insert_news_entries,
+    insert_news_feed,
+    insert_news_source,
+)
 from api.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import FeedType, NewsEntryModel
 from infrastructure.models.summary import Summary, SummaryTopic, summary_topic_entries
@@ -68,8 +73,13 @@ async def tag_id(db_session) -> str:
 
 @pytest.fixture
 async def entry_id(db_session) -> str:
+    news_source = await insert_news_source("Test Source", False, db_session)
     source = await insert_news_feed(
-        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
     )
     await insert_news_entries(
         [

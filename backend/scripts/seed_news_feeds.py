@@ -6,7 +6,11 @@ import logging
 from pathlib import Path
 
 from api.database import SessionLocal
-from api.services.news import list_news_feeds, register_news_feed
+from api.services.news import (
+    get_or_create_news_source,
+    list_news_feeds,
+    register_news_feed,
+)
 from infrastructure.models.news import FeedType
 
 logging.basicConfig(level=logging.INFO)
@@ -24,17 +28,24 @@ async def seed_news_feeds() -> None:
     news_feeds = load_news_feeds()
 
     async with SessionLocal() as db:
-        existing_sources = await list_news_feeds(db)
-        existing_feed_urls = {source.feed_url for source in existing_sources}
+        existing_feeds = await list_news_feeds(db)
+        existing_feed_urls = {feed.feed_url for feed in existing_feeds}
 
-        for source in news_feeds:
-            if source["feed_url"] in existing_feed_urls:
-                logger.info("Skipping existing news feed: %s", source["name"])
+        for feed in news_feeds:
+            if feed["feed_url"] in existing_feed_urls:
+                logger.info("Skipping existing news feed: %s", feed["name"])
                 continue
+            news_source = await get_or_create_news_source(feed["source"], False, db)
             await register_news_feed(
-                source["name"], source["feed_url"], FeedType(source["feed_type"]), db
+                feed["name"],
+                feed["feed_url"],
+                FeedType(feed["feed_type"]),
+                news_source.id,
+                db,
             )
-            logger.info("Created news feed: %s", source["name"])
+            logger.info(
+                "Created news feed: %s (source: %s)", feed["name"], feed["source"]
+            )
 
 
 def main() -> None:

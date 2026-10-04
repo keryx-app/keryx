@@ -1,0 +1,50 @@
+"""Unit tests for api.services.news.get_or_create_news_source.
+
+Mocks the crud layer entirely -- no DB -- since this only tests the
+get-vs-create branching, not persistence (see
+tests/integration/api/crud/test_news_sources.py for that).
+"""
+
+from unittest.mock import AsyncMock, patch
+
+from api.crud.news import NewsSourceItem
+from api.services.news import get_or_create_news_source
+
+
+def make_source(name: str = "BBC", is_paywalled: bool = False) -> NewsSourceItem:
+    return NewsSourceItem(id="source-1", name=name, is_paywalled=is_paywalled)
+
+
+async def test_get_or_create_news_source_returns_existing_source_by_name():
+    db = object()
+    existing = make_source()
+    with (
+        patch(
+            "api.services.news.select_news_source_by_name",
+            AsyncMock(return_value=existing),
+        ) as select_mock,
+        patch("api.services.news.insert_news_source", AsyncMock()) as insert_mock,
+    ):
+        result = await get_or_create_news_source("BBC", False, db=db)
+
+    assert result == existing
+    select_mock.assert_awaited_once_with("BBC", db)
+    insert_mock.assert_not_awaited()
+
+
+async def test_get_or_create_news_source_creates_when_missing():
+    db = object()
+    created = make_source(name="AP")
+    with (
+        patch(
+            "api.services.news.select_news_source_by_name",
+            AsyncMock(return_value=None),
+        ),
+        patch(
+            "api.services.news.insert_news_source", AsyncMock(return_value=created)
+        ) as insert_mock,
+    ):
+        result = await get_or_create_news_source("AP", True, db=db)
+
+    assert result == created
+    insert_mock.assert_awaited_once_with("AP", True, db)

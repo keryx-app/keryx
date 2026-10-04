@@ -42,7 +42,11 @@ async def create_news_feed(
     news_feed_in: NewsFeedIn, db: AsyncSession = Depends(get_db)
 ):
     created_news_feed = await register_news_feed(
-        news_feed_in.name, news_feed_in.feed_url, news_feed_in.feed_type, db
+        news_feed_in.name,
+        news_feed_in.feed_url,
+        news_feed_in.feed_type,
+        news_feed_in.news_source_id,
+        db,
     )
     return NewsFeedOut(
         id=created_news_feed.id,

@@ -11,15 +11,18 @@ from api.crud.news import (
     NewsEntryItem,
     NewsFeedItem,
     NewsFeedWithStatsItem,
+    NewsSourceItem,
     count_news_entries_filtered,
     insert_news_entries,
     insert_news_feed,
+    insert_news_source,
     select_all_news_feed_item_ids,
     select_news_entries_by_ids,
     select_news_entries_filtered,
     select_news_entry_ids_by_external_ids,
     select_news_feed_stats,
     select_news_feeds,
+    select_news_source_by_name,
 )
 from api.crud.news_groups import NewsGroupItem, select_news_groups_by_ids
 from api.crud.user_feed import (
@@ -80,9 +83,18 @@ async def list_news_feeds(db: AsyncSession):
 
 
 async def register_news_feed(
-    name: str, feed_url: str, feed_type: FeedType, db: AsyncSession
+    name: str, feed_url: str, feed_type: FeedType, news_source_id: str, db: AsyncSession
 ) -> NewsFeedItem:
-    return await insert_news_feed(name, feed_url, feed_type, db)
+    return await insert_news_feed(name, feed_url, feed_type, news_source_id, db)
+
+
+async def get_or_create_news_source(
+    name: str, is_paywalled: bool, db: AsyncSession
+) -> NewsSourceItem:
+    existing = await select_news_source_by_name(name, db)
+    if existing is not None:
+        return existing
+    return await insert_news_source(name, is_paywalled, db)
 
 
 async def list_news_for_user(

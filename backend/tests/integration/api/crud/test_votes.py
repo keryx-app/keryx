@@ -15,6 +15,7 @@ from api.crud.news import (
     NewsItem,
     insert_news_entries,
     insert_news_feed,
+    insert_news_source,
     news_entry_exists,
     select_news_entry_ids_by_external_ids,
 )
@@ -31,8 +32,13 @@ from infrastructure.models.user import VoteType
 
 @pytest.fixture
 async def feed_id(db_session) -> str:
+    news_source = await insert_news_source("Test Source", False, db_session)
     source = await insert_news_feed(
-        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
     )
     return source.id
 

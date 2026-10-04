@@ -25,6 +25,7 @@ from api.crud.news import (
     NewsItem,
     insert_news_entries,
     insert_news_feed,
+    insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
 from api.crud.news_groups import create_news_group
@@ -73,8 +74,13 @@ async def get_feed_tags(*, user: User | None = None) -> httpx.Response:
 @pytest.fixture
 async def reuters_source(db_session):
     """A persisted `NewsFeed` a test can create news entries under."""
+    news_source = await insert_news_source("Reuters Test Source", False, db_session)
     return await insert_news_feed(
-        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
     )
 
 
@@ -83,8 +89,9 @@ async def ap_source(db_session):
     """A second persisted `NewsFeed`, distinct from `reuters_source`, so a
     test can assert that a tagged entry is included regardless of which
     source it belongs to -- the endpoint no longer filters by source."""
+    news_source = await insert_news_source("AP Test Source", False, db_session)
     return await insert_news_feed(
-        "AP", "https://example.com/ap.xml", FeedType.RSS, db_session
+        "AP", "https://example.com/ap.xml", FeedType.RSS, news_source.id, db_session
     )
 
 
