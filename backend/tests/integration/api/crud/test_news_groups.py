@@ -453,3 +453,62 @@ async def test_select_news_group_id_by_title_finds_an_existing_group(db_session)
 
     assert found_id == group_id
     assert missing_id is None
+
+
+async def test_select_news_groups_by_ids_reports_is_paywalled_on_member_entries(
+    db_session,
+):
+    category = await insert_tag_category("Politics", db_session)
+    tag = await insert_tag("Europe Politics", category.id, db_session)
+    paywalled_source = await insert_news_source("Paywalled Source", True, db_session)
+    paywalled_feed = await insert_news_feed(
+        "Paywalled Feed",
+        "https://example.com/paywalled.xml",
+        FeedType.RSS,
+        paywalled_source.id,
+        db_session,
+    )
+    free_source = await insert_news_source("Free Source", False, db_session)
+    free_feed = await insert_news_feed(
+        "Free Feed",
+        "https://example.com/free.xml",
+        FeedType.RSS,
+        free_source.id,
+        db_session,
+    )
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="Paywalled take",
+                link="https://example.com/paywalled-take",
+                pub_date="2026-01-01T00:00:00Z",
+                external_id="ext-paywalled",
+            )
+        ],
+        paywalled_feed.id,
+        db_session,
+    )
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="Free take",
+                link="https://example.com/free-take",
+                pub_date="2026-01-01T00:00:00Z",
+                external_id="ext-free",
+            )
+        ],
+        free_feed.id,
+        db_session,
+    )
+    [paywalled_id] = await select_news_entry_ids_by_external_ids(
+        ["ext-paywalled"], db_session
+    )
+    [free_id] = await select_news_entry_ids_by_external_ids(["ext-free"], db_session)
+    group_id = await create_news_group(
+        "Shared story", tag.id, [paywalled_id, free_id], db_session
+    )
+
+    [group] = await select_news_groups_by_ids([group_id], _UNUSED_USER_ID, db_session)
+
+    is_paywalled_by_id = {entry.id: entry.is_paywalled for entry in group.entries}
+    assert is_paywalled_by_id == {paywalled_id: True, free_id: False}

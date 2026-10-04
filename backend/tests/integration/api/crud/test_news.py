@@ -51,6 +51,36 @@ async def fetch_all(db_session) -> list[NewsEntryModel]:
     return list(result.scalars().all())
 
 
+async def _make_paywalled_and_free_entries(db_session) -> tuple[str, str]:
+    """Persists one entry from a paywalled source and one from a free
+    source, returning their ids in that order."""
+    paywalled_source = await insert_news_source("Paywalled Source", True, db_session)
+    paywalled_feed = await insert_news_feed(
+        "Paywalled Feed",
+        "https://example.com/paywalled.xml",
+        FeedType.RSS,
+        paywalled_source.id,
+        db_session,
+    )
+    free_source = await insert_news_source("Free Source", False, db_session)
+    free_feed = await insert_news_feed(
+        "Free Feed",
+        "https://example.com/free.xml",
+        FeedType.RSS,
+        free_source.id,
+        db_session,
+    )
+    await insert_news_entries(
+        [make_news_item("ext-paywalled")], paywalled_feed.id, db_session
+    )
+    await insert_news_entries([make_news_item("ext-free")], free_feed.id, db_session)
+    [paywalled_id] = await select_news_entry_ids_by_external_ids(
+        ["ext-paywalled"], db_session
+    )
+    [free_id] = await select_news_entry_ids_by_external_ids(["ext-free"], db_session)
+    return paywalled_id, free_id
+
+
 @pytest.fixture
 async def feed_id(db_session) -> str:
     """A persisted `NewsFeed` id, since `news_entries.news_feed_id` is not null."""
@@ -539,3 +569,26 @@ async def test_select_all_news_feed_item_ids_collapses_a_group_into_one_key(
     )
 
     assert item_ids == [group_id]
+
+
+async def test_select_news_entries_by_ids_reports_is_paywalled_from_the_entrys_source(
+    db_session,
+):
+    paywalled_id, free_id = await _make_paywalled_and_free_entries(db_session)
+
+    items = await select_news_entries_by_ids([paywalled_id, free_id], db_session)
+
+    is_paywalled_by_id = {item.id: item.is_paywalled for item in items}
+    assert is_paywalled_by_id == {paywalled_id: True, free_id: False}
+
+
+async def test_select_news_entries_filtered_reports_is_paywalled_from_the_entrys_source(
+    db_session,
+):
+    paywalled_id, free_id = await _make_paywalled_and_free_entries(db_session)
+
+    items = await select_news_entries_filtered(None, None, False, 10, 0, db_session)
+
+    is_paywalled_by_id = {item.id: item.is_paywalled for item in items}
+    assert is_paywalled_by_id[paywalled_id] is True
+    assert is_paywalled_by_id[free_id] is False

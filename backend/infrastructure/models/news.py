@@ -249,3 +249,15 @@ class NewsEntryModel(Base):
         async session.
         """
         return self.tags[0] if self.tags else None
+
+    @property
+    def is_paywalled(self) -> bool:
+        """Whether this entry's source paywalls its content.
+
+        Mirrors the `tag` property above: callers must eager-load
+        `news_feed` and `news_feed.news_source` (e.g. via nested
+        `selectinload`) before touching this property -- an unloaded
+        relationship accessed here raises `MissingGreenlet`, since this
+        runs synchronously against an async session.
+        """
+        return self.news_feed.news_source.is_paywalled
