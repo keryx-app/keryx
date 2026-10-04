@@ -2,6 +2,7 @@ import enum
 from uuid import uuid4
 
 from sqlalchemy import (
+    Boolean,
     Column,
     DateTime,
     Enum,
@@ -122,6 +123,19 @@ class Entity(Base):
     )
 
 
+class NewsSource(Base):
+    """Model representing a publisher (e.g. BBC, The New York Times) that one
+    or more NewsFeed rows belong to."""
+
+    __tablename__ = "news_sources"
+
+    id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    name = mapped_column(String, nullable=False, unique=True)
+    is_paywalled = mapped_column(Boolean, nullable=False, default=False)
+    # relationship to the feeds published by this source
+    news_feeds = relationship("NewsFeed", back_populates="news_source")
+
+
 class NewsFeed(Base):
     """Model representing a news feed."""
 
@@ -131,6 +145,9 @@ class NewsFeed(Base):
     name = mapped_column(String, nullable=False)
     feed_url = mapped_column(String, nullable=False)
     feed_type = mapped_column(Enum(FeedType), nullable=False, default=FeedType.RSS)
+    # the publisher this feed belongs to
+    news_source_id = mapped_column(ForeignKey("news_sources.id"), nullable=False)
+    news_source = relationship("NewsSource", back_populates="news_feeds")
     # relationship to the news entries that belong to this feed
     news_entries = relationship("NewsEntryModel", back_populates="news_feed")
 
