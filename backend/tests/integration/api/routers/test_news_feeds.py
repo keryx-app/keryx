@@ -8,7 +8,7 @@ is the request/response wiring and the persistence it triggers.
 import httpx
 from httpx import ASGITransport, AsyncClient
 
-from api.crud.news import insert_news_feed
+from api.crud.news import insert_news_feed, insert_news_source
 from api.main import app
 from infrastructure.models.news import FeedType
 
@@ -27,12 +27,17 @@ async def test_get_news_feeds_returns_empty_list_when_none_exist(db_session):
 
 
 async def test_get_news_feeds_returns_all_created_sources(db_session):
+    news_source = await insert_news_source("Test Source", False, db_session)
     created = [
         await insert_news_feed(
-            "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+            "Reuters",
+            "https://example.com/reuters.xml",
+            FeedType.RSS,
+            news_source.id,
+            db_session,
         ),
         await insert_news_feed(
-            "AP", "https://example.com/ap.xml", FeedType.RSS, db_session
+            "AP", "https://example.com/ap.xml", FeedType.RSS, news_source.id, db_session
         ),
     ]
     created_ids = {source.id for source in created}

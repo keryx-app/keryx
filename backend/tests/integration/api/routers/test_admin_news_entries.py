@@ -13,6 +13,7 @@ from api.crud.news import (
     NewsItem,
     insert_news_entries,
     insert_news_feed,
+    insert_news_source,
     select_news_entry_ids_by_external_ids,
     set_news_entries_classification_status,
 )
@@ -41,8 +42,13 @@ async def test_returns_401_when_api_key_missing(db_session):
 
 
 async def test_returns_all_entries_when_unfiltered(db_session):
+    news_source = await insert_news_source("Test Source", False, db_session)
     source = await insert_news_feed(
-        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
     )
     await insert_news_entries(
         [
@@ -67,8 +73,13 @@ async def test_returns_all_entries_when_unfiltered(db_session):
 
 
 async def test_filters_by_tag_id(db_session):
+    news_source = await insert_news_source("Test Source", False, db_session)
     source = await insert_news_feed(
-        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
     )
     category = await insert_tag_category("Sports", db_session)
     football = await insert_tag("Football", category.id, db_session)
@@ -105,11 +116,16 @@ async def test_filters_by_tag_id(db_session):
 
 
 async def test_filters_by_feed_id(db_session):
+    news_source = await insert_news_source("Test Source", False, db_session)
     reuters = await insert_news_feed(
-        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
     )
     ap = await insert_news_feed(
-        "AP", "https://example.com/ap.xml", FeedType.RSS, db_session
+        "AP", "https://example.com/ap.xml", FeedType.RSS, news_source.id, db_session
     )
     await insert_news_entries(
         [
@@ -144,8 +160,13 @@ async def test_filters_by_feed_id(db_session):
 
 
 async def test_filters_uncategorized_only(db_session):
+    news_source = await insert_news_source("Test Source", False, db_session)
     source = await insert_news_feed(
-        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
     )
     await insert_news_entries(
         [

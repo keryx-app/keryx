@@ -7,6 +7,7 @@ key and unique constraints -- is exercised for real, rather than assumed via
 a mock.
 """
 
+import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import select
@@ -15,6 +16,7 @@ from api.crud.news import (
     NewsItem,
     insert_news_entries,
     insert_news_feed,
+    insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
 from api.crud.tags import (
@@ -229,10 +231,12 @@ async def test_delete_tag_removes_its_news_entry_associations_only(db_session):
     no ON DELETE clause, so a bare `DELETE FROM tags` would otherwise fail
     with a foreign key violation whenever the tag is still applied to a news
     entry) -- and must not touch the news entry itself."""
+    news_source = await insert_news_source("Test Source", False, db_session)
     news_feed = NewsFeed(
         name="Reuters",
         feed_url="https://example.com/reuters.xml",
         feed_type=FeedType.RSS,
+        news_source_id=news_source.id,
     )
     db_session.add(news_feed)
     await db_session.commit()
@@ -278,10 +282,12 @@ async def test_delete_tag_removes_its_news_entry_associations_only(db_session):
 
 
 async def _create_news_entry_row(db_session, external_id: str) -> NewsEntryModel:
+    news_source = await insert_news_source("Test Source", False, db_session)
     news_feed = NewsFeed(
         name="Reuters",
         feed_url="https://example.com/reuters.xml",
         feed_type=FeedType.RSS,
+        news_source_id=news_source.id,
     )
     db_session.add(news_feed)
     await db_session.commit()
@@ -505,6 +511,15 @@ async def test_select_tag_distribution_ignores_sort_dir_when_sort_by_is_unset(
 
 
 async def _make_source(db_session):
+    # Unique name per call -- some tests call this more than once, and
+    # news_sources.name is unique.
+    news_source = await insert_news_source(
+        f"Test Source {uuid.uuid4()}", False, db_session
+    )
     return await insert_news_feed(
-        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
     )

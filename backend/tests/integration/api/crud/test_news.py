@@ -19,6 +19,7 @@ from api.crud.news import (
     count_news_entries_filtered,
     insert_news_entries,
     insert_news_feed,
+    insert_news_source,
     select_all_news_feed_item_ids,
     select_news_entries_by_ids,
     select_news_entries_filtered,
@@ -53,8 +54,13 @@ async def fetch_all(db_session) -> list[NewsEntryModel]:
 @pytest.fixture
 async def feed_id(db_session) -> str:
     """A persisted `NewsFeed` id, since `news_entries.news_feed_id` is not null."""
+    news_source = await insert_news_source("Reuters Test Source", False, db_session)
     source = await insert_news_feed(
-        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
     )
     return source.id
 
@@ -386,8 +392,13 @@ async def test_select_news_entries_filtered_by_tag_id(db_session, feed_id):
 
 
 async def test_select_news_entries_filtered_by_feed_id(db_session, feed_id):
+    other_news_source = await insert_news_source("AP Test Source", False, db_session)
     other_source = await insert_news_feed(
-        "AP", "https://example.com/ap.xml", FeedType.RSS, db_session
+        "AP",
+        "https://example.com/ap.xml",
+        FeedType.RSS,
+        other_news_source.id,
+        db_session,
     )
     await insert_news_entries([make_news_item("ext-1")], feed_id, db_session)
     await insert_news_entries([make_news_item("ext-2")], other_source.id, db_session)
@@ -432,11 +443,17 @@ async def test_ingested_at_defaults_to_now_on_insert(db_session, feed_id):
 
 
 async def test_select_news_feed_stats_counts_total_and_last_24h(db_session):
+    reuters_source = await insert_news_source("Reuters Test Source", False, db_session)
     reuters = await insert_news_feed(
-        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        reuters_source.id,
+        db_session,
     )
+    ap_source = await insert_news_source("AP Test Source", False, db_session)
     empty_source = await insert_news_feed(
-        "AP", "https://example.com/ap.xml", FeedType.RSS, db_session
+        "AP", "https://example.com/ap.xml", FeedType.RSS, ap_source.id, db_session
     )
     await insert_news_entries(
         [make_news_item("ext-1"), make_news_item("ext-2")], reuters.id, db_session

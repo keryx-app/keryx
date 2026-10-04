@@ -18,6 +18,7 @@ from api.crud.news import (
     NewsItem,
     insert_news_entries,
     insert_news_feed,
+    insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
@@ -247,8 +248,13 @@ async def test_get_latest_is_stale_from_new_content(authenticated_user, db_sessi
 
     category = await insert_tag_category("Motorsport", db_session)
     tag = await insert_tag("Formula 1", category.id, db_session)
+    news_source = await insert_news_source("Test Source", False, db_session)
     source = await insert_news_feed(
-        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
     )
     await insert_news_entries(
         [
