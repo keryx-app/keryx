@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { RequireAuth } from '@/features/user/components/RequireAuth'
+import { HidePaywalledToggle } from '@/features/news/components/HidePaywalledToggle'
 import { NewsTabs } from '@/features/news/components/NewsTabs'
 import { TopicsButton } from '@/features/tags/components/TopicsButton'
 
@@ -24,6 +25,7 @@ function NewsPage() {
         <div className="mb-6 flex items-center justify-between">
           <h1 className="text-2xl font-bold">News</h1>
           <div className="flex items-center gap-2">
+            <HidePaywalledToggle />
             <TopicsButton />
           </div>
         </div>
