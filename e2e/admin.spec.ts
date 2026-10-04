@@ -46,12 +46,12 @@ test.describe('admin access control', () => {
     ).not.toBeVisible();
   });
 
-  test('redirects a signed-in non-superuser away from /admin/sources', async ({
+  test('redirects a signed-in non-superuser away from /admin/feeds', async ({
     page,
   }) => {
     await login(page, NON_SUPERUSER_EMAIL, NON_SUPERUSER_PASSWORD);
 
-    await page.goto('/admin/sources');
+    await page.goto('/admin/feeds');
 
     await expect(page).toHaveURL(/\/news$/);
   });
@@ -106,15 +106,15 @@ test.describe('admin dashboard', () => {
     await expect(page.getByText('Failed to load')).toHaveCount(0);
   });
 
-  test('lets a superuser load /admin/sources directly and see the seeded sources', async ({
+  test('lets a superuser load /admin/feeds directly and see the seeded feeds', async ({
     page,
   }) => {
     await login(page, SUPERUSER_EMAIL, SUPERUSER_PASSWORD);
 
-    await page.goto('/admin/sources');
+    await page.goto('/admin/feeds');
 
     await expect(
-      page.getByRole('heading', { name: 'News sources' }),
+      page.getByRole('heading', { name: 'News feeds' }),
     ).toBeVisible();
     await expect(page.getByText('Failed to load')).toHaveCount(0);
     await expect(page.getByText('BBC News - World')).toBeVisible();
@@ -124,11 +124,11 @@ test.describe('admin dashboard', () => {
     await login(page, SUPERUSER_EMAIL, SUPERUSER_PASSWORD);
     await page.goto('/admin/tags');
 
-    await page.getByRole('link', { name: 'News sources' }).click();
+    await page.getByRole('link', { name: 'News feeds' }).click();
 
-    await expect(page).toHaveURL(/\/admin\/sources$/);
+    await expect(page).toHaveURL(/\/admin\/feeds$/);
     await expect(
-      page.getByRole('heading', { name: 'News sources' }),
+      page.getByRole('heading', { name: 'News feeds' }),
     ).toBeVisible();
   });
 
@@ -166,13 +166,13 @@ test.describe('admin dashboard', () => {
     await expect(countHeader).toHaveAttribute('aria-sort', 'descending');
   });
 
-  test('sorts the news sources table by total ingested when the header is clicked', async ({
+  test('sorts the news feeds table by total ingested when the header is clicked', async ({
     page,
   }) => {
     await login(page, SUPERUSER_EMAIL, SUPERUSER_PASSWORD);
-    await page.goto('/admin/sources');
+    await page.goto('/admin/feeds');
     await expect(
-      page.getByRole('heading', { name: 'News sources' }),
+      page.getByRole('heading', { name: 'News feeds' }),
     ).toBeVisible();
 
     const totalIngestedHeader = page.getByRole('columnheader', {
