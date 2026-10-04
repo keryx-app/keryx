@@ -17,6 +17,7 @@ class NewsFeedIn(BaseModel):
     name: str
     feed_url: str
     feed_type: FeedType
+    news_source_id: str
 
 
 class NewsFeedsOut(BaseModel):

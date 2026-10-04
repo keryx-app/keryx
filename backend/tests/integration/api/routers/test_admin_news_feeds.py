@@ -14,12 +14,18 @@ from sqlalchemy import select, update
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
+    insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
 from api.main import app
 from infrastructure.models.news import FeedType, NewsEntryModel, NewsFeed
 
 ADMIN_API_KEY = "test-admin-api-key"
+
+
+async def make_news_source(db_session, name: str = "Test Source") -> str:
+    source = await insert_news_source(name, False, db_session)
+    return source.id
 
 
 async def get_admin_news_feeds(
@@ -57,6 +63,7 @@ async def test_create_news_feed_persists_row_and_returns_201(db_session):
         "name": "Reuters",
         "feed_url": "https://example.com/reuters.xml",
         "feed_type": "rss",
+        "news_source_id": await make_news_source(db_session),
     }
 
     response = await post_admin_news_feed(payload)
@@ -81,6 +88,7 @@ async def test_create_news_feed_with_invalid_feed_type_returns_422(db_session):
         "name": "Reuters",
         "feed_url": "https://example.com/reuters.xml",
         "feed_type": "atom",
+        "news_source_id": await make_news_source(db_session),
     }
 
     response = await post_admin_news_feed(payload)
@@ -94,6 +102,7 @@ async def test_create_news_feed_returns_401_when_api_key_missing(db_session):
         "name": "Reuters",
         "feed_url": "https://example.com/reuters.xml",
         "feed_type": "rss",
+        "news_source_id": await make_news_source(db_session),
     }
 
     response = await post_admin_news_feed(payload, headers={})
@@ -107,6 +116,7 @@ async def test_create_news_feed_returns_401_when_api_key_wrong(db_session):
         "name": "Reuters",
         "feed_url": "https://example.com/reuters.xml",
         "feed_type": "rss",
+        "news_source_id": await make_news_source(db_session),
     }
 
     response = await post_admin_news_feed(payload, headers={"X-API-Key": "wrong-key"})
@@ -123,12 +133,14 @@ async def test_get_news_feeds_returns_empty_list_when_none_exist(db_session):
 
 
 async def test_get_news_feeds_returns_all_created_sources(db_session):
+    news_source_id = await make_news_source(db_session)
     created_responses = [
         await post_admin_news_feed(
             {
                 "name": "Reuters",
                 "feed_url": "https://example.com/reuters.xml",
                 "feed_type": "rss",
+                "news_source_id": news_source_id,
             }
         ),
         await post_admin_news_feed(
@@ -136,6 +148,7 @@ async def test_get_news_feeds_returns_all_created_sources(db_session):
                 "name": "AP",
                 "feed_url": "https://example.com/ap.xml",
                 "feed_type": "rss",
+                "news_source_id": news_source_id,
             }
         ),
     ]
@@ -172,6 +185,7 @@ async def test_get_news_feeds_includes_stats_with_zero_counts_for_new_source(
             "name": "Reuters",
             "feed_url": "https://example.com/reuters.xml",
             "feed_type": "rss",
+            "news_source_id": await make_news_source(db_session),
         }
     )
     created_id = created.json()["id"]
@@ -190,6 +204,7 @@ async def test_get_news_feeds_stats_reflect_ingested_entries(db_session):
             "name": "Reuters",
             "feed_url": "https://example.com/reuters.xml",
             "feed_type": "rss",
+            "news_source_id": await make_news_source(db_session),
         }
     )
     created_id = created.json()["id"]
@@ -214,11 +229,13 @@ async def test_get_news_feeds_stats_reflect_ingested_entries(db_session):
 
 
 async def test_get_news_feeds_sorts_by_total_ingested_descending(db_session):
+    news_source_id = await make_news_source(db_session)
     high = await post_admin_news_feed(
         {
             "name": "Reuters",
             "feed_url": "https://example.com/reuters.xml",
             "feed_type": "rss",
+            "news_source_id": news_source_id,
         }
     )
     low = await post_admin_news_feed(
@@ -226,6 +243,7 @@ async def test_get_news_feeds_sorts_by_total_ingested_descending(db_session):
             "name": "AP",
             "feed_url": "https://example.com/ap.xml",
             "feed_type": "rss",
+            "news_source_id": news_source_id,
         }
     )
     await insert_news_entries(
@@ -257,11 +275,13 @@ async def test_get_news_feeds_sorts_by_total_ingested_descending(db_session):
 
 
 async def test_get_news_feeds_sorts_by_total_ingested_ascending(db_session):
+    news_source_id = await make_news_source(db_session)
     high = await post_admin_news_feed(
         {
             "name": "Reuters",
             "feed_url": "https://example.com/reuters.xml",
             "feed_type": "rss",
+            "news_source_id": news_source_id,
         }
     )
     low = await post_admin_news_feed(
@@ -269,6 +289,7 @@ async def test_get_news_feeds_sorts_by_total_ingested_ascending(db_session):
             "name": "AP",
             "feed_url": "https://example.com/ap.xml",
             "feed_type": "rss",
+            "news_source_id": news_source_id,
         }
     )
     await insert_news_entries(
@@ -300,11 +321,13 @@ async def test_get_news_feeds_sorts_by_total_ingested_ascending(db_session):
 
 
 async def test_get_news_feeds_sorts_by_ingested_last_24h_ascending(db_session):
+    news_source_id = await make_news_source(db_session)
     stale = await post_admin_news_feed(
         {
             "name": "Reuters",
             "feed_url": "https://example.com/reuters.xml",
             "feed_type": "rss",
+            "news_source_id": news_source_id,
         }
     )
     fresh = await post_admin_news_feed(
@@ -312,6 +335,7 @@ async def test_get_news_feeds_sorts_by_ingested_last_24h_ascending(db_session):
             "name": "AP",
             "feed_url": "https://example.com/ap.xml",
             "feed_type": "rss",
+            "news_source_id": news_source_id,
         }
     )
     await insert_news_entries(
