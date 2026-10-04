@@ -1,3 +1,5 @@
+import { BrickWallIcon } from 'lucide-react'
+
 import type { NewsEntryOut } from '@/api/openapi'
 
 import { BookmarkButton } from '../BookmarkButton'
@@ -22,6 +24,13 @@ export const NewsFeedEntry = ({ entry }: NewsFeedEntryProps) => (
       </a>
       <p className="flex flex-wrap items-center text-sm text-muted-foreground">
         <span>{entry.news_feed.name}</span>
+        {entry.is_paywalled && (
+          <BrickWallIcon
+            role="img"
+            aria-label="Paywalled"
+            className="ml-1 size-3.5"
+          />
+        )}
         {entry.tag && (
           <>
             <span aria-hidden="true"> | </span>

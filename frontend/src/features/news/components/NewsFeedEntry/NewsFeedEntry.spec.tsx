@@ -188,4 +188,44 @@ describe('NewsFeedEntry', () => {
       bookmarked: false,
     })
   })
+
+  it('shows a paywall icon next to the source when the entry is paywalled', () => {
+    render(
+      <NewsFeedEntry
+        entry={{
+          id: '1',
+          title: 'Breaking news',
+          url: 'https://example.com/1',
+          date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
+          external_id: null,
+          news_feed: { id: 's1', name: 'Reuters' },
+          is_paywalled: true,
+          tag: null,
+        }}
+      />,
+    )
+
+    expect(screen.getByRole('img', { name: 'Paywalled' })).toBeInTheDocument()
+  })
+
+  it('does not show a paywall icon when the entry is not paywalled', () => {
+    render(
+      <NewsFeedEntry
+        entry={{
+          id: '1',
+          title: 'Breaking news',
+          url: 'https://example.com/1',
+          date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
+          external_id: null,
+          news_feed: { id: 's1', name: 'Reuters' },
+          is_paywalled: false,
+          tag: null,
+        }}
+      />,
+    )
+
+    expect(
+      screen.queryByRole('img', { name: 'Paywalled' }),
+    ).not.toBeInTheDocument()
+  })
 })
