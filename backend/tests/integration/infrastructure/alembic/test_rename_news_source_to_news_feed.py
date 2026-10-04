@@ -9,7 +9,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import text
 
-from api.crud.news import insert_news_feed
+from api.crud.news import insert_news_feed, insert_news_source
 from infrastructure.models.news import FeedType
 
 _DOWN_REVISION = "00b946e6357a"  # the revision immediately before this migration
@@ -47,6 +47,15 @@ async def test_migration_renames_table_and_column(db_session):
     `news_feeds` / `news_entries.news_feed_id`, and the renamed table/column
     accept a fresh row under their new names.
 
+    NOTE: at `_DOWN_REVISION`, "news_sources" means the OLD pre-rename table
+    (what this migration renames to `news_feeds` -- shaped like a feed:
+    `feed_url`/`feed_type`). At `head`, a LATER migration (KER-133,
+    31f60e7aff98) introduces its own unrelated `news_sources` table (the
+    publisher concept, shaped like `name`/`is_paywalled`) -- the name is
+    reused by coincidence. So this test checks `news_feeds`' shape to prove
+    the rename happened, rather than asserting "news_sources" doesn't exist
+    at head, which would no longer be true for an unrelated reason.
+
     NOTE: if this test fails between the downgrade and the final upgrade in
     the `finally` block, the test DB is left on the old schema, which breaks
     every later test (they all assume `news_feeds`/`news_feed_id`) until
@@ -58,18 +67,30 @@ async def test_migration_renames_table_and_column(db_session):
         await db_session.rollback()
         assert await _regclass(db_session, "news_sources") is not None
         assert await _regclass(db_session, "news_feeds") is None
+        assert "feed_url" in await _column_names(db_session, "news_sources")
         assert "news_source_id" in await _column_names(db_session, "news_entries")
 
         command.upgrade(config, "head")
         await db_session.rollback()
-        assert await _regclass(db_session, "news_sources") is None
         assert await _regclass(db_session, "news_feeds") is not None
+        feed_columns = await _column_names(db_session, "news_feeds")
+        assert "feed_url" in feed_columns
+        # The news_sources that exists at head is KER-133's unrelated
+        # publisher table, not this migration's renamed-away table -- it has
+        # no feed_url/feed_type.
+        source_columns = await _column_names(db_session, "news_sources")
+        assert "feed_url" not in source_columns
         columns = await _column_names(db_session, "news_entries")
         assert "news_feed_id" in columns
         assert "news_source_id" not in columns
 
+        news_source = await insert_news_source("Test Source", False, db_session)
         feed = await insert_news_feed(
-            "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+            "Reuters",
+            "https://example.com/reuters.xml",
+            FeedType.RSS,
+            news_source.id,
+            db_session,
         )
         await db_session.execute(
             text(

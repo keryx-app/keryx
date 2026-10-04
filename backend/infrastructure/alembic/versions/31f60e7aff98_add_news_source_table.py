@@ -42,6 +42,11 @@ _SOURCE_NAMES: list[str] = [
     "Politico",
     "TLDR News",
     "Bellingcat",
+    # Catch-all for any feed whose name isn't in the mapping below -- e.g. one
+    # added to production after this migration was written. Without this,
+    # such a feed would be left with a null news_source_id and the NOT NULL
+    # step at the end of this migration would fail outright.
+    "Unknown",
 ]
 
 # Every existing news_feeds.name -> the NewsSource.name it belongs to.
@@ -128,6 +133,13 @@ def upgrade() -> None:
             ),
             {"source_id": source_ids[source_name], "feed_name": feed_name},
         )
+    connection.execute(
+        sa.text(
+            "UPDATE news_feeds SET news_source_id = :source_id"
+            " WHERE news_source_id IS NULL"
+        ),
+        {"source_id": source_ids["Unknown"]},
+    )
 
     op.alter_column("news_feeds", "news_source_id", nullable=False)
     op.create_foreign_key(

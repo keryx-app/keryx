@@ -70,7 +70,9 @@ async def test_migration_adds_and_backfills_news_sources(db_session):
                 " VALUES ('22222222-2222-2222-2222-222222222222',"
                 " 'BBC News - World', 'https://example.com/bbc.xml', 'RSS'),"
                 " ('33333333-3333-3333-3333-333333333333',"
-                " 'bellingcat', 'https://example.com/bellingcat.xml', 'RSS')"
+                " 'bellingcat', 'https://example.com/bellingcat.xml', 'RSS'),"
+                " ('44444444-4444-4444-4444-444444444444',"
+                " 'Some Unmapped Feed', 'https://example.com/unmapped.xml', 'RSS')"
             )
         )
         await db_session.commit()
@@ -102,6 +104,7 @@ async def test_migration_adds_and_backfills_news_sources(db_session):
             "Politico",
             "TLDR News",
             "Bellingcat",
+            "Unknown",
         }
 
         linked = await db_session.execute(
@@ -110,12 +113,17 @@ async def test_migration_adds_and_backfills_news_sources(db_session):
                 " JOIN news_sources ns ON ns.id = nf.news_source_id"
                 " WHERE nf.id IN ("
                 " '22222222-2222-2222-2222-222222222222',"
-                " '33333333-3333-3333-3333-333333333333')"
+                " '33333333-3333-3333-3333-333333333333',"
+                " '44444444-4444-4444-4444-444444444444')"
             )
         )
         names_by_id = {row.id: row.name for row in linked.fetchall()}
         assert names_by_id["22222222-2222-2222-2222-222222222222"] == "BBC"
         assert names_by_id["33333333-3333-3333-3333-333333333333"] == "Bellingcat"
+        # A feed name not in the mapping (e.g. one added to production after
+        # this migration was written) falls back to "Unknown" instead of
+        # failing the migration's NOT NULL step.
+        assert names_by_id["44444444-4444-4444-4444-444444444444"] == "Unknown"
     finally:
         await db_session.rollback()
         command.upgrade(config, "head")

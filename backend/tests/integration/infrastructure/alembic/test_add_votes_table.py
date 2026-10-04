@@ -18,7 +18,12 @@ from alembic.config import Config
 from sqlalchemy import delete, select, text
 from sqlalchemy.exc import IntegrityError
 
-from api.crud.news import NewsItem, insert_news_entries, insert_news_feed
+from api.crud.news import (
+    NewsItem,
+    insert_news_entries,
+    insert_news_feed,
+    insert_news_source,
+)
 from infrastructure.models.news import FeedType, NewsEntryModel
 from infrastructure.models.user import User, Vote, VoteType
 
@@ -40,8 +45,17 @@ async def _make_user(db_session, email: str) -> uuid.UUID:
 
 
 async def _make_news_entry_id(db_session, external_id: str) -> str:
+    # Named after external_id (always unique per call within a test) since a
+    # test may call this more than once, and news_sources.name is unique.
+    news_source = await insert_news_source(
+        f"Test Source {external_id}", False, db_session
+    )
     source = await insert_news_feed(
-        "Reuters", "https://example.com/reuters.xml", FeedType.RSS, db_session
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
     )
     await insert_news_entries(
         [
