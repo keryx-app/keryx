@@ -15,6 +15,7 @@ from infrastructure.models.news import (
     FeedType,
     NewsEntryModel,
     NewsFeed,
+    NewsSource,
     Tag,
     news_group_entries,
 )
@@ -38,6 +39,15 @@ class NewsFeedItem(BaseModel):
     name: str
     feed_url: str
     feed_type: FeedType
+
+
+class NewsSourceItem(BaseModel):
+    class Config:
+        from_attributes = True
+
+    id: str
+    name: str
+    is_paywalled: bool
 
 
 class NewsFeedStatsItem(BaseModel):
@@ -161,17 +171,45 @@ async def select_news_feeds(db: AsyncSession) -> list[NewsFeedItem]:
 
 
 async def insert_news_feed(
-    name: str, feed_url: str, feed_type: FeedType, db: AsyncSession
+    name: str, feed_url: str, feed_type: FeedType, news_source_id: str, db: AsyncSession
 ) -> NewsFeedItem:
     stmt = (
         insert(NewsFeed)
-        .values(name=name, feed_url=feed_url, feed_type=feed_type)
+        .values(
+            name=name,
+            feed_url=feed_url,
+            feed_type=feed_type,
+            news_source_id=news_source_id,
+        )
         .returning(NewsFeed)
     )
     result = await db.execute(stmt)
     await db.commit()
     created_feed = result.fetchone()[0]
     return NewsFeedItem.model_validate(created_feed)
+
+
+async def select_news_source_by_name(
+    name: str, db: AsyncSession
+) -> NewsSourceItem | None:
+    q = select(NewsSource).where(NewsSource.name == name)
+    result = await db.execute(q)
+    row = result.fetchone()
+    return NewsSourceItem.model_validate(row[0]) if row else None
+
+
+async def insert_news_source(
+    name: str, is_paywalled: bool, db: AsyncSession
+) -> NewsSourceItem:
+    stmt = (
+        insert(NewsSource)
+        .values(name=name, is_paywalled=is_paywalled)
+        .returning(NewsSource)
+    )
+    result = await db.execute(stmt)
+    await db.commit()
+    created_source = result.fetchone()[0]
+    return NewsSourceItem.model_validate(created_source)
 
 
 def _has_non_muted_tag(muted_tag_ids: list[str]):

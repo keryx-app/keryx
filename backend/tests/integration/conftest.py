@@ -72,6 +72,7 @@ from infrastructure.models.news import (
     NewsEntryModel,
     NewsFeed,
     NewsGroup,
+    NewsSource,
     Tag,
     TagCategory,
     news_entry_entities,
@@ -103,11 +104,12 @@ async def db_session() -> AsyncSession:
 
     Clears `news_entry_tags`, `news_entry_entities`, `votes`, `bookmarks`,
     `news_group_entries`, `news_entries`, `selected_tags`, `news_groups`,
-    `tags`, `entities`, `news_feeds`, and `tag_categories` before and
-    after the test so tests never see rows left over from a previous run
-    and never leave rows behind for the next one. Association tables are
-    cleared before the tables they reference; `news_groups` before `tags`
-    since it has a foreign key to it.
+    `tags`, `entities`, `news_feeds`, `news_sources`, and `tag_categories`
+    before and after the test so tests never see rows left over from a
+    previous run and never leave rows behind for the next one. Association
+    tables are cleared before the tables they reference; `news_groups`
+    before `tags` since it has a foreign key to it, and `news_sources`
+    after `news_feeds` since it has the new foreign key to it.
     """
     async with SessionLocal() as session:
         await session.execute(delete(news_entry_tags))
@@ -121,6 +123,7 @@ async def db_session() -> AsyncSession:
         await session.execute(delete(Tag))
         await session.execute(delete(Entity))
         await session.execute(delete(NewsFeed))
+        await session.execute(delete(NewsSource))
         await session.execute(delete(TagCategory))
         await session.commit()
         try:
@@ -137,5 +140,6 @@ async def db_session() -> AsyncSession:
             await session.execute(delete(Tag))
             await session.execute(delete(Entity))
             await session.execute(delete(NewsFeed))
+            await session.execute(delete(NewsSource))
             await session.execute(delete(TagCategory))
             await session.commit()
