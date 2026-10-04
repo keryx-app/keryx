@@ -103,10 +103,13 @@ async def list_news_for_user(
     offset: int,
     db: AsyncSession,
     tag_id: str | None = None,
+    hide_paywalled: bool = False,
 ) -> tuple[list[NewsGroupItem | NewsEntryItem], int]:
-    total = await count_user_feed_cache(user_id, db, tag_id=tag_id)
+    total = await count_user_feed_cache(
+        user_id, db, tag_id=tag_id, hide_paywalled=hide_paywalled
+    )
     item_ids = await select_user_feed_cache_page(
-        user_id, limit, offset, db, tag_id=tag_id
+        user_id, limit, offset, db, tag_id=tag_id, hide_paywalled=hide_paywalled
     )
 
     groups = await select_news_groups_by_ids(item_ids, user_id, db)
@@ -114,6 +117,10 @@ async def list_news_for_user(
     standalone_ids = [item_id for item_id in item_ids if item_id not in groups_by_id]
     standalone_entries = await select_news_entries_by_ids(standalone_ids, db)
     standalone_by_id = {entry.id: entry for entry in standalone_entries}
+
+    if hide_paywalled:
+        for group in groups:
+            group.entries = [entry for entry in group.entries if not entry.is_paywalled]
 
     all_entry_ids = [entry.id for entry in standalone_entries]
     for group in groups:

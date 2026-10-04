@@ -35,6 +35,54 @@ async def _entry_id(external_id: str, db_session) -> str:
     return entry_id
 
 
+async def _make_paywalled_and_free_entries(db_session) -> tuple[str, str]:
+    """Persists one entry from a paywalled source and one from a free
+    source (not yet cached), returning their ids in that order."""
+    paywalled_source = await insert_news_source("Paywalled Source", True, db_session)
+    paywalled_feed = await insert_news_feed(
+        "Paywalled Feed",
+        "https://example.com/paywalled.xml",
+        FeedType.RSS,
+        paywalled_source.id,
+        db_session,
+    )
+    free_source = await insert_news_source("Free Source", False, db_session)
+    free_feed = await insert_news_feed(
+        "Free Feed",
+        "https://example.com/free.xml",
+        FeedType.RSS,
+        free_source.id,
+        db_session,
+    )
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="Paywalled",
+                link="https://example.com/paywalled-article",
+                pub_date=_PUB_DATE,
+                external_id="ext-paywalled",
+            )
+        ],
+        paywalled_feed.id,
+        db_session,
+    )
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="Free",
+                link="https://example.com/free-article",
+                pub_date=_PUB_DATE,
+                external_id="ext-free",
+            )
+        ],
+        free_feed.id,
+        db_session,
+    )
+    paywalled_id = await _entry_id("ext-paywalled", db_session)
+    free_id = await _entry_id("ext-free", db_session)
+    return paywalled_id, free_id
+
+
 async def test_replace_feed_cache_stores_items_in_rank_order(db_session, test_user):
     await replace_user_feed_cache(
         test_user.id, ["item-a", "item-b", "item-c"], db_session
@@ -273,3 +321,133 @@ async def test_count_user_feed_cache_with_tag_id_counts_only_matching_items(
     )
     assert await count_user_feed_cache(test_user.id, db_session, tag_id=ai_tag.id) == 1
     assert await count_user_feed_cache(test_user.id, db_session) == 3
+
+
+async def test_select_user_feed_cache_page_excludes_fully_paywalled_standalone_entry(
+    db_session, test_user
+):
+    paywalled_id, free_id = await _make_paywalled_and_free_entries(db_session)
+    await replace_user_feed_cache(test_user.id, [paywalled_id, free_id], db_session)
+
+    page = await select_user_feed_cache_page(
+        test_user.id, 10, 0, db_session, hide_paywalled=True
+    )
+
+    assert page == [free_id]
+
+
+async def test_count_user_feed_cache_excludes_fully_paywalled_standalone_entry(
+    db_session, test_user
+):
+    paywalled_id, free_id = await _make_paywalled_and_free_entries(db_session)
+    await replace_user_feed_cache(test_user.id, [paywalled_id, free_id], db_session)
+
+    assert (
+        await count_user_feed_cache(test_user.id, db_session, hide_paywalled=True) == 1
+    )
+    assert await count_user_feed_cache(test_user.id, db_session) == 2
+
+
+async def test_select_user_feed_cache_page_excludes_a_fully_paywalled_group(
+    db_session, test_user
+):
+    paywalled_source = await insert_news_source("Paywalled Source", True, db_session)
+    paywalled_feed = await insert_news_feed(
+        "Paywalled Feed",
+        "https://example.com/paywalled.xml",
+        FeedType.RSS,
+        paywalled_source.id,
+        db_session,
+    )
+    category = await insert_tag_category("Sports", db_session)
+    football_tag = await insert_tag("Football", category.id, db_session)
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="A",
+                link="https://example.com/a",
+                pub_date=_PUB_DATE,
+                external_id="ext-a",
+            ),
+            NewsItem(
+                title="B",
+                link="https://example.com/b",
+                pub_date=_PUB_DATE,
+                external_id="ext-b",
+            ),
+        ],
+        paywalled_feed.id,
+        db_session,
+    )
+    entry_1_id = await _entry_id("ext-a", db_session)
+    entry_2_id = await _entry_id("ext-b", db_session)
+    group_id = await create_news_group(
+        "Shared story", football_tag.id, [entry_1_id, entry_2_id], db_session
+    )
+    await replace_user_feed_cache(test_user.id, [group_id], db_session)
+
+    page = await select_user_feed_cache_page(
+        test_user.id, 10, 0, db_session, hide_paywalled=True
+    )
+
+    assert page == []
+    assert (
+        await count_user_feed_cache(test_user.id, db_session, hide_paywalled=True) == 0
+    )
+
+
+async def test_select_user_feed_cache_page_keeps_a_mixed_group(db_session, test_user):
+    paywalled_source = await insert_news_source("Paywalled Source", True, db_session)
+    paywalled_feed = await insert_news_feed(
+        "Paywalled Feed",
+        "https://example.com/paywalled.xml",
+        FeedType.RSS,
+        paywalled_source.id,
+        db_session,
+    )
+    free_source = await insert_news_source("Free Source", False, db_session)
+    free_feed = await insert_news_feed(
+        "Free Feed",
+        "https://example.com/free.xml",
+        FeedType.RSS,
+        free_source.id,
+        db_session,
+    )
+    category = await insert_tag_category("Sports", db_session)
+    football_tag = await insert_tag("Football", category.id, db_session)
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="A",
+                link="https://example.com/a",
+                pub_date=_PUB_DATE,
+                external_id="ext-a",
+            )
+        ],
+        paywalled_feed.id,
+        db_session,
+    )
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="B",
+                link="https://example.com/b",
+                pub_date=_PUB_DATE,
+                external_id="ext-b",
+            )
+        ],
+        free_feed.id,
+        db_session,
+    )
+    entry_1_id = await _entry_id("ext-a", db_session)
+    entry_2_id = await _entry_id("ext-b", db_session)
+    group_id = await create_news_group(
+        "Shared story", football_tag.id, [entry_1_id, entry_2_id], db_session
+    )
+    await replace_user_feed_cache(test_user.id, [group_id], db_session)
+
+    page = await select_user_feed_cache_page(
+        test_user.id, 10, 0, db_session, hide_paywalled=True
+    )
+
+    assert page == [group_id]

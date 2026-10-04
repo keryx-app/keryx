@@ -8,7 +8,15 @@ from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from infrastructure.models.news import NewsGroup, Tag, news_entry_tags
+from infrastructure.models.news import (
+    NewsEntryModel,
+    NewsFeed,
+    NewsGroup,
+    NewsSource,
+    Tag,
+    news_entry_tags,
+    news_group_entries,
+)
 from infrastructure.models.user import UserFeedItem
 
 
@@ -54,23 +62,65 @@ def _item_ids_for_tag(user_id: uuid.UUID, tag_id: str):
     return group_items.union_all(entry_items)
 
 
+def _fully_paywalled_item_ids(user_id: uuid.UUID):
+    """Cached item ids (for `user_id`) that are entirely paywalled -- a
+    standalone entry whose feed's source is paywalled, or a group where
+    every member entry's feed's source is paywalled. Returns a `Select`,
+    meant to be used inside `.notin_(...)`, mirroring `_item_ids_for_tag`
+    above. A mixed group (some paywalled, some free members) is
+    deliberately NOT included here -- it stays in the cache/pagination,
+    and `api.services.news.list_news_for_user` strips just its paywalled
+    entries out of `group.entries` afterwards.
+    """
+    standalone_items = (
+        select(UserFeedItem.item_id)
+        .join(NewsEntryModel, NewsEntryModel.id == UserFeedItem.item_id)
+        .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
+        .join(NewsSource, NewsSource.id == NewsFeed.news_source_id)
+        .where(UserFeedItem.user_id == user_id, NewsSource.is_paywalled.is_(True))
+    )
+    group_items = (
+        select(UserFeedItem.item_id)
+        .join(NewsGroup, NewsGroup.id == UserFeedItem.item_id)
+        .join(news_group_entries, news_group_entries.c.news_group_id == NewsGroup.id)
+        .join(
+            NewsEntryModel,
+            NewsEntryModel.id == news_group_entries.c.news_entry_id,
+        )
+        .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
+        .join(NewsSource, NewsSource.id == NewsFeed.news_source_id)
+        .where(UserFeedItem.user_id == user_id)
+        .group_by(UserFeedItem.item_id)
+        .having(func.bool_and(NewsSource.is_paywalled))
+    )
+    return standalone_items.union_all(group_items)
+
+
 async def select_user_feed_cache_page(
     user_id: uuid.UUID,
     limit: int,
     offset: int,
     db: AsyncSession,
     tag_id: str | None = None,
+    hide_paywalled: bool = False,
 ) -> list[str]:
     stmt = select(UserFeedItem.item_id).where(UserFeedItem.user_id == user_id)
     if tag_id is not None:
         stmt = stmt.where(UserFeedItem.item_id.in_(_item_ids_for_tag(user_id, tag_id)))
+    if hide_paywalled:
+        stmt = stmt.where(
+            UserFeedItem.item_id.notin_(_fully_paywalled_item_ids(user_id))
+        )
     stmt = stmt.order_by(UserFeedItem.rank).limit(limit).offset(offset)
     result = await db.execute(stmt)
     return [row.item_id for row in result.fetchall()]
 
 
 async def count_user_feed_cache(
-    user_id: uuid.UUID, db: AsyncSession, tag_id: str | None = None
+    user_id: uuid.UUID,
+    db: AsyncSession,
+    tag_id: str | None = None,
+    hide_paywalled: bool = False,
 ) -> int:
     stmt = (
         select(func.count())
@@ -79,6 +129,10 @@ async def count_user_feed_cache(
     )
     if tag_id is not None:
         stmt = stmt.where(UserFeedItem.item_id.in_(_item_ids_for_tag(user_id, tag_id)))
+    if hide_paywalled:
+        stmt = stmt.where(
+            UserFeedItem.item_id.notin_(_fully_paywalled_item_ids(user_id))
+        )
     result = await db.execute(stmt)
     return result.scalar_one()
 

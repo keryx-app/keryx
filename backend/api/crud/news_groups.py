@@ -19,6 +19,7 @@ from api.crud.news_scoring import build_news_score_expression
 from infrastructure.models.news import (
     ClassificationStatus,
     NewsEntryModel,
+    NewsFeed,
     NewsGroup,
     Tag,
     news_entry_tags,
@@ -247,7 +248,7 @@ async def select_news_groups_by_ids(
             news_group_entries.c.news_entry_id == NewsEntryModel.id,
         )
         .options(
-            selectinload(NewsEntryModel.news_feed),
+            selectinload(NewsEntryModel.news_feed).selectinload(NewsFeed.news_source),
             selectinload(NewsEntryModel.tags).selectinload(Tag.category),
         )
         .where(news_group_entries.c.news_group_id.in_(groups_by_id.keys()))
