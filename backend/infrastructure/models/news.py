@@ -72,9 +72,9 @@ news_group_entries = Table(
 class RegionKind(enum.StrEnum):
     """What level of the region hierarchy a `Region` sits at."""
 
-    COUNTRY = "country"
-    BLOC = "bloc"
-    BROAD_REGION = "broad_region"
+    COUNTRY = "country"  # Greece, Denmark, etc.
+    BLOC = "bloc"  # EU
+    BROAD_REGION = "broad_region"  #   Europe
     GLOBAL = "global"
 
 
