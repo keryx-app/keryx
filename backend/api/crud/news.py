@@ -222,6 +222,21 @@ async def insert_news_source(
     return NewsSourceItem.model_validate(created_source)
 
 
+async def update_news_source_is_paywalled(
+    news_source_id: str, is_paywalled: bool, db: AsyncSession
+) -> NewsSourceItem:
+    stmt = (
+        update(NewsSource)
+        .where(NewsSource.id == news_source_id)
+        .values(is_paywalled=is_paywalled)
+        .returning(NewsSource)
+    )
+    result = await db.execute(stmt)
+    await db.commit()
+    updated_source = result.fetchone()[0]
+    return NewsSourceItem.model_validate(updated_source)
+
+
 def _has_non_muted_tag(muted_tag_ids: list[str]):
     """SQLAlchemy predicate: the entry has at least one tag the user hasn't
     muted. An entry with no tags never matches -- consistent with the tag-id

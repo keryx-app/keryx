@@ -8,7 +8,7 @@ tests/integration/api/crud/test_news_sources.py for that).
 from unittest.mock import AsyncMock, patch
 
 from api.crud.news import NewsSourceItem
-from api.services.news import get_or_create_news_source
+from api.services.news import get_or_create_news_source, sync_news_source_is_paywalled
 
 
 def make_source(name: str = "BBC", is_paywalled: bool = False) -> NewsSourceItem:
@@ -48,3 +48,29 @@ async def test_get_or_create_news_source_creates_when_missing():
 
     assert result == created
     insert_mock.assert_awaited_once_with("AP", True, db)
+
+
+async def test_sync_news_source_is_paywalled_leaves_a_matching_source_untouched():
+    db = object()
+    source = make_source(is_paywalled=True)
+    with patch(
+        "api.services.news.update_news_source_is_paywalled", AsyncMock()
+    ) as update_mock:
+        result = await sync_news_source_is_paywalled(source, True, db)
+
+    assert result == source
+    update_mock.assert_not_awaited()
+
+
+async def test_sync_news_source_is_paywalled_updates_a_mismatched_source():
+    db = object()
+    source = make_source(is_paywalled=False)
+    updated = make_source(is_paywalled=True)
+    with patch(
+        "api.services.news.update_news_source_is_paywalled",
+        AsyncMock(return_value=updated),
+    ) as update_mock:
+        result = await sync_news_source_is_paywalled(source, True, db)
+
+    assert result == updated
+    update_mock.assert_awaited_once_with(source.id, True, db)

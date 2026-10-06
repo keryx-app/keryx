@@ -23,6 +23,7 @@ from api.crud.news import (
     select_news_feed_stats,
     select_news_feeds,
     select_news_source_by_name,
+    update_news_source_is_paywalled,
 )
 from api.crud.news_groups import NewsGroupItem, select_news_groups_by_ids
 from api.crud.user_feed import (
@@ -95,6 +96,25 @@ async def get_or_create_news_source(
     if existing is not None:
         return existing
     return await insert_news_source(name, is_paywalled, db)
+
+
+async def sync_news_source_is_paywalled(
+    source: NewsSourceItem, is_paywalled: bool, db: AsyncSession
+) -> NewsSourceItem:
+    """Brings an already-existing source's `is_paywalled` in line with
+    `is_paywalled` if it differs, otherwise returns it unchanged.
+
+    Separate from `get_or_create_news_source`, which deliberately never
+    touches an existing row's `is_paywalled` -- that function is also used
+    wherever a source is looked up incidentally, where silently overwriting
+    a manually-reviewed paywall flag (e.g. one set via the admin API) would
+    be wrong. This is for callers -- today, only `scripts/seed_news_feeds.py`
+    -- that treat their own input as the deliberate, authoritative value for
+    that source.
+    """
+    if source.is_paywalled == is_paywalled:
+        return source
+    return await update_news_source_is_paywalled(source.id, is_paywalled, db)
 
 
 async def list_news_for_user(
