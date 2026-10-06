@@ -73,13 +73,15 @@ from infrastructure.models.news import (
     NewsFeed,
     NewsGroup,
     NewsSource,
+    Region,
     Tag,
     TagCategory,
     news_entry_entities,
+    news_entry_regions,
     news_entry_tags,
     news_group_entries,
 )
-from infrastructure.models.user import Bookmark, Vote, selected_tags
+from infrastructure.models.user import Bookmark, Vote, selected_regions, selected_tags
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -102,25 +104,29 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 async def db_session() -> AsyncSession:
     """A real AsyncSession bound to the live test Postgres instance.
 
-    Clears `news_entry_tags`, `news_entry_entities`, `votes`, `bookmarks`,
-    `news_group_entries`, `news_entries`, `selected_tags`, `news_groups`,
-    `tags`, `entities`, `news_feeds`, `news_sources`, and `tag_categories`
-    before and after the test so tests never see rows left over from a
-    previous run and never leave rows behind for the next one. Association
-    tables are cleared before the tables they reference; `news_groups`
-    before `tags` since it has a foreign key to it, and `news_sources`
-    after `news_feeds` since it has the new foreign key to it.
+    Clears `news_entry_tags`, `news_entry_entities`, `news_entry_regions`,
+    `votes`, `bookmarks`, `news_group_entries`, `news_entries`,
+    `selected_tags`, `selected_regions`, `news_groups`, `tags`, `regions`,
+    `entities`, `news_feeds`, `news_sources`, and `tag_categories` before
+    and after the test so tests never see rows left over from a previous
+    run and never leave rows behind for the next one. Association tables
+    are cleared before the tables they reference; `news_groups` before
+    `tags` since it has a foreign key to it, and `news_sources` after
+    `news_feeds` since it has the new foreign key to it.
     """
     async with SessionLocal() as session:
         await session.execute(delete(news_entry_tags))
         await session.execute(delete(news_entry_entities))
+        await session.execute(delete(news_entry_regions))
         await session.execute(delete(Vote))
         await session.execute(delete(Bookmark))
         await session.execute(delete(news_group_entries))
         await session.execute(delete(NewsEntryModel))
         await session.execute(delete(selected_tags))
+        await session.execute(delete(selected_regions))
         await session.execute(delete(NewsGroup))
         await session.execute(delete(Tag))
+        await session.execute(delete(Region))
         await session.execute(delete(Entity))
         await session.execute(delete(NewsFeed))
         await session.execute(delete(NewsSource))
@@ -132,12 +138,15 @@ async def db_session() -> AsyncSession:
             await session.rollback()
             await session.execute(delete(news_entry_tags))
             await session.execute(delete(news_entry_entities))
+            await session.execute(delete(news_entry_regions))
             await session.execute(delete(Bookmark))
             await session.execute(delete(news_group_entries))
             await session.execute(delete(NewsEntryModel))
             await session.execute(delete(selected_tags))
+            await session.execute(delete(selected_regions))
             await session.execute(delete(NewsGroup))
             await session.execute(delete(Tag))
+            await session.execute(delete(Region))
             await session.execute(delete(Entity))
             await session.execute(delete(NewsFeed))
             await session.execute(delete(NewsSource))

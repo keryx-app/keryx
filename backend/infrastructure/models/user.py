@@ -53,6 +53,36 @@ selected_tags = Table(
 )
 
 
+class RegionPreference(enum.StrEnum):
+    """How a user wants a region's news to appear in their feed, mirroring
+    `TagPreference` but without a `muted` level -- regions only ever rank
+    higher or lower, never hide anything. `normal` is the default and is
+    represented by the *absence* of a `selected_regions` row, same
+    convention as `selected_tags`.
+    """
+
+    FEWER = "fewer"
+    NORMAL = "normal"
+    PRIORITY = "priority"
+
+
+selected_regions = Table(
+    "selected_regions",
+    Base.metadata,
+    Column("region_id", String(36), ForeignKey("regions.id"), primary_key=True),
+    Column("user_id", GUID, ForeignKey("users.id"), primary_key=True),
+    Column(
+        "preference",
+        Enum(
+            RegionPreference,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
+        server_default=RegionPreference.NORMAL.value,
+    ),
+)
+
+
 class User(SQLAlchemyBaseUserTableUUID, Base):
     """Model representing an authenticated user.
 
