@@ -1,6 +1,6 @@
 """Integration tests for the `regions` / `news_entry_regions` /
 `selected_regions` tables and the `Region` model (see
-infrastructure/alembic/versions/<new>_add_region_tables.py and
+infrastructure/alembic/versions/f81aa7638e24_add_region_tables.py and
 infrastructure/models/news.py / infrastructure/models/user.py).
 
 Runs against the real test Postgres database (see

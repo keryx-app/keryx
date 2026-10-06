@@ -2,9 +2,8 @@
 
 Thin validation wrapper around api/crud/regions.py: used today only by
 scripts/seed_regions.py, which is why there is no `modify`/`remove` here --
-the catalog is static (see docs/superpowers/specs/
-2026-10-06-regional-context-design.md, "Catalog seeding"). KER-141 extends
-this module with the `/me/regions` preference read/write functions.
+the catalog is static (KER-138, "Catalog seeding"). KER-141 extends this
+module with the `/me/regions` preference read/write functions.
 """
 
 import logging

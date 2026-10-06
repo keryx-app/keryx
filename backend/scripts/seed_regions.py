@@ -29,6 +29,12 @@ async def seed_regions() -> None:
     this function resolves `parent` by name against regions already seen
     this run or already in the database, and raises if a parent hasn't been
     seen yet, rather than silently inserting a root node.
+
+    Re-running this script only adds regions missing by name; it never
+    updates the `kind` or `parent` of a region that already exists, so
+    correcting an already-seeded region needs a manual fix (a direct DB
+    update or a one-off script), not just editing REGIONS_FILE and
+    re-running.
     """
     regions = load_regions()
 

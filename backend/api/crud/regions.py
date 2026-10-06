@@ -1,8 +1,7 @@
 """CRUD functions for the `regions` catalog.
 
-Regions are a fixed, migration-seeded taxonomy (see docs/superpowers/specs/
-2026-10-06-regional-context-design.md) -- there is no update/delete here,
-only the reads and the single insert the seed script
+Regions are a fixed, script-seeded taxonomy (KER-138) -- there is no
+update/delete here, only the reads and the single insert the seed script
 (scripts/seed_regions.py) needs. `news_entry_regions` linking (KER-139) and
 the `/me/regions` preference endpoints (KER-141) extend this module later.
 """

@@ -172,8 +172,7 @@ class Region(Base):
     (country -> bloc -> broad_region, or country -> broad_region directly).
     A grouping that would otherwise need two parents (e.g. a future
     "Baltics" bloc alongside the EU) is seeded as its own flat node instead
-    of a second parent -- see docs/superpowers/specs/
-    2026-10-06-regional-context-design.md ("Hierarchy"). `Global` always has
+    of a second parent -- see KER-138 ("Hierarchy"). `Global` always has
     `parent_id = None` and no children.
     """
 
