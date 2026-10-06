@@ -10,6 +10,7 @@ from api.services.news import (
     get_or_create_news_source,
     list_news_feeds,
     register_news_feed,
+    sync_news_source_is_paywalled,
 )
 from infrastructure.models.news import FeedType
 
@@ -32,12 +33,25 @@ async def seed_news_feeds() -> None:
         existing_feed_urls = {feed.feed_url for feed in existing_feeds}
 
         for feed in news_feeds:
+            is_paywalled = feed.get("is_paywalled", False)
+            # Runs even for a feed skipped below as already-existing: the
+            # news_sources table (and this feed's source) can already be
+            # populated by infrastructure/alembic/versions/
+            # 31f60e7aff98_add_news_source_table.py's migration backfill,
+            # which seeds every source as is_paywalled=false -- without
+            # this, a source already present from that backfill would
+            # never pick up news_feeds.json's is_paywalled flag.
+            news_source = await get_or_create_news_source(
+                feed["source"], is_paywalled, db
+            )
+            news_source = await sync_news_source_is_paywalled(
+                news_source, is_paywalled, db
+            )
+
             if feed["feed_url"] in existing_feed_urls:
                 logger.info("Skipping existing news feed: %s", feed["name"])
                 continue
-            news_source = await get_or_create_news_source(
-                feed["source"], feed.get("is_paywalled", False), db
-            )
+
             await register_news_feed(
                 feed["name"],
                 feed["feed_url"],

@@ -9,6 +9,7 @@ from api.crud.news import (
     NewsSourceItem,
     insert_news_source,
     select_news_source_by_name,
+    update_news_source_is_paywalled,
 )
 
 
@@ -39,3 +40,15 @@ async def test_select_news_source_by_name_returns_none_when_missing(db_session):
     found = await select_news_source_by_name("Nonexistent", db_session)
 
     assert found is None
+
+
+async def test_update_news_source_is_paywalled_persists_the_new_value(db_session):
+    created = await insert_news_source("TechCrunch", False, db_session)
+
+    updated = await update_news_source_is_paywalled(created.id, True, db_session)
+
+    assert updated == NewsSourceItem(
+        id=created.id, name="TechCrunch", is_paywalled=True
+    )
+    found = await select_news_source_by_name("TechCrunch", db_session)
+    assert found.is_paywalled is True
