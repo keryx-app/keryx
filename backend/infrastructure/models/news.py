@@ -69,6 +69,45 @@ news_group_entries = Table(
 )
 
 
+class RegionKind(enum.StrEnum):
+    """What level of the region hierarchy a `Region` sits at."""
+
+    COUNTRY = "country"
+    BLOC = "bloc"
+    BROAD_REGION = "broad_region"
+    GLOBAL = "global"
+
+
+class RegionRole(enum.StrEnum):
+    """How central a region is to one news entry: the story is about it
+    (`subject`), a participant in it (`involved`), or incidental
+    (`mentioned`)."""
+
+    SUBJECT = "subject"
+    INVOLVED = "involved"
+    MENTIONED = "mentioned"
+
+
+news_entry_regions = Table(
+    "news_entry_regions",
+    Base.metadata,
+    Column(
+        "news_entry_id", String(36), ForeignKey("news_entries.id"), primary_key=True
+    ),
+    Column(
+        "region_id", String(36), ForeignKey("regions.id"), primary_key=True, index=True
+    ),
+    Column(
+        "role",
+        Enum(
+            RegionRole,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
+    ),
+)
+
+
 class TagCategory(Base):
     """Model representing the category a tag belongs to (e.g. "sports")."""
 
@@ -120,6 +159,39 @@ class Entity(Base):
     # relationship to the news entries this entity was extracted from
     news_entries = relationship(
         "NewsEntryModel", secondary=news_entry_entities, back_populates="entities"
+    )
+
+
+class Region(Base):
+    """Model representing a selectable geographic/political region -- a
+    country, a bloc like the EU, a broad region like Europe, or the special
+    `global` catch-all -- used to tag news entries and express user
+    interest.
+
+    Forms a single-parent tree via `parent_id`, at most 3 levels deep
+    (country -> bloc -> broad_region, or country -> broad_region directly).
+    A grouping that would otherwise need two parents (e.g. a future
+    "Baltics" bloc alongside the EU) is seeded as its own flat node instead
+    of a second parent -- see docs/superpowers/specs/
+    2026-10-06-regional-context-design.md ("Hierarchy"). `Global` always has
+    `parent_id = None` and no children.
+    """
+
+    __tablename__ = "regions"
+
+    id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    name = mapped_column(String, nullable=False, unique=True)
+    kind = mapped_column(
+        Enum(
+            RegionKind,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
+    )
+    parent_id = mapped_column(ForeignKey("regions.id"), nullable=True)
+    # relationship to the news entries tagged with this region
+    news_entries = relationship(
+        "NewsEntryModel", secondary=news_entry_regions, back_populates="regions"
     )
 
 
@@ -210,6 +282,10 @@ class NewsEntryModel(Base):
     # relationship to the entities (keywords) extracted from this entry
     entities = relationship(
         "Entity", secondary=news_entry_entities, back_populates="news_entries"
+    )
+    # relationship to the regions this entry has been tagged with
+    regions = relationship(
+        "Region", secondary=news_entry_regions, back_populates="news_entries"
     )
     # relationship to the group this entry has been clustered into, if any
     # (api.services.grouping) -- at most one in practice, enforced at write
