@@ -1,9 +1,10 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
+import { Tags } from 'lucide-react'
 
+import { Button } from '@/components/ui/button'
 import { RequireAuth } from '@/features/user/components/RequireAuth'
 import { HidePaywalledToggle } from '@/features/news/components/HidePaywalledToggle'
 import { NewsTabs } from '@/features/news/components/NewsTabs'
-import { TopicsButton } from '@/features/tags/components/TopicsButton'
 
 export const Route = createFileRoute('/news')({
   validateSearch: (
@@ -26,7 +27,16 @@ function NewsPage() {
           <h1 className="text-2xl font-bold">News</h1>
           <div className="flex items-center gap-2">
             <HidePaywalledToggle />
-            <TopicsButton />
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={
+                <Link to="/settings/preferences" search={{ tab: 'topics' }} />
+              }
+            >
+              <Tags />
+              Topics
+            </Button>
           </div>
         </div>
         <NewsTabs />

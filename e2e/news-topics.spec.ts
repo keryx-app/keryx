@@ -38,26 +38,28 @@ const login = async (page: Page, email: string) => {
   });
 };
 
-// Opens the topics dialog, sets one topic's preference, saves, and waits for
-// the dialog to close. Every test that moves a topic off 'Normal' is
-// responsible for calling this again to set it back, so this serial file
-// leaves the user at the all-'Normal' default for the next test.
+// Navigates to the preferences page, sets one topic's preference, saves,
+// and navigates back to /news. Every test that moves a topic off 'Normal'
+// is responsible for calling this again to set it back, so this serial
+// file leaves the user at the all-'Normal' default for the next test.
 const setTopicPreference = async (
   page: Page,
   topic: string,
   preference: Preference,
 ) => {
-  await page.getByRole('button', { name: 'Topics', exact: true }).click();
+  await page.goto('/settings/preferences');
   const group = page.getByRole('radiogroup', { name: topic });
   await expect(group).toBeVisible();
   await group.getByRole('radio', { name: `${topic}: ${preference}` }).click();
   await page.getByRole('button', { name: 'Save' }).click();
-  // See news-groups.spec.ts's muteTopic for why this needs a longer-than-
-  // default timeout: the dialog only closes once the save's PATCH round
-  // trip resolves, which the default 5s expect timeout can miss under load.
+  // See news-groups.spec.ts's muteOtherTopics for why this needs a longer-
+  // than-default timeout: the button only re-enables once the save's PUT
+  // round trip resolves, which the default 5s expect timeout can miss
+  // under load.
   await expect(
-    page.getByRole('heading', { name: 'Your topics' }),
+    page.getByRole('button', { name: 'Saving…' }),
   ).not.toBeVisible({ timeout: 15_000 });
+  await page.goto('/news');
 };
 
 // Every mutating test below restores its topic to 'Normal' before it ends,
@@ -87,21 +89,21 @@ test.describe('news topics', () => {
     await page.goto('/news');
   });
 
-  test('shows a Topics button above the news table', async ({ page }) => {
+  test('shows a Topics link above the news table', async ({ page }) => {
     await expect(
-      page.getByRole('button', { name: 'Topics', exact: true }),
+      page.getByRole('link', { name: 'Topics', exact: true }),
     ).toBeVisible();
   });
 
   test('lists topics grouped by category, each defaulting to Normal', async ({
     page,
   }) => {
-    await page.getByRole('button', { name: 'Topics', exact: true }).click();
+    await page.getByRole('link', { name: 'Topics', exact: true }).click();
 
     // See setTopicPreference below for why this needs a longer-than-default
     // timeout under parallel-worker CPU contention.
     await expect(
-      page.getByRole('heading', { name: 'Your topics' }),
+      page.getByRole('heading', { name: 'Preferences' }),
     ).toBeVisible({ timeout: 15_000 });
 
     // Seeded categories, see backend/scripts/data/tags.json.
@@ -203,22 +205,23 @@ test.describe('news topics', () => {
   test('a preference change is not applied until Save is clicked', async ({
     page,
   }) => {
-    await page.getByRole('button', { name: 'Topics', exact: true }).click();
+    await page.getByRole('link', { name: 'Topics', exact: true }).click();
     const football = page.getByRole('radiogroup', { name: 'Football' });
     await football.getByRole('radio', { name: 'Football: Muted' }).click();
     await expect(
       football.getByRole('radio', { name: 'Football: Muted' }),
     ).toBeChecked();
 
-    await page.getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: 'Topics', exact: true }).click();
+    // Navigating away without saving discards the unsaved change -- there's
+    // no dialog to dismiss any more, the page itself is the "draft".
+    await page.goto('/news');
+    await page.getByRole('link', { name: 'Topics', exact: true }).click();
 
     await expect(
       page
         .getByRole('radiogroup', { name: 'Football' })
         .getByRole('radio', { name: 'Football: Normal' }),
     ).toBeChecked();
-    await page.getByRole('button', { name: 'Close' }).click();
   });
 
   test('muting a topic hides its entries and the choice survives a reload', async ({
@@ -243,13 +246,12 @@ test.describe('news topics', () => {
       timeout: 15_000,
     });
 
-    await page.getByRole('button', { name: 'Topics', exact: true }).click();
+    await page.getByRole('link', { name: 'Topics', exact: true }).click();
     await expect(
       page
         .getByRole('radiogroup', { name: 'Football' })
         .getByRole('radio', { name: 'Football: Muted' }),
     ).toBeChecked({ timeout: 15_000 });
-    await page.getByRole('button', { name: 'Close' }).click();
 
     await setTopicPreference(page, 'Football', 'Normal'); // restore default
   });
@@ -260,13 +262,12 @@ test.describe('news topics', () => {
     await setTopicPreference(page, 'Cricket', 'Priority');
 
     await page.reload();
-    await page.getByRole('button', { name: 'Topics', exact: true }).click();
+    await page.getByRole('link', { name: 'Topics', exact: true }).click();
     await expect(
       page
         .getByRole('radiogroup', { name: 'Cricket' })
         .getByRole('radio', { name: 'Cricket: Priority' }),
     ).toBeChecked();
-    await page.getByRole('button', { name: 'Close' }).click();
 
     await setTopicPreference(page, 'Cricket', 'Normal'); // restore default
   });

@@ -42,9 +42,9 @@ const login = async (page: Page, email: string) => {
 // Muting is only setup here -- it's exercised for real by
 // news-topics.spec.ts's own UI-driven tests -- so this goes straight
 // through the API (sharing the page's auth cookie via page.request)
-// rather than driving the topics dialog 8 times in a row, which used to
-// make this file's beforeAll routinely flirt with Playwright's hook
-// timeout under CI load.
+// rather than driving the topics preferences page 8 times in a row, which
+// used to make this file's beforeAll routinely flirt with Playwright's
+// hook timeout under CI load.
 const muteOtherTopics = async (page: Page) => {
   const response = await page.request.get('/api/users/me/tags');
   const { tags } = (await response.json()) as {

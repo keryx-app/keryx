@@ -105,6 +105,25 @@ describe('UserMenu', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('renders a Preferences item in the menu', async () => {
+    currentUserMock.mockReturnValue({
+      user: {
+        id: '1',
+        email: 'jane@example.com',
+        has_completed_onboarding: true,
+      },
+      isLoading: false,
+      isAuthenticated: true,
+    })
+
+    render(<UserMenu />)
+    await openMenu('Account')
+
+    expect(
+      screen.getByRole('menuitem', { name: 'Preferences' }),
+    ).toHaveAttribute('href', '/settings/preferences')
+  })
+
   it('shows the Admin Panel item in the menu for a superuser', async () => {
     currentUserMock.mockReturnValue({
       user: {

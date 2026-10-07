@@ -56,7 +56,8 @@ const login = async (page: Page, email: string) => {
 };
 
 // See news-groups.spec.ts's muteOtherTopics for why this goes straight
-// through the API rather than driving the topics dialog repeatedly.
+// through the API rather than driving the topics preferences page
+// repeatedly.
 const muteOtherTopics = async (page: Page) => {
   const response = await page.request.get('/api/users/me/tags');
   const { tags } = (await response.json()) as {
