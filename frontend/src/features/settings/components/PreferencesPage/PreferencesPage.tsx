@@ -3,10 +3,8 @@ import { ArrowLeftIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { SettingsSidebar } from '@/features/settings/components/SettingsSidebar'
-import {
-  TopicPreferencesFields,
-  useTopicPreferences,
-} from '@/features/tags/components/TopicPreferences'
+import { TopicPreferenceGroups } from '@/features/tags/components/TopicPreferenceGroups'
+import { useTopicPreferences } from '@/features/tags/components/TopicPreferences'
 
 export type PreferencesPageProps = {
   activeTab: 'topics' | 'regions'
@@ -52,7 +50,7 @@ export const PreferencesPage = ({ activeTab }: PreferencesPageProps) => {
             Choose how each topic appears in your feed. Muted topics are hidden,
             priority topics are highlighted.
           </p>
-          <TopicPreferencesFields
+          <TopicPreferenceGroups
             tags={tags}
             isLoading={isLoading}
             onPreferenceChange={setPreference}
