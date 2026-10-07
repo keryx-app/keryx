@@ -1,19 +1,21 @@
 [
   {"name": "Europe", "kind": "broad_region", "parent": null},
-  {"name": "Nordics", "kind": "broad_region", "parent": null},
   {"name": "Middle East", "kind": "broad_region", "parent": null},
   {"name": "Asia Pacific", "kind": "broad_region", "parent": null},
   {"name": "Africa", "kind": "broad_region", "parent": null},
   {"name": "Latin America", "kind": "broad_region", "parent": null},
   {"name": "North America", "kind": "broad_region", "parent": null},
   {"name": "Global", "kind": "global", "parent": null},
+
   {"name": "EU", "kind": "bloc", "parent": "Europe"},
+  {"name": "Nordics", "kind": "bloc", "parent": "Europe"},
 
   {"name": "Denmark", "kind": "country", "parent": "Nordics"},
   {"name": "Sweden", "kind": "country", "parent": "Nordics"},
   {"name": "Norway", "kind": "country", "parent": "Nordics"},
   {"name": "Finland", "kind": "country", "parent": "Nordics"},
   {"name": "Iceland", "kind": "country", "parent": "Nordics"},
+  {"name": "Greenland", "kind": "country", "parent": "Nordics"},
 
   {"name": "Germany", "kind": "country", "parent": "EU"},
   {"name": "France", "kind": "country", "parent": "EU"},
@@ -52,6 +54,10 @@
   {"name": "Azerbaijan", "kind": "country", "parent": "Europe"},
   {"name": "Bosnia and Herzegovina", "kind": "country", "parent": "Europe"},
   {"name": "Moldova", "kind": "country", "parent": "Europe"},
+  {"name": "Kosovo", "kind": "country", "parent": "Europe"},
+  {"name": "Albania", "kind": "country", "parent": "Europe"},
+  {"name": "Montenegro", "kind": "country", "parent": "Europe"},
+  {"name": "North Macedonia", "kind": "country", "parent": "Europe"},
 
   {"name": "Israel", "kind": "country", "parent": "Middle East"},
   {"name": "Palestine", "kind": "country", "parent": "Middle East"},
