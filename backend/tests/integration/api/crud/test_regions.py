@@ -206,9 +206,13 @@ async def test_select_region_preferences_returns_empty_when_nothing_stored(
     assert await select_region_preferences(test_user.id, db_session) == {}
 
 
-async def test_replace_region_preferences_stores_only_non_normal_rows(
+async def test_replace_region_preferences_stores_every_preference_including_normal(
     db_session, test_user
 ):
+    """Unlike the tag-preference convention, an explicit `normal` IS
+    persisted for regions -- see `replace_region_preferences`'s docstring:
+    it's how a user overrides an inherited parent/bloc setting back to
+    neutral for one specific region."""
     france = await insert_region("France", RegionKind.COUNTRY, None, db_session)
     eu = await insert_region("EU", RegionKind.BLOC, None, db_session)
     germany = await insert_region("Germany", RegionKind.COUNTRY, None, db_session)
@@ -226,6 +230,7 @@ async def test_replace_region_preferences_stores_only_non_normal_rows(
     assert await fetch_region_preference_rows(db_session, test_user.id) == {
         france.id: "fewer",
         eu.id: "priority",
+        germany.id: "normal",
     }
 
 
@@ -255,21 +260,6 @@ async def test_replace_region_preferences_is_a_full_replace(db_session, test_use
     assert await fetch_region_preference_rows(db_session, test_user.id) == {
         germany.id: "priority"
     }
-
-
-async def test_replace_region_preferences_with_all_normal_clears_every_row(
-    db_session, test_user
-):
-    france = await insert_region("France", RegionKind.COUNTRY, None, db_session)
-    await replace_region_preferences(
-        test_user.id, {france.id: RegionPreference.FEWER}, db_session
-    )
-
-    await replace_region_preferences(
-        test_user.id, {france.id: RegionPreference.NORMAL}, db_session
-    )
-
-    assert await fetch_region_preference_rows(db_session, test_user.id) == {}
 
 
 async def test_replace_region_preferences_sets_preferences_updated_at(

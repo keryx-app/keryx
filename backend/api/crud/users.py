@@ -60,8 +60,9 @@ async def replace_user_tag_preferences(
 
     `normal` entries are dropped rather than stored -- absence *is* normal --
     so only `muted` / `priority` rows are inserted. Also stamps
-    `User.preferences_updated_at` to now, unconditionally -- this is the
-    only place that column is ever written, and the summary digest's
+    `User.preferences_updated_at` to now, unconditionally -- this is one of
+    two places that column is ever written (see
+    `api.crud.regions.replace_region_preferences`), and the summary digest's
     staleness check (api.services.summaries) relies on it always advancing
     on a real call here, even one that ends up storing nothing (e.g. every
     tag set back to `normal`).

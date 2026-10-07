@@ -102,10 +102,9 @@ async def select_region_preferences(
 ) -> dict[str, RegionPreference]:
     """{region_id: preference} for the user's stored rows.
 
-    Only `fewer`/`priority` are ever stored (see
-    `replace_region_preferences`); a region missing from the result is
-    `normal` -- same convention as `select_user_tag_preferences`
-    (api/crud/users.py).
+    Any of `fewer`/`normal`/`priority` may be stored (see
+    `replace_region_preferences`) -- a region missing from the result (no
+    row at all) is the one that inherits.
     """
     stmt = select(selected_regions.c.region_id, selected_regions.c.preference).where(
         selected_regions.c.user_id == user_id
@@ -120,15 +119,31 @@ async def replace_region_preferences(
     db: AsyncSession,
 ) -> None:
     """Replaces every stored region-preference row for the user in one
-    transaction.
+    transaction, with every entry in `preferences` persisted -- including
+    an explicit `normal`.
 
-    `normal` entries are dropped rather than stored -- absence *is* normal --
-    so only `fewer`/`priority` rows are inserted. Also stamps
-    `User.preferences_updated_at` to now, unconditionally -- same convention
-    as `replace_user_tag_preferences` (api/crud/users.py): region
-    preferences feed `region_weight` just like tag preferences feed
-    `tag_weight`, so a region-only change must still mark the user's summary
-    digest stale (api.services.summaries).
+    Unlike `replace_user_tag_preferences` (api/crud/users.py), which drops
+    `normal` because tags are flat, regions are hierarchical:
+    `_build_region_weight_expression` (api/crud/news_scoring.py) resolves a
+    region's preference via `coalesce(pref_self, pref_parent,
+    pref_grandparent)`, so a *missing* row means "inherit from the nearest
+    ancestor with an explicit setting," not "neutral." Persisting an
+    explicit `normal` row is therefore the only way a user can override an
+    inherited `fewer`/`priority` from a parent bloc/broad-region back to
+    neutral for one specific region -- dropping it here, as the tag
+    convention does, would silently discard that override and leave the
+    region still inheriting its ancestor's setting.
+
+    A region simply absent from `preferences` (never mentioned in the
+    request) still has no row and still inherits, same as before -- this
+    only changes what happens to a region that *is* in the dict with an
+    explicit `normal` value.
+
+    Also stamps `User.preferences_updated_at` to now, unconditionally --
+    same convention as `replace_user_tag_preferences`: region preferences
+    feed `region_weight` just like tag preferences feed `tag_weight`, so a
+    region-only change must still mark the user's summary digest stale
+    (api.services.summaries).
     """
     await db.execute(
         delete(selected_regions).where(selected_regions.c.user_id == user_id)
@@ -136,7 +151,6 @@ async def replace_region_preferences(
     rows = [
         {"user_id": user_id, "region_id": region_id, "preference": preference}
         for region_id, preference in preferences.items()
-        if preference != RegionPreference.NORMAL
     ]
     if rows:
         await db.execute(insert(selected_regions), rows)
