@@ -8,7 +8,11 @@ API, which unit tests must never do.
 import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
+from pydantic import ValidationError
+
 from api.crud.news import NewsEntryItem, NewsFeedItem
+from api.crud.regions import RegionItem
 from api.crud.tags import TagCategoryItem, TagItem
 from api.services.tagging import (
     _CONTENT_TRUNCATION_CHARS,
@@ -16,11 +20,19 @@ from api.services.tagging import (
     _MODEL_NAME,
     ArticleTag,
     ClassificationResult,
+    RegionTag,
+    _build_output_type,
     _build_prompt,
     _clean_entity_names,
+    _clean_region_tags,
     classify_and_tag_news_entries,
 )
-from infrastructure.models.news import ClassificationStatus, FeedType
+from infrastructure.models.news import (
+    ClassificationStatus,
+    FeedType,
+    RegionKind,
+    RegionRole,
+)
 
 
 def make_entry(id_: str, title: str, content: str | None = None) -> NewsEntryItem:
@@ -345,7 +357,7 @@ async def test_classify_and_tag_news_entries_splits_large_batches_into_chunks():
     categories = [make_category("cat-1", "Sports")]
 
     async def classify_titles_side_effect(
-        chunk_entries, _tags, _category_name_by_id, _known_entities
+        chunk_entries, _tags, _category_name_by_id, _known_entities, _regions
     ):
         return ClassificationResult(
             articles=[
@@ -403,7 +415,7 @@ async def test_classify_and_tag_news_entries_continues_after_a_chunk_fails():
     call_count = 0
 
     async def classify_titles_side_effect(
-        chunk_entries, _tags, _category_name_by_id, _known_entities
+        chunk_entries, _tags, _category_name_by_id, _known_entities, _regions
     ):
         nonlocal call_count
         call_count += 1
@@ -463,7 +475,7 @@ def test_build_prompt_includes_known_entities_block_when_present():
     entries = [make_entry("e1", "Man United complete signing of Baleba")]
     tags = [make_tag("t1", "Football", "c1")]
     prompt = _build_prompt(
-        entries, tags, {"c1": "Sports"}, ["Manchester United", "Chelsea"]
+        entries, tags, {"c1": "Sports"}, ["Manchester United", "Chelsea"], []
     )
 
     assert "Known entities:" in prompt
@@ -474,7 +486,7 @@ def test_build_prompt_includes_known_entities_block_when_present():
 def test_build_prompt_omits_known_entities_block_when_empty():
     entries = [make_entry("e1", "Some title")]
     tags = [make_tag("t1", "Football", "c1")]
-    prompt = _build_prompt(entries, tags, {"c1": "Sports"}, [])
+    prompt = _build_prompt(entries, tags, {"c1": "Sports"}, [], [])
 
     assert "Known entities:" not in prompt
     assert "Some title" in prompt
@@ -486,7 +498,7 @@ def test_build_prompt_includes_content_when_present():
     ]
     tags = [make_tag("t1", "Football", "c1")]
 
-    prompt = _build_prompt(entries, tags, {"c1": "Sports"}, [])
+    prompt = _build_prompt(entries, tags, {"c1": "Sports"}, [], [])
 
     assert "0. Local team wins championship\nFull story here." in prompt
 
@@ -495,7 +507,7 @@ def test_build_prompt_omits_content_line_when_absent():
     entries = [make_entry("e1", "Local team wins championship")]
     tags = [make_tag("t1", "Football", "c1")]
 
-    prompt = _build_prompt(entries, tags, {"c1": "Sports"}, [])
+    prompt = _build_prompt(entries, tags, {"c1": "Sports"}, [], [])
 
     assert prompt.endswith("0. Local team wins championship")
 
@@ -505,10 +517,32 @@ def test_build_prompt_truncates_content_to_cap():
     entries = [make_entry("e1", "Title", content=long_content)]
     tags = [make_tag("t1", "Football", "c1")]
 
-    prompt = _build_prompt(entries, tags, {"c1": "Sports"}, [])
+    prompt = _build_prompt(entries, tags, {"c1": "Sports"}, [], [])
 
     assert ("x" * _CONTENT_TRUNCATION_CHARS) in prompt
     assert ("x" * (_CONTENT_TRUNCATION_CHARS + 1)) not in prompt
+
+
+def test_build_prompt_includes_regions_block_when_present():
+    entries = [make_entry("e1", "Some title")]
+    tags = [make_tag("t1", "Football", "c1")]
+    regions = [
+        RegionItem(id="r1", name="France", kind=RegionKind.COUNTRY, parent_id=None)
+    ]
+
+    prompt = _build_prompt(entries, tags, {"c1": "Sports"}, [], regions)
+
+    assert "Regions:" in prompt
+    assert "- France (country)" in prompt
+
+
+def test_build_prompt_omits_regions_block_when_empty():
+    entries = [make_entry("e1", "Some title")]
+    tags = [make_tag("t1", "Football", "c1")]
+
+    prompt = _build_prompt(entries, tags, {"c1": "Sports"}, [], [])
+
+    assert "Regions:" not in prompt
 
 
 def test_article_tag_carries_entities_and_defaults_to_empty():
@@ -517,6 +551,22 @@ def test_article_tag_carries_entities_and_defaults_to_empty():
         articles=[{"index": 0, "tag": "Football", "entities": ["Manchester United"]}]
     )
     assert parsed.articles[0].entities == ["Manchester United"]
+
+
+def test_article_tag_carries_regions_and_defaults_to_empty():
+    assert ArticleTag(index=0, tag="Football").regions == []
+    parsed = ClassificationResult(
+        articles=[
+            {
+                "index": 0,
+                "tag": "Football",
+                "regions": [{"name": "France", "role": "subject"}],
+            }
+        ]
+    )
+    assert parsed.articles[0].regions == [
+        RegionTag(name="France", role=RegionRole.SUBJECT)
+    ]
 
 
 async def test_classify_titles_threads_known_entities_into_the_prompt():
@@ -533,11 +583,39 @@ async def test_classify_titles_threads_known_entities_into_the_prompt():
     fake_agent.run = AsyncMock(return_value=fake_output)
 
     with patch("api.services.tagging._get_agent", return_value=fake_agent):
-        await classify_titles(entries, tags, {"c1": "Motorsport"}, ["Formula 1"])
+        await classify_titles(entries, tags, {"c1": "Motorsport"}, ["Formula 1"], [])
 
     prompt_arg = fake_agent.run.await_args.args[0]
     assert "Known entities:" in prompt_arg
     assert "- Formula 1" in prompt_arg
+
+
+async def test_classify_titles_threads_regions_into_the_prompt():
+    from api.services.tagging import classify_titles
+
+    entries = [make_entry("e1", "France raises retirement age")]
+    tags = [make_tag("t1", "Politics", "c1")]
+    regions = [
+        RegionItem(id="r1", name="France", kind=RegionKind.COUNTRY, parent_id=None)
+    ]
+
+    fake_output = MagicMock()
+    fake_output.output.articles = [
+        ArticleTag(
+            index=0,
+            tag="Politics",
+            regions=[RegionTag(name="France", role=RegionRole.SUBJECT)],
+        )
+    ]
+    fake_agent = MagicMock()
+    fake_agent.run = AsyncMock(return_value=fake_output)
+
+    with patch("api.services.tagging._get_agent", return_value=fake_agent):
+        await classify_titles(entries, tags, {"c1": "Politics"}, [], regions)
+
+    prompt_arg = fake_agent.run.await_args.args[0]
+    assert "Regions:" in prompt_arg
+    assert "- France (country)" in prompt_arg
 
 
 def test_clean_entity_names_strips_dedupes_and_caps():
@@ -561,6 +639,22 @@ def test_clean_entity_names_strips_dedupes_and_caps():
     ]
 
 
+def test_clean_region_tags_dedupes_and_caps():
+    raw = [
+        RegionTag(name="France", role=RegionRole.SUBJECT),
+        RegionTag(name="France", role=RegionRole.MENTIONED),  # dup name -> dropped
+        RegionTag(name="EU", role=RegionRole.INVOLVED),
+        RegionTag(name="Europe", role=RegionRole.MENTIONED),
+        RegionTag(name="Germany", role=RegionRole.MENTIONED),
+        RegionTag(name="Italy", role=RegionRole.MENTIONED),  # 5th distinct -> capped
+    ]
+
+    cleaned = _clean_region_tags(raw)
+
+    assert [r.name for r in cleaned] == ["France", "EU", "Europe", "Germany"]
+    assert cleaned[0].role == RegionRole.SUBJECT
+
+
 def _patch_entity_layer(*, vocab=None, id_map=None):
     """Patches the three api.crud.entities functions imported into the
     tagging service. Returns (select_names, get_or_create, link) patchers."""
@@ -574,6 +668,18 @@ def _patch_entity_layer(*, vocab=None, id_map=None):
             AsyncMock(return_value=id_map if id_map is not None else {}),
         ),
         patch("api.services.tagging.link_entities_to_news_entry", AsyncMock()),
+    )
+
+
+def _patch_region_layer(*, catalog=None):
+    """Patches the two api.crud.regions functions imported into the
+    tagging service. Returns (select_regions, link) patchers."""
+    return (
+        patch(
+            "api.services.tagging.select_regions",
+            AsyncMock(return_value=catalog if catalog is not None else []),
+        ),
+        patch("api.services.tagging.link_regions_to_news_entry", AsyncMock()),
     )
 
 
@@ -711,3 +817,239 @@ async def test_classify_and_tag_survives_vocabulary_load_failure():
         await classify_and_tag_news_entries(["entry-1"], "db-session")
 
     mock_set.assert_awaited_once_with("entry-1", "tag-1", "db-session")
+
+
+def test_build_output_type_accepts_catalog_region_with_role():
+    output_type = _build_output_type(["Football"], ["France", "EU"])
+
+    parsed = output_type.model_validate(
+        {
+            "articles": [
+                {
+                    "index": 0,
+                    "tag": "Football",
+                    "regions": [{"name": "France", "role": "subject"}],
+                }
+            ]
+        }
+    )
+
+    assert parsed.articles[0].regions[0].name == "France"
+    assert parsed.articles[0].regions[0].role == RegionRole.SUBJECT
+
+
+def test_build_output_type_rejects_region_name_outside_catalog():
+    output_type = _build_output_type(["Football"], ["France", "EU"])
+
+    with pytest.raises(ValidationError):
+        output_type.model_validate(
+            {
+                "articles": [
+                    {
+                        "index": 0,
+                        "tag": "Football",
+                        "regions": [{"name": "Atlantis", "role": "subject"}],
+                    }
+                ]
+            }
+        )
+
+
+def test_build_output_type_handles_empty_region_catalog():
+    output_type = _build_output_type(["Football"], [])
+
+    parsed = output_type.model_validate({"articles": [{"index": 0, "tag": "Football"}]})
+
+    assert parsed.articles[0].regions == []
+
+
+async def test_classify_and_tag_persists_regions_for_a_matched_article():
+    entries = [make_entry("entry-1", "France raises retirement age")]
+    tags = [make_tag("tag-1", "Politics", "cat-1")]
+    categories = [make_category("cat-1", "Politics")]
+    classification = ClassificationResult(
+        articles=[
+            ArticleTag(
+                index=0,
+                tag="Politics",
+                regions=[RegionTag(name="France", role=RegionRole.SUBJECT)],
+            )
+        ]
+    )
+    (p_tags, p_entries, p_cats, p_classify, p_set_tag, p_status) = patch_dependencies(
+        tags=tags, entries=entries, categories=categories, classification=classification
+    )
+    catalog = [
+        RegionItem(
+            id="region-1", name="France", kind=RegionKind.COUNTRY, parent_id=None
+        )
+    ]
+    p_catalog, p_link = _patch_region_layer(catalog=catalog)
+    with (
+        p_tags,
+        p_entries,
+        p_cats,
+        p_classify,
+        p_set_tag,
+        p_status,
+        p_catalog,
+        p_link as mock_link,
+    ):
+        await classify_and_tag_news_entries(["entry-1"], "db-session")
+
+    mock_link.assert_awaited_once_with(
+        "entry-1", {"region-1": RegionRole.SUBJECT}, "db-session"
+    )
+
+
+async def test_classify_and_tag_persists_regions_even_when_tag_is_none():
+    entries = [make_entry("entry-1", "Greenland truth commission")]
+    tags = [make_tag("tag-1", "Football", "cat-1")]
+    categories = [make_category("cat-1", "Sports")]
+    classification = ClassificationResult(
+        articles=[
+            ArticleTag(
+                index=0,
+                tag=None,
+                regions=[RegionTag(name="Greenland", role=RegionRole.SUBJECT)],
+            )
+        ]
+    )
+    (p_tags, p_entries, p_cats, p_classify, p_set_tag, p_status) = patch_dependencies(
+        tags=tags, entries=entries, categories=categories, classification=classification
+    )
+    catalog = [
+        RegionItem(
+            id="region-1", name="Greenland", kind=RegionKind.COUNTRY, parent_id=None
+        )
+    ]
+    p_catalog, p_link = _patch_region_layer(catalog=catalog)
+    with (
+        p_tags,
+        p_entries,
+        p_cats,
+        p_classify,
+        p_set_tag,
+        p_status as mock_status,
+        p_catalog,
+        p_link as mock_link,
+    ):
+        await classify_and_tag_news_entries(["entry-1"], "db-session")
+
+    mock_link.assert_awaited_once_with(
+        "entry-1", {"region-1": RegionRole.SUBJECT}, "db-session"
+    )
+    mock_status.assert_awaited_with(
+        ["entry-1"], ClassificationStatus.UNCATEGORIZED, _MODEL_NAME, "db-session"
+    )
+
+
+async def test_classify_and_tag_region_failure_does_not_affect_tagging():
+    entries = [make_entry("entry-1", "Local team wins championship")]
+    tags = [make_tag("tag-1", "Football", "cat-1")]
+    categories = [make_category("cat-1", "Sports")]
+    classification = ClassificationResult(
+        articles=[
+            ArticleTag(
+                index=0,
+                tag="Football",
+                regions=[RegionTag(name="France", role=RegionRole.SUBJECT)],
+            )
+        ]
+    )
+    (p_tags, p_entries, p_cats, p_classify, p_set_tag, p_status) = patch_dependencies(
+        tags=tags, entries=entries, categories=categories, classification=classification
+    )
+    catalog = [
+        RegionItem(
+            id="region-1", name="France", kind=RegionKind.COUNTRY, parent_id=None
+        )
+    ]
+    p_catalog, _p_link = _patch_region_layer(catalog=catalog)
+    p_link_raises = patch(
+        "api.services.tagging.link_regions_to_news_entry",
+        AsyncMock(side_effect=RuntimeError("db exploded")),
+    )
+    with (
+        p_tags,
+        p_entries,
+        p_cats,
+        p_classify,
+        p_set_tag as mock_set,
+        p_status as mock_status,
+        p_catalog,
+        p_link_raises,
+    ):
+        await classify_and_tag_news_entries(["entry-1"], "db-session")
+
+    mock_set.assert_awaited_once_with("entry-1", "tag-1", "db-session")
+    mock_status.assert_awaited_with(
+        ["entry-1"], ClassificationStatus.CLASSIFIED, _MODEL_NAME, "db-session"
+    )
+
+
+async def test_classify_and_tag_survives_region_catalog_load_failure():
+    entries = [make_entry("entry-1", "Local team wins championship")]
+    tags = [make_tag("tag-1", "Football", "cat-1")]
+    categories = [make_category("cat-1", "Sports")]
+    classification = ClassificationResult(
+        articles=[ArticleTag(index=0, tag="Football", regions=[])]
+    )
+    (p_tags, p_entries, p_cats, p_classify, p_set_tag, p_status) = patch_dependencies(
+        tags=tags, entries=entries, categories=categories, classification=classification
+    )
+    p_catalog_raises = patch(
+        "api.services.tagging.select_regions",
+        AsyncMock(side_effect=RuntimeError("db exploded")),
+    )
+    with (
+        p_tags,
+        p_entries,
+        p_cats,
+        p_classify,
+        p_set_tag as mock_set,
+        p_status,
+        p_catalog_raises,
+    ):
+        await classify_and_tag_news_entries(["entry-1"], "db-session")
+
+    mock_set.assert_awaited_once_with("entry-1", "tag-1", "db-session")
+
+
+async def test_classify_and_tag_skips_unknown_region_name_from_llm(caplog):
+    entries = [make_entry("entry-1", "A story")]
+    tags = [make_tag("tag-1", "Politics", "cat-1")]
+    categories = [make_category("cat-1", "Politics")]
+    classification = ClassificationResult(
+        articles=[
+            ArticleTag(
+                index=0,
+                tag="Politics",
+                regions=[RegionTag(name="Atlantis", role=RegionRole.SUBJECT)],
+            )
+        ]
+    )
+    (p_tags, p_entries, p_cats, p_classify, p_set_tag, p_status) = patch_dependencies(
+        tags=tags, entries=entries, categories=categories, classification=classification
+    )
+    catalog = [
+        RegionItem(
+            id="region-1", name="France", kind=RegionKind.COUNTRY, parent_id=None
+        )
+    ]
+    p_catalog, p_link = _patch_region_layer(catalog=catalog)
+    with (
+        p_tags,
+        p_entries,
+        p_cats,
+        p_classify,
+        p_set_tag,
+        p_status,
+        p_catalog,
+        p_link as mock_link,
+        caplog.at_level(logging.WARNING, logger="api.services.tagging"),
+    ):
+        await classify_and_tag_news_entries(["entry-1"], "db-session")
+
+    mock_link.assert_not_awaited()
+    assert any("Atlantis" in record.getMessage() for record in caplog.records)

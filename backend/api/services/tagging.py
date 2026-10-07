@@ -28,6 +28,7 @@ from api.crud.news import (
     select_news_entries_by_ids,
     set_news_entries_classification_status,
 )
+from api.crud.regions import RegionItem, link_regions_to_news_entry, select_regions
 from api.crud.tags import (
     TagItem,
     select_tag_categories,
@@ -35,7 +36,7 @@ from api.crud.tags import (
     set_news_entry_tag,
 )
 from api.settings import get_anthropic_settings
-from infrastructure.models.news import ClassificationStatus
+from infrastructure.models.news import ClassificationStatus, RegionRole
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,10 @@ while still anchoring the model to the entities that carry real signal."""
 _MAX_ENTITIES_PER_ARTICLE = 5
 """Upper bound on entities persisted per article. The LLM is asked for at
 most this many; `_clean_entity_names` enforces it defensively."""
+
+_MAX_REGIONS_PER_ARTICLE = 4
+"""Upper bound on regions persisted per article. The LLM is asked for at
+most this many; `_clean_region_tags` enforces it defensively."""
 
 _MAX_ENTRIES_PER_CLASSIFICATION_CALL = 25
 """Caps how many entries go into a single `classify_titles` call.
@@ -101,20 +106,52 @@ _SYSTEM_PROMPT = (
     'When the article refers to something in the provided "Known entities" '
     "list, reuse that exact spelling. Return at most 5 entities per article, "
     "and an empty list when there are none.\n\n"
+    "For each article also identify up to 4 regions it concerns, chosen only "
+    "from the provided region catalog (countries, blocs like the EU, broad "
+    'regions like Europe, or the special "Global"). Label only the single '
+    "most specific applicable region for a given place and never also its "
+    'ancestors: a story about France gets region "France", never both '
+    '"France" and "EU" or "Europe" -- the broader regions are inferred '
+    "automatically at scoring time from France alone, so including them too "
+    "would be redundant and would wrongly let a broad regional preference "
+    "override a specific country preference. Only label a broader region "
+    "directly when the story has no single more specific implicated place -- "
+    "e.g. a story about the Eurozone's interest-rate policy as a whole gets "
+    '"EU", not any single member state. For each region, also classify its '
+    'role: "subject" when the article is centrally about that region, '
+    '"involved" when the region is an active participant but not the focus, '
+    'and "mentioned" when it is only incidental context. Use "Global" only '
+    "for articles with no specific regional angle at all, and never alongside "
+    "any other region on the same article. Return an empty list when no "
+    "region applies.\n\n"
     "Examples:\n"
     '- "How Antonelli\'s penalty will affect Italian GP markets" (Motorsport) '
-    '-> ["Kimi Antonelli", "Italian Grand Prix", "Formula 1"]\n'
-    '- "Man United complete $89M signing of Baleba" (Football) -> '
+    '-> entities ["Kimi Antonelli", "Italian Grand Prix", "Formula 1"]\n'
+    '- "Man United complete $89M signing of Baleba" (Football) -> entities '
     '["Manchester United", "Carlos Baleba"]\n'
     '- "Greenland to open truth commission over forced contraception of Inuit '
-    'women scheme" (Europe Politics) -> ["Greenland", "Denmark", "Inuit"]'
+    'women scheme" (Europe Politics) -> entities ["Greenland", "Denmark", '
+    '"Inuit"], region "Denmark" (involved)\n'
+    '- "France raises retirement age amid union protests" (Politics) -> '
+    'region "France" (subject)\n'
+    '- "EU unveils new AI regulation framework affecting all member states" '
+    '(Politics) -> region "EU" (subject), not ["EU", "Europe"] or any single '
+    "member state\n"
+    '- "Scientists discover new exoplanet 400 light-years away" (Science) -> '
+    'region "Global" (subject), alone'
 )
+
+
+class RegionTag(BaseModel):
+    name: str
+    role: RegionRole
 
 
 class ArticleTag(BaseModel):
     index: int
     tag: str | None
     entities: list[str] = []
+    regions: list[RegionTag] = []
 
 
 class ClassificationResult(BaseModel):
@@ -131,18 +168,39 @@ def _get_agent() -> Agent:
     return Agent(model=model, system_prompt=_SYSTEM_PROMPT)
 
 
-def _build_output_type(tag_titles: list[str]) -> type[BaseModel]:
+def _build_output_type(
+    tag_titles: list[str], region_names: list[str]
+) -> type[BaseModel]:
     """Builds a response model whose `tag` field is a `Literal` over the
-    current tag titles, so the LLM can only return one of those titles (or
-    null) -- there's no separate validation step to reject a hallucinated
-    tag, because the model can't structurally produce one."""
+    current tag titles (so the LLM can only return one of those titles, or
+    null) and whose `regions[].name` field is a `Literal` over the current
+    region catalog names -- same technique, for the same reason: there's no
+    separate validation step to reject a hallucinated tag or region, because
+    the model can't structurally produce one.
+
+    When `region_names` is empty (e.g. the region catalog hasn't been seeded
+    in this environment), the region-name Literal falls back to a single
+    sentinel value that never appears in the prompt's catalog listing, so
+    the LLM has nothing valid to return and every article's `regions` stays
+    empty -- the rest of classification is unaffected.
+    """
 
     tag_literal = Literal[tuple(tag_titles)]
+    region_literal = (
+        Literal[tuple(region_names)]
+        if region_names
+        else Literal["__no_regions_seeded__"]
+    )
+
+    class ConstrainedRegionTag(BaseModel):
+        name: region_literal
+        role: RegionRole
 
     class ConstrainedArticleTag(BaseModel):
         index: int
         tag: tag_literal | None = None
         entities: list[str] = []
+        regions: list[ConstrainedRegionTag] = []
 
     class ConstrainedClassificationResult(BaseModel):
         articles: list[ConstrainedArticleTag]
@@ -157,11 +215,26 @@ def _format_article_line(index: int, entry: NewsEntryItem) -> str:
     return line
 
 
+def _build_region_catalog_lines(regions: list[RegionItem]) -> str:
+    """One line per region, showing its kind and (if any) its parent's
+    name, e.g. "- France (country), part of EU" -- gives the LLM the
+    hierarchy context it needs to judge which region is "most specific"."""
+    name_by_id = {region.id: region.name for region in regions}
+    lines = []
+    for region in regions:
+        line = f"- {region.name} ({region.kind})"
+        if region.parent_id is not None:
+            line = f"{line}, part of {name_by_id[region.parent_id]}"
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def _build_prompt(
     entries: list[NewsEntryItem],
     tags: list[TagItem],
     category_name_by_id: dict[str, str],
     known_entities: list[str],
+    regions: list[RegionItem],
 ) -> str:
     tag_lines = "\n".join(
         f"- {tag.title} (category: {category_name_by_id[tag.category_id]})"
@@ -170,11 +243,14 @@ def _build_prompt(
     article_lines = "\n".join(
         _format_article_line(index, entry) for index, entry in enumerate(entries)
     )
-    prompt = f"Tags:\n{tag_lines}\n\nArticles:\n{article_lines}"
+    blocks = [f"Tags:\n{tag_lines}"]
+    if regions:
+        blocks.append(f"Regions:\n{_build_region_catalog_lines(regions)}")
     if known_entities:
         known_lines = "\n".join(f"- {name}" for name in known_entities)
-        prompt = f"Known entities:\n{known_lines}\n\n{prompt}"
-    return prompt
+        blocks.insert(0, f"Known entities:\n{known_lines}")
+    blocks.append(f"Articles:\n{article_lines}")
+    return "\n\n".join(blocks)
 
 
 def _clean_entity_names(raw: list[str]) -> list[str]:
@@ -195,22 +271,42 @@ def _clean_entity_names(raw: list[str]) -> list[str]:
     return cleaned
 
 
+def _clean_region_tags(raw: list[RegionTag]) -> list[RegionTag]:
+    """Normalises the LLM's raw region tags for persistence: drops repeat
+    region names (keeping the first-seen role for that name), and truncates
+    to `_MAX_REGIONS_PER_ARTICLE`."""
+    cleaned: list[RegionTag] = []
+    seen: set[str] = set()
+    for region_tag in raw:
+        if region_tag.name in seen:
+            continue
+        seen.add(region_tag.name)
+        cleaned.append(region_tag)
+        if len(cleaned) == _MAX_REGIONS_PER_ARTICLE:
+            break
+    return cleaned
+
+
 async def classify_titles(
     entries: list[NewsEntryItem],
     tags: list[TagItem],
     category_name_by_id: dict[str, str],
     known_entities: list[str],
+    regions: list[RegionItem],
 ) -> ClassificationResult:
-    """Calls Claude once to classify every entry's title against `tags` and
-    extract the entities each title is about.
+    """Calls Claude once to classify every entry's title against `tags`,
+    extract the entities each title is about, and tag up to 4 regions (each
+    with a role) chosen from `regions`.
 
     Kept separate from `classify_and_tag_news_entries` so that function's
     unit tests can mock this one function rather than the LLM call itself --
     exercising this function for real means calling the live Anthropic API,
     which unit tests must never do.
     """
-    output_type = _build_output_type([tag.title for tag in tags])
-    prompt = _build_prompt(entries, tags, category_name_by_id, known_entities)
+    output_type = _build_output_type(
+        [tag.title for tag in tags], [region.name for region in regions]
+    )
+    prompt = _build_prompt(entries, tags, category_name_by_id, known_entities, regions)
     agent_result = await _get_agent().run(prompt, output_type=output_type)
     return ClassificationResult(
         articles=[article.model_dump() for article in agent_result.output.articles]
@@ -254,15 +350,26 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
         )
         known_entities = []
 
+    try:
+        regions_catalog = await select_regions(db)
+    except Exception:
+        logger.warning(
+            "Could not load the region catalog; classifying without regions",
+            exc_info=False,
+        )
+        regions_catalog = []
+    region_by_name = {region.name: region for region in regions_catalog}
+
     tagged_by_category: Counter[str] = Counter()
     entities_linked = 0
+    regions_linked = 0
 
     for chunk in batched(entries, _MAX_ENTRIES_PER_CLASSIFICATION_CALL):
         chunk = list(chunk)
         chunk_ids = [entry.id for entry in chunk]
         try:
             result = await classify_titles(
-                chunk, tags, category_name_by_id, known_entities
+                chunk, tags, category_name_by_id, known_entities, regions_catalog
             )
         except Exception:
             # Best-effort, same as an unconfident match below: leave this
@@ -316,6 +423,30 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
                     "without entities"
                 )
 
+            # Region tagging is likewise best-effort enrichment, isolated
+            # the same way: a region-persistence failure, or an LLM region
+            # name that doesn't resolve against the catalog, never affects
+            # this entry's tag or classification_status.
+            try:
+                region_tags = _clean_region_tags(article.regions)
+                region_roles: dict[str, RegionRole] = {}
+                for region_tag in region_tags:
+                    region = region_by_name.get(region_tag.name)
+                    if region is None:
+                        logger.warning(
+                            "LLM returned unknown region %r; skipping",
+                            region_tag.name,
+                        )
+                        continue
+                    region_roles[region.id] = region_tag.role
+                if region_roles:
+                    await link_regions_to_news_entry(entry.id, region_roles, db)
+                    regions_linked += len(region_roles)
+            except Exception:
+                logger.exception(
+                    "Region persistence failed for an entry; leaving it without regions"
+                )
+
             if article.tag is None:
                 await set_news_entries_classification_status(
                     [entry.id], ClassificationStatus.UNCATEGORIZED, _MODEL_NAME, db
@@ -338,10 +469,11 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
         f"{category}: {count}" for category, count in tagged_by_category.items()
     )
     logger.info(
-        "Classified %d entries (%s%suntagged: %d); linked %d entities",
+        "Classified %d entries (%s%suntagged: %d); linked %d entities, %d regions",
         len(entries),
         breakdown,
         ", " if breakdown else "",
         untagged_count,
         entities_linked,
+        regions_linked,
     )
