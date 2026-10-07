@@ -35,7 +35,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi_users.password import PasswordHelper
-from sqlalchemy import delete, select
+from sqlalchemy import delete, insert, select
 
 from api.crud.entities import get_or_create_entities, link_entities_to_news_entry
 from api.crud.news import (
@@ -48,8 +48,21 @@ from api.crud.news_scoring import build_news_score_expression
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.users import replace_user_tag_preferences
 from api.crud.votes import upsert_vote
-from infrastructure.models.news import FeedType, NewsEntryModel
-from infrastructure.models.user import TagPreference, User, VoteType
+from infrastructure.models.news import (
+    FeedType,
+    NewsEntryModel,
+    Region,
+    RegionKind,
+    RegionRole,
+    news_entry_regions,
+)
+from infrastructure.models.user import (
+    RegionPreference,
+    TagPreference,
+    User,
+    VoteType,
+    selected_regions,
+)
 
 
 def expected_recency(hours_old: float) -> float:
@@ -214,6 +227,104 @@ def link_entity(db_session):
         )
 
     return _link_entity
+
+
+@pytest.fixture
+async def region_tree(db_session):
+    """A 3-level region hierarchy for testing inheritance: broad_region
+    'Score Europe' -> bloc 'Score EU' -> country 'Score France', plus
+    'Score Turkey' (country, parent is the broad region directly -- no
+    bloc in between, the shape most non-EU countries actually have) and
+    the standalone 'Score Global' region. Returns a dict of
+    name -> id keyed by role in the tree, for readability at call sites."""
+    europe = Region(name="Score Europe", kind=RegionKind.BROAD_REGION, parent_id=None)
+    db_session.add(europe)
+    await db_session.commit()
+    await db_session.refresh(europe)
+
+    eu = Region(name="Score EU", kind=RegionKind.BLOC, parent_id=europe.id)
+    db_session.add(eu)
+    await db_session.commit()
+    await db_session.refresh(eu)
+
+    france = Region(name="Score France", kind=RegionKind.COUNTRY, parent_id=eu.id)
+    db_session.add(france)
+    await db_session.commit()
+    await db_session.refresh(france)
+
+    turkey = Region(name="Score Turkey", kind=RegionKind.COUNTRY, parent_id=europe.id)
+    db_session.add(turkey)
+    await db_session.commit()
+    await db_session.refresh(turkey)
+
+    global_region = Region(name="Score Global", kind=RegionKind.GLOBAL, parent_id=None)
+    db_session.add(global_region)
+    await db_session.commit()
+    await db_session.refresh(global_region)
+
+    return {
+        "europe": europe.id,
+        "eu": eu.id,
+        "france": france.id,
+        "turkey": turkey.id,
+        "global": global_region.id,
+    }
+
+
+@pytest.fixture
+def link_region(db_session):
+    """Factory: links a region to an entry with a role, directly via the
+    association table -- there is no production function for this yet
+    (KER-139 adds one, driven by LLM classification); this is purely a
+    test-setup helper, same spirit as `link_entity` above."""
+
+    async def _link_region(entry_id: str, region_id: str, role: RegionRole) -> None:
+        await db_session.execute(
+            insert(news_entry_regions).values(
+                news_entry_id=entry_id, region_id=region_id, role=role
+            )
+        )
+        await db_session.commit()
+
+    return _link_region
+
+
+@pytest.fixture
+def set_region_preference(db_session, test_user):
+    """Factory: sets `test_user`'s preference for a region, directly via
+    the association table -- there is no production function for this yet
+    (KER-141 adds `PUT /me/regions`); this is purely a test-setup helper."""
+
+    async def _set_region_preference(
+        region_id: str, preference: RegionPreference
+    ) -> None:
+        await db_session.execute(
+            insert(selected_regions).values(
+                region_id=region_id, user_id=test_user.id, preference=preference
+            )
+        )
+        await db_session.commit()
+
+    return _set_region_preference
+
+
+@pytest.fixture
+def vote_on_region_entry(db_session, make_entry, link_region):
+    """Factory: creates a throwaway helper entry carrying `region_id` at
+    `role`, then casts `test_user`'s vote on it -- this is how vote-based
+    shrinkage signal for a region gets established, mirroring
+    `vote_on_entry_with_entity` above but for regions instead of entities."""
+
+    _counter = iter(range(1_000_000))
+
+    async def _vote_on_region_entry(
+        user_id, region_id: str, role: RegionRole, vote_type: VoteType
+    ) -> None:
+        helper_id = await make_entry(f"helper-region-{next(_counter)}", 200)
+        await link_region(helper_id, region_id, role)
+        await upsert_vote(user_id, helper_id, vote_type, db_session)
+
+    return _vote_on_region_entry
 
 
 async def test_priority_tag_outranks_normal_at_equal_recency_and_no_entities(
@@ -726,3 +837,206 @@ async def test_every_tag_muted_still_scores_the_entrys_own_tag_correctly(
     assert await score_for(test_user.id, "ext-all-muted", db_session) == pytest.approx(
         0.0, abs=1e-6
     )
+
+
+async def test_region_weight_is_zero_with_no_preference_and_no_votes(
+    db_session, test_user, region_tree, make_entry, link_region
+):
+    entry_id = await make_entry("ext-region-no-pref", hours_old=100_000)
+    await link_region(entry_id, region_tree["france"], RegionRole.SUBJECT)
+
+    assert await score_for(
+        test_user.id, "ext-region-no-pref", db_session
+    ) == pytest.approx(0.0, abs=1e-6)
+
+
+async def test_region_weight_inherits_priority_from_ancestor_broad_region(
+    db_session, test_user, region_tree, make_entry, link_region, set_region_preference
+):
+    """`France`'s own preference is unset; `Europe` (its grandparent,
+    via `EU`) is `priority`. The inherited prior reaches all the way up
+    the 3-level chain."""
+    with_region_id = await make_entry("ext-region-inherits", hours_old=5)
+    await link_region(with_region_id, region_tree["france"], RegionRole.SUBJECT)
+    await make_entry("ext-region-none", hours_old=5)
+    await set_region_preference(region_tree["europe"], RegionPreference.PRIORITY)
+
+    order = await ids_ordered_by_score(
+        test_user.id, ["ext-region-inherits", "ext-region-none"], db_session
+    )
+
+    assert order == ["ext-region-inherits", "ext-region-none"]
+
+
+async def test_explicit_child_preference_overrides_inherited_ancestor(
+    db_session, test_user, region_tree, make_entry, link_region, set_region_preference
+):
+    """`Europe` is `priority`, but `France` itself is explicitly `fewer` --
+    the explicit, more specific setting wins, even though it disagrees
+    with its own ancestor."""
+    entry_id = await make_entry("ext-region-override", hours_old=100_000)
+    await link_region(entry_id, region_tree["france"], RegionRole.SUBJECT)
+    await set_region_preference(region_tree["europe"], RegionPreference.PRIORITY)
+    await set_region_preference(region_tree["france"], RegionPreference.FEWER)
+
+    assert await score_for(
+        test_user.id, "ext-region-override", db_session
+    ) == pytest.approx(-0.5, abs=1e-6)
+
+
+async def test_mentioned_role_contributes_zero_regardless_of_preference(
+    db_session, test_user, region_tree, make_entry, link_region, set_region_preference
+):
+    entry_id = await make_entry("ext-region-mentioned", hours_old=100_000)
+    await link_region(entry_id, region_tree["france"], RegionRole.MENTIONED)
+    await set_region_preference(region_tree["france"], RegionPreference.PRIORITY)
+
+    assert await score_for(
+        test_user.id, "ext-region-mentioned", db_session
+    ) == pytest.approx(0.0, abs=1e-6)
+
+
+async def test_involved_role_outranks_no_region_at_equal_recency(
+    db_session, test_user, region_tree, make_entry, link_region, set_region_preference
+):
+    with_region_id = await make_entry("ext-region-involved", hours_old=5)
+    await link_region(with_region_id, region_tree["turkey"], RegionRole.INVOLVED)
+    await make_entry("ext-region-bland", hours_old=5)
+    await set_region_preference(region_tree["turkey"], RegionPreference.PRIORITY)
+
+    order = await ids_ordered_by_score(
+        test_user.id, ["ext-region-involved", "ext-region-bland"], db_session
+    )
+
+    assert order == ["ext-region-involved", "ext-region-bland"]
+
+
+async def test_global_region_is_hardcoded_zero_even_under_vote_pressure(
+    db_session, test_user, region_tree, make_entry, link_region, vote_on_region_entry
+):
+    """5 upvotes on *other* `Global`-tagged entries would shrink a normal
+    region's weight well away from 0 -- `Global` stays exactly 0.0
+    regardless, proving it's hardcoded rather than coincidentally zero
+    for lack of votes."""
+    for _ in range(5):
+        await vote_on_region_entry(
+            test_user.id, region_tree["global"], RegionRole.SUBJECT, VoteType.UPVOTE
+        )
+    entry_id = await make_entry("ext-region-global-immune", hours_old=100_000)
+    await link_region(entry_id, region_tree["global"], RegionRole.SUBJECT)
+
+    assert await score_for(
+        test_user.id, "ext-region-global-immune", db_session
+    ) == pytest.approx(0.0, abs=1e-6)
+
+
+async def test_vote_shrinkage_moves_weight_toward_observed_votes(
+    db_session,
+    test_user,
+    region_tree,
+    make_entry,
+    link_region,
+    set_region_preference,
+    vote_on_region_entry,
+):
+    """`France` explicitly `fewer` (prior -0.5), then 5 upvotes (role_w=1.0
+    each) on 5 *other* `France`/`subject` entries:
+    w = (5*1.0 + 5*(-0.5)) / (5+5) = 0.25 -- the exact shrinkage formula,
+    not just "moves in the right direction."""
+    await set_region_preference(region_tree["france"], RegionPreference.FEWER)
+    for _ in range(5):
+        await vote_on_region_entry(
+            test_user.id, region_tree["france"], RegionRole.SUBJECT, VoteType.UPVOTE
+        )
+    entry_id = await make_entry("ext-region-shrunk", hours_old=100_000)
+    await link_region(entry_id, region_tree["france"], RegionRole.SUBJECT)
+
+    assert await score_for(
+        test_user.id, "ext-region-shrunk", db_session
+    ) == pytest.approx(0.25, abs=1e-6)
+
+
+async def test_vote_on_mentioned_role_entry_contributes_nothing_to_shrinkage(
+    db_session,
+    test_user,
+    region_tree,
+    make_entry,
+    link_region,
+    set_region_preference,
+    vote_on_region_entry,
+):
+    """A vote cast on an *other* entry where the region's role was
+    `mentioned` has role_w=0 and so contributes 0 to both the weighted
+    sum and the effective count -- `w[r]` stays exactly at its prior,
+    as if that vote had never been cast."""
+    await set_region_preference(region_tree["eu"], RegionPreference.PRIORITY)
+    await vote_on_region_entry(
+        test_user.id, region_tree["eu"], RegionRole.MENTIONED, VoteType.UPVOTE
+    )
+    entry_id = await make_entry("ext-region-mentioned-vote-ignored", hours_old=100_000)
+    await link_region(entry_id, region_tree["eu"], RegionRole.SUBJECT)
+
+    assert await score_for(
+        test_user.id, "ext-region-mentioned-vote-ignored", db_session
+    ) == pytest.approx(1.0, abs=1e-6)
+
+
+async def test_multiple_regions_combine_via_separate_pos_and_neg_not_average(
+    db_session, test_user, region_tree, make_entry, link_region, set_region_preference
+):
+    """One entry tagged with both `France` (subject, fewer -> -0.5) and
+    `Europe` (involved, priority -> role_w 0.5 * w 1.0 = 0.5). If the
+    formula averaged or maxed instead of summing pos and neg separately,
+    this wouldn't land on exactly 0.0."""
+    entry_id = await make_entry("ext-region-combined", hours_old=100_000)
+    await link_region(entry_id, region_tree["france"], RegionRole.SUBJECT)
+    await link_region(entry_id, region_tree["europe"], RegionRole.INVOLVED)
+    await set_region_preference(region_tree["france"], RegionPreference.FEWER)
+    await set_region_preference(region_tree["europe"], RegionPreference.PRIORITY)
+
+    assert await score_for(
+        test_user.id, "ext-region-combined", db_session
+    ) == pytest.approx(0.0, abs=1e-6)
+
+
+async def test_entry_with_no_regions_scores_region_weight_as_exactly_zero(
+    db_session, test_user, feed_id
+):
+    """An entry with zero `news_entry_regions` rows at all scores
+    `region_weight` as exactly 0.0, not NULL -- unlike `tag_weight`'s
+    deliberate NULL-on-untagged behavior (test_untagged_article_scores_
+    null above), region_weight must never poison the rest of the `+`
+    sum just because an entry happens to carry no regions (the common
+    case for everything until KER-139 ships)."""
+    item = NewsItem(
+        title="No Regions",
+        link="https://example.com/no-regions",
+        pub_date=datetime.now(UTC) - timedelta(hours=100_000),
+        external_id="ext-region-none-at-all",
+    )
+    await insert_news_entries([item], feed_id, db_session)
+    category = await insert_tag_category("Region None Category", db_session)
+    tag = await insert_tag("Region None Tag", category.id, db_session)
+    entry_id = (
+        await db_session.execute(
+            select(NewsEntryModel.id).where(
+                NewsEntryModel.external_id == "ext-region-none-at-all"
+            )
+        )
+    ).scalar_one()
+    await set_news_entry_tag(entry_id, tag.id, db_session)
+
+    assert await score_for(
+        test_user.id, "ext-region-none-at-all", db_session
+    ) == pytest.approx(0.0, abs=1e-6)
+
+
+async def test_new_user_with_no_region_preferences_or_votes_scores_region_weight_zero(
+    db_session, second_user_id, region_tree, make_entry, link_region
+):
+    entry_id = await make_entry("ext-region-fresh-user", hours_old=100_000)
+    await link_region(entry_id, region_tree["france"], RegionRole.SUBJECT)
+
+    assert await score_for(
+        second_user_id, "ext-region-fresh-user", db_session
+    ) == pytest.approx(0.0, abs=1e-6)

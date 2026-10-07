@@ -1,6 +1,7 @@
 """SQL expression for the personalized news-entry score.
 
     score = tag_weight
+          + region_weight
           + clamp(sum(entity_weights), -1, 1)
           + RECENCY_WEIGHT * (0.5 ** (hours_old / HALF_LIFE_HOURS))
 
@@ -9,6 +10,39 @@
   `selected_tags` table), `0.0` for `normal` or an absent row. `muted` never
   reaches this expression -- `select_news_entries_excluding_tags` (api/crud/
   news.py) already filters those entries out before this ever runs.
+- `region_weight`: computed from every region the entry is tagged with
+  (`infrastructure.models.news.news_entry_regions`, via `role`). For each
+  tagged region `r`:
+    - `role_w[r]`: `subject=1.0`, `involved=0.5`, `mentioned=0.0`, from
+      *this entry's* role for `r`.
+    - `prior(r)`: walks `r`'s `parent_id` chain (self, then parent, then
+      grandparent -- bounded at 3 levels, matching the region hierarchy's
+      fixed max depth, so no recursive CTE is needed) until a region in
+      the chain has an explicit `selected_regions` row for this user;
+      `fewer=-0.5`, `normal=0.0`, `priority=+1.0`. No explicit row
+      anywhere in the chain -> `0.0`. An explicit setting on a more
+      specific region always overrides an inherited one from its own
+      ancestor, since the walk stops at the first explicit row found.
+    - `w[r]`: `Global` (`RegionKind.GLOBAL`) is hardcoded `0.0` always --
+      it never enters the shrinkage below, regardless of votes. Every
+      other region's `w[r]` is `prior(r)` shrunk toward this user's
+      voting history on *other* entries carrying region `r` (the same
+      `Vote` table `entity_weight` already uses, joined via
+      `news_entry_regions` instead of `news_entry_entities`), with each
+      contributing vote weighted by *that other entry's* `role_w` for
+      `r` -- a vote on an entry where `r` was only `mentioned`
+      contributes nothing:
+      `w[r] = (weighted_vote_sum[r] + k * prior(r)) / (effective_n[r] + k)`,
+      `k = _SHRINKAGE_K = 5.0`.
+    - `region_weight = clamp(pos + neg, -1, 1)`, where
+      `pos = max(role_w[r] * max(w[r], 0))` and
+      `neg = min(role_w[r] * min(w[r], 0))`, taken over the entry's own
+      tagged regions -- the strongest boost and the strongest demotion,
+      taken *separately* rather than averaged, then combined and
+      clamped. `0.0` (not `NULL`) when the entry has no regions at all,
+      via `coalesce` -- unlike `tag_weight`, an entry with zero regions
+      must not poison the rest of the `+` sum, since most entries won't
+      carry any until KER-139 ships.
 - `entity_weights`, summed: for every entity linked to the entry, the user's
   net vote count (+1 per upvote, -1 per downvote) across every article --
   including this one -- that carries that same entity. Two matching entities
@@ -17,7 +51,8 @@
   "Formula 1" + "Verstappen" rationale in the feature's plan.
 - `clamp(..., -1, 1)`: keeps a headline stuffed with favourite entities from
   drowning out `tag_weight` or permanently beating a fresher article. Wraps
-  the *sum*, not each entity's individual contribution.
+  the *sum*, not each entity's individual contribution. (`region_weight` has
+  its own separate clamp, described above -- the two never share one.)
 - `hours_old`: `(now() - NewsEntryModel.date) / 1 hour`. Exponential decay:
   `RECENCY_WEIGHT` at `hours_old` = 0, half that every `HALF_LIFE_HOURS`.
 - The decay exponent (`hours_old / HALF_LIFE_HOURS`) is clamped to
@@ -48,18 +83,161 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from infrastructure.models.news import (
     NewsEntryModel,
+    Region,
+    RegionKind,
+    RegionRole,
     news_entry_entities,
+    news_entry_regions,
     news_entry_tags,
 )
-from infrastructure.models.user import TagPreference, Vote, VoteType, selected_tags
+from infrastructure.models.user import (
+    RegionPreference,
+    TagPreference,
+    Vote,
+    VoteType,
+    selected_regions,
+    selected_tags,
+)
 
 _RECENCY_WEIGHT = 2.0
 _HALF_LIFE_HOURS = 12.0
 _MAX_DECAY_EXPONENT = 1000.0
+_SHRINKAGE_K = 5.0
+
+
+def _role_weight(role_column):
+    """`subject` -> 1.0, `involved` -> 0.5, `mentioned` (or anything else)
+    -> 0.0. Shared between a region's role on the entry being scored and a
+    region's role on whichever *other* entry a vote being credited toward
+    that region was cast on."""
+    return case(
+        (role_column == RegionRole.SUBJECT, 1.0),
+        (role_column == RegionRole.INVOLVED, 0.5),
+        else_=0.0,
+    )
+
+
+def _build_region_weight_expression(user_id: uuid.UUID) -> ColumnElement:
+    """The `region_weight` term -- see module docstring for the formula.
+    Correlated to whichever `NewsEntryModel` row the enclosing query is
+    iterating over, same convention as `build_news_score_expression`'s
+    other terms."""
+    ner_this = news_entry_regions.alias("ner_score_this")
+    region_self = Region.__table__.alias("region_score_self")
+    region_parent = Region.__table__.alias("region_score_parent")
+    region_grandparent = Region.__table__.alias("region_score_grandparent")
+    pref_self = selected_regions.alias("pref_score_self")
+    pref_parent = selected_regions.alias("pref_score_parent")
+    pref_grandparent = selected_regions.alias("pref_score_grandparent")
+
+    coalesced_preference = func.coalesce(
+        pref_self.c.preference, pref_parent.c.preference, pref_grandparent.c.preference
+    )
+    prior = case(
+        (coalesced_preference == RegionPreference.PRIORITY, 1.0),
+        (coalesced_preference == RegionPreference.FEWER, -0.5),
+        else_=0.0,
+    )
+
+    ner_other = news_entry_regions.alias("ner_score_other")
+    vote_sign = case(
+        (Vote.vote_type == VoteType.UPVOTE, 1.0),
+        (Vote.vote_type == VoteType.DOWNVOTE, -1.0),
+        else_=0.0,
+    )
+    other_role_weight = _role_weight(ner_other.c.role)
+    weighted_vote_sum = (
+        select(func.coalesce(func.sum(vote_sign * other_role_weight), 0.0))
+        .select_from(ner_other)
+        .join(
+            Vote,
+            (Vote.news_entry_id == ner_other.c.news_entry_id)
+            & (Vote.user_id == user_id),
+        )
+        .where(ner_other.c.region_id == ner_this.c.region_id)
+        .correlate(ner_this)
+        .scalar_subquery()
+    )
+    effective_n = (
+        select(func.coalesce(func.sum(other_role_weight), 0.0))
+        .select_from(ner_other)
+        .join(
+            Vote,
+            (Vote.news_entry_id == ner_other.c.news_entry_id)
+            & (Vote.user_id == user_id),
+        )
+        .where(ner_other.c.region_id == ner_this.c.region_id)
+        .correlate(ner_this)
+        .scalar_subquery()
+    )
+
+    region_specific_weight = case(
+        (region_self.c.kind == RegionKind.GLOBAL, cast(0.0, Float)),
+        else_=(weighted_vote_sum + cast(_SHRINKAGE_K, Float) * prior)
+        / (effective_n + cast(_SHRINKAGE_K, Float)),
+    )
+    this_role_weight = _role_weight(ner_this.c.role)
+
+    per_region = (
+        select(
+            (
+                this_role_weight
+                * func.greatest(region_specific_weight, cast(0.0, Float))
+            ).label("pos_term"),
+            (
+                this_role_weight * func.least(region_specific_weight, cast(0.0, Float))
+            ).label("neg_term"),
+        )
+        .select_from(ner_this)
+        .join(region_self, region_self.c.id == ner_this.c.region_id)
+        .outerjoin(region_parent, region_parent.c.id == region_self.c.parent_id)
+        .outerjoin(
+            region_grandparent, region_grandparent.c.id == region_parent.c.parent_id
+        )
+        .outerjoin(
+            pref_self,
+            (pref_self.c.region_id == region_self.c.id)
+            & (pref_self.c.user_id == user_id),
+        )
+        .outerjoin(
+            pref_parent,
+            (pref_parent.c.region_id == region_parent.c.id)
+            & (pref_parent.c.user_id == user_id),
+        )
+        .outerjoin(
+            pref_grandparent,
+            (pref_grandparent.c.region_id == region_grandparent.c.id)
+            & (pref_grandparent.c.user_id == user_id),
+        )
+        .where(ner_this.c.news_entry_id == NewsEntryModel.id)
+        .correlate(NewsEntryModel)
+        .subquery("per_region_score")
+    )
+
+    pos = (
+        select(func.max(per_region.c.pos_term))
+        .select_from(per_region)
+        .correlate(NewsEntryModel)
+        .scalar_subquery()
+    )
+    neg = (
+        select(func.min(per_region.c.neg_term))
+        .select_from(per_region)
+        .correlate(NewsEntryModel)
+        .scalar_subquery()
+    )
+
+    return func.greatest(
+        cast(-1.0, Float),
+        func.least(
+            cast(1.0, Float),
+            func.coalesce(pos, cast(0.0, Float)) + func.coalesce(neg, cast(0.0, Float)),
+        ),
+    )
 
 
 def build_news_score_expression(user_id: uuid.UUID) -> ColumnElement:
-    """See module docstring for the formula. `user_id` is whose tag
+    """See module docstring for the formula. `user_id` is whose tag/region
     preferences and vote history the score is personalized against."""
     tag_weight = (
         select(
@@ -78,6 +256,8 @@ def build_news_score_expression(user_id: uuid.UUID) -> ColumnElement:
         .correlate(NewsEntryModel)
         .scalar_subquery()
     )
+
+    region_weight = _build_region_weight_expression(user_id)
 
     nee_this = news_entry_entities.alias("nee_score_this")
     nee_other = news_entry_entities.alias("nee_score_other")
@@ -112,4 +292,4 @@ def build_news_score_expression(user_id: uuid.UUID) -> ColumnElement:
         cast(0.5, Float), decay_exponent
     )
 
-    return tag_weight + clamped_entity_weight + recency
+    return tag_weight + region_weight + clamped_entity_weight + recency

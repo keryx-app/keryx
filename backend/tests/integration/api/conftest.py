@@ -36,7 +36,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies import get_current_user, get_current_user_optional
 from api.main import app
-from infrastructure.models.user import Bookmark, User, Vote, selected_tags
+from infrastructure.models.user import (
+    Bookmark,
+    User,
+    Vote,
+    selected_regions,
+    selected_tags,
+)
 
 _password_helper = PasswordHelper()
 
@@ -66,6 +72,7 @@ async def test_user(db_session: AsyncSession) -> User:
         await db_session.execute(delete(Vote))
         await db_session.execute(delete(Bookmark))
         await db_session.execute(delete(selected_tags))
+        await db_session.execute(delete(selected_regions))
         await db_session.execute(delete(User))
         await db_session.commit()
 
@@ -100,6 +107,7 @@ async def superuser(db_session: AsyncSession) -> User:
         await db_session.execute(delete(Vote))
         await db_session.execute(delete(Bookmark))
         await db_session.execute(delete(selected_tags))
+        await db_session.execute(delete(selected_regions))
         await db_session.execute(delete(User))
         await db_session.commit()
 
