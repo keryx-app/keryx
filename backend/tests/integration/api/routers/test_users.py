@@ -1,8 +1,9 @@
-"""Integration tests for the `/users/me/tags` endpoints (routers/users_me).
+"""Integration tests for the `/users/me/tags` and `/users/me/regions`
+endpoints (routers/users_me).
 
 Real ASGI app + real Postgres (see tests/integration/api/conftest.py for the
-`authenticated_user` fixture). Every tag resolves to `normal` until the user
-stores a `muted` / `priority` for it.
+`authenticated_user` fixture). Every tag/region resolves to `normal` until
+the user stores a non-`normal` preference for it.
 """
 
 from datetime import UTC, datetime
@@ -17,14 +18,16 @@ from api.crud.news import (
     insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
+from api.crud.regions import insert_region
 from api.crud.tags import select_tag_category_by_name, set_news_entry_tag
 from api.crud.user_feed import select_user_feed_cache_page
 from api.main import app
 from api.services.tags import register_tag, register_tag_category
-from infrastructure.models.news import FeedType
+from infrastructure.models.news import FeedType, RegionKind
 
 TAGS_URL = "/users/me/tags"
 ONBOARDING_URL = "/users/me/onboarding"
+REGIONS_URL = "/users/me/regions"
 
 
 async def get_tags() -> httpx.Response:
@@ -37,6 +40,18 @@ async def put_tags(payload: dict) -> httpx.Response:
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         return await client.put(TAGS_URL, json=payload)
+
+
+async def get_regions() -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.get(REGIONS_URL)
+
+
+async def put_regions(payload: dict) -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.put(REGIONS_URL, json=payload)
 
 
 async def post_onboarding() -> httpx.Response:
@@ -219,5 +234,141 @@ async def test_complete_onboarding_immediately_populates_the_feed_cache(
     response = await post_onboarding()
 
     assert response.status_code == 204
+    cached = await select_user_feed_cache_page(authenticated_user.id, 20, 0, db_session)
+    assert cached == [entry_id]
+
+
+async def test_get_regions_returns_401_when_unauthenticated():
+    assert (await get_regions()).status_code == 401
+
+
+async def test_put_regions_returns_401_when_unauthenticated():
+    assert (await put_regions({"preferences": []})).status_code == 401
+
+
+async def test_get_regions_lists_every_region_as_normal_by_default_and_excludes_global(
+    authenticated_user, db_session
+):
+    france = await insert_region("France", RegionKind.COUNTRY, None, db_session)
+    await insert_region("Global", RegionKind.GLOBAL, None, db_session)
+
+    response = await get_regions()
+
+    assert response.status_code == 200
+    by_id = {r["id"]: r for r in response.json()["regions"]}
+    assert by_id[france.id]["preference"] == "normal"
+    assert by_id[france.id]["kind"] == "country"
+    assert all(r["kind"] != "global" for r in by_id.values())
+
+
+async def test_put_regions_persists_non_normal_preferences(
+    authenticated_user, db_session
+):
+    france = await insert_region("France", RegionKind.COUNTRY, None, db_session)
+    eu = await insert_region("EU", RegionKind.BLOC, None, db_session)
+
+    response = await put_regions(
+        {
+            "preferences": [
+                {"region_id": france.id, "preference": "fewer"},
+                {"region_id": eu.id, "preference": "priority"},
+            ]
+        }
+    )
+
+    assert response.status_code == 200
+    by_id = {r["id"]: r["preference"] for r in response.json()["regions"]}
+    assert by_id == {france.id: "fewer", eu.id: "priority"}
+
+    follow_up = {
+        r["id"]: r["preference"] for r in (await get_regions()).json()["regions"]
+    }
+    assert follow_up == {france.id: "fewer", eu.id: "priority"}
+
+
+async def test_put_regions_is_a_full_replace_and_normal_resets_to_default(
+    authenticated_user, db_session
+):
+    france = await insert_region("France", RegionKind.COUNTRY, None, db_session)
+    await put_regions(
+        {"preferences": [{"region_id": france.id, "preference": "fewer"}]}
+    )
+
+    response = await put_regions(
+        {"preferences": [{"region_id": france.id, "preference": "normal"}]}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["regions"][0]["preference"] == "normal"
+
+
+async def test_put_regions_with_unknown_id_returns_400_and_leaves_state(
+    authenticated_user, db_session
+):
+    france = await insert_region("France", RegionKind.COUNTRY, None, db_session)
+    await put_regions(
+        {"preferences": [{"region_id": france.id, "preference": "fewer"}]}
+    )
+
+    response = await put_regions(
+        {"preferences": [{"region_id": "does-not-exist", "preference": "fewer"}]}
+    )
+
+    assert response.status_code == 400
+    assert "does-not-exist" in response.json()["detail"]
+    assert (await get_regions()).json()["regions"][0]["preference"] == "fewer"
+
+
+async def test_put_regions_with_global_id_returns_400(authenticated_user, db_session):
+    glob = await insert_region("Global", RegionKind.GLOBAL, None, db_session)
+
+    response = await put_regions(
+        {"preferences": [{"region_id": glob.id, "preference": "priority"}]}
+    )
+
+    assert response.status_code == 400
+
+
+async def test_put_regions_with_duplicate_id_returns_400(
+    authenticated_user, db_session
+):
+    france = await insert_region("France", RegionKind.COUNTRY, None, db_session)
+
+    response = await put_regions(
+        {
+            "preferences": [
+                {"region_id": france.id, "preference": "fewer"},
+                {"region_id": france.id, "preference": "priority"},
+            ]
+        }
+    )
+
+    assert response.status_code == 400
+
+
+async def test_put_regions_with_invalid_preference_returns_422(
+    authenticated_user, db_session
+):
+    france = await insert_region("France", RegionKind.COUNTRY, None, db_session)
+
+    response = await put_regions(
+        {"preferences": [{"region_id": france.id, "preference": "muted"}]}
+    )
+
+    assert response.status_code == 422
+
+
+async def test_put_regions_immediately_refreshes_the_feed_cache(
+    authenticated_user, db_session
+):
+    football = await create_tag(db_session)
+    entry_id = await create_tagged_news_entry(db_session, football.id)
+    france = await insert_region("France", RegionKind.COUNTRY, None, db_session)
+
+    response = await put_regions(
+        {"preferences": [{"region_id": france.id, "preference": "priority"}]}
+    )
+
+    assert response.status_code == 200
     cached = await select_user_feed_cache_page(authenticated_user.id, 20, 0, db_session)
     assert cached == [entry_id]
