@@ -88,7 +88,7 @@ test.describe('topic onboarding', () => {
     // timeout below: races the page's data fetch under parallel-worker CPU
     // contention (see setTopicPreference in news-topics.spec.ts for the
     // same rationale).
-    await page.getByRole('link', { name: 'Topics', exact: true }).click();
+    await page.getByRole('button', { name: 'Topics', exact: true }).click();
     await expect(
       page
         .getByRole('radiogroup', { name: 'Football' })

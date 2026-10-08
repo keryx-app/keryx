@@ -91,14 +91,14 @@ test.describe('news topics', () => {
 
   test('shows a Topics link above the news table', async ({ page }) => {
     await expect(
-      page.getByRole('link', { name: 'Topics', exact: true }),
+      page.getByRole('button', { name: 'Topics', exact: true }),
     ).toBeVisible();
   });
 
   test('lists topics grouped by category, each defaulting to Normal', async ({
     page,
   }) => {
-    await page.getByRole('link', { name: 'Topics', exact: true }).click();
+    await page.getByRole('button', { name: 'Topics', exact: true }).click();
 
     // See setTopicPreference below for why this needs a longer-than-default
     // timeout under parallel-worker CPU contention.
@@ -205,7 +205,7 @@ test.describe('news topics', () => {
   test('a preference change is not applied until Save is clicked', async ({
     page,
   }) => {
-    await page.getByRole('link', { name: 'Topics', exact: true }).click();
+    await page.getByRole('button', { name: 'Topics', exact: true }).click();
     const football = page.getByRole('radiogroup', { name: 'Football' });
     await football.getByRole('radio', { name: 'Football: Muted' }).click();
     await expect(
@@ -215,7 +215,7 @@ test.describe('news topics', () => {
     // Navigating away without saving discards the unsaved change -- there's
     // no dialog to dismiss any more, the page itself is the "draft".
     await page.goto('/news');
-    await page.getByRole('link', { name: 'Topics', exact: true }).click();
+    await page.getByRole('button', { name: 'Topics', exact: true }).click();
 
     await expect(
       page
@@ -246,7 +246,7 @@ test.describe('news topics', () => {
       timeout: 15_000,
     });
 
-    await page.getByRole('link', { name: 'Topics', exact: true }).click();
+    await page.getByRole('button', { name: 'Topics', exact: true }).click();
     await expect(
       page
         .getByRole('radiogroup', { name: 'Football' })
@@ -262,7 +262,7 @@ test.describe('news topics', () => {
     await setTopicPreference(page, 'Cricket', 'Priority');
 
     await page.reload();
-    await page.getByRole('link', { name: 'Topics', exact: true }).click();
+    await page.getByRole('button', { name: 'Topics', exact: true }).click();
     await expect(
       page
         .getByRole('radiogroup', { name: 'Cricket' })
