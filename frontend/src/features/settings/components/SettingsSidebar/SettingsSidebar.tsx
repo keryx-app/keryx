@@ -1,0 +1,28 @@
+import { Link } from '@tanstack/react-router'
+
+import { cn } from '@/lib/utils'
+
+export type SettingsSidebarProps = {
+  activeTab: 'topics' | 'regions'
+}
+
+export const SettingsSidebar = ({ activeTab }: SettingsSidebarProps) => {
+  return (
+    <nav
+      className="flex w-48 shrink-0 flex-col gap-1"
+      aria-label="Preferences sections"
+    >
+      <Link
+        to="/settings/preferences"
+        search={{ tab: 'topics' }}
+        aria-current={activeTab === 'topics' ? 'page' : undefined}
+        className={cn(
+          'rounded-md px-3 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
+          activeTab === 'topics' && 'bg-muted text-foreground',
+        )}
+      >
+        Topics
+      </Link>
+    </nav>
+  )
+}

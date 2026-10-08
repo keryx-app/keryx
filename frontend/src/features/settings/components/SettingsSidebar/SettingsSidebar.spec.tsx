@@ -1,0 +1,41 @@
+import type { ReactNode } from 'react'
+import { render, screen } from '@testing-library/react'
+import type * as ReactRouter from '@tanstack/react-router'
+import { describe, expect, it, vi } from 'vitest'
+
+import { SettingsSidebar } from '.'
+
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactRouter>()
+  return {
+    ...actual,
+    Link: ({
+      to,
+      children,
+      'aria-current': ariaCurrent,
+    }: {
+      to: string
+      children?: ReactNode
+      'aria-current'?: string
+    }) => (
+      <a href={to} aria-current={ariaCurrent}>
+        {children}
+      </a>
+    ),
+  }
+})
+
+describe('SettingsSidebar', () => {
+  it('renders a Topics link', () => {
+    render(<SettingsSidebar activeTab="topics" />)
+    expect(screen.getByRole('link', { name: 'Topics' })).toBeInTheDocument()
+  })
+
+  it('marks Topics as the current page when it is the active tab', () => {
+    render(<SettingsSidebar activeTab="topics" />)
+    expect(screen.getByRole('link', { name: 'Topics' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  })
+})

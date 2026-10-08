@@ -29,6 +29,13 @@ export const UserMenu = () => {
           <DropdownMenuItem render={<Link to="/news" />}>
             My Feed
           </DropdownMenuItem>
+          <DropdownMenuItem
+            render={
+              <Link to="/settings/preferences" search={{ tab: 'topics' }} />
+            }
+          >
+            Preferences
+          </DropdownMenuItem>
           <AdminMenuItem />
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={logout}>Logout</DropdownMenuItem>

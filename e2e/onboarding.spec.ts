@@ -84,8 +84,8 @@ test.describe('topic onboarding', () => {
 
     await expect(page).toHaveURL(/\/news$/, { timeout: 15_000 });
 
-    // Reopen through the modal and confirm the choice stuck. Bumped timeout
-    // below: races the dialog's re-render under parallel-worker CPU
+    // Reopen the preferences page and confirm the choice stuck. Bumped
+    // timeout below: races the page's data fetch under parallel-worker CPU
     // contention (see setTopicPreference in news-topics.spec.ts for the
     // same rationale).
     await page.getByRole('button', { name: 'Topics', exact: true }).click();
