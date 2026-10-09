@@ -10,7 +10,7 @@ a mock.
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import insert, select
 
 from api.crud.news import (
     NewsItem,
@@ -18,6 +18,7 @@ from api.crud.news import (
     insert_news_feed,
     insert_news_source,
     select_news_entry_ids_by_external_ids,
+    set_news_entries_classification_status,
 )
 from api.crud.tags import (
     TagCategoryItem,
@@ -27,6 +28,7 @@ from api.crud.tags import (
     delete_tag_category,
     insert_tag,
     insert_tag_category,
+    reassign_news_entry_tags,
     select_tag_by_id,
     select_tag_by_title,
     select_tag_categories,
@@ -35,12 +37,15 @@ from api.crud.tags import (
     select_tag_distribution,
     select_tags,
     select_tags_by_category_id,
+    select_tags_by_titles,
     select_tags_with_category,
     set_news_entry_tag,
+    untag_and_mark_uncategorized,
     update_tag,
     update_tag_category,
 )
 from infrastructure.models.news import (
+    ClassificationStatus,
     FeedType,
     NewsEntryModel,
     NewsFeed,
@@ -523,3 +528,169 @@ async def _make_source(db_session):
         news_source.id,
         db_session,
     )
+
+
+async def test_select_tags_by_titles_returns_only_matching_existing_tags(db_session):
+    category = await insert_tag_category("Politics", db_session)
+    us_politics = await insert_tag("US Politics", category.id, db_session)
+    await insert_tag("UK Politics", category.id, db_session)
+    await insert_tag("Immigration And Borders", category.id, db_session)
+
+    found = await select_tags_by_titles(["US Politics", "Europe Politics"], db_session)
+
+    assert [tag.id for tag in found] == [us_politics.id]
+
+
+async def test_select_tags_by_titles_returns_empty_list_when_none_match(db_session):
+    assert await select_tags_by_titles(["Nonexistent"], db_session) == []
+
+
+async def test_reassign_news_entry_tags_repoints_simple_rows(db_session):
+    news_source = await insert_news_source("Test Source", False, db_session)
+    feed = await insert_news_feed(
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
+    )
+    category = await insert_tag_category("Politics", db_session)
+    source_tag = await insert_tag("US Politics", category.id, db_session)
+    target_tag = await insert_tag("Politics", category.id, db_session)
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="A",
+                link="https://example.com/a",
+                pub_date="2026-01-01T00:00:00Z",
+                external_id="ext-a",
+            )
+        ],
+        feed.id,
+        db_session,
+    )
+    [entry_id] = await select_news_entry_ids_by_external_ids(["ext-a"], db_session)
+    await set_news_entry_tag(entry_id, source_tag.id, db_session)
+
+    await reassign_news_entry_tags(source_tag.id, target_tag.id, db_session)
+
+    result = await db_session.execute(
+        select(news_entry_tags.c.tag_id).where(
+            news_entry_tags.c.news_entry_id == entry_id
+        )
+    )
+    assert [row[0] for row in result.all()] == [target_tag.id]
+
+
+async def test_reassign_news_entry_tags_dedupes_when_entry_already_has_both_tags(
+    db_session,
+):
+    news_source = await insert_news_source("Test Source", False, db_session)
+    feed = await insert_news_feed(
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
+    )
+    category = await insert_tag_category("Politics", db_session)
+    source_tag = await insert_tag("US Politics", category.id, db_session)
+    target_tag = await insert_tag("Politics", category.id, db_session)
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="A",
+                link="https://example.com/a",
+                pub_date="2026-01-01T00:00:00Z",
+                external_id="ext-a",
+            )
+        ],
+        feed.id,
+        db_session,
+    )
+    [entry_id] = await select_news_entry_ids_by_external_ids(["ext-a"], db_session)
+    await db_session.execute(
+        insert(news_entry_tags).values(
+            [
+                {"news_entry_id": entry_id, "tag_id": source_tag.id},
+                {"news_entry_id": entry_id, "tag_id": target_tag.id},
+            ]
+        )
+    )
+    await db_session.commit()
+
+    await reassign_news_entry_tags(source_tag.id, target_tag.id, db_session)
+
+    result = await db_session.execute(
+        select(news_entry_tags.c.tag_id).where(
+            news_entry_tags.c.news_entry_id == entry_id
+        )
+    )
+    assert [row[0] for row in result.all()] == [target_tag.id]
+
+
+async def test_reassign_news_entry_tags_is_a_noop_when_source_has_no_entries(
+    db_session,
+):
+    category = await insert_tag_category("Politics", db_session)
+    source_tag = await insert_tag("US Politics", category.id, db_session)
+    target_tag = await insert_tag("Politics", category.id, db_session)
+
+    await reassign_news_entry_tags(source_tag.id, target_tag.id, db_session)
+
+
+async def test_untag_and_mark_uncategorized_untags_and_marks_entries(db_session):
+    news_source = await insert_news_source("Test Source", False, db_session)
+    feed = await insert_news_feed(
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
+    )
+    category = await insert_tag_category("Sports", db_session)
+    tag = await insert_tag("US Sports", category.id, db_session)
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="A",
+                link="https://example.com/a",
+                pub_date="2026-01-01T00:00:00Z",
+                external_id="ext-a",
+            )
+        ],
+        feed.id,
+        db_session,
+    )
+    [entry_id] = await select_news_entry_ids_by_external_ids(["ext-a"], db_session)
+    await set_news_entry_tag(entry_id, tag.id, db_session)
+    await set_news_entries_classification_status(
+        [entry_id], ClassificationStatus.CLASSIFIED, "claude-haiku-4-5", db_session
+    )
+
+    affected = await untag_and_mark_uncategorized(tag.id, db_session)
+
+    assert affected == 1
+    tag_rows = await db_session.execute(
+        select(news_entry_tags.c.tag_id).where(
+            news_entry_tags.c.news_entry_id == entry_id
+        )
+    )
+    assert tag_rows.fetchall() == []
+    entry_row = await db_session.execute(
+        select(
+            NewsEntryModel.classification_status, NewsEntryModel.classification_model
+        ).where(NewsEntryModel.id == entry_id)
+    )
+    status, model = entry_row.one()
+    assert status == ClassificationStatus.UNCATEGORIZED
+    assert model == "claude-haiku-4-5"
+
+
+async def test_untag_and_mark_uncategorized_is_a_noop_when_tag_has_no_entries(
+    db_session,
+):
+    category = await insert_tag_category("Sports", db_session)
+    tag = await insert_tag("US Sports", category.id, db_session)
+
+    assert await untag_and_mark_uncategorized(tag.id, db_session) == 0
