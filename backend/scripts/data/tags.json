@@ -5,7 +5,9 @@
             "Football",
             "Cricket",
             "Motorsport",
-            "US Sports",
+            "American Football",
+            "Baseball",
+            "Basketball",
             "Rugby",
             "Cycling",
             "Tennis",
@@ -17,20 +19,14 @@
     {
         "name": "Politics",
         "tags": [
-            "US Politics",
-            "UK Politics",
-            "Europe Politics",
+            "Politics",
             "Immigration And Borders"
         ]
     },
     {
-        "name": "World",
+        "name": "International Affairs",
         "tags": [
-            "Middle East",
-            "Ukraine Russia",
-            "Asia Pacific",
-            "Africa",
-            "Latin America"
+            "International Affairs"
         ]
     },
     {
