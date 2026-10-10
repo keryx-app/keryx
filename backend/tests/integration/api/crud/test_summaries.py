@@ -19,13 +19,22 @@ from api.crud.news_groups import add_entries_to_group, create_news_group
 from api.crud.summaries import (
     count_new_candidate_groups,
     count_new_candidate_standalone_entries,
+    delete_summary_topics_by_tag_id,
+    insert_summary,
+    insert_summary_topics,
+    reassign_summary_topic_tag,
     select_group_candidates,
     select_standalone_entry_candidates,
     select_summary_status,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from infrastructure.models.news import FeedType, NewsEntryModel
-from infrastructure.models.summary import Summary, SummaryStatus
+from infrastructure.models.summary import (
+    Summary,
+    SummaryStatus,
+    SummaryTopic,
+    summary_topic_entries,
+)
 from infrastructure.models.user import User
 
 _NOW = datetime(2026, 9, 20, 12, 0, tzinfo=UTC)
@@ -292,3 +301,90 @@ async def test_select_summary_status_returns_none_for_an_unknown_id(db_session):
     )
 
     assert status is None
+
+
+async def test_reassign_summary_topic_tag_repoints_topic_to_target(db_session, user_id):
+    # Both tags share the "Politics" category, so create it once and use
+    # insert_tag directly -- make_tag always creates a fresh category, and
+    # calling it twice with the same category_name would collide on
+    # tag_categories' unique name constraint.
+    category = await insert_tag_category("Politics", db_session)
+    source_tag_id = (await insert_tag("US Politics", category.id, db_session)).id
+    target_tag_id = (await insert_tag("Politics", category.id, db_session)).id
+    summary = await insert_summary(user_id, _WINDOW_START, _NOW, db_session)
+    await insert_summary_topics(
+        summary.id,
+        [
+            {
+                "position": 0,
+                "tag_id": source_tag_id,
+                "text": "Some paragraph",
+                "entry_ids": [],
+            }
+        ],
+        db_session,
+    )
+
+    await reassign_summary_topic_tag(source_tag_id, target_tag_id, db_session)
+
+    result = await db_session.execute(
+        select(SummaryTopic.tag_id).where(SummaryTopic.summary_id == summary.id)
+    )
+    assert result.scalar_one() == target_tag_id
+
+
+async def test_reassign_summary_topic_tag_is_a_noop_when_source_has_no_topics(
+    db_session,
+):
+    # See the previous test for why this doesn't use make_tag for both tags.
+    category = await insert_tag_category("Politics", db_session)
+    source_tag_id = (await insert_tag("US Politics", category.id, db_session)).id
+    target_tag_id = (await insert_tag("Politics", category.id, db_session)).id
+
+    await reassign_summary_topic_tag(source_tag_id, target_tag_id, db_session)
+
+
+async def test_delete_summary_topics_by_tag_id_deletes_topics_and_cascades_entries(
+    db_session, user_id
+):
+    tag_id = await make_tag(db_session, "US Sports", "Sports")
+    entry_id = await make_entry(db_session, "ext-summary-topic-a", _NOW)
+    summary = await insert_summary(user_id, _WINDOW_START, _NOW, db_session)
+    await insert_summary_topics(
+        summary.id,
+        [
+            {
+                "position": 0,
+                "tag_id": tag_id,
+                "text": "Some paragraph",
+                "entry_ids": [entry_id],
+            }
+        ],
+        db_session,
+    )
+    topic_ids_result = await db_session.execute(
+        select(SummaryTopic.id).where(SummaryTopic.summary_id == summary.id)
+    )
+    [topic_id] = topic_ids_result.scalars().all()
+
+    deleted_count = await delete_summary_topics_by_tag_id(tag_id, db_session)
+
+    assert deleted_count == 1
+    remaining = await db_session.execute(
+        select(SummaryTopic).where(SummaryTopic.summary_id == summary.id)
+    )
+    assert remaining.first() is None
+    entry_rows = await db_session.execute(
+        select(summary_topic_entries).where(
+            summary_topic_entries.c.summary_topic_id == topic_id
+        )
+    )
+    assert entry_rows.first() is None
+
+
+async def test_delete_summary_topics_by_tag_id_is_a_noop_when_tag_has_no_topics(
+    db_session,
+):
+    tag_id = await make_tag(db_session, "US Sports", "Sports")
+
+    assert await delete_summary_topics_by_tag_id(tag_id, db_session) == 0

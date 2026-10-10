@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -318,3 +318,36 @@ async def select_summary_status(
     stmt = select(Summary.status).where(Summary.id == summary_id)
     result = await db.execute(stmt)
     return result.scalar_one_or_none()
+
+
+async def reassign_summary_topic_tag(
+    source_tag_id: str, target_tag_id: str, db: AsyncSession
+) -> None:
+    """Repoints every `SummaryTopic` row from `source_tag_id` to
+    `target_tag_id`. Like `NewsGroup.tag_id`, `SummaryTopic.tag_id` isn't
+    part of any composite key, so a plain UPDATE can't collide."""
+    await db.execute(
+        update(SummaryTopic)
+        .where(SummaryTopic.tag_id == source_tag_id)
+        .values(tag_id=target_tag_id)
+    )
+    await db.commit()
+
+
+async def delete_summary_topics_by_tag_id(tag_id: str, db: AsyncSession) -> int:
+    """Deletes every `SummaryTopic` row for `tag_id`. Its
+    `summary_topic_entries` rows cascade automatically (`ondelete="cascade"`
+    on that FK), unlike `NewsGroup`'s `news_group_entries`, so no explicit
+    child cleanup is needed here. Used when a tag is being removed entirely
+    rather than merged (KER-145's US Sports removal) -- these historical
+    digest paragraphs have no surviving tag to reassign to. Returns the
+    number of rows deleted.
+    """
+    ids_stmt = select(SummaryTopic.id).where(SummaryTopic.tag_id == tag_id)
+    result = await db.execute(ids_stmt)
+    topic_ids = [row[0] for row in result.all()]
+    if not topic_ids:
+        return 0
+    await db.execute(delete(SummaryTopic).where(SummaryTopic.id.in_(topic_ids)))
+    await db.commit()
+    return len(topic_ids)
