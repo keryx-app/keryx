@@ -9,6 +9,8 @@ merge logic's correctness hinges on real composite-PK conflict handling in
 something a mock could stand in for.
 """
 
+from datetime import UTC, datetime
+
 from fastapi_users.password import PasswordHelper
 from sqlalchemy import select
 
@@ -21,6 +23,7 @@ from api.crud.news import (
     set_news_entries_classification_status,
 )
 from api.crud.news_groups import create_news_group, select_news_groups_by_ids
+from api.crud.summaries import insert_summary, insert_summary_topics
 from api.crud.tags import (
     insert_tag,
     insert_tag_category,
@@ -38,6 +41,7 @@ from api.services.tag_merging import (
     remove_tag_entirely,
 )
 from infrastructure.models.news import ClassificationStatus, FeedType, NewsEntryModel
+from infrastructure.models.summary import SummaryTopic
 from infrastructure.models.user import TagPreference, User
 
 _UNUSED_USER_ID = "00000000-0000-0000-0000-000000000000"
@@ -404,3 +408,67 @@ async def test_remove_tag_entirely_untags_entries_marks_uncategorized_and_cleans
 
 async def test_remove_tag_entirely_is_idempotent_when_already_removed(db_session):
     await remove_tag_entirely("US Sports", db_session)
+
+
+async def test_merge_tag_group_reassigns_summary_topics_to_target(
+    db_session, test_user
+):
+    category = await insert_tag_category("Politics", db_session)
+    us_politics = await insert_tag("US Politics", category.id, db_session)
+    await insert_tag("UK Politics", category.id, db_session)
+    await insert_tag("Europe Politics", category.id, db_session)
+    summary = await insert_summary(
+        test_user.id,
+        datetime(2026, 1, 1, tzinfo=UTC),
+        datetime(2026, 1, 2, tzinfo=UTC),
+        db_session,
+    )
+    await insert_summary_topics(
+        summary.id,
+        [
+            {
+                "position": 0,
+                "tag_id": us_politics.id,
+                "text": "Some paragraph",
+                "entry_ids": [],
+            }
+        ],
+        db_session,
+    )
+    group = MergeGroup(
+        name="Politics",
+        source_titles=["US Politics", "UK Politics", "Europe Politics"],
+        target_title="Politics",
+        target_category_name="Politics",
+    )
+
+    await merge_tag_group(group, db_session)
+
+    [target] = await select_tags_by_titles(["Politics"], db_session)
+    result = await db_session.execute(
+        select(SummaryTopic.tag_id).where(SummaryTopic.summary_id == summary.id)
+    )
+    assert result.scalar_one() == target.id
+
+
+async def test_remove_tag_entirely_deletes_summary_topics(db_session, test_user):
+    category = await insert_tag_category("Sports", db_session)
+    tag = await insert_tag("US Sports", category.id, db_session)
+    summary = await insert_summary(
+        test_user.id,
+        datetime(2026, 1, 1, tzinfo=UTC),
+        datetime(2026, 1, 2, tzinfo=UTC),
+        db_session,
+    )
+    await insert_summary_topics(
+        summary.id,
+        [{"position": 0, "tag_id": tag.id, "text": "Some paragraph", "entry_ids": []}],
+        db_session,
+    )
+
+    await remove_tag_entirely("US Sports", db_session)
+
+    remaining = await db_session.execute(
+        select(SummaryTopic).where(SummaryTopic.summary_id == summary.id)
+    )
+    assert remaining.first() is None

@@ -16,6 +16,10 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.news_groups import delete_news_groups_by_tag_id, reassign_news_group_tag
+from api.crud.summaries import (
+    delete_summary_topics_by_tag_id,
+    reassign_summary_topic_tag,
+)
 from api.crud.tags import (
     reassign_news_entry_tags,
     select_tags_by_titles,
@@ -162,10 +166,11 @@ async def _merge_tag_preferences(
 
 async def merge_tag_group(group: MergeGroup, db: AsyncSession) -> None:
     """Runs one merge group end to end: ensures the target category/tag
-    exist, merges preferences, re-points `news_entry_tags`/`news_groups`
-    from each source tag to the target, and deletes the now-orphaned source
-    tags. No-ops (after the idempotent category/tag setup above) once every
-    source tag of this group has already been merged away.
+    exist, merges preferences, re-points `news_entry_tags`/`news_groups`/
+    `summary_topics` from each source tag to the target, and deletes the
+    now-orphaned source tags. No-ops (after the idempotent category/tag
+    setup above) once every source tag of this group has already been
+    merged away.
     """
     category_id = await _ensure_target_category_id(group, db)
     target_id = await _ensure_target_tag_id(group.target_title, category_id, db)
@@ -181,6 +186,7 @@ async def merge_tag_group(group: MergeGroup, db: AsyncSession) -> None:
     for source_tag in source_tags:
         await reassign_news_entry_tags(source_tag.id, target_id, db)
         await reassign_news_group_tag(source_tag.id, target_id, db)
+        await reassign_summary_topic_tag(source_tag.id, target_id, db)
         await remove_tag(source_tag.id, db)
         logger.info("Merged tag %r into %r", source_tag.title, group.target_title)
 
@@ -188,9 +194,10 @@ async def merge_tag_group(group: MergeGroup, db: AsyncSession) -> None:
 async def remove_tag_entirely(title: str, db: AsyncSession) -> None:
     """Removes `title` outright, with no replacement tag: untags and
     UNCATEGORIZEs every entry that carried it, deletes any `NewsGroup`
-    clustered under it (those groups have no surviving tag to reassign to),
-    drops any user preference rows for it, then deletes the tag itself.
-    No-ops if `title` doesn't exist (already removed by an earlier run).
+    clustered under it and any `SummaryTopic` referencing it (neither has a
+    surviving tag to reassign to), drops any user preference rows for it,
+    then deletes the tag itself. No-ops if `title` doesn't exist (already
+    removed by an earlier run).
     """
     matches = await select_tags_by_titles([title], db)
     if not matches:
@@ -200,11 +207,14 @@ async def remove_tag_entirely(title: str, db: AsyncSession) -> None:
 
     entry_count = await untag_and_mark_uncategorized(tag.id, db)
     group_count = await delete_news_groups_by_tag_id(tag.id, db)
+    topic_count = await delete_summary_topics_by_tag_id(tag.id, db)
     await delete_tag_preferences_for_tags([tag.id], db)
     await remove_tag(tag.id, db)
     logger.info(
-        "Removed tag %r: %d entries marked uncategorized, %d news groups deleted",
+        "Removed tag %r: %d entries marked uncategorized, %d news groups deleted, "
+        "%d summary topics deleted",
         title,
         entry_count,
         group_count,
+        topic_count,
     )
