@@ -56,9 +56,9 @@ SEED_NEWS_ENTRIES: dict[str, tuple[str, int]] = {
     "Cricket": ("BBC Sport", 4),
     "Motorsport": ("Formula 1 - Latest News", 6),
     # Politics
-    "US Politics": ("New York Times - Politics", 6),
-    # World
-    "Middle East": ("The Guardian - Middle East", 6),
+    "Politics": ("New York Times - Politics", 6),
+    # International Affairs
+    "International Affairs": ("The Guardian - Middle East", 6),
     # Business
     "Markets And Finance": ("Wall Street Journal - Business", 6),
     # Technology
