@@ -89,10 +89,23 @@ async def _ensure_target_category_id(group: MergeGroup, db: AsyncSession) -> str
     categories_by_name = {
         category.name: category for category in await list_tag_categories(db)
     }
+    existing_target = categories_by_name.get(group.target_category_name)
 
     if group.rename_category_from is not None:
         old_category = categories_by_name.get(group.rename_category_from)
         if old_category is not None:
+            if existing_target is not None:
+                logger.warning(
+                    "Tag category %r already exists alongside %r -- "
+                    "skipping rename; %r is now an orphaned leftover "
+                    "category that needs manual cleanup (likely cause: "
+                    "seed_tags.py ran before this script -- see this "
+                    "script's module docstring)",
+                    group.target_category_name,
+                    group.rename_category_from,
+                    group.rename_category_from,
+                )
+                return existing_target.id
             renamed = await modify_tag_category(
                 old_category.id, group.target_category_name, db
             )
@@ -103,9 +116,8 @@ async def _ensure_target_category_id(group: MergeGroup, db: AsyncSession) -> str
             )
             return renamed.id
 
-    existing = categories_by_name.get(group.target_category_name)
-    if existing is not None:
-        return existing.id
+    if existing_target is not None:
+        return existing_target.id
 
     created = await register_tag_category(group.target_category_name, db)
     logger.info("Created tag category: %s", group.target_category_name)

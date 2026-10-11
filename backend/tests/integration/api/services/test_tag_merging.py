@@ -451,6 +451,31 @@ async def test_merge_tag_group_reassigns_summary_topics_to_target(
     assert result.scalar_one() == target.id
 
 
+async def test_ensure_target_category_id_skips_rename_and_warns_when_target_already_exists_too(  # noqa: E501
+    db_session, caplog
+):
+    world = await insert_tag_category("World", db_session)
+    existing_target = await insert_tag_category("International Affairs", db_session)
+    group = MergeGroup(
+        name="International Affairs",
+        source_titles=["Middle East"],
+        target_title="International Affairs",
+        target_category_name="International Affairs",
+        rename_category_from="World",
+    )
+
+    category_id = await _ensure_target_category_id(group, db_session)
+
+    assert category_id == existing_target.id
+    # "World" is untouched -- not renamed, not deleted -- since the rename
+    # would have collided with the already-existing target category name.
+    still_there = await select_tag_category_by_name("World", db_session)
+    assert still_there is not None
+    assert still_there.id == world.id
+    assert "World" in caplog.text
+    assert "International Affairs" in caplog.text
+
+
 async def test_remove_tag_entirely_deletes_summary_topics(db_session, test_user):
     category = await insert_tag_category("Sports", db_session)
     tag = await insert_tag("US Sports", category.id, db_session)

@@ -12,6 +12,15 @@ ever running this). Safe to re-run: every step below is guarded by a lookup
 against current state (api.services.tag_merging), so an interrupted run
 picks up where it left off instead of erroring or duplicating work.
 
+Run this BEFORE any `seed_tags.py` run against the same database that uses
+the post-merge scripts/data/tags.json (e.g. this branch's deploy
+reaching a `docker compose --profile seed` run). seed_tags.py is
+additive-only -- it would create a fresh `International Affairs` category
+while `World` still exists on an unmigrated database, and this script's
+rename step degrades to a logged warning (not a crash) if that happens,
+but it leaves `World` behind as an orphaned category needing manual
+cleanup rather than cleanly renaming it.
+
 This only remaps existing tag_id/preference references -- it never re-runs
 LLM classification on historical entries.
 """
@@ -21,7 +30,9 @@ import logging
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.crud.users import select_all_user_ids
 from api.database import SessionLocal
+from api.services.news import refresh_feed_cache_for_user
 from api.services.tag_merging import MERGE_GROUPS, merge_tag_group, remove_tag_entirely
 from api.services.tags import list_tag_categories, list_tags, register_tag
 
@@ -59,6 +70,11 @@ async def merge_tags() -> None:
 
         await remove_tag_entirely(REMOVED_TAG_TITLE, db)
         await _add_new_sports_tags(db)
+
+        user_ids = await select_all_user_ids(db)
+        for user_id in user_ids:
+            await refresh_feed_cache_for_user(user_id, db)
+        logger.info("Refreshed feed cache for %d user(s)", len(user_ids))
 
 
 def main() -> None:
