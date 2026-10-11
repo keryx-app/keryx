@@ -130,7 +130,7 @@ _SYSTEM_PROMPT = (
     '- "Man United complete $89M signing of Baleba" (Football) -> entities '
     '["Manchester United", "Carlos Baleba"]\n'
     '- "Greenland to open truth commission over forced contraception of Inuit '
-    'women scheme" (Europe Politics) -> entities ["Greenland", "Denmark", '
+    'women scheme" (Politics) -> entities ["Greenland", "Denmark", '
     '"Inuit"], region "Denmark" (involved)\n'
     '- "France raises retirement age amid union protests" (Politics) -> '
     'region "France" (subject)\n'
