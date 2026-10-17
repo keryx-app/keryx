@@ -14,11 +14,14 @@ from sqlalchemy import select
 
 from api.crud.tags import select_tag_category_by_name
 from api.crud.users import (
+    delete_tag_preferences_for_tags,
     replace_user_tag_preferences,
     select_all_user_ids,
     select_muted_tag_ids,
+    select_tag_preferences_for_tags,
     select_user_tag_preferences,
     set_user_onboarding_completed,
+    upsert_tag_preference,
 )
 from api.services.tags import register_tag, register_tag_category
 from infrastructure.models.user import TagPreference, User, selected_tags
@@ -202,3 +205,85 @@ async def test_select_all_user_ids_returns_every_persisted_user(db_session, test
     user_ids = await select_all_user_ids(db_session)
 
     assert set(user_ids) == {test_user.id, other.id}
+
+
+async def test_select_tag_preferences_for_tags_returns_rows_for_matching_tags(
+    db_session, test_user
+):
+    football = await create_tag(db_session)
+    cricket = await create_tag(db_session, title="Cricket", category_name="Sports")
+    ai = await create_tag(db_session, title="AI", category_name="Technology")
+    await replace_user_tag_preferences(
+        test_user.id,
+        {
+            football.id: TagPreference.MUTED,
+            cricket.id: TagPreference.PRIORITY,
+            ai.id: TagPreference.PRIORITY,
+        },
+        db_session,
+    )
+
+    rows = await select_tag_preferences_for_tags([football.id, cricket.id], db_session)
+
+    assert set(rows) == {
+        (test_user.id, football.id, TagPreference.MUTED),
+        (test_user.id, cricket.id, TagPreference.PRIORITY),
+    }
+
+
+async def test_select_tag_preferences_for_tags_returns_empty_for_no_matches(
+    db_session, test_user
+):
+    assert await select_tag_preferences_for_tags(["does-not-exist"], db_session) == []
+
+
+async def test_upsert_tag_preference_inserts_a_new_row(db_session, test_user):
+    football = await create_tag(db_session)
+
+    await upsert_tag_preference(
+        test_user.id, football.id, TagPreference.PRIORITY, db_session
+    )
+
+    assert await fetch_rows(db_session, test_user.id) == {football.id: "priority"}
+
+
+async def test_upsert_tag_preference_overwrites_an_existing_row(db_session, test_user):
+    football = await create_tag(db_session)
+    await upsert_tag_preference(
+        test_user.id, football.id, TagPreference.MUTED, db_session
+    )
+
+    await upsert_tag_preference(
+        test_user.id, football.id, TagPreference.PRIORITY, db_session
+    )
+
+    assert await fetch_rows(db_session, test_user.id) == {football.id: "priority"}
+
+
+async def test_delete_tag_preferences_for_tags_removes_only_matching_rows(
+    db_session, test_user
+):
+    football = await create_tag(db_session)
+    cricket = await create_tag(db_session, title="Cricket", category_name="Sports")
+    await replace_user_tag_preferences(
+        test_user.id,
+        {football.id: TagPreference.MUTED, cricket.id: TagPreference.PRIORITY},
+        db_session,
+    )
+
+    await delete_tag_preferences_for_tags([football.id], db_session)
+
+    assert await fetch_rows(db_session, test_user.id) == {cricket.id: "priority"}
+
+
+async def test_delete_tag_preferences_for_tags_is_a_noop_on_empty_list(
+    db_session, test_user
+):
+    football = await create_tag(db_session)
+    await replace_user_tag_preferences(
+        test_user.id, {football.id: TagPreference.MUTED}, db_session
+    )
+
+    await delete_tag_preferences_for_tags([], db_session)
+
+    assert await fetch_rows(db_session, test_user.id) == {football.id: "muted"}

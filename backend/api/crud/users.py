@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infrastructure.models.user import TagPreference, User, selected_tags
@@ -95,4 +96,50 @@ async def update_user_last_seen_at(
     calculation -- see that function's docstring for why the read must
     happen first."""
     await db.execute(update(User).where(User.id == user_id).values(last_seen_at=now))
+    await db.commit()
+
+
+async def select_tag_preferences_for_tags(
+    tag_ids: list[str], db: AsyncSession
+) -> list[tuple[uuid.UUID, str, TagPreference]]:
+    """`(user_id, tag_id, preference)` for every stored `selected_tags` row
+    whose `tag_id` is in `tag_ids` -- used by the merge-tags migration
+    (api.services.tag_merging) to gather every affected user's preference
+    across a whole merge group in one query, before resolving each user's
+    merged preference."""
+    stmt = select(
+        selected_tags.c.user_id, selected_tags.c.tag_id, selected_tags.c.preference
+    ).where(selected_tags.c.tag_id.in_(tag_ids))
+    result = await db.execute(stmt)
+    return [(row.user_id, row.tag_id, TagPreference(row.preference)) for row in result]
+
+
+async def upsert_tag_preference(
+    user_id: uuid.UUID, tag_id: str, preference: TagPreference, db: AsyncSession
+) -> None:
+    """Inserts a single `selected_tags` row, or overwrites its `preference`
+    if one already exists for `(user_id, tag_id)` -- used by the merge-tags
+    migration to write each user's resolved merged preference onto the
+    target tag, safely re-runnable if a previous attempt already wrote it.
+    """
+    stmt = (
+        pg_insert(selected_tags)
+        .values(user_id=user_id, tag_id=tag_id, preference=preference)
+        .on_conflict_do_update(
+            index_elements=[selected_tags.c.tag_id, selected_tags.c.user_id],
+            set_={"preference": preference},
+        )
+    )
+    await db.execute(stmt)
+    await db.commit()
+
+
+async def delete_tag_preferences_for_tags(tag_ids: list[str], db: AsyncSession) -> None:
+    """Deletes every `selected_tags` row for any tag in `tag_ids` -- used by
+    the merge-tags migration to clear out source tags' preference rows once
+    merged onto (or, for an outright tag removal, simply dropped in favor
+    of) the target."""
+    if not tag_ids:
+        return
+    await db.execute(delete(selected_tags).where(selected_tags.c.tag_id.in_(tag_ids)))
     await db.commit()

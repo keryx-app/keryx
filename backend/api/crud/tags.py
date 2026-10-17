@@ -3,10 +3,17 @@ from datetime import datetime
 
 from pydantic import BaseModel
 from sqlalchemy import and_, delete, func, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from infrastructure.models.news import NewsEntryModel, Tag, TagCategory, news_entry_tags
+from infrastructure.models.news import (
+    ClassificationStatus,
+    NewsEntryModel,
+    Tag,
+    TagCategory,
+    news_entry_tags,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -129,6 +136,75 @@ async def select_tag_by_title(title: str, db: AsyncSession) -> TagItem | None:
     result = await db.execute(q)
     row = result.fetchone()
     return TagItem.model_validate(row[0]) if row else None
+
+
+async def select_tags_by_titles(titles: list[str], db: AsyncSession) -> list[TagItem]:
+    """Only the tags among `titles` that currently exist -- used by the
+    merge-tags migration (api.services.tag_merging) to find whichever
+    source/target tags of a merge group are still present on a possibly
+    interrupted re-run; a title already merged away is silently absent
+    rather than erroring."""
+    q = select(Tag).where(Tag.title.in_(titles))
+    result = await db.execute(q)
+    return [TagItem.model_validate(row[0]) for row in result.fetchall()]
+
+
+async def reassign_news_entry_tags(
+    source_tag_id: str, target_tag_id: str, db: AsyncSession
+) -> None:
+    """Repoints every `news_entry_tags` row from `source_tag_id` to
+    `target_tag_id`. `(news_entry_id, tag_id)` is a composite primary key,
+    so an entry that already carries both tags would collide on a plain
+    UPDATE -- insert the target row first (ON CONFLICT DO NOTHING covers
+    that case), then drop every remaining source row, including the ones
+    just made redundant.
+    """
+    rows_stmt = select(news_entry_tags.c.news_entry_id).where(
+        news_entry_tags.c.tag_id == source_tag_id
+    )
+    result = await db.execute(rows_stmt)
+    entry_ids = [row[0] for row in result.all()]
+    if not entry_ids:
+        return
+    await db.execute(
+        pg_insert(news_entry_tags)
+        .values(
+            [
+                {"news_entry_id": entry_id, "tag_id": target_tag_id}
+                for entry_id in entry_ids
+            ]
+        )
+        .on_conflict_do_nothing()
+    )
+    await db.execute(
+        delete(news_entry_tags).where(news_entry_tags.c.tag_id == source_tag_id)
+    )
+    await db.commit()
+
+
+async def untag_and_mark_uncategorized(tag_id: str, db: AsyncSession) -> int:
+    """For every entry currently tagged `tag_id`, drops that
+    `news_entry_tags` row and sets `classification_status` to
+    `UNCATEGORIZED` -- used when a tag is being removed entirely rather
+    than merged (KER-145's US Sports removal). Leaves `classification_model`
+    untouched: this is a data migration, not a reclassification. Returns
+    the number of entries affected.
+    """
+    rows_stmt = select(news_entry_tags.c.news_entry_id).where(
+        news_entry_tags.c.tag_id == tag_id
+    )
+    result = await db.execute(rows_stmt)
+    entry_ids = [row[0] for row in result.all()]
+    if not entry_ids:
+        return 0
+    await db.execute(delete(news_entry_tags).where(news_entry_tags.c.tag_id == tag_id))
+    await db.execute(
+        update(NewsEntryModel)
+        .where(NewsEntryModel.id.in_(entry_ids))
+        .values(classification_status=ClassificationStatus.UNCATEGORIZED)
+    )
+    await db.commit()
+    return len(entry_ids)
 
 
 async def update_tag(

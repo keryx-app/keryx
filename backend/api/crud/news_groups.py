@@ -171,6 +171,44 @@ async def merge_news_groups(
     await db.commit()
 
 
+async def reassign_news_group_tag(
+    source_tag_id: str, target_tag_id: str, db: AsyncSession
+) -> None:
+    """Repoints every `NewsGroup` row from `source_tag_id` to
+    `target_tag_id`. Unlike `news_entry_tags`, `tag_id` isn't part of any
+    composite key on `news_groups`, so a plain UPDATE can't collide."""
+    await db.execute(
+        update(NewsGroup)
+        .where(NewsGroup.tag_id == source_tag_id)
+        .values(tag_id=target_tag_id)
+    )
+    await db.commit()
+
+
+async def delete_news_groups_by_tag_id(tag_id: str, db: AsyncSession) -> int:
+    """Deletes every `NewsGroup` row tagged `tag_id`, along with their
+    `news_group_entries` membership rows (no cascade on that FK, so the
+    membership rows must go first). Used when a tag is being removed
+    entirely rather than merged (KER-145's US Sports removal) -- those
+    groups have no surviving tag to reassign to; their member entries are
+    left in place, just no longer grouped. Returns the number of groups
+    deleted.
+    """
+    group_ids_stmt = select(NewsGroup.id).where(NewsGroup.tag_id == tag_id)
+    result = await db.execute(group_ids_stmt)
+    group_ids = [row[0] for row in result.all()]
+    if not group_ids:
+        return 0
+    await db.execute(
+        delete(news_group_entries).where(
+            news_group_entries.c.news_group_id.in_(group_ids)
+        )
+    )
+    await db.execute(delete(NewsGroup).where(NewsGroup.id.in_(group_ids)))
+    await db.commit()
+    return len(group_ids)
+
+
 async def update_news_group_title(group_id: str, title: str, db: AsyncSession) -> None:
     await db.execute(
         update(NewsGroup).where(NewsGroup.id == group_id).values(title=title)

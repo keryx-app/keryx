@@ -19,7 +19,9 @@ from api.crud.news import (
 from api.crud.news_groups import (
     add_entries_to_group,
     create_news_group,
+    delete_news_groups_by_tag_id,
     merge_news_groups,
+    reassign_news_group_tag,
     select_embedding_candidates,
     select_news_entry_grouping_info,
     select_news_group_id_by_title,
@@ -512,3 +514,73 @@ async def test_select_news_groups_by_ids_reports_is_paywalled_on_member_entries(
 
     is_paywalled_by_id = {entry.id: entry.is_paywalled for entry in group.entries}
     assert is_paywalled_by_id == {paywalled_id: True, free_id: False}
+
+
+async def test_reassign_news_group_tag_repoints_group_to_target(db_session):
+    news_source = await insert_news_source("Test Source", False, db_session)
+    source = await insert_news_feed(
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
+    )
+    category = await insert_tag_category("Politics", db_session)
+    source_tag = await insert_tag("US Politics", category.id, db_session)
+    target_tag = await insert_tag("Politics", category.id, db_session)
+    entry_id = await _make_classified_entry(
+        db_session, source.id, source_tag.id, "ext-a"
+    )
+    group_id = await create_news_group(
+        "Old group", source_tag.id, [entry_id], db_session
+    )
+
+    await reassign_news_group_tag(source_tag.id, target_tag.id, db_session)
+
+    [group] = await select_news_groups_by_ids([group_id], _UNUSED_USER_ID, db_session)
+    assert group.tag.id == target_tag.id
+
+
+async def test_reassign_news_group_tag_is_a_noop_when_source_has_no_groups(db_session):
+    category = await insert_tag_category("Politics", db_session)
+    source_tag = await insert_tag("US Politics", category.id, db_session)
+    target_tag = await insert_tag("Politics", category.id, db_session)
+
+    await reassign_news_group_tag(source_tag.id, target_tag.id, db_session)
+
+
+async def test_delete_news_groups_by_tag_id_deletes_group_and_memberships_but_keeps_entries(  # noqa: E501
+    db_session,
+):
+    news_source = await insert_news_source("Test Source", False, db_session)
+    source = await insert_news_feed(
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
+    )
+    category = await insert_tag_category("Sports", db_session)
+    tag = await insert_tag("US Sports", category.id, db_session)
+    entry_id = await _make_classified_entry(db_session, source.id, tag.id, "ext-a")
+    group_id = await create_news_group("NFL recap", tag.id, [entry_id], db_session)
+
+    deleted_count = await delete_news_groups_by_tag_id(tag.id, db_session)
+
+    assert deleted_count == 1
+    assert (
+        await select_news_groups_by_ids([group_id], _UNUSED_USER_ID, db_session) == []
+    )
+    entry_rows = await db_session.execute(
+        select(NewsEntryModel.id).where(NewsEntryModel.id == entry_id)
+    )
+    assert entry_rows.scalar_one() == entry_id
+
+
+async def test_delete_news_groups_by_tag_id_is_a_noop_when_tag_has_no_groups(
+    db_session,
+):
+    category = await insert_tag_category("Sports", db_session)
+    tag = await insert_tag("US Sports", category.id, db_session)
+
+    assert await delete_news_groups_by_tag_id(tag.id, db_session) == 0
