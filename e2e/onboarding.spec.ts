@@ -78,7 +78,10 @@ test.describe('topic onboarding', () => {
     await login(page, email);
     await expect(page).toHaveURL(/\/onboarding\/topics$/, { timeout: 15_000 });
 
-    const football = page.getByRole('radiogroup', { name: 'Football' });
+    const football = page.getByRole('radiogroup', {
+      name: 'Football',
+      exact: true,
+    });
     await football.getByRole('radio', { name: 'Football: Muted' }).click();
     await page.getByRole('button', { name: 'Save & continue' }).click();
 
@@ -91,7 +94,7 @@ test.describe('topic onboarding', () => {
     await page.getByRole('button', { name: 'Topics', exact: true }).click();
     await expect(
       page
-        .getByRole('radiogroup', { name: 'Football' })
+        .getByRole('radiogroup', { name: 'Football', exact: true })
         .getByRole('radio', { name: 'Football: Muted' }),
     ).toBeChecked({ timeout: 15_000 });
   });

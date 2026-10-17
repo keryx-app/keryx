@@ -48,7 +48,7 @@ const setTopicPreference = async (
   preference: Preference,
 ) => {
   await page.goto('/settings/preferences');
-  const group = page.getByRole('radiogroup', { name: topic });
+  const group = page.getByRole('radiogroup', { name: topic, exact: true });
   await expect(group).toBeVisible();
   await group.getByRole('radio', { name: `${topic}: ${preference}` }).click();
   await page.getByRole('button', { name: 'Save' }).click();
@@ -112,7 +112,10 @@ test.describe('news topics', () => {
       page.getByRole('heading', { name: 'Technology' }),
     ).toBeVisible();
 
-    const football = page.getByRole('radiogroup', { name: 'Football' });
+    const football = page.getByRole('radiogroup', {
+      name: 'Football',
+      exact: true,
+    });
     await expect(football).toBeVisible();
     await expect(
       football.getByRole('radio', { name: 'Football: Normal' }),
@@ -206,7 +209,10 @@ test.describe('news topics', () => {
     page,
   }) => {
     await page.getByRole('button', { name: 'Topics', exact: true }).click();
-    const football = page.getByRole('radiogroup', { name: 'Football' });
+    const football = page.getByRole('radiogroup', {
+      name: 'Football',
+      exact: true,
+    });
     await football.getByRole('radio', { name: 'Football: Muted' }).click();
     await expect(
       football.getByRole('radio', { name: 'Football: Muted' }),
@@ -219,7 +225,7 @@ test.describe('news topics', () => {
 
     await expect(
       page
-        .getByRole('radiogroup', { name: 'Football' })
+        .getByRole('radiogroup', { name: 'Football', exact: true })
         .getByRole('radio', { name: 'Football: Normal' }),
     ).toBeChecked();
   });
@@ -249,7 +255,7 @@ test.describe('news topics', () => {
     await page.getByRole('button', { name: 'Topics', exact: true }).click();
     await expect(
       page
-        .getByRole('radiogroup', { name: 'Football' })
+        .getByRole('radiogroup', { name: 'Football', exact: true })
         .getByRole('radio', { name: 'Football: Muted' }),
     ).toBeChecked({ timeout: 15_000 });
 
