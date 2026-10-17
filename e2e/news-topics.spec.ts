@@ -47,9 +47,21 @@ const setTopicPreference = async (
   topic: string,
   preference: Preference,
 ) => {
-  await page.goto('/settings/preferences');
+  // Skip the navigation if we're already there (e.g. the caller just
+  // clicked the "Topics" link): re-issuing page.goto() to the same route
+  // while a prior client-side navigation is still settling is exactly the
+  // kind of mid-transition navigation login() above warns about, and
+  // Firefox/WebKit abort it the same way (NS_BINDING_ABORTED / "Frame load
+  // interrupted").
+  if (!page.url().includes('/settings/preferences')) {
+    await page.goto('/settings/preferences');
+  }
   const group = page.getByRole('radiogroup', { name: topic, exact: true });
-  await expect(group).toBeVisible();
+  // Same longer-than-default timeout as setTopicPreference's "Saving…"
+  // check below -- under parallel-worker CPU contention the default 5s
+  // expect timeout can miss the Preferences page still rendering its
+  // "Loading topics…" state.
+  await expect(group).toBeVisible({ timeout: 15_000 });
   await group.getByRole('radio', { name: `${topic}: ${preference}` }).click();
   await page.getByRole('button', { name: 'Save' }).click();
   // See news-groups.spec.ts's muteOtherTopics for why this needs a longer-
