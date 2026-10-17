@@ -47,14 +47,13 @@ const setTopicPreference = async (
   topic: string,
   preference: Preference,
 ) => {
-  // Skip the navigation if we're already there (e.g. the caller just
-  // clicked the "Topics" link): re-issuing page.goto() to the same route
-  // while a prior client-side navigation is still settling is exactly the
-  // kind of mid-transition navigation login() above warns about, and
-  // Firefox/WebKit abort it the same way (NS_BINDING_ABORTED / "Frame load
-  // interrupted").
+  // Reach the page through the in-app "Topics" link rather than
+  // page.goto(): a hard navigation issued while /news is still settling
+  // its own client-side navigation is the same mid-transition race login()
+  // above warns about, and WebKit aborts it ("interrupted by another
+  // navigation to /news").
   if (!page.url().includes('/settings/preferences')) {
-    await page.goto('/settings/preferences');
+    await page.getByRole('button', { name: 'Topics', exact: true }).click();
   }
   const group = page.getByRole('radiogroup', { name: topic, exact: true });
   // Same longer-than-default timeout as setTopicPreference's "Saving…"
@@ -72,6 +71,11 @@ const setTopicPreference = async (
     page.getByRole('button', { name: 'Saving…' }),
   ).not.toBeVisible({ timeout: 15_000 });
   await page.goto('/news');
+  // Let /news finish settling before the caller navigates again (see the
+  // comment at the top of this function).
+  await expect(page.getByRole('heading', { name: 'News' })).toBeVisible({
+    timeout: 15_000,
+  });
 };
 
 // Every mutating test below restores its topic to 'Normal' before it ends,
