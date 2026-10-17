@@ -148,7 +148,9 @@ test.describe('news topics', () => {
     ).toBeChecked();
     await expect(pills.getByRole('radio', { name: 'Football' })).toBeVisible();
     await expect(pills.getByRole('radio', { name: 'Cricket' })).toBeVisible();
-    await expect(pills.getByRole('radio', { name: 'AI' })).toBeVisible();
+    await expect(
+      pills.getByRole('radio', { name: 'AI', exact: true }),
+    ).toBeVisible();
   });
 
   test('selecting a topic pill filters the feed to that topic', async ({
