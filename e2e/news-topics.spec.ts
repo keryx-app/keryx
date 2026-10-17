@@ -47,9 +47,20 @@ const setTopicPreference = async (
   topic: string,
   preference: Preference,
 ) => {
-  await page.goto('/settings/preferences');
-  const group = page.getByRole('radiogroup', { name: topic });
-  await expect(group).toBeVisible();
+  // Reach the page through the in-app "Topics" link rather than
+  // page.goto(): a hard navigation issued while /news is still settling
+  // its own client-side navigation is the same mid-transition race login()
+  // above warns about, and WebKit aborts it ("interrupted by another
+  // navigation to /news").
+  if (!page.url().includes('/settings/preferences')) {
+    await page.getByRole('button', { name: 'Topics', exact: true }).click();
+  }
+  const group = page.getByRole('radiogroup', { name: topic, exact: true });
+  // Same longer-than-default timeout as setTopicPreference's "Saving…"
+  // check below -- under parallel-worker CPU contention the default 5s
+  // expect timeout can miss the Preferences page still rendering its
+  // "Loading topics…" state.
+  await expect(group).toBeVisible({ timeout: 15_000 });
   await group.getByRole('radio', { name: `${topic}: ${preference}` }).click();
   await page.getByRole('button', { name: 'Save' }).click();
   // See news-groups.spec.ts's muteOtherTopics for why this needs a longer-
@@ -60,6 +71,11 @@ const setTopicPreference = async (
     page.getByRole('button', { name: 'Saving…' }),
   ).not.toBeVisible({ timeout: 15_000 });
   await page.goto('/news');
+  // Let /news finish settling before the caller navigates again (see the
+  // comment at the top of this function).
+  await expect(page.getByRole('heading', { name: 'News' })).toBeVisible({
+    timeout: 15_000,
+  });
 };
 
 // Every mutating test below restores its topic to 'Normal' before it ends,
@@ -112,7 +128,10 @@ test.describe('news topics', () => {
       page.getByRole('heading', { name: 'Technology' }),
     ).toBeVisible();
 
-    const football = page.getByRole('radiogroup', { name: 'Football' });
+    const football = page.getByRole('radiogroup', {
+      name: 'Football',
+      exact: true,
+    });
     await expect(football).toBeVisible();
     await expect(
       football.getByRole('radio', { name: 'Football: Normal' }),
@@ -145,7 +164,9 @@ test.describe('news topics', () => {
     ).toBeChecked();
     await expect(pills.getByRole('radio', { name: 'Football' })).toBeVisible();
     await expect(pills.getByRole('radio', { name: 'Cricket' })).toBeVisible();
-    await expect(pills.getByRole('radio', { name: 'AI' })).toBeVisible();
+    await expect(
+      pills.getByRole('radio', { name: 'AI', exact: true }),
+    ).toBeVisible();
   });
 
   test('selecting a topic pill filters the feed to that topic', async ({
@@ -206,7 +227,10 @@ test.describe('news topics', () => {
     page,
   }) => {
     await page.getByRole('button', { name: 'Topics', exact: true }).click();
-    const football = page.getByRole('radiogroup', { name: 'Football' });
+    const football = page.getByRole('radiogroup', {
+      name: 'Football',
+      exact: true,
+    });
     await football.getByRole('radio', { name: 'Football: Muted' }).click();
     await expect(
       football.getByRole('radio', { name: 'Football: Muted' }),
@@ -219,7 +243,7 @@ test.describe('news topics', () => {
 
     await expect(
       page
-        .getByRole('radiogroup', { name: 'Football' })
+        .getByRole('radiogroup', { name: 'Football', exact: true })
         .getByRole('radio', { name: 'Football: Normal' }),
     ).toBeChecked();
   });
@@ -249,7 +273,7 @@ test.describe('news topics', () => {
     await page.getByRole('button', { name: 'Topics', exact: true }).click();
     await expect(
       page
-        .getByRole('radiogroup', { name: 'Football' })
+        .getByRole('radiogroup', { name: 'Football', exact: true })
         .getByRole('radio', { name: 'Football: Muted' }),
     ).toBeChecked({ timeout: 15_000 });
 
