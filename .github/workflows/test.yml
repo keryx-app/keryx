@@ -4,6 +4,9 @@ on:
   pull_request:
 
 jobs:
+  e2e-tests:
+    uses: ./.github/workflows/e2e-tests.yml
+
   pytest:
     runs-on: ubuntu-latest
 
