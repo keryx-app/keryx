@@ -12,7 +12,7 @@ export type PreferencesPageProps = {
 
 export const PreferencesPage = ({ activeTab }: PreferencesPageProps) => {
   const { tags, isLoading, setPreference, save, isSaving, resync } =
-    useTopicPreferences()
+    useTopicPreferences({ enabled: activeTab === 'topics' })
 
   return (
     <div className="mx-auto max-w-6xl p-8">
@@ -32,29 +32,42 @@ export const PreferencesPage = ({ activeTab }: PreferencesPageProps) => {
             topics rank first.
           </p>
         </div>
-        <div className="flex shrink-0 gap-2">
-          <Button variant="outline" onClick={resync} disabled={isSaving}>
-            Discard
-          </Button>
-          <Button onClick={() => save()} disabled={isSaving}>
-            {isSaving ? 'Saving…' : 'Save'}
-          </Button>
-        </div>
+        {activeTab === 'topics' && (
+          <div className="flex shrink-0 gap-2">
+            <Button variant="outline" onClick={resync} disabled={isSaving}>
+              Discard
+            </Button>
+            <Button onClick={() => save()} disabled={isSaving}>
+              {isSaving ? 'Saving…' : 'Save'}
+            </Button>
+          </div>
+        )}
       </div>
 
       <div className="flex gap-8">
         <SettingsSidebar activeTab={activeTab} />
         <div className="min-w-0 flex-1">
-          <h2 className="text-xl font-semibold">Topics</h2>
-          <p className="mt-1 mb-6 text-sm text-muted-foreground">
-            Choose how each topic appears in your feed. Muted topics are hidden,
-            priority topics are highlighted.
-          </p>
-          <TopicPreferenceGroups
-            tags={tags}
-            isLoading={isLoading}
-            onPreferenceChange={setPreference}
-          />
+          {activeTab === 'topics' ? (
+            <>
+              <h2 className="text-xl font-semibold">Topics</h2>
+              <p className="mt-1 mb-6 text-sm text-muted-foreground">
+                Choose how each topic appears in your feed. Muted topics are
+                hidden, priority topics are highlighted.
+              </p>
+              <TopicPreferenceGroups
+                tags={tags}
+                isLoading={isLoading}
+                onPreferenceChange={setPreference}
+              />
+            </>
+          ) : (
+            <>
+              <h2 className="text-xl font-semibold">Regions</h2>
+              <p className="mt-1 mb-6 text-sm text-muted-foreground">
+                Coming soon.
+              </p>
+            </>
+          )}
         </div>
       </div>
     </div>

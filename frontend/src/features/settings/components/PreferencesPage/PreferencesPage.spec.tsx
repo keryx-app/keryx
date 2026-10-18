@@ -107,4 +107,26 @@ describe('PreferencesPage', () => {
     expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled()
   })
+
+  it('renders the Regions sidebar entry and a placeholder panel for the regions tab', () => {
+    useTopicPreferencesMock.mockReturnValue(baseReturn)
+    render(<PreferencesPage activeTab="regions" />)
+
+    expect(screen.getByRole('link', { name: 'Regions' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Regions', level: 2 }),
+    ).toBeInTheDocument()
+  })
+
+  it('hides the Save/Discard header buttons on the regions tab', () => {
+    useTopicPreferencesMock.mockReturnValue(baseReturn)
+    render(<PreferencesPage activeTab="regions" />)
+
+    expect(
+      screen.queryByRole('button', { name: 'Save' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Discard' }),
+    ).not.toBeInTheDocument()
+  })
 })
