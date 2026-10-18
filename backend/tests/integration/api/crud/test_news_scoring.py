@@ -63,6 +63,7 @@ from infrastructure.models.user import (
     VoteType,
     selected_regions,
 )
+from scripts.seed_regions import seed_regions
 
 
 def expected_recency(hours_old: float) -> float:
@@ -269,6 +270,18 @@ async def region_tree(db_session):
         "turkey": turkey.id,
         "global": global_region.id,
     }
+
+
+@pytest.fixture
+async def seeded_regions(db_session) -> dict[str, str]:
+    """The real region catalog from scripts/data/regions.json, seeded with
+    the production seeder, as name -> id. Unlike `region_tree` this tests
+    the hierarchy we actually ship, not a synthetic one -- KER-148's bug
+    was in the data, not in the scoring SQL. `db_session` clears `regions`
+    after the test, so nothing leaks."""
+    await seed_regions()
+    result = await db_session.execute(select(Region.name, Region.id))
+    return dict(result.all())
 
 
 @pytest.fixture
@@ -1040,3 +1053,60 @@ async def test_new_user_with_no_region_preferences_or_votes_scores_region_weight
     assert await score_for(
         second_user_id, "ext-region-fresh-user", db_session
     ) == pytest.approx(0.0, abs=1e-6)
+
+
+async def test_eu_preference_reaches_danish_article_in_seeded_catalog(
+    db_session,
+    test_user,
+    seeded_regions,
+    make_entry,
+    link_region,
+    set_region_preference,
+):
+    """Denmark is an EU member, so it inherits an EU preference. Before
+    KER-148 Denmark's parent was Nordics and this scored 0.0."""
+    entry_id = await make_entry("ext-denmark-eu", hours_old=100_000)
+    await link_region(entry_id, seeded_regions["Denmark"], RegionRole.SUBJECT)
+    await set_region_preference(seeded_regions["EU"], RegionPreference.FEWER)
+
+    assert await score_for(test_user.id, "ext-denmark-eu", db_session) == (
+        pytest.approx(-0.5, abs=1e-6)
+    )
+
+
+async def test_nordics_preference_does_not_reach_danish_article_in_seeded_catalog(
+    db_session,
+    test_user,
+    seeded_regions,
+    make_entry,
+    link_region,
+    set_region_preference,
+):
+    """Nordics is a bloc with no children: it is never an ancestor of the
+    countries in it, so its preference does not flow down to them."""
+    entry_id = await make_entry("ext-denmark-nordics", hours_old=100_000)
+    await link_region(entry_id, seeded_regions["Denmark"], RegionRole.SUBJECT)
+    await set_region_preference(seeded_regions["Nordics"], RegionPreference.PRIORITY)
+
+    assert await score_for(test_user.id, "ext-denmark-nordics", db_session) == (
+        pytest.approx(0.0, abs=1e-6)
+    )
+
+
+async def test_nordics_preference_applies_to_article_tagged_nordics_directly(
+    db_session,
+    test_user,
+    seeded_regions,
+    make_entry,
+    link_region,
+    set_region_preference,
+):
+    """A story about the Nordics as a group is tagged "Nordics" itself,
+    and that is the only place a Nordics preference applies."""
+    entry_id = await make_entry("ext-nordics-direct", hours_old=100_000)
+    await link_region(entry_id, seeded_regions["Nordics"], RegionRole.SUBJECT)
+    await set_region_preference(seeded_regions["Nordics"], RegionPreference.PRIORITY)
+
+    assert await score_for(test_user.id, "ext-nordics-direct", db_session) == (
+        pytest.approx(1.0, abs=1e-6)
+    )
