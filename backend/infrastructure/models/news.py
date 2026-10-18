@@ -70,12 +70,13 @@ news_group_entries = Table(
 
 
 class RegionKind(enum.StrEnum):
-    """What level of the region hierarchy a `Region` sits at."""
+    """What a `Region` is. Only countries and alliances can carry a user
+    preference or be tagged on a news entry; an area only groups countries
+    (KER-149)."""
 
     COUNTRY = "country"  # Greece, Denmark, etc.
-    BLOC = "bloc"  # EU
-    BROAD_REGION = "broad_region"  #   Europe
-    GLOBAL = "global"
+    ALLIANCE = "alliance"  # EU, NATO -- the institution itself
+    AREA = "area"  # Europe, Africa -- grouping only
 
 
 class RegionRole(enum.StrEnum):
@@ -86,6 +87,16 @@ class RegionRole(enum.StrEnum):
     SUBJECT = "subject"
     INVOLVED = "involved"
     MENTIONED = "mentioned"
+
+
+alliance_memberships = Table(
+    "alliance_memberships",
+    Base.metadata,
+    Column("alliance_id", String(36), ForeignKey("regions.id"), primary_key=True),
+    Column(
+        "country_id", String(36), ForeignKey("regions.id"), primary_key=True, index=True
+    ),
+)
 
 
 news_entry_regions = Table(
@@ -163,17 +174,19 @@ class Entity(Base):
 
 
 class Region(Base):
-    """Model representing a selectable geographic/political region -- a
-    country, a bloc like the EU, a broad region like Europe, or the special
-    `global` catch-all -- used to tag news entries and express user
-    interest.
+    """Model representing a country, an alliance like the EU or NATO, or an
+    area like Europe.
 
-    Forms a single-parent tree via `parent_id`, at most 3 levels deep
-    (country -> bloc -> broad_region, or country -> broad_region directly).
-    A grouping that would otherwise need two parents (e.g. a future
-    "Baltics" bloc alongside the EU) is seeded as its own flat node instead
-    of a second parent -- see KER-138 ("Hierarchy"). `Global` always has
-    `parent_id = None` and no children.
+    Countries and alliances are independent of each other (KER-149): a
+    preference or a tag on one never reaches another, so an EU preference
+    applies only to entries tagged "EU" (the EU itself acting), never to an
+    entry tagged only "France".
+
+    `parent_id` is a country's area (Europe, Africa, ...), used only to
+    group countries for display; it is NULL for areas and alliances.
+    Which countries belong to which alliance lives in
+    `alliance_memberships`, again for display and context only -- scoring
+    never reads either.
     """
 
     __tablename__ = "regions"
