@@ -87,6 +87,7 @@ async def register_alliance_members(
 
 class RegionPreferenceItem(RegionItem):
     preference: RegionPreference
+    explicit: bool
 
 
 async def list_region_preferences(
@@ -101,6 +102,7 @@ async def list_region_preferences(
             kind=region.kind,
             parent_id=region.parent_id,
             preference=overrides.get(region.id, RegionPreference.NORMAL),
+            explicit=region.id in overrides,
         )
         for region in regions
     ]

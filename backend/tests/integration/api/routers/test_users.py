@@ -284,13 +284,22 @@ async def test_put_regions_persists_non_normal_preferences(
     )
 
     assert response.status_code == 200
-    by_id = {r["id"]: r["preference"] for r in response.json()["regions"]}
-    assert by_id == {france.id: "fewer", eu.id: "priority"}
+    by_id = {
+        r["id"]: (r["preference"], r["explicit"]) for r in response.json()["regions"]
+    }
+    assert by_id == {
+        france.id: ("fewer", True),
+        eu.id: ("priority", True),
+    }
 
     follow_up = {
-        r["id"]: r["preference"] for r in (await get_regions()).json()["regions"]
+        r["id"]: (r["preference"], r["explicit"])
+        for r in (await get_regions()).json()["regions"]
     }
-    assert follow_up == {france.id: "fewer", eu.id: "priority"}
+    assert follow_up == {
+        france.id: ("fewer", True),
+        eu.id: ("priority", True),
+    }
 
 
 async def test_put_regions_is_a_full_replace_and_normal_resets_to_default(
@@ -307,6 +316,25 @@ async def test_put_regions_is_a_full_replace_and_normal_resets_to_default(
 
     assert response.status_code == 200
     assert response.json()["regions"][0]["preference"] == "normal"
+    assert response.json()["regions"][0]["explicit"] is True
+
+
+async def test_put_regions_at_normal_persists_as_explicit(
+    authenticated_user, db_session
+):
+    """An explicit Normal (an override of an ancestor's setting) must still
+    read `explicit: true` on a later GET -- otherwise it is indistinguishable
+    from a region the user never touched."""
+    france = await insert_region("France", RegionKind.COUNTRY, None, db_session)
+    other = await insert_region("Germany", RegionKind.COUNTRY, None, db_session)
+
+    await put_regions(
+        {"preferences": [{"region_id": france.id, "preference": "normal"}]}
+    )
+
+    by_id = {r["id"]: r["explicit"] for r in (await get_regions()).json()["regions"]}
+    assert by_id[france.id] is True
+    assert by_id[other.id] is False
 
 
 async def test_put_regions_with_unknown_id_returns_400_and_leaves_state(

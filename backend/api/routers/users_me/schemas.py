@@ -50,6 +50,7 @@ class RegionOut(BaseModel):
     kind: RegionKind
     parent_id: str | None
     preference: RegionPreference
+    explicit: bool
 
     class Config:
         from_attributes = True
