@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import type { RegionPreference, RegionPreferenceIn } from '@/api/openapi'
-import { usersApi } from '@/features/user/api/usersApi'
-import { QueryKeys } from '@/lib/query-keys'
+import type { RegionPreference } from '@/api/openapi'
+import { useUpdateUserRegionsMutation } from '@/features/regions/api/mutations/useUpdateUserRegionsMutation'
+import { useUserRegionsQuery } from '@/features/regions/api/queries/useUserRegionsQuery'
 
 import {
   describeReach,
@@ -34,16 +33,8 @@ export const useRegionPreferences = ({
   // Only explicit settings live here; absence means "inherit or default".
   // null until the user edits something, so the server's settings show as-is.
   const [pending, setPending] = useState<Levels | null>(null)
-  const queryClient = useQueryClient()
 
-  const { data, isLoading } = useQuery({
-    queryKey: [QueryKeys.UserRegions],
-    queryFn: async () => {
-      const response = await usersApi.listMyRegions()
-      return response.data
-    },
-    enabled,
-  })
+  const { data, isLoading } = useUserRegionsQuery({ enabled })
 
   const serverLevels = useMemo<Levels>(
     () =>
@@ -102,17 +93,12 @@ export const useRegionPreferences = ({
     })
   }
 
-  const { mutate, isPending: isSaving } = useMutation({
-    mutationFn: async (preferences: RegionPreferenceIn[]) => {
-      await usersApi.updateMyRegions({ preferences })
-    },
-    onSuccess: (_, preferences) => {
+  const { mutate, isPending: isSaving } = useUpdateUserRegionsMutation({
+    onSuccess: (preferences) => {
       // Match what the server now stores, so isDirty clears once it refetches.
       setPending(
         new Map(preferences.map((p) => [p.region_id, p.preference] as const)),
       )
-      queryClient.invalidateQueries({ queryKey: [QueryKeys.News] })
-      queryClient.invalidateQueries({ queryKey: [QueryKeys.UserRegions] })
       onSaved?.()
     },
   })
