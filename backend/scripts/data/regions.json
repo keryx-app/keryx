@@ -10,13 +10,6 @@
   {"name": "EU", "kind": "bloc", "parent": "Europe"},
   {"name": "Nordics", "kind": "bloc", "parent": "Europe"},
 
-  {"name": "Denmark", "kind": "country", "parent": "Nordics"},
-  {"name": "Sweden", "kind": "country", "parent": "Nordics"},
-  {"name": "Norway", "kind": "country", "parent": "Nordics"},
-  {"name": "Finland", "kind": "country", "parent": "Nordics"},
-  {"name": "Iceland", "kind": "country", "parent": "Nordics"},
-  {"name": "Greenland", "kind": "country", "parent": "Nordics"},
-
   {"name": "Germany", "kind": "country", "parent": "EU"},
   {"name": "France", "kind": "country", "parent": "EU"},
   {"name": "Italy", "kind": "country", "parent": "EU"},
@@ -41,6 +34,9 @@
   {"name": "Luxembourg", "kind": "country", "parent": "EU"},
   {"name": "Malta", "kind": "country", "parent": "EU"},
   {"name": "Cyprus", "kind": "country", "parent": "EU"},
+  {"name": "Denmark", "kind": "country", "parent": "EU"},
+  {"name": "Sweden", "kind": "country", "parent": "EU"},
+  {"name": "Finland", "kind": "country", "parent": "EU"},
 
   {"name": "United Kingdom", "kind": "country", "parent": "Europe"},
   {"name": "Switzerland", "kind": "country", "parent": "Europe"},
@@ -58,6 +54,9 @@
   {"name": "Albania", "kind": "country", "parent": "Europe"},
   {"name": "Montenegro", "kind": "country", "parent": "Europe"},
   {"name": "North Macedonia", "kind": "country", "parent": "Europe"},
+  {"name": "Norway", "kind": "country", "parent": "Europe"},
+  {"name": "Iceland", "kind": "country", "parent": "Europe"},
+  {"name": "Greenland", "kind": "country", "parent": "Europe"},
 
   {"name": "Israel", "kind": "country", "parent": "Middle East"},
   {"name": "Palestine", "kind": "country", "parent": "Middle East"},
