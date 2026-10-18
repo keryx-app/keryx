@@ -5,15 +5,12 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { RegionOut, RegionPreference, TagPreference } from '@/api/openapi'
-import type * as RegionPreferencesModule from '@/features/regions/components/RegionPreferences'
-import {
-  groupRegionsForTree,
-  useRegionPreferences,
-} from '@/features/regions/components/RegionPreferences'
+import { useRegionPreferences } from '@/features/regions/hooks/useRegionPreferences'
 import type {
   InheritedLevel,
   RegionPreferenceTag,
-} from '@/features/regions/components/RegionPreferences'
+} from '@/features/regions/types'
+import { groupRegionsForTree } from '@/features/regions/utils/regionHierarchy'
 import type * as TopicPreferencesModule from '@/features/tags/components/TopicPreferences'
 import { useTopicPreferences } from '@/features/tags/components/TopicPreferences'
 
@@ -27,13 +24,9 @@ vi.mock(
   },
 )
 
-vi.mock(
-  '@/features/regions/components/RegionPreferences',
-  async (importOriginal) => {
-    const actual = await importOriginal<typeof RegionPreferencesModule>()
-    return { ...actual, useRegionPreferences: vi.fn() }
-  },
-)
+vi.mock('@/features/regions/hooks/useRegionPreferences', () => ({
+  useRegionPreferences: vi.fn(),
+}))
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactRouter>()

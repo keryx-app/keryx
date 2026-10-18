@@ -10,7 +10,7 @@ import {
 import type {
   RegionPreferenceTag,
   RegionTreeGroup,
-} from '@/features/regions/components/RegionPreferences'
+} from '@/features/regions/types'
 import { RegionRow } from '@/features/regions/components/RegionRow'
 
 export type RegionGroupCardProps = {

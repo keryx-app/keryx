@@ -3,12 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { RegionOut, RegionPreference } from '@/api/openapi'
-import { groupRegionsForTree } from '@/features/regions/components/RegionPreferences'
+import { groupRegionsForTree } from '@/features/regions/utils/regionHierarchy'
 import type {
   InheritedLevel,
   RegionPreferenceTag,
   RegionReach,
-} from '@/features/regions/components/RegionPreferences'
+} from '@/features/regions/types'
 
 import { RegionGroupCard } from './RegionGroupCard'
 

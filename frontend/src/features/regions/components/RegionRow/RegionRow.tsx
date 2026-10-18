@@ -4,11 +4,11 @@ import { RegionLevelControl } from '@/features/regions/components/RegionLevelCon
 import {
   LEVEL_EFFECTS,
   describeSource,
-} from '@/features/regions/components/RegionPreferences'
+} from '@/features/regions/utils/regionHierarchy'
 import type {
   RegionPreferenceTag,
   RegionSource,
-} from '@/features/regions/components/RegionPreferences'
+} from '@/features/regions/types'
 import { cn } from '@/lib/utils'
 
 const INDENT = {

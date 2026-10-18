@@ -9,10 +9,8 @@ import {
   groupRegionsForTree,
   nextAction,
   resolveInherited,
-} from './utils'
-import type { RegionPreferenceTag } from './utils'
-
-export type { RegionPreferenceTag } from './utils'
+} from '@/features/regions/utils/regionHierarchy'
+import type { RegionPreferenceTag } from '@/features/regions/types'
 
 type UseRegionPreferencesOptions = {
   /** Gates the regions request; the inactive settings tab passes false. Defaults to true. */

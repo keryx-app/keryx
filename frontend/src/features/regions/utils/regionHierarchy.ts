@@ -1,35 +1,14 @@
 import type { RegionOut, RegionPreference } from '@/api/openapi'
+import type {
+  InheritedLevel,
+  RegionNode,
+  RegionPreferenceTag,
+  RegionReach,
+  RegionSource,
+  RegionTreeGroup,
+} from '@/features/regions/types'
 
-export type InheritedLevel = {
-  level: RegionPreference
-  fromId: string
-  fromName: string
-}
-
-export type RegionReach = { applied: number; total: number }
-
-export type RegionPreferenceTag = RegionOut & {
-  effective: RegionPreference
-  inherited: InheritedLevel | null
-  reach: RegionReach | null
-}
-
-export type LevelAction =
-  { type: 'set'; level: RegionPreference } | { type: 'reset' }
-
-export type RegionSource = {
-  text: string
-  tone: 'muted' | 'set' | 'override'
-}
-
-type RegionNode = Pick<RegionOut, 'id' | 'name' | 'kind' | 'parent_id'>
-
-export type RegionTreeGroup<T extends RegionNode> = {
-  broadRegion: T
-  blocs: { bloc: T; members: T[] }[]
-  unaffiliated: T[]
-  countryCount: number
-}
+type LevelAction = { type: 'set'; level: RegionPreference } | { type: 'reset' }
 
 // What each level does to the feed, in plain words. The underlying priors
 // (+1.0 / 0.0 / -0.5) live in prior(r) in backend/api/crud/news_scoring.py.

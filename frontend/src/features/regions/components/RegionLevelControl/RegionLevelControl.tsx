@@ -1,5 +1,5 @@
 import type { RegionPreference } from '@/api/openapi'
-import type { RegionPreferenceTag } from '@/features/regions/components/RegionPreferences'
+import type { RegionPreferenceTag } from '@/features/regions/types'
 import { cn } from '@/lib/utils'
 
 const OPTIONS: { value: RegionPreference; label: string }[] = [

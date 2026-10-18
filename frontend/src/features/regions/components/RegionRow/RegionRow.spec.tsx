@@ -7,7 +7,7 @@ import type {
   InheritedLevel,
   RegionPreferenceTag,
   RegionReach,
-} from '@/features/regions/components/RegionPreferences'
+} from '@/features/regions/types'
 
 import { RegionRow } from './RegionRow'
 

@@ -2,8 +2,8 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { RegionOut, RegionPreference } from '@/api/openapi'
-import { groupRegionsForTree } from '@/features/regions/components/RegionPreferences'
-import type { RegionPreferenceTag } from '@/features/regions/components/RegionPreferences'
+import { groupRegionsForTree } from '@/features/regions/utils/regionHierarchy'
+import type { RegionPreferenceTag } from '@/features/regions/types'
 
 import { RegionTree } from './RegionTree'
 

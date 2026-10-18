@@ -6,7 +6,7 @@ import type { RegionPreference } from '@/api/openapi'
 import type {
   InheritedLevel,
   RegionPreferenceTag,
-} from '@/features/regions/components/RegionPreferences'
+} from '@/features/regions/types'
 
 import { RegionLevelControl } from './RegionLevelControl'
 

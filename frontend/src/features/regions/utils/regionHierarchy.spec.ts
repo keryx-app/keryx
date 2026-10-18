@@ -9,8 +9,8 @@ import {
   groupRegionsForTree,
   nextAction,
   resolveInherited,
-} from './utils'
-import type { InheritedLevel } from './utils'
+} from './regionHierarchy'
+import type { InheritedLevel } from '@/features/regions/types'
 
 const region = (
   id: string,

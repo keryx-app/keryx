@@ -1,10 +1,10 @@
 import type { RegionPreference } from '@/api/openapi'
 import { RegionGroupCard } from '@/features/regions/components/RegionGroupCard'
-import { groupHasExplicit } from '@/features/regions/components/RegionPreferences'
+import { groupHasExplicit } from '@/features/regions/utils/regionHierarchy'
 import type {
   RegionPreferenceTag,
   RegionTreeGroup,
-} from '@/features/regions/components/RegionPreferences'
+} from '@/features/regions/types'
 
 export type RegionTreeProps = {
   groups: RegionTreeGroup<RegionPreferenceTag>[]
