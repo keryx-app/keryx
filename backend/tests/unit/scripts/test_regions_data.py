@@ -1,9 +1,8 @@
 """Pins the shape of the seeded region catalog (scripts/data/regions.json).
 
-The scoring formula inherits a region preference down the `parent` chain,
-so a wrong parent here silently changes whose preferences reach which
-articles (KER-148: Denmark/Sweden/Finland sat under Nordics, so an EU
-preference never reached them).
+Regions are independent (KER-149): countries and alliances carry
+preferences and tags, areas only group countries, and alliance membership
+lives in each alliance's `members` list -- never in a country's `parent`.
 """
 
 import json
@@ -21,38 +20,22 @@ def _regions_by_name() -> dict[str, dict]:
     return {region["name"]: region for region in _load_regions()}
 
 
-def _children_of(parent: str) -> set[str]:
-    return {region["name"] for region in _load_regions() if region["parent"] == parent}
+def _of_kind(kind: str) -> list[dict]:
+    return [region for region in _load_regions() if region["kind"] == kind]
 
 
-def test_eu_has_all_27_member_states():
-    members = _children_of("EU")
-
-    assert len(members) == 27
-    assert {"Denmark", "Sweden", "Finland"} <= members
-
-
-def test_nordics_is_a_bloc_under_europe_with_no_children():
-    nordics = _regions_by_name()["Nordics"]
-
-    assert nordics["kind"] == "bloc"
-    assert nordics["parent"] == "Europe"
-    assert _children_of("Nordics") == set()
-
-
-def test_non_eu_nordic_countries_sit_directly_under_europe():
-    regions = _regions_by_name()
-
-    for name in ("Norway", "Iceland", "Greenland"):
-        assert regions[name]["parent"] == "Europe", name
-
-
-def test_there_are_six_broad_regions():
-    broad_regions = {
-        region["name"] for region in _load_regions() if region["kind"] == "broad_region"
+def test_only_countries_alliances_and_areas_exist():
+    assert {region["kind"] for region in _load_regions()} == {
+        "country",
+        "alliance",
+        "area",
     }
 
-    assert broad_regions == {
+
+def test_there_are_six_areas_and_no_global_or_nordics():
+    regions = _regions_by_name()
+
+    assert {area["name"] for area in _of_kind("area")} == {
         "Europe",
         "Middle East",
         "Asia Pacific",
@@ -60,6 +43,38 @@ def test_there_are_six_broad_regions():
         "Latin America",
         "North America",
     }
+    assert "Global" not in regions
+    assert "Nordics" not in regions
+
+
+def test_every_country_sits_directly_under_an_area():
+    areas = {area["name"] for area in _of_kind("area")}
+
+    for country in _of_kind("country"):
+        assert country["parent"] in areas, country["name"]
+
+
+def test_areas_and_alliances_have_no_parent():
+    for region in _of_kind("area") + _of_kind("alliance"):
+        assert region["parent"] is None, region["name"]
+
+
+def test_alliances_are_eu_and_nato_with_their_members():
+    alliances = {alliance["name"]: alliance for alliance in _of_kind("alliance")}
+
+    assert set(alliances) == {"EU", "NATO"}
+    assert len(alliances["EU"]["members"]) == 27
+    assert len(alliances["NATO"]["members"]) == 32
+    # Membership overlaps freely: a country can be in several alliances.
+    assert {"Denmark", "Sweden", "Finland"} <= set(alliances["EU"]["members"])
+    assert {"Denmark", "Norway", "United States"} <= set(alliances["NATO"]["members"])
+
+
+def test_every_alliance_member_is_a_known_country():
+    countries = {country["name"] for country in _of_kind("country")}
+
+    for alliance in _of_kind("alliance"):
+        assert set(alliance["members"]) <= countries, alliance["name"]
 
 
 def test_every_parent_is_listed_before_its_children():

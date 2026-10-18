@@ -536,6 +536,22 @@ def test_build_prompt_includes_regions_block_when_present():
     assert "- France (country)" in prompt
 
 
+def test_build_prompt_lists_regions_by_kind_without_hierarchy():
+    """Tags are independent (KER-149): the LLM sees each region's kind,
+    not which area or alliance it belongs to."""
+    entries = [make_entry("e1", "Some title")]
+    tags = [make_tag("t1", "Football", "c1")]
+    regions = [
+        RegionItem(id="r1", name="France", kind=RegionKind.COUNTRY, parent_id="r9"),
+        RegionItem(id="r2", name="EU", kind=RegionKind.ALLIANCE, parent_id=None),
+    ]
+
+    prompt = _build_prompt(entries, tags, {"c1": "Sports"}, [], regions)
+
+    assert "- France (country)\n- EU (alliance)" in prompt
+    assert "part of" not in prompt
+
+
 def test_build_prompt_omits_regions_block_when_empty():
     entries = [make_entry("e1", "Some title")]
     tags = [make_tag("t1", "Football", "c1")]
@@ -644,14 +660,15 @@ def test_clean_region_tags_dedupes_and_caps():
         RegionTag(name="France", role=RegionRole.SUBJECT),
         RegionTag(name="France", role=RegionRole.MENTIONED),  # dup name -> dropped
         RegionTag(name="EU", role=RegionRole.INVOLVED),
-        RegionTag(name="Europe", role=RegionRole.MENTIONED),
+        RegionTag(name="Spain", role=RegionRole.MENTIONED),
         RegionTag(name="Germany", role=RegionRole.MENTIONED),
-        RegionTag(name="Italy", role=RegionRole.MENTIONED),  # 5th distinct -> capped
+        RegionTag(name="Italy", role=RegionRole.MENTIONED),
+        RegionTag(name="Greece", role=RegionRole.MENTIONED),  # 6th distinct -> capped
     ]
 
     cleaned = _clean_region_tags(raw)
 
-    assert [r.name for r in cleaned] == ["France", "EU", "Europe", "Germany"]
+    assert [r.name for r in cleaned] == ["France", "EU", "Spain", "Germany", "Italy"]
     assert cleaned[0].role == RegionRole.SUBJECT
 
 
@@ -899,6 +916,53 @@ async def test_classify_and_tag_persists_regions_for_a_matched_article():
 
     mock_link.assert_awaited_once_with(
         "entry-1", {"region-1": RegionRole.SUBJECT}, "db-session"
+    )
+
+
+async def test_classify_and_tag_leaves_areas_out_of_the_llm_catalog():
+    """Areas only group countries (KER-149): they never reach the LLM's
+    catalog, so it can't tag them -- and one returned anyway is skipped
+    like any other unknown name."""
+    entries = [make_entry("entry-1", "Heatwave grips southern Europe")]
+    tags = [make_tag("tag-1", "Weather", "cat-1")]
+    categories = [make_category("cat-1", "Science")]
+    classification = ClassificationResult(
+        articles=[
+            ArticleTag(
+                index=0,
+                tag="Weather",
+                regions=[
+                    RegionTag(name="Europe", role=RegionRole.SUBJECT),
+                    RegionTag(name="Spain", role=RegionRole.SUBJECT),
+                ],
+            )
+        ]
+    )
+    (p_tags, p_entries, p_cats, p_classify, p_set_tag, p_status) = patch_dependencies(
+        tags=tags, entries=entries, categories=categories, classification=classification
+    )
+    spain = RegionItem(
+        id="region-spain", name="Spain", kind=RegionKind.COUNTRY, parent_id="area-1"
+    )
+    europe = RegionItem(
+        id="area-1", name="Europe", kind=RegionKind.AREA, parent_id=None
+    )
+    p_catalog, p_link = _patch_region_layer(catalog=[europe, spain])
+    with (
+        p_tags,
+        p_entries,
+        p_cats,
+        p_classify as mock_classify,
+        p_set_tag,
+        p_status,
+        p_catalog,
+        p_link as mock_link,
+    ):
+        await classify_and_tag_news_entries(["entry-1"], "db-session")
+
+    assert mock_classify.await_args.args[4] == [spain]
+    mock_link.assert_awaited_once_with(
+        "entry-1", {"region-spain": RegionRole.SUBJECT}, "db-session"
     )
 
 

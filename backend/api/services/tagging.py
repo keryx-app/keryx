@@ -36,7 +36,7 @@ from api.crud.tags import (
     set_news_entry_tag,
 )
 from api.settings import get_anthropic_settings
-from infrastructure.models.news import ClassificationStatus, RegionRole
+from infrastructure.models.news import ClassificationStatus, RegionKind, RegionRole
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ _MAX_ENTITIES_PER_ARTICLE = 5
 """Upper bound on entities persisted per article. The LLM is asked for at
 most this many; `_clean_entity_names` enforces it defensively."""
 
-_MAX_REGIONS_PER_ARTICLE = 4
+_MAX_REGIONS_PER_ARTICLE = 5
 """Upper bound on regions persisted per article. The LLM is asked for at
 most this many; `_clean_region_tags` enforces it defensively."""
 
@@ -106,24 +106,23 @@ _SYSTEM_PROMPT = (
     'When the article refers to something in the provided "Known entities" '
     "list, reuse that exact spelling. Return at most 5 entities per article, "
     "and an empty list when there are none.\n\n"
-    "For each article also identify up to 4 regions it concerns, chosen only "
-    "from the provided region catalog (countries, blocs like the EU, broad "
-    'regions like Europe, or the special "Global"). Label only the single '
-    "most specific applicable region for a given place and never also its "
-    'ancestors: a story about France gets region "France", never both '
-    '"France" and "EU" or "Europe" -- the broader regions are inferred '
-    "automatically at scoring time from France alone, so including them too "
-    "would be redundant and would wrongly let a broad regional preference "
-    "override a specific country preference. Only label a broader region "
-    "directly when the story has no single more specific implicated place -- "
-    "e.g. a story about the Eurozone's interest-rate policy as a whole gets "
-    '"EU", not any single member state. For each region, also classify its '
-    'role: "subject" when the article is centrally about that region, '
-    '"involved" when the region is an active participant but not the focus, '
-    'and "mentioned" when it is only incidental context. Use "Global" only '
-    "for articles with no specific regional angle at all, and never alongside "
-    "any other region on the same article. Return an empty list when no "
-    "region applies.\n\n"
+    "For each article also identify up to 5 regions it concerns, chosen only "
+    "from the provided region catalog of countries and alliances. Each "
+    "region is judged on its own; none implies another:\n"
+    "- Tag every country the story is about, not just one.\n"
+    "- Tag an alliance (such as the EU or NATO) only when the alliance itself "
+    "acts or is the subject -- its institutions, summits, decisions or "
+    "operations. Never tag an alliance just because one of its member "
+    'countries appears: a story about a French election gets "France", not '
+    '"EU" or "NATO".\n'
+    "- A story about a whole part of the world (e.g. a heatwave across "
+    "southern Europe) gets the countries it names, or no regions if it names "
+    "none.\n"
+    'For each region, also classify its role: "subject" when the article is '
+    'centrally about that region, "involved" when the region is an active '
+    'participant but not the focus, and "mentioned" when it is only '
+    "incidental context. Return an empty list when no region applies, "
+    "including stories with no regional angle at all.\n\n"
     "Examples:\n"
     '- "How Antonelli\'s penalty will affect Italian GP markets" (Motorsport) '
     '-> entities ["Kimi Antonelli", "Italian Grand Prix", "Formula 1"]\n'
@@ -131,14 +130,17 @@ _SYSTEM_PROMPT = (
     '["Manchester United", "Carlos Baleba"]\n'
     '- "Greenland to open truth commission over forced contraception of Inuit '
     'women scheme" (Politics) -> entities ["Greenland", "Denmark", '
-    '"Inuit"], region "Denmark" (involved)\n'
+    '"Inuit"], regions "Greenland" (subject), "Denmark" (involved)\n'
     '- "France raises retirement age amid union protests" (Politics) -> '
-    'region "France" (subject)\n'
-    '- "EU unveils new AI regulation framework affecting all member states" '
-    '(Politics) -> region "EU" (subject), not ["EU", "Europe"] or any single '
-    "member state\n"
+    'region "France" (subject), not "EU"\n'
+    '- "EU fines Apple over Irish tax deal" (Business) -> regions "EU" '
+    '(subject), "Ireland" (involved)\n'
+    '- "Germany and France sign defence pact" (Politics) -> regions '
+    '"Germany" (subject), "France" (subject), not "EU" or "NATO"\n'
+    '- "NATO leaders meet in Vilnius" (Politics) -> regions "NATO" '
+    '(subject), "Lithuania" (mentioned)\n'
     '- "Scientists discover new exoplanet 400 light-years away" (Science) -> '
-    'region "Global" (subject), alone'
+    "no regions"
 )
 
 
@@ -216,17 +218,10 @@ def _format_article_line(index: int, entry: NewsEntryItem) -> str:
 
 
 def _build_region_catalog_lines(regions: list[RegionItem]) -> str:
-    """One line per region, showing its kind and (if any) its parent's
-    name, e.g. "- France (country), part of EU" -- gives the LLM the
-    hierarchy context it needs to judge which region is "most specific"."""
-    name_by_id = {region.id: region.name for region in regions}
-    lines = []
-    for region in regions:
-        line = f"- {region.name} ({region.kind})"
-        if region.parent_id is not None:
-            line = f"{line}, part of {name_by_id[region.parent_id]}"
-        lines.append(line)
-    return "\n".join(lines)
+    """One line per region with its kind, e.g. "- France (country)" or
+    "- EU (alliance)" -- the kind is what tells the LLM which rule applies.
+    No hierarchy context: tags are independent of each other (KER-149)."""
+    return "\n".join(f"- {region.name} ({region.kind})" for region in regions)
 
 
 def _build_prompt(
@@ -295,7 +290,7 @@ async def classify_titles(
     regions: list[RegionItem],
 ) -> ClassificationResult:
     """Calls Claude once to classify every entry's title against `tags`,
-    extract the entities each title is about, and tag up to 4 regions (each
+    extract the entities each title is about, and tag up to 5 regions (each
     with a role) chosen from `regions`.
 
     Kept separate from `classify_and_tag_news_entries` so that function's
@@ -351,7 +346,13 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
         known_entities = []
 
     try:
-        regions_catalog = await select_regions(db)
+        # Areas only group countries for display (KER-149), so they are
+        # left out of the catalog -- the LLM can't tag them.
+        regions_catalog = [
+            region
+            for region in await select_regions(db)
+            if region.kind != RegionKind.AREA
+        ]
     except Exception:
         logger.warning(
             "Could not load the region catalog; classifying without regions",

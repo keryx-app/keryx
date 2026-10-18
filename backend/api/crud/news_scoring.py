@@ -15,16 +15,14 @@
   tagged region `r`:
     - `role_w[r]`: `subject=1.0`, `involved=0.5`, `mentioned=0.0`, from
       *this entry's* role for `r`.
-    - `prior(r)`: walks `r`'s `parent_id` chain (self, then parent, then
-      grandparent -- bounded at 3 levels, matching the region hierarchy's
-      fixed max depth, so no recursive CTE is needed) until a region in
-      the chain has an explicit `selected_regions` row for this user;
-      `fewer=-0.5`, `normal=0.0`, `priority=+1.0`. No explicit row
-      anywhere in the chain -> `0.0`. An explicit setting on a more
-      specific region always overrides an inherited one from its own
-      ancestor, since the walk stops at the first explicit row found.
-    - `w[r]`: `Global` (`RegionKind.GLOBAL`) is hardcoded `0.0` always --
-      it never enters the shrinkage below, regardless of votes. Every
+    - `prior(r)`: this user's own `selected_regions` row for `r` --
+      `fewer=-0.5`, `priority=+1.0`, no row -> `0.0`. Nothing is inherited
+      (KER-149): a preference on the EU applies only to entries tagged
+      "EU", never to an entry tagged only with a member country, and a
+      country's area (`parent_id`) plays no part.
+    - `w[r]`: an area (`RegionKind.AREA`) is hardcoded `0.0` -- areas only
+      group countries for display, so an area tag (none are created after
+      KER-149) never enters the shrinkage below, regardless of votes. Every
       other region's `w[r]` is `prior(r)` shrunk toward this user's
       voting history on *other* entries carrying region `r` (the same
       `Vote` table `entity_weight` already uses, joined via
@@ -124,18 +122,11 @@ def _build_region_weight_expression(user_id: uuid.UUID) -> ColumnElement:
     other terms."""
     ner_this = news_entry_regions.alias("ner_score_this")
     region_self = Region.__table__.alias("region_score_self")
-    region_parent = Region.__table__.alias("region_score_parent")
-    region_grandparent = Region.__table__.alias("region_score_grandparent")
     pref_self = selected_regions.alias("pref_score_self")
-    pref_parent = selected_regions.alias("pref_score_parent")
-    pref_grandparent = selected_regions.alias("pref_score_grandparent")
 
-    coalesced_preference = func.coalesce(
-        pref_self.c.preference, pref_parent.c.preference, pref_grandparent.c.preference
-    )
     prior = case(
-        (coalesced_preference == RegionPreference.PRIORITY, 1.0),
-        (coalesced_preference == RegionPreference.FEWER, -0.5),
+        (pref_self.c.preference == RegionPreference.PRIORITY, 1.0),
+        (pref_self.c.preference == RegionPreference.FEWER, -0.5),
         else_=0.0,
     )
 
@@ -172,7 +163,7 @@ def _build_region_weight_expression(user_id: uuid.UUID) -> ColumnElement:
     )
 
     region_specific_weight = case(
-        (region_self.c.kind == RegionKind.GLOBAL, cast(0.0, Float)),
+        (region_self.c.kind == RegionKind.AREA, cast(0.0, Float)),
         else_=(weighted_vote_sum + cast(_SHRINKAGE_K, Float) * prior)
         / (effective_n + cast(_SHRINKAGE_K, Float)),
     )
@@ -190,24 +181,10 @@ def _build_region_weight_expression(user_id: uuid.UUID) -> ColumnElement:
         )
         .select_from(ner_this)
         .join(region_self, region_self.c.id == ner_this.c.region_id)
-        .outerjoin(region_parent, region_parent.c.id == region_self.c.parent_id)
-        .outerjoin(
-            region_grandparent, region_grandparent.c.id == region_parent.c.parent_id
-        )
         .outerjoin(
             pref_self,
             (pref_self.c.region_id == region_self.c.id)
             & (pref_self.c.user_id == user_id),
-        )
-        .outerjoin(
-            pref_parent,
-            (pref_parent.c.region_id == region_parent.c.id)
-            & (pref_parent.c.user_id == user_id),
-        )
-        .outerjoin(
-            pref_grandparent,
-            (pref_grandparent.c.region_id == region_grandparent.c.id)
-            & (pref_grandparent.c.user_id == user_id),
         )
         .where(ner_this.c.news_entry_id == NewsEntryModel.id)
         .correlate(NewsEntryModel)

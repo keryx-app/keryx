@@ -6,7 +6,11 @@ import logging
 from pathlib import Path
 
 from api.database import SessionLocal
-from api.services.regions import list_regions, register_region
+from api.services.regions import (
+    list_regions,
+    register_alliance_members,
+    register_region,
+)
 from infrastructure.models.news import RegionKind
 
 logging.basicConfig(level=logging.INFO)
@@ -22,13 +26,18 @@ def load_regions() -> list[dict]:
 
 async def seed_regions() -> None:
     """Creates every region in REGIONS_FILE that doesn't already exist by
-    name.
+    name, then records each alliance's `members`.
 
-    REGIONS_FILE must list each region after its parent (broad regions and
-    Global first, with `parent: null`, then the EU bloc, then countries) --
+    REGIONS_FILE must list each region after its parent (areas first, with
+    `parent: null`, then countries under their area, then alliances) --
     this function resolves `parent` by name against regions already seen
     this run or already in the database, and raises if a parent hasn't been
-    seen yet, rather than silently inserting a root node.
+    seen yet, rather than silently inserting a root node. Alliance
+    `members` are resolved by name once every region exists, and an
+    unknown member name raises the same way.
+
+    Memberships are added idempotently, so re-running fills in any that are
+    missing (e.g. a new member country) for alliances that already exist.
 
     Re-running this script only adds regions missing by name; it never
     updates the `kind` or `parent` of a region that already exists, so
@@ -66,6 +75,23 @@ async def seed_regions() -> None:
             region_ids_by_name[name] = region.id
             existing_names.add(name)
             logger.info("Created region: %s (%s)", name, kind.value)
+
+        for region_data in regions:
+            members = region_data.get("members", [])
+            if not members:
+                continue
+            unknown = [name for name in members if name not in region_ids_by_name]
+            if unknown:
+                raise ValueError(
+                    f"Alliance {region_data['name']!r} lists unknown members "
+                    f"{unknown} -- check scripts/data/regions.json"
+                )
+            await register_alliance_members(
+                region_ids_by_name[region_data["name"]],
+                [region_ids_by_name[name] for name in members],
+                db,
+            )
+            logger.info("Linked %d members to %s", len(members), region_data["name"])
 
 
 def main() -> None:
