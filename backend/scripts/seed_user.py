@@ -43,6 +43,7 @@ E2E_FIXTURE_SLUGS = [
     "news-topics",
     "news-summary",
     "news-paywall",
+    "settings-regions",
 ]
 E2E_FIXTURE_PROJECTS = ["chromium", "firefox", "webkit"]
 E2E_FIXTURE_EMAILS = [
