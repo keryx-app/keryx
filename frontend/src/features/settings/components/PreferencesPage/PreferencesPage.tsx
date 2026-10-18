@@ -2,6 +2,8 @@ import { Link } from '@tanstack/react-router'
 import { ArrowLeftIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { useRegionPreferences } from '@/features/regions/components/RegionPreferences'
+import { RegionTree } from '@/features/regions/components/RegionTree'
 import { SettingsSidebar } from '@/features/settings/components/SettingsSidebar'
 import { TopicPreferenceGroups } from '@/features/tags/components/TopicPreferenceGroups'
 import { useTopicPreferences } from '@/features/tags/components/TopicPreferences'
@@ -11,8 +13,17 @@ export type PreferencesPageProps = {
 }
 
 export const PreferencesPage = ({ activeTab }: PreferencesPageProps) => {
-  const { tags, isLoading, setPreference, save, isSaving, resync } =
-    useTopicPreferences({ enabled: activeTab === 'topics' })
+  const topicPreferences = useTopicPreferences({
+    enabled: activeTab === 'topics',
+  })
+  const regionPreferences = useRegionPreferences({
+    enabled: activeTab === 'regions',
+  })
+
+  const { save, resync, isSaving } =
+    activeTab === 'topics' ? topicPreferences : regionPreferences
+  // The topics hook has no dirty tracking, so its buttons stay enabled.
+  const hasChanges = activeTab === 'topics' || regionPreferences.isDirty
 
   return (
     <div className="mx-auto max-w-6xl p-8">
@@ -28,20 +39,23 @@ export const PreferencesPage = ({ activeTab }: PreferencesPageProps) => {
         <div>
           <h1 className="text-3xl font-bold">Preferences</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Choose what your feed shows. Muted topics are hidden and priority
-            topics rank first.
+            {activeTab === 'topics'
+              ? 'Choose what your feed shows. Muted topics are hidden and priority topics rank first.'
+              : 'Choose where you want more or fewer stories from, whatever the topic. Nothing is ever hidden.'}
           </p>
         </div>
-        {activeTab === 'topics' && (
-          <div className="flex shrink-0 gap-2">
-            <Button variant="outline" onClick={resync} disabled={isSaving}>
-              Discard
-            </Button>
-            <Button onClick={() => save()} disabled={isSaving}>
-              {isSaving ? 'Saving…' : 'Save'}
-            </Button>
-          </div>
-        )}
+        <div className="flex shrink-0 gap-2">
+          <Button
+            variant="outline"
+            onClick={resync}
+            disabled={isSaving || !hasChanges}
+          >
+            Discard
+          </Button>
+          <Button onClick={() => save()} disabled={isSaving || !hasChanges}>
+            {isSaving ? 'Saving…' : 'Save'}
+          </Button>
+        </div>
       </div>
 
       <div className="flex gap-8">
@@ -55,17 +69,25 @@ export const PreferencesPage = ({ activeTab }: PreferencesPageProps) => {
                 hidden, priority topics are highlighted.
               </p>
               <TopicPreferenceGroups
-                tags={tags}
-                isLoading={isLoading}
-                onPreferenceChange={setPreference}
+                tags={topicPreferences.tags}
+                isLoading={topicPreferences.isLoading}
+                onPreferenceChange={topicPreferences.setPreference}
               />
             </>
           ) : (
             <>
               <h2 className="text-xl font-semibold">Regions</h2>
               <p className="mt-1 mb-6 text-sm text-muted-foreground">
-                Coming soon.
+                Each region follows the setting of the region it belongs to,
+                unless you set it yourself. The most specific setting wins: a
+                country beats its bloc, and a bloc beats its broad region.
               </p>
+              <RegionTree
+                groups={regionPreferences.groups}
+                isLoading={regionPreferences.isLoading}
+                onLevelChange={regionPreferences.setLevel}
+                onClear={regionPreferences.resetRegion}
+              />
             </>
           )}
         </div>

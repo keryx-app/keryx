@@ -2,7 +2,7 @@ import type { RegionPreference } from '@/api/openapi'
 import { Button } from '@/components/ui/button'
 import { RegionLevelControl } from '@/features/regions/components/RegionLevelControl'
 import {
-  LEVEL_WEIGHTS,
+  LEVEL_EFFECTS,
   describeSource,
 } from '@/features/regions/components/RegionPreferences'
 import type {
@@ -74,9 +74,8 @@ export const RegionRow = ({
             ` · applies to ${region.reach.applied} of ${region.reach.total} countries`}
         </span>
       </div>
-      <span className="w-12 text-right font-mono text-xs text-muted-foreground">
-        <span className="sr-only">Weight </span>
-        {LEVEL_WEIGHTS[region.effective]}
+      <span className="w-24 text-right text-xs text-muted-foreground">
+        {LEVEL_EFFECTS[region.effective]}
       </span>
       <RegionLevelControl
         region={region}

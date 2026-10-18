@@ -1,6 +1,6 @@
 export { useRegionPreferences } from './useRegionPreferences'
 export {
-  LEVEL_WEIGHTS,
+  LEVEL_EFFECTS,
   describeReach,
   describeSource,
   groupHasExplicit,

@@ -52,7 +52,7 @@ const renderRow = (
   )
 
 describe('RegionRow', () => {
-  it('shows where an inherited level comes from and its weight', () => {
+  it('shows where an inherited level comes from and what it does', () => {
     renderRow(
       tag('r-france', 'France', 'country', {
         inherited: fromEurope('priority'),
@@ -60,7 +60,12 @@ describe('RegionRow', () => {
     )
 
     expect(screen.getByText('Inherited from Europe')).toBeInTheDocument()
-    expect(screen.getByText('+1.0')).toBeInTheDocument()
+    expect(screen.getByText('More stories')).toBeInTheDocument()
+  })
+
+  it('describes a Fewer level in plain language', () => {
+    renderRow(tag('r-japan', 'Japan', 'country', { explicit: 'fewer' }))
+    expect(screen.getByText('Fewer stories')).toBeInTheDocument()
   })
 
   it('flags an override of an ancestor', () => {
@@ -72,7 +77,7 @@ describe('RegionRow', () => {
     )
 
     expect(screen.getByText('Overrides Europe')).toBeInTheDocument()
-    expect(screen.getByText('0.0')).toBeInTheDocument()
+    expect(screen.getByText('Default')).toBeInTheDocument()
   })
 
   it('appends how far a set broad region reaches', () => {

@@ -42,10 +42,6 @@ export const RegionTree = ({
           />
           Inherited from a broader region
         </span>
-        <span className="inline-flex items-center gap-2">
-          <span className="font-mono">+1.0 / 0.0 / −0.5</span>
-          Weight each level adds to a story's score
-        </span>
       </div>
       {groups.map((group, index) => (
         <RegionGroupCard

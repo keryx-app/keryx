@@ -41,14 +41,14 @@ describe('RegionTree', () => {
     expect(screen.getByText('Loading regions…')).toBeInTheDocument()
   })
 
-  it('explains set, inherited and the weights in a legend', () => {
+  it('explains set and inherited levels in a legend', () => {
     renderTree([tag('r-europe', 'Europe', 'broad_region', null)])
 
     expect(screen.getByText('Set here')).toBeInTheDocument()
     expect(
       screen.getByText('Inherited from a broader region'),
     ).toBeInTheDocument()
-    expect(screen.getByText('+1.0 / 0.0 / −0.5')).toBeInTheDocument()
+    expect(screen.queryByText('+1.0 / 0.0 / −0.5')).not.toBeInTheDocument()
   })
 
   it('opens the cards that contain a region with its own setting', () => {

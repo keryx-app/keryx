@@ -31,11 +31,12 @@ export type RegionTreeGroup<T extends RegionNode> = {
   countryCount: number
 }
 
-// The priors prior(r) uses in backend/api/crud/news_scoring.py.
-export const LEVEL_WEIGHTS: Record<RegionPreference, string> = {
-  fewer: '−0.5',
-  normal: '0.0',
-  priority: '+1.0',
+// What each level does to the feed, in plain words. The underlying priors
+// (+1.0 / 0.0 / -0.5) live in prior(r) in backend/api/crud/news_scoring.py.
+export const LEVEL_EFFECTS: Record<RegionPreference, string> = {
+  fewer: 'Fewer stories',
+  normal: 'Default',
+  priority: 'More stories',
 }
 
 // Mirrors prior(r): walk up the parent chain and stop at the first ancestor
