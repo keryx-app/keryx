@@ -14,7 +14,7 @@ import { groupRegionsForTree } from '@/features/regions/utils/regionHierarchy'
 import type * as TopicPreferencesModule from '@/features/tags/components/TopicPreferences'
 import { useTopicPreferences } from '@/features/tags/components/TopicPreferences'
 
-import { PreferencesPage } from '.'
+import { Route } from './preferences'
 
 vi.mock(
   '@/features/tags/components/TopicPreferences',
@@ -28,6 +28,12 @@ vi.mock('@/features/regions/hooks/useRegionPreferences', () => ({
   useRegionPreferences: vi.fn(),
 }))
 
+// RequireAuth resolves the session against the API; the page itself is what's
+// under test here.
+vi.mock('@/features/user/components/RequireAuth', () => ({
+  RequireAuth: ({ children }: { children?: ReactNode }) => <>{children}</>,
+}))
+
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactRouter>()
   return {
@@ -37,6 +43,13 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     ),
   }
 })
+
+// Renders the route's component as the router would for ?tab=<tab>.
+const renderPage = (tab: 'topics' | 'regions') => {
+  vi.spyOn(Route, 'useSearch').mockReturnValue({ tab })
+  const Page = Route.options.component!
+  return render(<Page />)
+}
 
 const useTopicPreferencesMock = vi.mocked(useTopicPreferences)
 const useRegionPreferencesMock = vi.mocked(useRegionPreferences)
@@ -115,7 +128,7 @@ describe('PreferencesPage', () => {
   })
 
   it('renders the Preferences header and a link back to news', () => {
-    render(<PreferencesPage activeTab="topics" />)
+    renderPage('topics')
 
     expect(
       screen.getByRole('heading', { name: 'Preferences', level: 1 }),
@@ -127,7 +140,7 @@ describe('PreferencesPage', () => {
   })
 
   it('renders the Topics sidebar entry and the Topics panel heading', () => {
-    render(<PreferencesPage activeTab="topics" />)
+    renderPage('topics')
 
     expect(screen.getByRole('link', { name: 'Topics' })).toBeInTheDocument()
     expect(
@@ -140,7 +153,7 @@ describe('PreferencesPage', () => {
       ...baseTopicReturn,
       tags: [tag('t1', 'AI', 'Technology', 'priority')],
     })
-    render(<PreferencesPage activeTab="topics" />)
+    renderPage('topics')
 
     expect(screen.getByRole('radio', { name: 'AI: Priority' })).toBeChecked()
   })
@@ -148,7 +161,7 @@ describe('PreferencesPage', () => {
   it('calls save when Save is clicked on the topics tab', async () => {
     const save = vi.fn()
     useTopicPreferencesMock.mockReturnValue({ ...baseTopicReturn, save })
-    render(<PreferencesPage activeTab="topics" />)
+    renderPage('topics')
 
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(save).toHaveBeenCalled()
@@ -157,7 +170,7 @@ describe('PreferencesPage', () => {
   it('calls resync when Discard is clicked on the topics tab', async () => {
     const resync = vi.fn()
     useTopicPreferencesMock.mockReturnValue({ ...baseTopicReturn, resync })
-    render(<PreferencesPage activeTab="topics" />)
+    renderPage('topics')
 
     await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
     expect(resync).toHaveBeenCalled()
@@ -168,7 +181,7 @@ describe('PreferencesPage', () => {
       ...baseTopicReturn,
       isSaving: true,
     })
-    render(<PreferencesPage activeTab="topics" />)
+    renderPage('topics')
 
     expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled()
@@ -176,7 +189,7 @@ describe('PreferencesPage', () => {
 
   it('renders the region tree on the regions tab', () => {
     useRegionPreferencesMock.mockReturnValue(withRegions())
-    render(<PreferencesPage activeTab="regions" />)
+    renderPage('regions')
 
     expect(screen.getByRole('link', { name: 'Regions' })).toBeInTheDocument()
     expect(
@@ -196,7 +209,7 @@ describe('PreferencesPage', () => {
     useRegionPreferencesMock.mockReturnValue(
       withRegions({ setLevel, resetRegion }),
     )
-    render(<PreferencesPage activeTab="regions" />)
+    renderPage('regions')
 
     await userEvent.click(screen.getByRole('button', { name: 'France: Fewer' }))
     await userEvent.click(screen.getByRole('button', { name: 'Clear Europe' }))
@@ -207,7 +220,7 @@ describe('PreferencesPage', () => {
 
   it('disables Save and Discard on the regions tab until something changes', () => {
     useRegionPreferencesMock.mockReturnValue(withRegions({ isDirty: false }))
-    render(<PreferencesPage activeTab="regions" />)
+    renderPage('regions')
 
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled()
@@ -219,7 +232,7 @@ describe('PreferencesPage', () => {
     useRegionPreferencesMock.mockReturnValue(
       withRegions({ isDirty: true, save, resync }),
     )
-    render(<PreferencesPage activeTab="regions" />)
+    renderPage('regions')
 
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
