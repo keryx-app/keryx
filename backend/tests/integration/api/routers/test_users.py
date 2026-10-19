@@ -246,26 +246,33 @@ async def test_put_regions_returns_401_when_unauthenticated():
     assert (await put_regions({"preferences": []})).status_code == 401
 
 
-async def test_get_regions_lists_every_region_as_normal_by_default_and_excludes_global(
+async def test_get_regions_lists_every_region_as_normal_by_default(
     authenticated_user, db_session
 ):
-    france = await insert_region("France", RegionKind.COUNTRY, None, db_session)
-    await insert_region("Global", RegionKind.GLOBAL, None, db_session)
+    """Areas are listed too, so the UI can group countries under them."""
+    europe = await insert_region("Europe", RegionKind.AREA, None, db_session)
+    france = await insert_region("France", RegionKind.COUNTRY, europe.id, db_session)
+    eu = await insert_region("EU", RegionKind.ALLIANCE, None, db_session)
 
     response = await get_regions()
 
     assert response.status_code == 200
     by_id = {r["id"]: r for r in response.json()["regions"]}
-    assert by_id[france.id]["preference"] == "normal"
-    assert by_id[france.id]["kind"] == "country"
-    assert all(r["kind"] != "global" for r in by_id.values())
+    assert {
+        region_id: (r["kind"], r["parent_id"], r["preference"])
+        for region_id, r in by_id.items()
+    } == {
+        europe.id: ("area", None, "normal"),
+        france.id: ("country", europe.id, "normal"),
+        eu.id: ("alliance", None, "normal"),
+    }
 
 
 async def test_put_regions_persists_non_normal_preferences(
     authenticated_user, db_session
 ):
     france = await insert_region("France", RegionKind.COUNTRY, None, db_session)
-    eu = await insert_region("EU", RegionKind.BLOC, None, db_session)
+    eu = await insert_region("EU", RegionKind.ALLIANCE, None, db_session)
 
     response = await put_regions(
         {
@@ -319,14 +326,16 @@ async def test_put_regions_with_unknown_id_returns_400_and_leaves_state(
     assert (await get_regions()).json()["regions"][0]["preference"] == "fewer"
 
 
-async def test_put_regions_with_global_id_returns_400(authenticated_user, db_session):
-    glob = await insert_region("Global", RegionKind.GLOBAL, None, db_session)
+async def test_put_regions_with_area_id_returns_400(authenticated_user, db_session):
+    """Areas only group countries; they can't carry a preference."""
+    europe = await insert_region("Europe", RegionKind.AREA, None, db_session)
 
     response = await put_regions(
-        {"preferences": [{"region_id": glob.id, "preference": "priority"}]}
+        {"preferences": [{"region_id": europe.id, "preference": "priority"}]}
     )
 
     assert response.status_code == 400
+    assert europe.id in response.json()["detail"]
 
 
 async def test_put_regions_with_duplicate_id_returns_400(

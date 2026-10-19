@@ -83,7 +83,7 @@ async def user_id(db_session):
 
 
 async def test_region_stores_kind_and_self_referential_parent(db_session):
-    europe = Region(name="Europe", kind=RegionKind.BROAD_REGION, parent_id=None)
+    europe = Region(name="Europe", kind=RegionKind.AREA, parent_id=None)
     db_session.add(europe)
     await db_session.commit()
     await db_session.refresh(europe)

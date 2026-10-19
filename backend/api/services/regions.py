@@ -11,10 +11,10 @@ owns the validation (duplicate ids, unknown ids) and replace-then-refresh
 orchestration; `list_region_preferences` is thin orchestration over two
 crud calls, covered by the router integration tests rather than here.
 
-`Global` is excluded from every user-facing list here by filtering on
-`RegionKind.GLOBAL`, not by name -- it is never a valid preference target
-(KER-138): an attempt to set a preference on it is rejected the same way
-as any other unknown id.
+Only countries and alliances can carry a preference (KER-149). Areas are
+still listed -- a country's `parent_id` is its area, which the settings UI
+groups countries by -- but always at `normal`, and an attempt to set a
+preference on one is rejected the same way as any other unknown id.
 """
 
 import uuid
@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.regions import (
     RegionItem,
+    insert_alliance_members,
     insert_region,
     replace_region_preferences,
     select_region_by_id,
@@ -78,6 +79,12 @@ async def register_region(
     return await insert_region(name, kind, parent_id, db)
 
 
+async def register_alliance_members(
+    alliance_id: str, country_ids: list[str], db: AsyncSession
+) -> None:
+    await insert_alliance_members(alliance_id, country_ids, db)
+
+
 class RegionPreferenceItem(RegionItem):
     preference: RegionPreference
 
@@ -96,7 +103,6 @@ async def list_region_preferences(
             preference=overrides.get(region.id, RegionPreference.NORMAL),
         )
         for region in regions
-        if region.kind != RegionKind.GLOBAL
     ]
 
 
@@ -117,7 +123,7 @@ async def set_region_preferences(
     known_ids = {
         region.id
         for region in await select_regions(db)
-        if region.kind != RegionKind.GLOBAL
+        if region.kind != RegionKind.AREA
     }
     unknown = seen - known_ids
     if unknown:
