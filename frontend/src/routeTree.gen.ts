@@ -21,6 +21,7 @@ import { Route as AuthResetPasswordRouteImport } from './routes/auth/reset-passw
 import { Route as AuthSignupRouteImport } from './routes/auth/signup'
 import { Route as AuthVerifyRouteImport } from './routes/auth/verify'
 import { Route as AuthVerifyEmailRouteImport } from './routes/auth/verify-email'
+import { Route as OnboardingRegionsRouteImport } from './routes/onboarding/regions'
 import { Route as OnboardingTopicsRouteImport } from './routes/onboarding/topics'
 import { Route as SettingsPreferencesRouteImport } from './routes/settings/preferences'
 
@@ -84,6 +85,11 @@ const AuthVerifyEmailRoute = AuthVerifyEmailRouteImport.update({
   path: '/auth/verify-email',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OnboardingRegionsRoute = OnboardingRegionsRouteImport.update({
+  id: '/onboarding/regions',
+  path: '/onboarding/regions',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OnboardingTopicsRoute = OnboardingTopicsRouteImport.update({
   id: '/onboarding/topics',
   path: '/onboarding/topics',
@@ -107,6 +113,7 @@ export interface FileRoutesByFullPath {
   '/auth/signup': typeof AuthSignupRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/auth/verify-email': typeof AuthVerifyEmailRoute
+  '/onboarding/regions': typeof OnboardingRegionsRoute
   '/onboarding/topics': typeof OnboardingTopicsRoute
   '/settings/preferences': typeof SettingsPreferencesRoute
   '/admin/': typeof AdminIndexRoute
@@ -122,6 +129,7 @@ export interface FileRoutesByTo {
   '/auth/signup': typeof AuthSignupRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/auth/verify-email': typeof AuthVerifyEmailRoute
+  '/onboarding/regions': typeof OnboardingRegionsRoute
   '/onboarding/topics': typeof OnboardingTopicsRoute
   '/settings/preferences': typeof SettingsPreferencesRoute
   '/admin': typeof AdminIndexRoute
@@ -139,6 +147,7 @@ export interface FileRoutesById {
   '/auth/signup': typeof AuthSignupRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/auth/verify-email': typeof AuthVerifyEmailRoute
+  '/onboarding/regions': typeof OnboardingRegionsRoute
   '/onboarding/topics': typeof OnboardingTopicsRoute
   '/settings/preferences': typeof SettingsPreferencesRoute
   '/admin/': typeof AdminIndexRoute
@@ -157,6 +166,7 @@ export interface FileRouteTypes {
     | '/auth/signup'
     | '/auth/verify'
     | '/auth/verify-email'
+    | '/onboarding/regions'
     | '/onboarding/topics'
     | '/settings/preferences'
     | '/admin/'
@@ -172,6 +182,7 @@ export interface FileRouteTypes {
     | '/auth/signup'
     | '/auth/verify'
     | '/auth/verify-email'
+    | '/onboarding/regions'
     | '/onboarding/topics'
     | '/settings/preferences'
     | '/admin'
@@ -188,6 +199,7 @@ export interface FileRouteTypes {
     | '/auth/signup'
     | '/auth/verify'
     | '/auth/verify-email'
+    | '/onboarding/regions'
     | '/onboarding/topics'
     | '/settings/preferences'
     | '/admin/'
@@ -203,6 +215,7 @@ export interface RootRouteChildren {
   AuthSignupRoute: typeof AuthSignupRoute
   AuthVerifyRoute: typeof AuthVerifyRoute
   AuthVerifyEmailRoute: typeof AuthVerifyEmailRoute
+  OnboardingRegionsRoute: typeof OnboardingRegionsRoute
   OnboardingTopicsRoute: typeof OnboardingTopicsRoute
   SettingsPreferencesRoute: typeof SettingsPreferencesRoute
 }
@@ -293,6 +306,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthVerifyEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/onboarding/regions': {
+      id: '/onboarding/regions'
+      path: '/onboarding/regions'
+      fullPath: '/onboarding/regions'
+      preLoaderRoute: typeof OnboardingRegionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/onboarding/topics': {
       id: '/onboarding/topics'
       path: '/onboarding/topics'
@@ -334,6 +354,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthSignupRoute: AuthSignupRoute,
   AuthVerifyRoute: AuthVerifyRoute,
   AuthVerifyEmailRoute: AuthVerifyEmailRoute,
+  OnboardingRegionsRoute: OnboardingRegionsRoute,
   OnboardingTopicsRoute: OnboardingTopicsRoute,
   SettingsPreferencesRoute: SettingsPreferencesRoute,
 }
