@@ -6,11 +6,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { RegionOut, RegionPreference, TagPreference } from '@/api/openapi'
 import { useRegionPreferences } from '@/features/regions/hooks/useRegionPreferences'
-import type {
-  InheritedLevel,
-  RegionPreferenceTag,
-} from '@/features/regions/types'
-import { groupRegionsForTree } from '@/features/regions/utils/regionHierarchy'
+import {
+  groupCountriesByArea,
+  listAlliances,
+} from '@/features/regions/utils/regionGroups'
 import type * as TopicPreferencesModule from '@/features/tags/components/TopicPreferences'
 import { useTopicPreferences } from '@/features/tags/components/TopicPreferences'
 
@@ -64,12 +63,11 @@ const baseTopicReturn = {
 }
 
 const baseRegionReturn = {
-  regions: [],
-  groups: [],
+  alliances: [] as RegionOut[],
+  areas: [] as ReturnType<typeof groupCountriesByArea>,
   isLoading: false,
   isDirty: false,
   setLevel: vi.fn(),
-  resetRegion: vi.fn(),
   save: vi.fn(),
   isSaving: false,
   resync: vi.fn(),
@@ -85,37 +83,21 @@ const tag = (
 const region = (
   id: string,
   name: string,
-  opts: {
-    kind?: RegionOut['kind']
-    parent_id?: string | null
-    explicit?: RegionPreference
-    inherited?: InheritedLevel | null
-  } = {},
-): RegionPreferenceTag => ({
-  id,
-  name,
-  kind: opts.kind ?? 'country',
-  parent_id: opts.parent_id ?? null,
-  preference: opts.explicit ?? 'normal',
-  explicit: opts.explicit !== undefined,
-  inherited: opts.inherited ?? null,
-  effective: opts.explicit ?? opts.inherited?.level ?? 'normal',
-  reach: null,
-})
+  kind: RegionOut['kind'],
+  parent_id: string | null = null,
+  preference: RegionPreference = 'normal',
+): RegionOut => ({ id, name, kind, parent_id, preference })
 
-const europe = region('r-europe', 'Europe', {
-  kind: 'broad_region',
-  explicit: 'priority',
-})
-const france = region('r-france', 'France', {
-  parent_id: europe.id,
-  inherited: { level: 'priority', fromId: europe.id, fromName: 'Europe' },
-})
+const catalog = [
+  region('r-europe', 'Europe', 'area'),
+  region('r-eu', 'EU', 'alliance', null, 'priority'),
+  region('r-france', 'France', 'country', 'r-europe'),
+]
 
 const withRegions = (overrides: Partial<typeof baseRegionReturn> = {}) => ({
   ...baseRegionReturn,
-  regions: [europe, france],
-  groups: groupRegionsForTree([europe, france]),
+  alliances: listAlliances(catalog),
+  areas: groupCountriesByArea(catalog),
   ...overrides,
 })
 
@@ -187,7 +169,7 @@ describe('PreferencesPage', () => {
     expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled()
   })
 
-  it('renders the region tree on the regions tab', () => {
+  it('renders alliances and countries by area on the regions tab', () => {
     useRegionPreferencesMock.mockReturnValue(withRegions())
     renderPage('regions')
 
@@ -196,26 +178,40 @@ describe('PreferencesPage', () => {
       screen.getByRole('heading', { name: 'Regions', level: 2 }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('heading', { name: 'Europe', level: 3 }),
+      screen.getByRole('heading', { name: 'Alliances', level: 3 }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: 'France: Priority' }),
-    ).toHaveAttribute('data-state', 'inherited')
+      screen.getByRole('heading', { name: 'Countries', level: 3 }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Europe', level: 4 }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'EU: Priority' }),
+    ).toHaveAttribute('data-state', 'set')
   })
 
-  it('wires level changes to setLevel and Clear to resetRegion', async () => {
-    const setLevel = vi.fn()
-    const resetRegion = vi.fn()
-    useRegionPreferencesMock.mockReturnValue(
-      withRegions({ setLevel, resetRegion }),
-    )
+  it('shows a loading message while regions load', () => {
+    useRegionPreferencesMock.mockReturnValue(withRegions({ isLoading: true }))
     renderPage('regions')
 
-    await userEvent.click(screen.getByRole('button', { name: 'France: Fewer' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Clear Europe' }))
+    expect(screen.getByText('Loading regions…')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Alliances' }),
+    ).not.toBeInTheDocument()
+  })
 
+  it('wires alliance and country level changes to setLevel', async () => {
+    const setLevel = vi.fn()
+    useRegionPreferencesMock.mockReturnValue(withRegions({ setLevel }))
+    renderPage('regions')
+
+    await userEvent.click(screen.getByRole('button', { name: 'EU: Fewer' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Toggle Europe' }))
+    await userEvent.click(screen.getByRole('button', { name: 'France: Fewer' }))
+
+    expect(setLevel).toHaveBeenCalledWith('r-eu', 'fewer')
     expect(setLevel).toHaveBeenCalledWith('r-france', 'fewer')
-    expect(resetRegion).toHaveBeenCalledWith('r-europe')
   })
 
   it('disables Save and Discard on the regions tab until something changes', () => {

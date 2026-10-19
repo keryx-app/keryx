@@ -2,7 +2,8 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeftIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { RegionTree } from '@/features/regions/components/RegionTree'
+import { AllianceList } from '@/features/regions/components/AllianceList'
+import { CountriesByArea } from '@/features/regions/components/CountriesByArea'
 import { useRegionPreferences } from '@/features/regions/hooks/useRegionPreferences'
 import { SettingsSidebar } from '@/features/settings/components/SettingsSidebar'
 import { TopicPreferenceGroups } from '@/features/tags/components/TopicPreferenceGroups'
@@ -97,16 +98,26 @@ function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
             <>
               <h2 className="text-xl font-semibold">Regions</h2>
               <p className="mt-1 mb-6 text-sm text-muted-foreground">
-                Each region follows the setting of the region it belongs to,
-                unless you set it yourself. The most specific setting wins: a
-                country beats its bloc, and a bloc beats its broad region.
+                Every setting applies only to what it names. A country covers
+                stories about that country. An alliance covers stories where the
+                alliance itself acts, never its member countries on their own.
               </p>
-              <RegionTree
-                groups={regionPreferences.groups}
-                isLoading={regionPreferences.isLoading}
-                onLevelChange={regionPreferences.setLevel}
-                onClear={regionPreferences.resetRegion}
-              />
+              {regionPreferences.isLoading ? (
+                <p className="text-sm text-muted-foreground">
+                  Loading regions…
+                </p>
+              ) : (
+                <div className="flex flex-col gap-6">
+                  <AllianceList
+                    alliances={regionPreferences.alliances}
+                    onLevelChange={regionPreferences.setLevel}
+                  />
+                  <CountriesByArea
+                    areas={regionPreferences.areas}
+                    onLevelChange={regionPreferences.setLevel}
+                  />
+                </div>
+              )}
             </>
           )}
         </div>

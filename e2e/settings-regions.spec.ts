@@ -48,25 +48,29 @@ const openRegionsTab = async (page: Page) => {
   await expect(
     page.getByRole('heading', { name: 'Regions', level: 2 }),
   ).toBeVisible({ timeout: 15_000 });
-  // The tree replaces "Loading regions…" once /me/regions resolves.
+  // The sections replace "Loading regions…" once /me/regions resolves.
   await expect(
-    page.getByRole('heading', { name: 'Europe', level: 3 }),
+    page.getByRole('heading', { name: 'Alliances', level: 3 }),
   ).toBeVisible({ timeout: 15_000 });
 };
 
-const expandCard = async (page: Page, broadRegion: string) => {
-  const toggle = page.getByRole('button', {
-    name: `Toggle ${broadRegion}`,
-    exact: true,
-  });
+const areaToggle = (page: Page, area: string) =>
+  page.getByRole('button', { name: `Toggle ${area}`, exact: true });
+
+const expandArea = async (page: Page, area: string) => {
+  const toggle = areaToggle(page, area);
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
     await toggle.click();
   }
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 };
 
+// An area card's header: its toggle, name and "N countries · M set" summary.
+const areaHeader = (page: Page, area: string) =>
+  areaToggle(page, area).locator('..');
+
 // A region's row is the element holding its level control (RegionRow), so
-// its source line ("Inherited from Europe", …) is scoped to that region.
+// its effect label ("More stories", "Default", …) is scoped to that region.
 const row = (page: Page, region: string) =>
   page
     .getByRole('group', { name: `${region} level`, exact: true })
@@ -102,119 +106,90 @@ test.describe('regions settings', () => {
     await page.close();
   });
 
-  test('opens from the settings sidebar with nothing set and Save disabled', async ({
+  test('opens with nothing set, every area collapsed and Save disabled', async ({
     page,
   }) => {
     await openRegionsTab(page);
 
-    await expect(
-      page.getByRole('link', { name: 'Regions', exact: true }),
-    ).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Discard' })).toBeDisabled();
-
-    // With nothing set anywhere, only the first card (alphabetically) opens.
-    await expect(
-      page.getByRole('button', { name: 'Toggle Africa', exact: true }),
-    ).toHaveAttribute('aria-expanded', 'true');
-    await expect(
-      page.getByRole('button', { name: 'Toggle Europe', exact: true }),
-    ).toHaveAttribute('aria-expanded', 'false');
+    for (const area of ['Africa', 'Europe', 'North America']) {
+      await expect(areaToggle(page, area)).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      );
+    }
   });
 
-  test('lays Europe out as blocs, their members, then countries not in a bloc', async ({
+  test('lists the EU and NATO as alliances, and areas have no level of their own', async ({
     page,
   }) => {
     await openRegionsTab(page);
-    await expandCard(page, 'Europe');
 
-    // Seeded catalog, see backend/scripts/data/regions.json.
-    await expect(row(page, 'EU')).toContainText('Bloc');
-    await expect(row(page, 'Denmark')).toContainText('Not set');
+    for (const alliance of ['EU', 'NATO']) {
+      await expect(level(page, alliance, 'Normal')).toHaveAttribute(
+        'data-state',
+        'default',
+      );
+    }
     await expect(
-      page.getByText(
-        'No country belongs to Nordics. This setting only affects stories about Nordics as a group.',
-      ),
+      page.getByRole('heading', { name: 'Europe', level: 4 }),
     ).toBeVisible();
-    await expect(page.getByText('Not in a bloc')).toBeVisible();
-    await expect(row(page, 'Norway')).toBeVisible();
-    await expect(level(page, 'Denmark', 'Normal')).toHaveAttribute(
+    await expect(
+      page.getByRole('group', { name: 'Europe level', exact: true }),
+    ).toHaveCount(0);
+  });
+
+  test('setting the EU leaves its member countries at Default', async ({
+    page,
+  }) => {
+    await openRegionsTab(page);
+
+    await level(page, 'EU', 'Priority').click();
+    await expect(row(page, 'EU')).toContainText('More stories');
+
+    await expandArea(page, 'Europe');
+    await expect(row(page, 'France')).toContainText('Default');
+    await expect(level(page, 'France', 'Normal')).toHaveAttribute(
       'data-state',
       'default',
     );
+    await expect(areaHeader(page, 'Europe')).not.toContainText('set');
   });
 
-  test('countries inherit a broad region setting, and a country can override it', async ({
+  test('clicking a set level again puts the region back to Normal', async ({
     page,
   }) => {
     await openRegionsTab(page);
-    await expandCard(page, 'Europe');
-
-    await level(page, 'Europe', 'Priority').click();
-
-    await expect(level(page, 'Europe', 'Priority')).toHaveAttribute(
-      'data-state',
-      'set',
-    );
-    await expect(row(page, 'Europe')).toContainText(
-      /Set here · applies to \d+ of \d+ countries/,
-    );
-    // EU members and countries not in a bloc both inherit.
-    for (const country of ['France', 'Denmark', 'Norway']) {
-      await expect(row(page, country)).toContainText('Inherited from Europe');
-      await expect(row(page, country)).toContainText('More stories');
-      await expect(level(page, country, 'Priority')).toHaveAttribute(
-        'data-state',
-        'inherited',
-      );
-    }
-    await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled();
-
-    await level(page, 'France', 'Normal').click();
-
-    await expect(row(page, 'France')).toContainText('Overrides Europe');
-    await expect(row(page, 'France')).toContainText('Default');
-    await expect(row(page, 'Denmark')).toContainText('Inherited from Europe');
-  });
-
-  test('clicking a set level again, or Clear, makes the region inherit again', async ({
-    page,
-  }) => {
-    await openRegionsTab(page);
-    await expandCard(page, 'Europe');
-    await level(page, 'Europe', 'Priority').click();
-
-    await level(page, 'France', 'Fewer').click();
-    await expect(row(page, 'France')).toContainText('Overrides Europe');
-    await level(page, 'France', 'Fewer').click();
-    await expect(row(page, 'France')).toContainText('Inherited from Europe');
+    await expandArea(page, 'Europe');
 
     await level(page, 'Spain', 'Fewer').click();
-    await expect(row(page, 'Spain')).toContainText('Overrides Europe');
-    await page.getByRole('button', { name: 'Clear Spain' }).click();
-    await expect(row(page, 'Spain')).toContainText('Inherited from Europe');
+    await expect(row(page, 'Spain')).toContainText('Fewer stories');
+    await expect(areaHeader(page, 'Europe')).toContainText('· 1 set');
+    await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled();
+
+    await level(page, 'Spain', 'Fewer').click();
+    await expect(row(page, 'Spain')).toContainText('Default');
+    await expect(areaHeader(page, 'Europe')).not.toContainText('set');
+    await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
   test('Discard reverts unsaved changes', async ({ page }) => {
     await openRegionsTab(page);
-    await expandCard(page, 'Europe');
-    await level(page, 'Europe', 'Fewer').click();
-    await expect(row(page, 'France')).toContainText('Inherited from Europe');
+    await level(page, 'NATO', 'Fewer').click();
+    await expect(row(page, 'NATO')).toContainText('Fewer stories');
 
     await page.getByRole('button', { name: 'Discard' }).click();
 
-    await expect(row(page, 'Europe')).toContainText('Not set');
-    await expect(row(page, 'France')).toContainText('Not set');
+    await expect(row(page, 'NATO')).toContainText('Default');
     await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
-  test('saved settings, including an override, survive a reload', async ({
-    page,
-  }) => {
+  test('saved settings survive a reload', async ({ page }) => {
     await openRegionsTab(page);
-    await expandCard(page, 'Europe');
-    await level(page, 'Europe', 'Priority').click();
-    await level(page, 'France', 'Normal').click();
+    await level(page, 'EU', 'Priority').click();
+    await expandArea(page, 'Europe');
+    await level(page, 'France', 'Fewer').click();
 
     await save(page);
     await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled({
@@ -223,17 +198,22 @@ test.describe('regions settings', () => {
 
     await page.reload();
     await expect(
-      page.getByRole('heading', { name: 'Europe', level: 3 }),
+      page.getByRole('heading', { name: 'Alliances', level: 3 }),
     ).toBeVisible({ timeout: 15_000 });
-    // Europe now holds a setting, so its card opens on its own.
-    await expect(
-      page.getByRole('button', { name: 'Toggle Europe', exact: true }),
-    ).toHaveAttribute('aria-expanded', 'true', { timeout: 15_000 });
-    await expect(level(page, 'Europe', 'Priority')).toHaveAttribute(
+    await expect(level(page, 'EU', 'Priority')).toHaveAttribute(
       'data-state',
       'set',
     );
-    await expect(row(page, 'France')).toContainText('Overrides Europe');
-    await expect(row(page, 'Germany')).toContainText('Inherited from Europe');
+    // Cards always start collapsed; the summary still shows what's set.
+    await expect(areaToggle(page, 'Europe')).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await expect(areaHeader(page, 'Europe')).toContainText('· 1 set');
+    await expandArea(page, 'Europe');
+    await expect(level(page, 'France', 'Fewer')).toHaveAttribute(
+      'data-state',
+      'set',
+    );
   });
 });

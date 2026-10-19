@@ -121,24 +121,6 @@ async def test_list_region_preferences_lists_every_region_with_areas_at_normal()
     }
 
 
-async def test_list_region_preferences_marks_an_explicit_normal_row_as_explicit():
-    """An explicit Normal row opts a region out of its ancestor's setting in
-    scoring, but resolves to the same `normal` preference as an absent row --
-    `explicit` is the only signal that tells them apart."""
-    regions = [make_region("r-1", "France", RegionKind.COUNTRY)]
-    with (
-        patch("api.services.regions.select_regions", AsyncMock(return_value=regions)),
-        patch(
-            "api.services.regions.select_region_preferences",
-            AsyncMock(return_value={"r-1": RegionPreference.NORMAL}),
-        ),
-    ):
-        result = await list_region_preferences("user-id", "db-session")
-
-    assert result[0].preference == RegionPreference.NORMAL
-    assert result[0].explicit is True
-
-
 async def test_set_region_preferences_persists_and_returns_full_list():
     regions = [
         make_region("r-1", "France", RegionKind.COUNTRY),
@@ -166,9 +148,9 @@ async def test_set_region_preferences_persists_and_returns_full_list():
         {"r-1": RegionPreference.FEWER, "r-2": RegionPreference.NORMAL},
         "db",
     )
-    assert {item.id: (item.preference, item.explicit) for item in result} == {
-        "r-1": (RegionPreference.FEWER, True),
-        "r-2": (RegionPreference.NORMAL, False),
+    assert {item.id: item.preference for item in result} == {
+        "r-1": RegionPreference.FEWER,
+        "r-2": RegionPreference.NORMAL,
     }
 
 

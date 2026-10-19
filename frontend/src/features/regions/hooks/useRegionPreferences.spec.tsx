@@ -20,25 +20,17 @@ const region = (
   id: string,
   name: string,
   kind: RegionOut['kind'],
-  parent_id: string | null,
-  explicit?: RegionPreference,
-): RegionOut => ({
-  id,
-  name,
-  kind,
-  parent_id,
-  preference: explicit ?? 'normal',
-  explicit: explicit !== undefined,
-})
+  parent_id: string | null = null,
+  preference: RegionPreference = 'normal',
+): RegionOut => ({ id, name, kind, parent_id, preference })
 
 const catalog = [
-  region('r-europe', 'Europe', 'broad_region', null, 'priority'),
-  region('r-asia', 'Asia Pacific', 'broad_region', null),
-  region('r-eu', 'EU', 'bloc', 'r-europe'),
-  region('r-nordics', 'Nordics', 'bloc', 'r-europe'),
-  region('r-france', 'France', 'country', 'r-eu'),
-  region('r-germany', 'Germany', 'country', 'r-eu', 'normal'),
-  region('r-norway', 'Norway', 'country', 'r-europe'),
+  region('r-europe', 'Europe', 'area'),
+  region('r-asia', 'Asia Pacific', 'area'),
+  region('r-eu', 'EU', 'alliance', null, 'priority'),
+  region('r-nato', 'NATO', 'alliance'),
+  region('r-france', 'France', 'country', 'r-europe'),
+  region('r-germany', 'Germany', 'country', 'r-europe', 'fewer'),
   region('r-japan', 'Japan', 'country', 'r-asia'),
 ]
 
@@ -55,14 +47,17 @@ const createWrapper = () => {
 const renderLoaded = async (options?: { onSaved?: () => void }) => {
   const { wrapper, queryClient } = createWrapper()
   const hook = renderHook(() => useRegionPreferences(options), { wrapper })
-  await waitFor(() =>
-    expect(hook.result.current.regions).toHaveLength(catalog.length),
-  )
+  await waitFor(() => expect(hook.result.current.alliances).toHaveLength(2))
   return { ...hook, queryClient }
 }
 
-const find = (regions: { id: string }[], id: string) =>
-  regions.find((r) => r.id === id)
+type Hook = ReturnType<typeof useRegionPreferences>
+
+const levelOf = (result: { current: Hook }, id: string) =>
+  [
+    ...result.current.alliances,
+    ...result.current.areas.flatMap((g) => g.countries),
+  ].find((r) => r.id === id)?.preference
 
 describe('useRegionPreferences', () => {
   beforeEach(() => {
@@ -80,94 +75,48 @@ describe('useRegionPreferences', () => {
     expect(listMyRegionsMock).not.toHaveBeenCalled()
   })
 
-  it("resolves each region's effective level, including inheritance and overrides", async () => {
+  it('splits the catalog into alliances and countries grouped by area', async () => {
     const { result } = await renderLoaded()
 
-    expect(find(result.current.regions, 'r-france')).toEqual(
-      expect.objectContaining({
-        explicit: false,
-        effective: 'priority',
-        inherited: {
-          level: 'priority',
-          fromId: 'r-europe',
-          fromName: 'Europe',
-        },
-      }),
-    )
-    expect(find(result.current.regions, 'r-germany')).toEqual(
-      expect.objectContaining({ explicit: true, effective: 'normal' }),
-    )
-    expect(find(result.current.regions, 'r-japan')).toEqual(
-      expect.objectContaining({ effective: 'normal', inherited: null }),
-    )
-  })
-
-  it('reports how far a set broad region reaches', async () => {
-    const { result } = await renderLoaded()
-
-    expect(find(result.current.regions, 'r-europe')).toEqual(
-      expect.objectContaining({ reach: { applied: 2, total: 3 } }),
-    )
-    expect(find(result.current.regions, 'r-eu')).toEqual(
-      expect.objectContaining({ reach: null }),
-    )
-  })
-
-  it('arranges the catalog into one group per broad region', async () => {
-    const { result } = await renderLoaded()
-
-    const [asia, europe] = result.current.groups
-    expect(asia.broadRegion.name).toBe('Asia Pacific')
-    expect(asia.unaffiliated.map((r) => r.name)).toEqual(['Japan'])
+    expect(result.current.alliances.map((r) => r.name)).toEqual(['EU', 'NATO'])
     expect(
-      europe.blocs.map(({ bloc, members }) => [
-        bloc.name,
-        members.map((m) => m.name),
+      result.current.areas.map(({ area, countries, setCount }) => [
+        area.name,
+        countries.map((c) => c.name),
+        setCount,
       ]),
     ).toEqual([
-      ['EU', ['France', 'Germany']],
-      ['Nordics', []],
+      ['Asia Pacific', ['Japan'], 0],
+      ['Europe', ['France', 'Germany'], 1],
     ])
-    expect(europe.unaffiliated.map((r) => r.name)).toEqual(['Norway'])
   })
 
-  it('setLevel sets an explicit level on an untouched region, and a second click clears it', async () => {
+  it("shows each region's stored level, with no inheritance", async () => {
+    const { result } = await renderLoaded()
+
+    expect(levelOf(result, 'r-eu')).toBe('priority')
+    // France is an EU member, but the EU's level never reaches it.
+    expect(levelOf(result, 'r-france')).toBe('normal')
+    expect(levelOf(result, 'r-germany')).toBe('fewer')
+  })
+
+  it('setLevel sets a level, and clicking it again sets Normal', async () => {
     const { result } = await renderLoaded()
 
     act(() => result.current.setLevel('r-japan', 'priority'))
-    expect(find(result.current.regions, 'r-japan')).toEqual(
-      expect.objectContaining({ explicit: true, effective: 'priority' }),
-    )
+    expect(levelOf(result, 'r-japan')).toBe('priority')
 
     act(() => result.current.setLevel('r-japan', 'priority'))
-    expect(find(result.current.regions, 'r-japan')).toEqual(
-      expect.objectContaining({ explicit: false, effective: 'normal' }),
-    )
+    expect(levelOf(result, 'r-japan')).toBe('normal')
   })
 
-  it('setLevel on the level a region already inherits pins it explicitly', async () => {
+  it('setLevel to Normal clears a stored level', async () => {
     const { result } = await renderLoaded()
 
-    act(() => result.current.setLevel('r-france', 'priority'))
+    act(() => result.current.setLevel('r-eu', 'normal'))
 
-    expect(find(result.current.regions, 'r-france')).toEqual(
-      expect.objectContaining({
-        explicit: true,
-        preference: 'priority',
-        effective: 'priority',
-      }),
-    )
-    expect(updateMyRegionsMock).not.toHaveBeenCalled()
-  })
-
-  it('resetRegion clears an explicit setting so the region inherits again', async () => {
-    const { result } = await renderLoaded()
-
-    act(() => result.current.resetRegion('r-germany'))
-
-    expect(find(result.current.regions, 'r-germany')).toEqual(
-      expect.objectContaining({ explicit: false, effective: 'priority' }),
-    )
+    expect(levelOf(result, 'r-eu')).toBe('normal')
+    expect(result.current.isDirty).toBe(true)
   })
 
   it('tracks isDirty against the server state', async () => {
@@ -183,17 +132,15 @@ describe('useRegionPreferences', () => {
 
   it('resync discards pending edits back to server state', async () => {
     const { result } = await renderLoaded()
-    act(() => result.current.resetRegion('r-europe'))
+    act(() => result.current.setLevel('r-eu', 'fewer'))
 
     act(() => result.current.resync())
 
-    expect(find(result.current.regions, 'r-europe')).toEqual(
-      expect.objectContaining({ explicit: true, effective: 'priority' }),
-    )
+    expect(levelOf(result, 'r-eu')).toBe('priority')
     expect(result.current.isDirty).toBe(false)
   })
 
-  it('save sends explicit settings, invalidates news + user regions, then calls onSaved', async () => {
+  it('save sends every level that is not Normal, invalidates news + user regions, then calls onSaved', async () => {
     const onSaved = vi.fn()
     const { result, queryClient } = await renderLoaded({ onSaved })
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
@@ -204,8 +151,8 @@ describe('useRegionPreferences', () => {
     await waitFor(() =>
       expect(updateMyRegionsMock).toHaveBeenCalledWith({
         preferences: [
-          { region_id: 'r-europe', preference: 'priority' },
-          { region_id: 'r-germany', preference: 'normal' },
+          { region_id: 'r-eu', preference: 'priority' },
+          { region_id: 'r-germany', preference: 'fewer' },
           { region_id: 'r-japan', preference: 'fewer' },
         ],
       }),
@@ -219,9 +166,10 @@ describe('useRegionPreferences', () => {
     })
   })
 
-  it('save drops an explicit normal that no longer overrides anything', async () => {
+  it('save sends nothing for a region set back to Normal', async () => {
     const { result } = await renderLoaded()
-    act(() => result.current.resetRegion('r-europe'))
+    act(() => result.current.setLevel('r-eu', 'normal'))
+    act(() => result.current.setLevel('r-germany', 'normal'))
 
     act(() => result.current.save())
 

@@ -1,16 +1,13 @@
 import { useMemo, useState } from 'react'
 
-import type { RegionPreference } from '@/api/openapi'
+import type { RegionOut, RegionPreference } from '@/api/openapi'
 import { useUpdateUserRegionsMutation } from '@/features/regions/api/mutations/useUpdateUserRegionsMutation'
 import { useUserRegionsQuery } from '@/features/regions/api/queries/useUserRegionsQuery'
-
 import {
-  describeReach,
-  groupRegionsForTree,
-  nextAction,
-  resolveInherited,
-} from '@/features/regions/utils/regionHierarchy'
-import type { RegionPreferenceTag } from '@/features/regions/types'
+  groupCountriesByArea,
+  listAlliances,
+  nextLevel,
+} from '@/features/regions/utils/regionGroups'
 
 type UseRegionPreferencesOptions = {
   /** Gates the regions request; the inactive settings tab passes false. Defaults to true. */
@@ -28,8 +25,9 @@ export const useRegionPreferences = ({
   enabled = true,
   onSaved,
 }: UseRegionPreferencesOptions = {}) => {
-  // Only explicit settings live here; absence means "inherit or default".
-  // null until the user edits something, so the server's settings show as-is.
+  // Only Fewer and Priority live here; absence means Normal, matching what
+  // the backend stores. null until the user edits something, so the server's
+  // settings show as-is.
   const [pending, setPending] = useState<Levels | null>(null)
 
   const { data, isLoading } = useUserRegionsQuery({ enabled })
@@ -38,56 +36,32 @@ export const useRegionPreferences = ({
     () =>
       new Map(
         (data?.regions ?? [])
-          .filter((r) => r.explicit)
+          .filter((r) => r.preference !== 'normal')
           .map((r) => [r.id, r.preference] as const),
       ),
     [data],
   )
-  const explicitLevels = pending ?? serverLevels
+  const levels = pending ?? serverLevels
 
-  const regions = useMemo<RegionPreferenceTag[]>(() => {
-    const raw = data?.regions ?? []
-    const byId = new Map(raw.map((r) => [r.id, r]))
-    const resolved = raw.map((region) => {
-      const explicitLevel = explicitLevels.get(region.id)
-      const inherited = resolveInherited(region, byId, explicitLevels)
-      return {
+  const regions = useMemo<RegionOut[]>(
+    () =>
+      (data?.regions ?? []).map((region) => ({
         ...region,
-        explicit: explicitLevel !== undefined,
-        preference: explicitLevel ?? 'normal',
-        inherited,
-        effective: explicitLevel ?? inherited?.level ?? 'normal',
-      }
-    })
-    return resolved.map((region) => ({
-      ...region,
-      reach: describeReach(region, resolved),
-    }))
-  }, [data, explicitLevels])
+        preference: levels.get(region.id) ?? 'normal',
+      })),
+    [data, levels],
+  )
 
-  const groups = useMemo(() => groupRegionsForTree(regions), [regions])
-
-  const updateLevels = (update: (levels: Levels) => void) => {
-    setPending((current) => {
-      const next = new Map(current ?? serverLevels)
-      update(next)
-      return next
-    })
-  }
-
-  const resetRegion = (id: string) => {
-    updateLevels((levels) => {
-      levels.delete(id)
-    })
-  }
+  const alliances = useMemo(() => listAlliances(regions), [regions])
+  const areas = useMemo(() => groupCountriesByArea(regions), [regions])
 
   const setLevel = (id: string, level: RegionPreference) => {
-    const region = regions.find((r) => r.id === id)
-    if (!region) return
-    const action = nextAction(region, level)
-    updateLevels((levels) => {
-      if (action.type === 'reset') levels.delete(id)
-      else levels.set(id, action.level)
+    setPending((current) => {
+      const next = new Map(current ?? serverLevels)
+      const resolved = nextLevel(next.get(id) ?? 'normal', level)
+      if (resolved === 'normal') next.delete(id)
+      else next.set(id, resolved)
+      return next
     })
   }
 
@@ -101,14 +75,10 @@ export const useRegionPreferences = ({
     },
   })
 
-  // An explicit normal with no set ancestor changes nothing in scoring, so
-  // it is never sent.
   const save = () =>
     mutate(
       regions
-        .filter(
-          (r) => r.explicit && !(r.preference === 'normal' && !r.inherited),
-        )
+        .filter((r) => r.preference !== 'normal')
         .sort((a, b) => a.name.localeCompare(b.name))
         .map((r) => ({ region_id: r.id, preference: r.preference })),
     )
@@ -118,12 +88,11 @@ export const useRegionPreferences = ({
   const isDirty = pending !== null && !sameLevels(pending, serverLevels)
 
   return {
-    regions,
-    groups,
+    alliances,
+    areas,
     isLoading,
     isDirty,
     setLevel,
-    resetRegion,
     save,
     isSaving,
     resync,

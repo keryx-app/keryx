@@ -256,14 +256,13 @@ export interface PaginationOut {
   offset: number
 }
 /**
- * What level of the region hierarchy a `Region` sits at.
+ * What a `Region` is. Only countries and alliances can carry a user preference or be tagged on a news entry; an area only groups countries (KER-149).
  */
 
 export const RegionKind = {
   Country: 'country',
-  Bloc: 'bloc',
-  BroadRegion: 'broad_region',
-  Global: 'global',
+  Alliance: 'alliance',
+  Area: 'area',
 } as const
 
 export type RegionKind = (typeof RegionKind)[keyof typeof RegionKind]
@@ -274,7 +273,6 @@ export interface RegionOut {
   kind: RegionKind
   parent_id: string | null
   preference: RegionPreference
-  explicit: boolean
 }
 
 /**

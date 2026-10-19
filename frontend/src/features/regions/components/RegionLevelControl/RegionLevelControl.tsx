@@ -1,5 +1,4 @@
-import type { RegionPreference } from '@/api/openapi'
-import type { RegionPreferenceTag } from '@/features/regions/types'
+import type { RegionOut, RegionPreference } from '@/api/openapi'
 import { cn } from '@/lib/utils'
 
 const OPTIONS: { value: RegionPreference; label: string }[] = [
@@ -8,32 +7,29 @@ const OPTIONS: { value: RegionPreference; label: string }[] = [
   { value: 'priority', label: 'Priority' },
 ]
 
-type OptionState = 'set' | 'inherited' | 'default' | 'off'
+// `set` is a level the user chose; `default` is Normal on a region they
+// haven't touched.
+type OptionState = 'set' | 'default' | 'off'
 
 const optionState = (
-  region: RegionPreferenceTag,
+  region: Pick<RegionOut, 'preference'>,
   value: RegionPreference,
 ): OptionState => {
-  if (region.effective !== value) return 'off'
-  if (region.explicit) return 'set'
-  return region.inherited ? 'inherited' : 'default'
+  if (region.preference !== value) return 'off'
+  return value === 'normal' ? 'default' : 'set'
 }
 
 const STATE_CLASSES: Record<OptionState, string> = {
   off: 'text-muted-foreground hover:text-foreground',
   default: 'bg-background text-foreground',
   set: 'border-foreground/50 bg-background text-foreground shadow-sm',
-  inherited: 'border-dashed border-foreground/40 text-foreground',
 }
 
-const PRIORITY_CLASSES: Partial<Record<OptionState, string>> = {
-  set: 'border-amber-500/70 bg-amber-500/15 text-amber-800 shadow-sm dark:text-amber-300',
-  inherited:
-    'border-dashed border-amber-500/70 text-amber-800 dark:text-amber-300',
-}
+const PRIORITY_SET_CLASSES =
+  'border-amber-500/70 bg-amber-500/15 text-amber-800 shadow-sm dark:text-amber-300'
 
 export type RegionLevelControlProps = {
-  region: RegionPreferenceTag
+  region: Pick<RegionOut, 'name' | 'preference'>
   onChange: (level: RegionPreference) => void
 }
 
@@ -59,8 +55,9 @@ export const RegionLevelControl = ({
           className={cn(
             'min-w-16 cursor-pointer rounded border border-transparent px-2.5 py-1 text-xs font-medium',
             'transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
-            (option.value === 'priority' && PRIORITY_CLASSES[state]) ||
-              STATE_CLASSES[state],
+            option.value === 'priority' && state === 'set'
+              ? PRIORITY_SET_CLASSES
+              : STATE_CLASSES[state],
           )}
         >
           {option.label}
