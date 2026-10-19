@@ -48,10 +48,12 @@ async def list_tag_preferences(
 
 
 async def complete_onboarding(user_id: uuid.UUID, db: AsyncSession) -> None:
-    """Record that the user has finished (or skipped) topic onboarding,
-    then synchronously (re)builds their feed cache. `complete_onboarding`
-    is called on both the "Save" and "Skip" onboarding paths (see
-    frontend/src/features/onboarding/components/OnboardingTopics/useOnboardingTopics.ts,
+    """Record that the user has finished (or skipped) onboarding, then
+    synchronously (re)builds their feed cache. `complete_onboarding` is
+    called from the last onboarding step, `/onboarding/regions`, on both
+    its "Save & finish" and "Skip for now" paths (see
+    frontend/src/routes/onboarding/regions.tsx and
+    frontend/src/features/user/api/mutations/useCompleteOnboardingMutation.ts,
     which invalidates and immediately refetches `/news` right after
     either), so this is what guarantees a brand-new user's feed cache
     exists before their first `/news` call.
