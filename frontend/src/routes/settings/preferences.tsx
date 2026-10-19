@@ -2,8 +2,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeftIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { AllianceList } from '@/features/regions/components/AllianceList'
-import { CountriesByArea } from '@/features/regions/components/CountriesByArea'
+import { RegionPreferencesFields } from '@/features/regions/components/RegionPreferencesFields'
 import { useRegionPreferences } from '@/features/regions/hooks/useRegionPreferences'
 import { SettingsSidebar } from '@/features/settings/components/SettingsSidebar'
 import { TopicPreferenceGroups } from '@/features/tags/components/TopicPreferenceGroups'
@@ -102,22 +101,12 @@ function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
                 stories about that country. An alliance covers stories where the
                 alliance itself acts, never its member countries on their own.
               </p>
-              {regionPreferences.isLoading ? (
-                <p className="text-sm text-muted-foreground">
-                  Loading regions…
-                </p>
-              ) : (
-                <div className="flex flex-col gap-6">
-                  <AllianceList
-                    alliances={regionPreferences.alliances}
-                    onLevelChange={regionPreferences.setLevel}
-                  />
-                  <CountriesByArea
-                    areas={regionPreferences.areas}
-                    onLevelChange={regionPreferences.setLevel}
-                  />
-                </div>
-              )}
+              <RegionPreferencesFields
+                alliances={regionPreferences.alliances}
+                areas={regionPreferences.areas}
+                isLoading={regionPreferences.isLoading}
+                onLevelChange={regionPreferences.setLevel}
+              />
             </>
           )}
         </div>
