@@ -23,6 +23,17 @@ export const SettingsSidebar = ({ activeTab }: SettingsSidebarProps) => {
       >
         Topics
       </Link>
+      <Link
+        to="/settings/preferences"
+        search={{ tab: 'regions' }}
+        aria-current={activeTab === 'regions' ? 'page' : undefined}
+        className={cn(
+          'rounded-md px-3 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
+          activeTab === 'regions' && 'bg-muted text-foreground',
+        )}
+      >
+        Regions
+      </Link>
     </nav>
   )
 }

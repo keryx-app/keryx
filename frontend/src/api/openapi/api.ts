@@ -255,6 +255,50 @@ export interface PaginationOut {
   limit: number
   offset: number
 }
+/**
+ * What a `Region` is. Only countries and alliances can carry a user preference or be tagged on a news entry; an area only groups countries (KER-149).
+ */
+
+export const RegionKind = {
+  Country: 'country',
+  Alliance: 'alliance',
+  Area: 'area',
+} as const
+
+export type RegionKind = (typeof RegionKind)[keyof typeof RegionKind]
+
+export interface RegionOut {
+  id: string
+  name: string
+  kind: RegionKind
+  parent_id: string | null
+  preference: RegionPreference
+}
+
+/**
+ * How a user wants a region\'s news to appear in their feed, mirroring `TagPreference` but without a `muted` level -- regions only ever rank higher or lower, never hide anything. `normal` is the default and is represented by the *absence* of a `selected_regions` row, same convention as `selected_tags`.
+ */
+
+export const RegionPreference = {
+  Fewer: 'fewer',
+  Normal: 'normal',
+  Priority: 'priority',
+} as const
+
+export type RegionPreference =
+  (typeof RegionPreference)[keyof typeof RegionPreference]
+
+export interface RegionPreferenceIn {
+  region_id: string
+  preference: RegionPreference
+}
+
+export interface RegionPreferencesIn {
+  preferences: Array<RegionPreferenceIn>
+}
+export interface RegionsOut {
+  regions: Array<RegionOut>
+}
 
 export const SortDirection = {
   Asc: 'asc',
@@ -5449,6 +5493,49 @@ export const UsersApiAxiosParamCreator = function (
     },
     /**
      *
+     * @summary List My Regions
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    listMyRegions: async (
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/users/me/regions`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
      * @summary List My Tags
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -5534,6 +5621,63 @@ export const UsersApiAxiosParamCreator = function (
       }
       localVarRequestOptions.data = serializeDataIfNeeded(
         userUpdate,
+        localVarRequestOptions,
+        configuration,
+      )
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
+     * @summary Update My Regions
+     * @param {RegionPreferencesIn} regionPreferencesIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    updateMyRegions: async (
+      regionPreferencesIn: RegionPreferencesIn,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'regionPreferencesIn' is not null or undefined
+      assertParamExists(
+        'updateMyRegions',
+        'regionPreferencesIn',
+        regionPreferencesIn,
+      )
+      const localVarPath = `/users/me/regions`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'PUT',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Content-Type'] = 'application/json'
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+      localVarRequestOptions.data = serializeDataIfNeeded(
+        regionPreferencesIn,
         localVarRequestOptions,
         configuration,
       )
@@ -5778,6 +5922,32 @@ export const UsersApiFp = function (configuration?: Configuration) {
     },
     /**
      *
+     * @summary List My Regions
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async listMyRegions(
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<RegionsOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.listMyRegions(options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['UsersApi.listMyRegions']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
      * @summary List My Tags
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -5823,6 +5993,36 @@ export const UsersApiFp = function (configuration?: Configuration) {
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
         operationServerMap['UsersApi.updateCurrentUser']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
+     * @summary Update My Regions
+     * @param {RegionPreferencesIn} regionPreferencesIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async updateMyRegions(
+      regionPreferencesIn: RegionPreferencesIn,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<RegionsOut>
+    > {
+      const localVarAxiosArgs = await localVarAxiosParamCreator.updateMyRegions(
+        regionPreferencesIn,
+        options,
+      )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['UsersApi.updateMyRegions']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -5966,6 +6166,17 @@ export const UsersApiFactory = function (
     },
     /**
      *
+     * @summary List My Regions
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    listMyRegions(options?: RawAxiosRequestConfig): AxiosPromise<RegionsOut> {
+      return localVarFp
+        .listMyRegions(options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
      * @summary List My Tags
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -5990,6 +6201,21 @@ export const UsersApiFactory = function (
     ): AxiosPromise<UserRead> {
       return localVarFp
         .updateCurrentUser(userUpdate, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
+     * @summary Update My Regions
+     * @param {RegionPreferencesIn} regionPreferencesIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    updateMyRegions(
+      regionPreferencesIn: RegionPreferencesIn,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<RegionsOut> {
+      return localVarFp
+        .updateMyRegions(regionPreferencesIn, options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -6083,6 +6309,18 @@ export class UsersApi extends BaseAPI {
 
   /**
    *
+   * @summary List My Regions
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public listMyRegions(options?: RawAxiosRequestConfig) {
+    return UsersApiFp(this.configuration)
+      .listMyRegions(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
    * @summary List My Tags
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
@@ -6106,6 +6344,22 @@ export class UsersApi extends BaseAPI {
   ) {
     return UsersApiFp(this.configuration)
       .updateCurrentUser(userUpdate, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
+   * @summary Update My Regions
+   * @param {RegionPreferencesIn} regionPreferencesIn
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public updateMyRegions(
+    regionPreferencesIn: RegionPreferencesIn,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return UsersApiFp(this.configuration)
+      .updateMyRegions(regionPreferencesIn, options)
       .then((request) => request(this.axios, this.basePath))
   }
 

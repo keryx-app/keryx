@@ -1,0 +1,239 @@
+import type { ReactNode } from 'react'
+import { render, screen } from '@testing-library/react'
+import type * as ReactRouter from '@tanstack/react-router'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { RegionOut, RegionPreference, TagPreference } from '@/api/openapi'
+import { useRegionPreferences } from '@/features/regions/hooks/useRegionPreferences'
+import {
+  groupCountriesByArea,
+  listAlliances,
+} from '@/features/regions/utils/regionGroups'
+import type * as TopicPreferencesModule from '@/features/tags/components/TopicPreferences'
+import { useTopicPreferences } from '@/features/tags/components/TopicPreferences'
+
+import { Route } from './preferences'
+
+vi.mock(
+  '@/features/tags/components/TopicPreferences',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof TopicPreferencesModule>()
+    return { ...actual, useTopicPreferences: vi.fn() }
+  },
+)
+
+vi.mock('@/features/regions/hooks/useRegionPreferences', () => ({
+  useRegionPreferences: vi.fn(),
+}))
+
+// RequireAuth resolves the session against the API; the page itself is what's
+// under test here.
+vi.mock('@/features/user/components/RequireAuth', () => ({
+  RequireAuth: ({ children }: { children?: ReactNode }) => <>{children}</>,
+}))
+
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactRouter>()
+  return {
+    ...actual,
+    Link: ({ to, children }: { to: string; children?: ReactNode }) => (
+      <a href={to}>{children}</a>
+    ),
+  }
+})
+
+// Renders the route's component as the router would for ?tab=<tab>.
+const renderPage = (tab: 'topics' | 'regions') => {
+  vi.spyOn(Route, 'useSearch').mockReturnValue({ tab })
+  const Page = Route.options.component!
+  return render(<Page />)
+}
+
+const useTopicPreferencesMock = vi.mocked(useTopicPreferences)
+const useRegionPreferencesMock = vi.mocked(useRegionPreferences)
+
+const baseTopicReturn = {
+  tags: [],
+  isLoading: false,
+  setPreference: vi.fn(),
+  save: vi.fn(),
+  isSaving: false,
+  resync: vi.fn(),
+}
+
+const baseRegionReturn = {
+  alliances: [] as RegionOut[],
+  areas: [] as ReturnType<typeof groupCountriesByArea>,
+  isLoading: false,
+  isDirty: false,
+  setLevel: vi.fn(),
+  save: vi.fn(),
+  isSaving: false,
+  resync: vi.fn(),
+}
+
+const tag = (
+  id: string,
+  title: string,
+  name: string,
+  preference: TagPreference = 'normal',
+) => ({ id, title, category: { id: name.toLowerCase(), name }, preference })
+
+const region = (
+  id: string,
+  name: string,
+  kind: RegionOut['kind'],
+  parent_id: string | null = null,
+  preference: RegionPreference = 'normal',
+): RegionOut => ({ id, name, kind, parent_id, preference })
+
+const catalog = [
+  region('r-europe', 'Europe', 'area'),
+  region('r-eu', 'EU', 'alliance', null, 'priority'),
+  region('r-france', 'France', 'country', 'r-europe'),
+]
+
+const withRegions = (overrides: Partial<typeof baseRegionReturn> = {}) => ({
+  ...baseRegionReturn,
+  alliances: listAlliances(catalog),
+  areas: groupCountriesByArea(catalog),
+  ...overrides,
+})
+
+describe('PreferencesPage', () => {
+  beforeEach(() => {
+    useTopicPreferencesMock.mockReset()
+    useRegionPreferencesMock.mockReset()
+    useTopicPreferencesMock.mockReturnValue(baseTopicReturn)
+    useRegionPreferencesMock.mockReturnValue(baseRegionReturn)
+  })
+
+  it('renders the Preferences header and a link back to news', () => {
+    renderPage('topics')
+
+    expect(
+      screen.getByRole('heading', { name: 'Preferences', level: 1 }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /back to news/i })).toHaveAttribute(
+      'href',
+      '/news',
+    )
+  })
+
+  it('renders the Topics sidebar entry and the Topics panel heading', () => {
+    renderPage('topics')
+
+    expect(screen.getByRole('link', { name: 'Topics' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Topics', level: 2 }),
+    ).toBeInTheDocument()
+  })
+
+  it('renders a 3-way control per tag from useTopicPreferences', () => {
+    useTopicPreferencesMock.mockReturnValue({
+      ...baseTopicReturn,
+      tags: [tag('t1', 'AI', 'Technology', 'priority')],
+    })
+    renderPage('topics')
+
+    expect(screen.getByRole('radio', { name: 'AI: Priority' })).toBeChecked()
+  })
+
+  it('calls save when Save is clicked on the topics tab', async () => {
+    const save = vi.fn()
+    useTopicPreferencesMock.mockReturnValue({ ...baseTopicReturn, save })
+    renderPage('topics')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(save).toHaveBeenCalled()
+  })
+
+  it('calls resync when Discard is clicked on the topics tab', async () => {
+    const resync = vi.fn()
+    useTopicPreferencesMock.mockReturnValue({ ...baseTopicReturn, resync })
+    renderPage('topics')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(resync).toHaveBeenCalled()
+  })
+
+  it('disables Discard and Save while saving the topics tab', () => {
+    useTopicPreferencesMock.mockReturnValue({
+      ...baseTopicReturn,
+      isSaving: true,
+    })
+    renderPage('topics')
+
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled()
+  })
+
+  it('renders alliances and countries by area on the regions tab', () => {
+    useRegionPreferencesMock.mockReturnValue(withRegions())
+    renderPage('regions')
+
+    expect(screen.getByRole('link', { name: 'Regions' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Regions', level: 2 }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Alliances', level: 3 }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Countries', level: 3 }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Europe', level: 4 }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'EU: Priority' }),
+    ).toHaveAttribute('data-state', 'set')
+  })
+
+  it('shows a loading message while regions load', () => {
+    useRegionPreferencesMock.mockReturnValue(withRegions({ isLoading: true }))
+    renderPage('regions')
+
+    expect(screen.getByText('Loading regions…')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Alliances' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('wires alliance and country level changes to setLevel', async () => {
+    const setLevel = vi.fn()
+    useRegionPreferencesMock.mockReturnValue(withRegions({ setLevel }))
+    renderPage('regions')
+
+    await userEvent.click(screen.getByRole('button', { name: 'EU: Fewer' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Toggle Europe' }))
+    await userEvent.click(screen.getByRole('button', { name: 'France: Fewer' }))
+
+    expect(setLevel).toHaveBeenCalledWith('r-eu', 'fewer')
+    expect(setLevel).toHaveBeenCalledWith('r-france', 'fewer')
+  })
+
+  it('disables Save and Discard on the regions tab until something changes', () => {
+    useRegionPreferencesMock.mockReturnValue(withRegions({ isDirty: false }))
+    renderPage('regions')
+
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled()
+  })
+
+  it('saves and discards region edits once something has changed', async () => {
+    const save = vi.fn()
+    const resync = vi.fn()
+    useRegionPreferencesMock.mockReturnValue(
+      withRegions({ isDirty: true, save, resync }),
+    )
+    renderPage('regions')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+
+    expect(save).toHaveBeenCalled()
+    expect(resync).toHaveBeenCalled()
+  })
+})

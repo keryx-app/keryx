@@ -38,4 +38,21 @@ describe('SettingsSidebar', () => {
       'page',
     )
   })
+
+  it('renders a Regions link', () => {
+    render(<SettingsSidebar activeTab="topics" />)
+    expect(screen.getByRole('link', { name: 'Regions' })).toBeInTheDocument()
+  })
+
+  it('marks Regions as the current page when it is the active tab', () => {
+    render(<SettingsSidebar activeTab="regions" />)
+    expect(screen.getByRole('link', { name: 'Regions' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(screen.getByRole('link', { name: 'Topics' })).not.toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  })
 })
