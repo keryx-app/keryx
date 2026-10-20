@@ -238,3 +238,156 @@ async def test_select_tag_counts_eager_loads_category(db_session, test_user):
     [(tag, _count)] = await select_tag_counts_for_user_feed(test_user.id, db_session)
 
     assert tag.category.name == "Sports"
+
+
+async def test_select_tag_counts_only_counts_items_within_the_rank_window(
+    db_session, test_user
+):
+    news_source = await insert_news_source("Test Source", False, db_session)
+    source = await insert_news_feed(
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
+    )
+    sports = await insert_tag_category("Sports", db_session)
+    football_tag = await insert_tag("Football", sports.id, db_session)
+    tech = await insert_tag_category("Technology", db_session)
+    ai_tag = await insert_tag("AI", tech.id, db_session)
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="A",
+                link="https://example.com/a",
+                pub_date=_PUB_DATE,
+                external_id="ext-a",
+            ),
+            NewsItem(
+                title="B",
+                link="https://example.com/b",
+                pub_date=_PUB_DATE,
+                external_id="ext-b",
+            ),
+            NewsItem(
+                title="C",
+                link="https://example.com/c",
+                pub_date=_PUB_DATE,
+                external_id="ext-c",
+            ),
+        ],
+        source.id,
+        db_session,
+    )
+    football_entry_id = await _entry_id("ext-a", db_session)
+    ai_entry_1_id = await _entry_id("ext-b", db_session)
+    ai_entry_2_id = await _entry_id("ext-c", db_session)
+    await set_news_entry_tag(football_entry_id, football_tag.id, db_session)
+    await set_news_entry_tag(ai_entry_1_id, ai_tag.id, db_session)
+    await set_news_entry_tag(ai_entry_2_id, ai_tag.id, db_session)
+    # Ranks: football=0, ai=1, ai=2. A window of 2 sees football once and
+    # AI once -- the AI entry at rank 2 falls outside it.
+    await replace_user_feed_cache(
+        test_user.id, [football_entry_id, ai_entry_1_id, ai_entry_2_id], db_session
+    )
+
+    result = await select_tag_counts_for_user_feed(test_user.id, db_session, window=2)
+
+    assert [(tag.id, count) for tag, count in result] == [
+        (ai_tag.id, 1),
+        (football_tag.id, 1),
+    ]
+
+
+async def test_select_tag_counts_excludes_tags_only_present_beyond_the_window(
+    db_session, test_user
+):
+    news_source = await insert_news_source("Test Source", False, db_session)
+    source = await insert_news_feed(
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
+    )
+    sports = await insert_tag_category("Sports", db_session)
+    football_tag = await insert_tag("Football", sports.id, db_session)
+    tech = await insert_tag_category("Technology", db_session)
+    ai_tag = await insert_tag("AI", tech.id, db_session)
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="A",
+                link="https://example.com/a",
+                pub_date=_PUB_DATE,
+                external_id="ext-a",
+            ),
+            NewsItem(
+                title="B",
+                link="https://example.com/b",
+                pub_date=_PUB_DATE,
+                external_id="ext-b",
+            ),
+        ],
+        source.id,
+        db_session,
+    )
+    football_entry_id = await _entry_id("ext-a", db_session)
+    ai_entry_id = await _entry_id("ext-b", db_session)
+    await set_news_entry_tag(football_entry_id, football_tag.id, db_session)
+    await set_news_entry_tag(ai_entry_id, ai_tag.id, db_session)
+    await replace_user_feed_cache(
+        test_user.id, [football_entry_id, ai_entry_id], db_session
+    )
+
+    result = await select_tag_counts_for_user_feed(test_user.id, db_session, window=1)
+
+    assert [(tag.id, count) for tag, count in result] == [(football_tag.id, 1)]
+
+
+async def test_select_tag_counts_breaks_ties_by_title_ascending(db_session, test_user):
+    news_source = await insert_news_source("Test Source", False, db_session)
+    source = await insert_news_feed(
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
+    )
+    sports = await insert_tag_category("Sports", db_session)
+    tennis_tag = await insert_tag("Tennis", sports.id, db_session)
+    basketball_tag = await insert_tag("Basketball", sports.id, db_session)
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="A",
+                link="https://example.com/a",
+                pub_date=_PUB_DATE,
+                external_id="ext-a",
+            ),
+            NewsItem(
+                title="B",
+                link="https://example.com/b",
+                pub_date=_PUB_DATE,
+                external_id="ext-b",
+            ),
+        ],
+        source.id,
+        db_session,
+    )
+    tennis_entry_id = await _entry_id("ext-a", db_session)
+    basketball_entry_id = await _entry_id("ext-b", db_session)
+    await set_news_entry_tag(tennis_entry_id, tennis_tag.id, db_session)
+    await set_news_entry_tag(basketball_entry_id, basketball_tag.id, db_session)
+    # Tennis is ranked first in the feed, but both have count 1, so the
+    # title tie-break puts Basketball first.
+    await replace_user_feed_cache(
+        test_user.id, [tennis_entry_id, basketball_entry_id], db_session
+    )
+
+    result = await select_tag_counts_for_user_feed(test_user.id, db_session)
+
+    assert [(tag.id, count) for tag, count in result] == [
+        (basketball_tag.id, 1),
+        (tennis_tag.id, 1),
+    ]
