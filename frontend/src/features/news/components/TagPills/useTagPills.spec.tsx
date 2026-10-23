@@ -40,6 +40,13 @@ const aiTag = {
   category: { id: 'c2', name: 'Technology' },
 }
 
+const makeTags = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    id: `tag-${index}`,
+    title: `Tag ${index}`,
+    category: { id: 'c1', name: 'Sports' },
+  }))
+
 describe('useTagPills', () => {
   const navigateMock = vi.fn()
 
@@ -118,5 +125,40 @@ describe('useTagPills', () => {
 
     const [[{ search: searchUpdater }]] = navigateMock.mock.calls
     expect(searchUpdater({ tag: 'football' })).toEqual({ tag: undefined })
+  })
+
+  it('exposes only the first 9 tags, in the order the backend returned them', () => {
+    useSearchMock.mockReturnValue({ tag: undefined })
+    const tags = makeTags(12)
+    useFeedTagsMock.mockReturnValue({ tags, isLoading: false })
+
+    const { result } = renderHook(() => useTagPills(), {
+      wrapper: createWrapper(),
+    })
+
+    expect(result.current.tags).toEqual(tags.slice(0, 9))
+  })
+
+  it('exposes every tag when there are fewer than 9', () => {
+    useSearchMock.mockReturnValue({ tag: undefined })
+    const tags = makeTags(3)
+    useFeedTagsMock.mockReturnValue({ tags, isLoading: false })
+
+    const { result } = renderHook(() => useTagPills(), {
+      wrapper: createWrapper(),
+    })
+
+    expect(result.current.tags).toEqual(tags)
+  })
+
+  it('still resolves a selected tag from the URL slug when it is beyond the first 9', () => {
+    useSearchMock.mockReturnValue({ tag: 'tag-10' })
+    useFeedTagsMock.mockReturnValue({ tags: makeTags(12), isLoading: false })
+
+    const { result } = renderHook(() => useTagPills(), {
+      wrapper: createWrapper(),
+    })
+
+    expect(result.current.selectedTagId).toBe('tag-10')
   })
 })

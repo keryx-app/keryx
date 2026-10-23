@@ -137,24 +137,34 @@ async def count_user_feed_cache(
     return result.scalar_one()
 
 
+FEED_TAG_FREQUENCY_WINDOW = 500
+"""How many of the top-ranked feed-cache items `select_tag_counts_for_user_feed`
+counts tags over -- the pill row reflects what's near the top of the feed, not
+what's buried deep in it."""
+
+
 async def select_tag_counts_for_user_feed(
-    user_id: uuid.UUID, db: AsyncSession
+    user_id: uuid.UUID,
+    db: AsyncSession,
+    window: int = FEED_TAG_FREQUENCY_WINDOW,
 ) -> list[tuple[Tag, int]]:
-    """Distinct tags present in `user_id`'s feed cache, with how many cached
-    items (groups or standalone entries) carry each one. `UserFeedItem.item_id`
-    is an untyped id (see module docstring) -- a `NewsGroup.id` for a grouped
-    item, a `NewsEntryModel.id` for a standalone one -- so this resolves each
-    one against both tag sources (`NewsGroup.tag_id` directly, or the
+    """Distinct tags present in the first `window` items (by `rank`) of
+    `user_id`'s feed cache, with how many of those items (groups or standalone
+    entries) carry each one. `UserFeedItem.item_id` is an untyped id (see
+    module docstring) -- a `NewsGroup.id` for a grouped item, a
+    `NewsEntryModel.id` for a standalone one -- so this resolves each one
+    against both tag sources (`NewsGroup.tag_id` directly, or the
     `news_entry_tags` join table) via `UNION ALL`: the two id spaces never
     overlap, so an item_id can only ever match one side. An untagged
     standalone entry matches neither side and is silently excluded.
-    Ordered by count descending so pill ordering can read straight off this
-    list without any extra sorting.
+    Ordered by count descending, then tag title ascending (so ties are
+    stable), so pill ordering can read straight off this list without any
+    extra sorting.
     """
     group_tags_stmt = (
         select(UserFeedItem.item_id, NewsGroup.tag_id.label("tag_id"))
         .join(NewsGroup, NewsGroup.id == UserFeedItem.item_id)
-        .where(UserFeedItem.user_id == user_id)
+        .where(UserFeedItem.user_id == user_id, UserFeedItem.rank < window)
     )
     entry_tags_stmt = (
         select(UserFeedItem.item_id, news_entry_tags.c.tag_id.label("tag_id"))
@@ -162,14 +172,12 @@ async def select_tag_counts_for_user_feed(
             news_entry_tags,
             news_entry_tags.c.news_entry_id == UserFeedItem.item_id,
         )
-        .where(UserFeedItem.user_id == user_id)
+        .where(UserFeedItem.user_id == user_id, UserFeedItem.rank < window)
     )
     item_tags = group_tags_stmt.union_all(entry_tags_stmt).subquery()
 
-    counts_stmt = (
-        select(item_tags.c.tag_id, func.count().label("item_count"))
-        .group_by(item_tags.c.tag_id)
-        .order_by(func.count().desc())
+    counts_stmt = select(item_tags.c.tag_id, func.count().label("item_count")).group_by(
+        item_tags.c.tag_id
     )
     counts_result = await db.execute(counts_stmt)
     counts_by_tag_id = {row.tag_id: row.item_count for row in counts_result.all()}
@@ -182,9 +190,8 @@ async def select_tag_counts_for_user_feed(
         .where(Tag.id.in_(counts_by_tag_id.keys()))
     )
     tags_result = await db.execute(tags_stmt)
-    tags_by_count_desc = sorted(
+    tags_by_frequency = sorted(
         tags_result.scalars().all(),
-        key=lambda tag: counts_by_tag_id[tag.id],
-        reverse=True,
+        key=lambda tag: (-counts_by_tag_id[tag.id], tag.title),
     )
-    return [(tag, counts_by_tag_id[tag.id]) for tag in tags_by_count_desc]
+    return [(tag, counts_by_tag_id[tag.id]) for tag in tags_by_frequency]

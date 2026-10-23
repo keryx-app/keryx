@@ -165,8 +165,10 @@ async def list_news_for_user(
 
 
 async def list_feed_tags_for_user(user_id: uuid.UUID, db: AsyncSession) -> list[Tag]:
-    """Tags present in `user_id`'s feed, ordered by frequency (most entries
-    first) -- backs the topic-filter pill row on the Recent News page.
+    """Tags present near the top of `user_id`'s feed (the first
+    `FEED_TAG_FREQUENCY_WINDOW` items, see api.crud.user_feed), ordered by
+    frequency (most items first, ties by title) -- backs the topic-filter
+    pill row on the Recent News page, which shows only the first few.
     Counts drive the ordering in `select_tag_counts_for_user_feed` but are
     not exposed to callers here.
     """
