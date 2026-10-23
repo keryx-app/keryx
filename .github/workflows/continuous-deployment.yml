@@ -15,7 +15,11 @@ jobs:
     # means a failing shard doesn't cancel the others mid-run, so a single
     # flake doesn't hide results from the rest of the matrix.
     timeout-minutes: 30
-    runs-on: ubuntu-latest
+    # Pinned rather than ubuntu-latest: once ubuntu-latest moved to Ubuntu
+    # 26.04, every shard stopped finishing (the app stack stops answering
+    # mid-run and the job hits its timeout), while the same suite passes in
+    # ~2-5 minutes per shard on 24.04. Re-test on 26.04 before unpinning.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -31,6 +35,11 @@ jobs:
     - uses: extractions/setup-just@v2
     - name: Run e2e tests (shard ${{ matrix.shard }}/4)
       run: just e2e ${{ matrix.shard }}/4
+    - name: Dump application stack logs
+      # Also runs when the job hits timeout-minutes (GitHub reports that as
+      # cancelled, not failed) -- which is when these logs are most needed.
+      if: ${{ failure() || cancelled() }}
+      run: docker compose logs --no-color --timestamps --tail=500 api_app frontend_app traefik inngest postgres
     - uses: actions/upload-artifact@v4
       if: ${{ !cancelled() }}
       with:
