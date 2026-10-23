@@ -18,6 +18,7 @@ from api.services.tagging import (
     _CONTENT_TRUNCATION_CHARS,
     _MAX_ENTRIES_PER_CLASSIFICATION_CALL,
     _MODEL_NAME,
+    _SYSTEM_PROMPT,
     ArticleTag,
     ClassificationResult,
     RegionTag,
@@ -585,6 +586,41 @@ def test_article_tag_carries_regions_and_defaults_to_empty():
     ]
 
 
+def test_article_tag_carries_rejected_and_defaults_to_false():
+    assert ArticleTag(index=0, tag="Football").rejected is False
+    parsed = ClassificationResult(
+        articles=[{"index": 0, "tag": None, "rejected": True}]
+    )
+    assert parsed.articles[0].rejected is True
+
+
+def test_build_output_type_carries_rejected_and_defaults_to_false():
+    output_type = _build_output_type(["Football"], ["France"])
+
+    parsed = output_type.model_validate(
+        {
+            "articles": [
+                {"index": 0, "tag": None, "rejected": True},
+                {"index": 1, "tag": "Football"},
+            ]
+        }
+    )
+
+    assert parsed.articles[0].rejected is True
+    assert parsed.articles[1].rejected is False
+
+
+def test_system_prompt_instructs_rejecting_quizzes_polls_and_live_coverage():
+    """Guards the KER-100 instruction against being dropped in a later
+    prompt rewrite -- the LLM only sets `rejected` because the prompt tells
+    it when to."""
+    prompt = _SYSTEM_PROMPT.lower()
+    assert '"rejected"' in prompt
+    assert "quiz" in prompt
+    assert "poll" in prompt
+    assert "live" in prompt
+
+
 async def test_classify_titles_threads_known_entities_into_the_prompt():
     from api.services.tagging import classify_titles
 
@@ -1117,3 +1153,151 @@ async def test_classify_and_tag_skips_unknown_region_name_from_llm(caplog):
 
     mock_link.assert_not_awaited()
     assert any("Atlantis" in record.getMessage() for record in caplog.records)
+
+
+async def test_classify_and_tag_marks_rejected_article_uncategorized_even_with_a_tag():
+    """KER-100: quizzes, polls and live coverage are flagged `rejected` by
+    the LLM. A rejected article stays untagged even if the LLM also picked a
+    tag -- the user feed only serves tagged entries, so this keeps it out."""
+    entries = [make_entry("entry-1", "Live: Arsenal v Chelsea - updates")]
+    tags = [make_tag("tag-1", "Football", "cat-1")]
+    categories = [make_category("cat-1", "Sports")]
+    classification = ClassificationResult(
+        articles=[ArticleTag(index=0, tag="Football", rejected=True)]
+    )
+    (p_tags, p_entries, p_cats, p_classify, p_set_tag, p_status) = patch_dependencies(
+        tags=tags, entries=entries, categories=categories, classification=classification
+    )
+    with (
+        p_tags,
+        p_entries,
+        p_cats,
+        p_classify,
+        p_set_tag as mock_set_tag,
+        p_status as mock_status,
+    ):
+        await classify_and_tag_news_entries(["entry-1"], "db-session")
+
+    mock_set_tag.assert_not_awaited()
+    mock_status.assert_awaited_with(
+        ["entry-1"], ClassificationStatus.UNCATEGORIZED, _MODEL_NAME, "db-session"
+    )
+
+
+async def test_classify_and_tag_skips_entities_and_regions_for_rejected_article():
+    """Rejected articles must not feed the known-entity vocabulary (it is
+    built from the most-linked entities) or region links."""
+    entries = [make_entry("entry-1", "Quiz: How well do you know Spain?")]
+    tags = [make_tag("tag-1", "Football", "cat-1")]
+    categories = [make_category("cat-1", "Sports")]
+    classification = ClassificationResult(
+        articles=[
+            ArticleTag(
+                index=0,
+                tag=None,
+                rejected=True,
+                entities=["Spain"],
+                regions=[RegionTag(name="Spain", role=RegionRole.SUBJECT)],
+            )
+        ]
+    )
+    (p_tags, p_entries, p_cats, p_classify, p_set_tag, p_status) = patch_dependencies(
+        tags=tags, entries=entries, categories=categories, classification=classification
+    )
+    p_vocab, p_goce, p_link_entities = _patch_entity_layer(id_map={"Spain": "ent-1"})
+    catalog = [
+        RegionItem(id="region-1", name="Spain", kind=RegionKind.COUNTRY, parent_id=None)
+    ]
+    p_catalog, p_link_regions = _patch_region_layer(catalog=catalog)
+    with (
+        p_tags,
+        p_entries,
+        p_cats,
+        p_classify,
+        p_set_tag,
+        p_status as mock_status,
+        p_vocab,
+        p_goce as mock_goce,
+        p_link_entities as mock_link_entities,
+        p_catalog,
+        p_link_regions as mock_link_regions,
+    ):
+        await classify_and_tag_news_entries(["entry-1"], "db-session")
+
+    mock_goce.assert_not_awaited()
+    mock_link_entities.assert_not_awaited()
+    mock_link_regions.assert_not_awaited()
+    mock_status.assert_awaited_with(
+        ["entry-1"], ClassificationStatus.UNCATEGORIZED, _MODEL_NAME, "db-session"
+    )
+
+
+async def test_classify_and_tag_still_tags_non_rejected_articles_in_the_same_chunk():
+    entries = [
+        make_entry("entry-1", "Live: Arsenal v Chelsea - updates"),
+        make_entry("entry-2", "Arsenal beat Chelsea 2-1"),
+    ]
+    tags = [make_tag("tag-1", "Football", "cat-1")]
+    categories = [make_category("cat-1", "Sports")]
+    classification = ClassificationResult(
+        articles=[
+            ArticleTag(index=0, tag=None, rejected=True),
+            ArticleTag(index=1, tag="Football"),
+        ]
+    )
+    (p_tags, p_entries, p_cats, p_classify, p_set_tag, p_status) = patch_dependencies(
+        tags=tags, entries=entries, categories=categories, classification=classification
+    )
+    with (
+        p_tags,
+        p_entries,
+        p_cats,
+        p_classify,
+        p_set_tag as mock_set_tag,
+        p_status as mock_status,
+    ):
+        await classify_and_tag_news_entries(["entry-1", "entry-2"], "db-session")
+
+    mock_set_tag.assert_awaited_once_with("entry-2", "tag-1", "db-session")
+    mock_status.assert_any_await(
+        ["entry-1"], ClassificationStatus.UNCATEGORIZED, _MODEL_NAME, "db-session"
+    )
+    mock_status.assert_any_await(
+        ["entry-2"], ClassificationStatus.CLASSIFIED, _MODEL_NAME, "db-session"
+    )
+
+
+async def test_classify_and_tag_logs_rejected_count(caplog):
+    entries = [
+        make_entry("entry-1", "Quiz: How well do you know this week's news?"),
+        make_entry("entry-2", "A story about nothing in particular"),
+    ]
+    tags = [make_tag("tag-1", "Football", "cat-1")]
+    categories = [make_category("cat-1", "Sports")]
+    classification = ClassificationResult(
+        articles=[
+            ArticleTag(index=0, tag=None, rejected=True),
+            ArticleTag(index=1, tag=None),
+        ]
+    )
+    (p_tags, p_entries, p_cats, p_classify, p_set_tag, p_status) = patch_dependencies(
+        tags=tags, entries=entries, categories=categories, classification=classification
+    )
+    with (
+        p_tags,
+        p_entries,
+        p_cats,
+        p_classify,
+        p_set_tag,
+        p_status,
+        caplog.at_level(logging.INFO, logger="api.services.tagging"),
+    ):
+        await classify_and_tag_news_entries(["entry-1", "entry-2"], "db-session")
+
+    [summary] = [
+        message
+        for record in caplog.records
+        if (message := record.getMessage()).startswith("Classified")
+    ]
+    assert "untagged: 2" in summary
+    assert "rejected: 1" in summary

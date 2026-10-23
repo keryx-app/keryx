@@ -90,6 +90,14 @@ _SYSTEM_PROMPT = (
     "choose the single tag that best matches its subject. If none of the tags "
     "are a confident match, return null for that article. Never return a tag "
     "that isn't in the provided list.\n\n"
+    "Some articles are not news stories and must be rejected: quizzes, "
+    "polls that ask readers to vote, and live coverage (live blogs, live "
+    "scores, minute-by-minute or as-it-happens updates). For those, set "
+    '"rejected" to true and return a null tag, no entities and no regions. '
+    "Judge the format, not the topic: a report on a finished match, an "
+    "article about opinion poll results, or a regular story about an event "
+    'is still news. Set "rejected" to false for every article that is not '
+    "a quiz, a reader poll or live coverage.\n\n"
     "For each article also extract the entities it is about: people, "
     "organizations, places, events, and competitions. Include an entity when "
     "it is strongly implied even if it is not named in the title -- for "
@@ -140,7 +148,14 @@ _SYSTEM_PROMPT = (
     '- "NATO leaders meet in Vilnius" (Politics) -> regions "NATO" '
     '(subject), "Lithuania" (mentioned)\n'
     '- "Scientists discover new exoplanet 400 light-years away" (Science) -> '
-    "no regions"
+    "no regions\n"
+    '- "Quiz: How well do you know this week\'s news?" -> rejected\n'
+    '- "Live: Arsenal v Chelsea - Premier League updates" -> rejected\n'
+    '- "Poll: Who should be the next England manager? Vote now" -> rejected\n'
+    '- "Arsenal beat Chelsea 2-1 to go top of the league" (Football) -> '
+    "not rejected\n"
+    '- "New poll shows support for the government falling" (Politics) -> '
+    "not rejected"
 )
 
 
@@ -154,6 +169,7 @@ class ArticleTag(BaseModel):
     tag: str | None
     entities: list[str] = []
     regions: list[RegionTag] = []
+    rejected: bool = False
 
 
 class ClassificationResult(BaseModel):
@@ -203,6 +219,7 @@ def _build_output_type(
         tag: tag_literal | None = None
         entities: list[str] = []
         regions: list[ConstrainedRegionTag] = []
+        rejected: bool = False
 
     class ConstrainedClassificationResult(BaseModel):
         articles: list[ConstrainedArticleTag]
@@ -290,8 +307,9 @@ async def classify_titles(
     regions: list[RegionItem],
 ) -> ClassificationResult:
     """Calls Claude once to classify every entry's title against `tags`,
-    extract the entities each title is about, and tag up to 5 regions (each
-    with a role) chosen from `regions`.
+    extract the entities each title is about, tag up to 5 regions (each
+    with a role) chosen from `regions`, and flag quizzes, reader polls and
+    live coverage as rejected (KER-100).
 
     Kept separate from `classify_and_tag_news_entries` so that function's
     unit tests can mock this one function rather than the LLM call itself --
@@ -316,7 +334,9 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
     `UNCATEGORIZED` -- distinct from `FAILED`, which covers everything that
     went wrong rather than settled on "no match" (a chunk-level exception,
     a response that never covers a given entry, or a malformed individual
-    response)."""
+    response). Entries the LLM rejects as quizzes, reader polls or live
+    coverage (KER-100) are also marked `UNCATEGORIZED`, with no tag,
+    entities or regions, so they are never served to users."""
 
     tags = await select_tags(db)
     if not tags:
@@ -364,6 +384,7 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
     tagged_by_category: Counter[str] = Counter()
     entities_linked = 0
     regions_linked = 0
+    rejected_count = 0
 
     for chunk in batched(entries, _MAX_ENTRIES_PER_CLASSIFICATION_CALL):
         chunk = list(chunk)
@@ -405,6 +426,18 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
                 )
                 continue
             entry = chunk[article.index]
+
+            if article.rejected:
+                # Quizzes, reader polls and live coverage aren't news
+                # (KER-100). Left untagged -- the user feed only serves
+                # tagged entries -- whatever tag the LLM also returned, and
+                # skipped before entity/region enrichment so they never feed
+                # the known-entity vocabulary.
+                await set_news_entries_classification_status(
+                    [entry.id], ClassificationStatus.UNCATEGORIZED, _MODEL_NAME, db
+                )
+                rejected_count += 1
+                continue
 
             # Entity extraction is best-effort enrichment: persist whatever
             # the LLM returned for this entry regardless of its tag outcome,
@@ -470,11 +503,13 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
         f"{category}: {count}" for category, count in tagged_by_category.items()
     )
     logger.info(
-        "Classified %d entries (%s%suntagged: %d); linked %d entities, %d regions",
+        "Classified %d entries (%s%suntagged: %d, rejected: %d); "
+        "linked %d entities, %d regions",
         len(entries),
         breakdown,
         ", " if breakdown else "",
         untagged_count,
+        rejected_count,
         entities_linked,
         regions_linked,
     )
