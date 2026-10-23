@@ -6,7 +6,10 @@ backed by httpx (already a project dependency) -- not the SDK's default
 synchronous `send`, which would block the event loop.
 """
 
+import base64
 import logging
+from collections.abc import Sequence
+from dataclasses import dataclass
 
 import resend
 
@@ -15,9 +18,26 @@ from api.settings import get_app_settings, get_email_settings
 logger = logging.getLogger(__name__)
 
 
-async def send_email(to: str, subject: str, html: str, text: str) -> None:
-    """Sends one email via Resend, with an HTML body and a plain-text
-    alternative (HTML-only mail scores worse with spam filters). Raises
+@dataclass(frozen=True)
+class InlineImage:
+    """An image attached to an email and shown in its HTML body via
+    `<img src="cid:{content_id}">`."""
+
+    content_id: str
+    filename: str
+    content: bytes
+
+
+async def send_email(
+    to: str,
+    subject: str,
+    html: str,
+    text: str,
+    inline_images: Sequence[InlineImage] = (),
+) -> None:
+    """Sends one email via Resend, with an HTML body, a plain-text
+    alternative (HTML-only mail scores worse with spam filters) and any
+    inline images the HTML references. Raises
     `resend.exceptions.ResendError` on a Resend-side failure; the caller
     decides what to do about it.
 
@@ -36,12 +56,20 @@ async def send_email(to: str, subject: str, html: str, text: str) -> None:
 
     settings = get_email_settings()
     resend.api_key = settings.resend_api_key
-    await resend.Emails.send_async(
-        {
-            "from": settings.email_from_address,
-            "to": [to],
-            "subject": subject,
-            "html": html,
-            "text": text,
-        }
-    )
+    params: resend.Emails.SendParams = {
+        "from": settings.email_from_address,
+        "to": [to],
+        "subject": subject,
+        "html": html,
+        "text": text,
+    }
+    if inline_images:
+        params["attachments"] = [
+            {
+                "filename": image.filename,
+                "content": base64.b64encode(image.content).decode(),
+                "content_id": image.content_id,
+            }
+            for image in inline_images
+        ]
+    await resend.Emails.send_async(params)

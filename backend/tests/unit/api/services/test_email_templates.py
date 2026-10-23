@@ -6,21 +6,17 @@ from api.services.email_templates import (
     render_verification_email,
 )
 
-FRONTEND_URL = "https://keryx.app"
-VERIFY_URL = f"{FRONTEND_URL}/auth/verify?token=abc.def-ghi_jkl"
-RESET_URL = f"{FRONTEND_URL}/auth/reset-password?token=abc.def-ghi_jkl"
+VERIFY_URL = "https://keryx.app/auth/verify?token=abc.def-ghi_jkl"
+RESET_URL = "https://keryx.app/auth/reset-password?token=abc.def-ghi_jkl"
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 def _verification(to: str = "maria@example.com"):
-    return render_verification_email(
-        to=to, verify_url=VERIFY_URL, frontend_url=FRONTEND_URL
-    )
+    return render_verification_email(to=to, verify_url=VERIFY_URL)
 
 
 def _reset(to: str = "maria@example.com"):
-    return render_password_reset_email(
-        to=to, reset_url=RESET_URL, frontend_url=FRONTEND_URL
-    )
+    return render_password_reset_email(to=to, reset_url=RESET_URL)
 
 
 def test_verification_email_subject():
@@ -35,7 +31,7 @@ def test_verification_email_html_contents():
     assert "Confirm your email address" in html
     assert "maria@example.com" in html
     assert "One click to finish setting up your Keryx account." in html
-    assert f'src="{FRONTEND_URL}/email/logo.png"' in html
+    assert 'src="cid:keryx-logo"' in html
     assert "This link expires in 1 hour." in html
     assert "didn't create a Keryx account" in html
 
@@ -61,7 +57,7 @@ def test_password_reset_email_html_contents():
     assert "Reset your password" in html
     assert "maria@example.com" in html
     assert "Use this link to choose a new password. It expires in 1 hour." in html
-    assert f'src="{FRONTEND_URL}/email/logo.png"' in html
+    assert 'src="cid:keryx-logo"' in html
     assert "Your password will stay the same." in html
 
 
@@ -92,3 +88,13 @@ def test_no_click_here_link_text():
     for rendered in (_verification(), _reset()):
         assert "click here" not in rendered.html.lower()
         assert "click here" not in rendered.text.lower()
+
+
+def test_logo_is_attached_as_an_inline_image():
+    # Embedded rather than linked, so it shows whichever environment sent the
+    # email (a hosted URL breaks for anything sent from a local stack).
+    for rendered in (_verification(), _reset()):
+        (logo,) = rendered.inline_images
+        assert logo.content_id == "keryx-logo"
+        assert logo.filename == "keryx-logo.png"
+        assert logo.content.startswith(PNG_SIGNATURE)

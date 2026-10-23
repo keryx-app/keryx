@@ -51,10 +51,13 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             email = render_password_reset_email(
                 to=user.email,
                 reset_url=f"{frontend_url}/auth/reset-password?token={token}",
-                frontend_url=frontend_url,
             )
             await send_email(
-                to=user.email, subject=email.subject, html=email.html, text=email.text
+                to=user.email,
+                subject=email.subject,
+                html=email.html,
+                text=email.text,
+                inline_images=email.inline_images,
             )
         except Exception:
             logger.exception("Failed to send password-reset email to user %s", user.id)
@@ -70,10 +73,13 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             email = render_verification_email(
                 to=user.email,
                 verify_url=f"{frontend_url}/auth/verify?token={token}",
-                frontend_url=frontend_url,
             )
             await send_email(
-                to=user.email, subject=email.subject, html=email.html, text=email.text
+                to=user.email,
+                subject=email.subject,
+                html=email.html,
+                text=email.text,
+                inline_images=email.inline_images,
             )
         except Exception:
             logger.exception("Failed to send verification email to user %s", user.id)

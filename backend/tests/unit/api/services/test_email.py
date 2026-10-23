@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 import resend
 
-from api.services.email import send_email
+from api.services.email import InlineImage, send_email
 from api.settings import AppSettings, EmailSettings
 
 
@@ -90,3 +90,29 @@ async def test_send_email_skips_the_real_send_when_test_endpoints_are_enabled():
         )
 
     mock_send.assert_not_awaited()
+
+
+async def test_send_email_attaches_inline_images_as_base64():
+    mock_send = AsyncMock(return_value={"id": "email-id"})
+    logo = InlineImage(content_id="logo", filename="logo.png", content=b"\x89PNG")
+
+    with (
+        patch("api.services.email.get_email_settings", return_value=_fake_settings()),
+        patch(
+            "api.services.email.get_app_settings",
+            return_value=_fake_app_settings(enable_test_endpoints=False),
+        ),
+        patch.object(resend.Emails, "send_async", mock_send),
+    ):
+        await send_email(
+            "user@example.com",
+            "Reset your password",
+            '<img src="cid:logo">',
+            "link",
+            inline_images=(logo,),
+        )
+
+    payload = mock_send.await_args.args[0]
+    assert payload["attachments"] == [
+        {"filename": "logo.png", "content": "iVBORw==", "content_id": "logo"}
+    ]
