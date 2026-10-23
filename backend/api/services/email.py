@@ -15,9 +15,11 @@ from api.settings import get_app_settings, get_email_settings
 logger = logging.getLogger(__name__)
 
 
-async def send_email(to: str, subject: str, html: str) -> None:
-    """Sends one HTML email via Resend. Raises `resend.exceptions.ResendError`
-    on a Resend-side failure; the caller decides what to do about it.
+async def send_email(to: str, subject: str, html: str, text: str) -> None:
+    """Sends one email via Resend, with an HTML body and a plain-text
+    alternative (HTML-only mail scores worse with spam filters). Raises
+    `resend.exceptions.ResendError` on a Resend-side failure; the caller
+    decides what to do about it.
 
     No-ops when `AppSettings.enable_test_endpoints` is true. e2e drives real
     signup and "resend verification email" flows through the actual
@@ -40,5 +42,6 @@ async def send_email(to: str, subject: str, html: str) -> None:
             "to": [to],
             "subject": subject,
             "html": html,
+            "text": text,
         }
     )
