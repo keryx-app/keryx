@@ -1,0 +1,57 @@
+{%- set font = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" -%}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f4f5;">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#f4f4f5;opacity:0;">{{ preheader }}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f4f5;">
+<tr>
+<td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:#ffffff;border:1px solid #e4e4e7;border-radius:8px;">
+<tr>
+<td style="background-color:#141414;border-bottom:3px solid #c7ac84;border-radius:8px 8px 0 0;padding:20px 32px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td style="vertical-align:middle;"><img src="{{ logo_url }}" width="32" height="32" alt="Keryx" style="display:block;border:0;outline:none;text-decoration:none;"></td>
+<td style="vertical-align:middle;padding-left:10px;font-family:{{ font }};font-size:18px;line-height:24px;font-weight:700;color:#ffffff;">Keryx</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td style="padding:36px 32px 28px;font-family:{{ font }};color:#27272a;">
+<h1 style="margin:0 0 16px;font-family:{{ font }};font-size:22px;line-height:30px;font-weight:700;color:#111111;">{% block heading %}{% endblock %}</h1>
+<p style="margin:0 0 16px;font-size:15px;line-height:24px;">{% block intro %}{% endblock %}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:28px 0;">
+<tr>
+<td style="background-color:#141414;border-radius:6px;">
+<a href="{{ action_url }}" target="_blank" style="display:inline-block;padding:13px 28px;font-family:{{ font }};font-size:15px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px;">{% block button_label %}{% endblock %}</a>
+</td>
+</tr>
+</table>
+<p style="margin:0 0 16px;font-size:15px;line-height:24px;">{% block expiry %}{% endblock %}</p>
+<hr style="border:0;border-top:1px solid #e4e4e7;margin:24px 0 20px;">
+<p style="margin:0 0 16px;font-size:13px;line-height:20px;color:#71717a;">If the button doesn't work, copy and paste this link into your browser:<br><a href="{{ action_url }}" target="_blank" style="color:#8a6d3f;word-break:break-all;">{{ action_url }}</a></p>
+<p style="margin:0;font-size:13px;line-height:20px;color:#71717a;">{% block ignore_note %}{% endblock %}</p>
+</td>
+</tr>
+</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+<tr>
+<td align="center" style="padding:20px 16px 0;font-family:{{ font }};font-size:12px;line-height:18px;color:#a1a1aa;">
+<p style="margin:0 0 4px;">Keryx · The news that matters to you, all in one feed.</p>
+<p style="margin:0;">{% block footer_reason %}{% endblock %}</p>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>
