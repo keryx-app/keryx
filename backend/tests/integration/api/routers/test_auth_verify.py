@@ -99,6 +99,8 @@ async def test_register_sends_verification_email(monkeypatch):
     mock.assert_awaited_once()
     assert mock.await_args.kwargs["to"] == "new-user@example.com"
     assert "token=" in mock.await_args.kwargs["html"]
+    assert mock.await_args.kwargs["subject"] == "Confirm your email address for Keryx"
+    assert "token=" in mock.await_args.kwargs["text"]
 
 
 async def test_register_then_verify_round_trip(monkeypatch):
