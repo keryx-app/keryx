@@ -18,6 +18,7 @@ from api.services.tagging import (
     _CONTENT_TRUNCATION_CHARS,
     _MAX_ENTRIES_PER_CLASSIFICATION_CALL,
     _MODEL_NAME,
+    _SYSTEM_PROMPT,
     ArticleTag,
     ClassificationResult,
     RegionTag,
@@ -583,6 +584,41 @@ def test_article_tag_carries_regions_and_defaults_to_empty():
     assert parsed.articles[0].regions == [
         RegionTag(name="France", role=RegionRole.SUBJECT)
     ]
+
+
+def test_article_tag_carries_rejected_and_defaults_to_false():
+    assert ArticleTag(index=0, tag="Football").rejected is False
+    parsed = ClassificationResult(
+        articles=[{"index": 0, "tag": None, "rejected": True}]
+    )
+    assert parsed.articles[0].rejected is True
+
+
+def test_build_output_type_carries_rejected_and_defaults_to_false():
+    output_type = _build_output_type(["Football"], ["France"])
+
+    parsed = output_type.model_validate(
+        {
+            "articles": [
+                {"index": 0, "tag": None, "rejected": True},
+                {"index": 1, "tag": "Football"},
+            ]
+        }
+    )
+
+    assert parsed.articles[0].rejected is True
+    assert parsed.articles[1].rejected is False
+
+
+def test_system_prompt_instructs_rejecting_quizzes_polls_and_live_coverage():
+    """Guards the KER-100 instruction against being dropped in a later
+    prompt rewrite -- the LLM only sets `rejected` because the prompt tells
+    it when to."""
+    prompt = _SYSTEM_PROMPT.lower()
+    assert '"rejected"' in prompt
+    assert "quiz" in prompt
+    assert "poll" in prompt
+    assert "live" in prompt
 
 
 async def test_classify_titles_threads_known_entities_into_the_prompt():

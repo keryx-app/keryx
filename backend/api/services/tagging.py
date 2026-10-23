@@ -90,6 +90,14 @@ _SYSTEM_PROMPT = (
     "choose the single tag that best matches its subject. If none of the tags "
     "are a confident match, return null for that article. Never return a tag "
     "that isn't in the provided list.\n\n"
+    "Some articles are not news stories and must be rejected: quizzes, "
+    "polls that ask readers to vote, and live coverage (live blogs, live "
+    "scores, minute-by-minute or as-it-happens updates). For those, set "
+    '"rejected" to true and return a null tag, no entities and no regions. '
+    "Judge the format, not the topic: a report on a finished match, an "
+    "article about opinion poll results, or a regular story about an event "
+    'is still news. Set "rejected" to false for every article that is not '
+    "a quiz, a reader poll or live coverage.\n\n"
     "For each article also extract the entities it is about: people, "
     "organizations, places, events, and competitions. Include an entity when "
     "it is strongly implied even if it is not named in the title -- for "
@@ -140,7 +148,14 @@ _SYSTEM_PROMPT = (
     '- "NATO leaders meet in Vilnius" (Politics) -> regions "NATO" '
     '(subject), "Lithuania" (mentioned)\n'
     '- "Scientists discover new exoplanet 400 light-years away" (Science) -> '
-    "no regions"
+    "no regions\n"
+    '- "Quiz: How well do you know this week\'s news?" -> rejected\n'
+    '- "Live: Arsenal v Chelsea - Premier League updates" -> rejected\n'
+    '- "Poll: Who should be the next England manager? Vote now" -> rejected\n'
+    '- "Arsenal beat Chelsea 2-1 to go top of the league" (Football) -> '
+    "not rejected\n"
+    '- "New poll shows support for the government falling" (Politics) -> '
+    "not rejected"
 )
 
 
@@ -154,6 +169,7 @@ class ArticleTag(BaseModel):
     tag: str | None
     entities: list[str] = []
     regions: list[RegionTag] = []
+    rejected: bool = False
 
 
 class ClassificationResult(BaseModel):
@@ -203,6 +219,7 @@ def _build_output_type(
         tag: tag_literal | None = None
         entities: list[str] = []
         regions: list[ConstrainedRegionTag] = []
+        rejected: bool = False
 
     class ConstrainedClassificationResult(BaseModel):
         articles: list[ConstrainedArticleTag]
@@ -290,8 +307,9 @@ async def classify_titles(
     regions: list[RegionItem],
 ) -> ClassificationResult:
     """Calls Claude once to classify every entry's title against `tags`,
-    extract the entities each title is about, and tag up to 5 regions (each
-    with a role) chosen from `regions`.
+    extract the entities each title is about, tag up to 5 regions (each
+    with a role) chosen from `regions`, and flag quizzes, reader polls and
+    live coverage as rejected (KER-100).
 
     Kept separate from `classify_and_tag_news_entries` so that function's
     unit tests can mock this one function rather than the LLM call itself --
