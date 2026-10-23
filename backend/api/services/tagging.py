@@ -334,7 +334,9 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
     `UNCATEGORIZED` -- distinct from `FAILED`, which covers everything that
     went wrong rather than settled on "no match" (a chunk-level exception,
     a response that never covers a given entry, or a malformed individual
-    response)."""
+    response). Entries the LLM rejects as quizzes, reader polls or live
+    coverage (KER-100) are also marked `UNCATEGORIZED`, with no tag,
+    entities or regions, so they are never served to users."""
 
     tags = await select_tags(db)
     if not tags:
@@ -382,6 +384,7 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
     tagged_by_category: Counter[str] = Counter()
     entities_linked = 0
     regions_linked = 0
+    rejected_count = 0
 
     for chunk in batched(entries, _MAX_ENTRIES_PER_CLASSIFICATION_CALL):
         chunk = list(chunk)
@@ -423,6 +426,18 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
                 )
                 continue
             entry = chunk[article.index]
+
+            if article.rejected:
+                # Quizzes, reader polls and live coverage aren't news
+                # (KER-100). Left untagged -- the user feed only serves
+                # tagged entries -- whatever tag the LLM also returned, and
+                # skipped before entity/region enrichment so they never feed
+                # the known-entity vocabulary.
+                await set_news_entries_classification_status(
+                    [entry.id], ClassificationStatus.UNCATEGORIZED, _MODEL_NAME, db
+                )
+                rejected_count += 1
+                continue
 
             # Entity extraction is best-effort enrichment: persist whatever
             # the LLM returned for this entry regardless of its tag outcome,
@@ -488,11 +503,13 @@ async def classify_and_tag_news_entries(entry_ids: list[str], db: AsyncSession) 
         f"{category}: {count}" for category, count in tagged_by_category.items()
     )
     logger.info(
-        "Classified %d entries (%s%suntagged: %d); linked %d entities, %d regions",
+        "Classified %d entries (%s%suntagged: %d, rejected: %d); "
+        "linked %d entities, %d regions",
         len(entries),
         breakdown,
         ", " if breakdown else "",
         untagged_count,
+        rejected_count,
         entities_linked,
         regions_linked,
     )
