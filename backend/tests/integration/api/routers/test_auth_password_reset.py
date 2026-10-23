@@ -52,6 +52,8 @@ async def test_forgot_password_sends_reset_email(test_user: User, monkeypatch):
     mock.assert_awaited_once()
     assert mock.await_args.kwargs["to"] == test_user.email
     assert "token=" in mock.await_args.kwargs["html"]
+    assert mock.await_args.kwargs["subject"] == "Reset your Keryx password"
+    assert "token=" in mock.await_args.kwargs["text"]
 
 
 async def test_forgot_password_then_reset_password_round_trip(

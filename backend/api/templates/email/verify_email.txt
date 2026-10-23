@@ -1,0 +1,13 @@
+Confirm your email address
+
+Thanks for signing up for Keryx. Please confirm that {{ to }} is your email address so we can finish setting up your account.
+
+Verify your email address by opening this link:
+{{ action_url }}
+
+This link expires in 1 hour. If it has expired, you can request a new one from the Keryx website.
+
+If you didn't create a Keryx account, you can safely ignore this email.
+
+--
+Keryx · The news that matters to you, all in one feed.
