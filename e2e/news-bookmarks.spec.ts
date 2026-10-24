@@ -31,8 +31,10 @@ const login = async (page: Page, email: string) => {
 // would otherwise make e.g. "Add bookmark" on the first item unfindable
 // (it's already "Remove bookmark"). Clearing every bookmark up front keeps
 // each test's assumption of a clean slate true regardless of DB-reset
-// cadence.
-const clearBookmarks = async (page: Page) => {
+// cadence. Votes are cleared on each bookmarked entry first, since the
+// only votes this account ever casts are on entries it bookmarked (the
+// Bookmarked-tab voting test below), and DELETE is a no-op without one.
+const clearBookmarksAndVotes = async (page: Page) => {
   for (;;) {
     const response = await page.request.get(
       '/api/news/bookmarks?limit=100&offset=0',
@@ -40,12 +42,13 @@ const clearBookmarks = async (page: Page) => {
     const { items } = (await response.json()) as { items: { id: string }[] };
     if (items.length === 0) return;
     for (const item of items) {
+      await page.request.delete(`/api/news/${item.id}/vote`);
       await page.request.delete(`/api/news/${item.id}/bookmarks`);
     }
   }
 };
 
-// All 4 tests below share one fixture account (see emailFor), and the last
+// All 5 tests below share one fixture account (see emailFor), and the last
 // one asserts an exact Bookmarked-tab count -- a number that's only
 // well-defined if nothing else is concurrently bookmarking/unbookmarking on
 // this same account while it reads and asserts. Serializing keeps that
@@ -57,7 +60,7 @@ test.describe('news bookmarks', () => {
   test.beforeAll(async ({ browser }, testInfo) => {
     const page = await browser.newPage();
     await login(page, emailFor(testInfo));
-    await clearBookmarks(page);
+    await clearBookmarksAndVotes(page);
     await page.close();
   });
 
@@ -178,6 +181,67 @@ test.describe('news bookmarks', () => {
     await expect(
       bookmarkedPanel(page).getByRole('listitem').filter({ hasText: title }),
     ).toHaveCount(0, { timeout: 15_000 });
+  });
+
+  test('voting from the Bookmarked tab colours the arrow, shows in Recent news, and survives a reload', async ({
+    page,
+  }) => {
+    // Rows 0-4 are used by the other tests in this file.
+    const row = recentPanel(page).getByRole('listitem').nth(5);
+    await expect(row).toBeVisible();
+    const title = ((await row.getByRole('link').textContent()) ?? '').trim();
+    await row.getByRole('button', { name: 'Add bookmark' }).click();
+    // Bumped timeouts below: each follows a click that triggers an async
+    // mutation + refetch, which the default 5s expect timeout can miss
+    // under parallel-worker CPU contention (see setTopicPreference in
+    // news-topics.spec.ts for the same rationale).
+    await expect(
+      row.getByRole('button', { name: 'Remove bookmark' }),
+    ).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+
+    await page.getByRole('tab', { name: /^Bookmarked/ }).click();
+    const bookmarkedRow = bookmarkedPanel(page)
+      .getByRole('listitem')
+      .filter({ hasText: title });
+    await expect(bookmarkedRow).toBeVisible({ timeout: 15_000 });
+
+    const upvote = bookmarkedRow.getByRole('button', { name: 'Upvote' });
+    await expect(upvote).toHaveAttribute('aria-pressed', 'false');
+    await upvote.click();
+    // KER-125: the request succeeded but the arrow stayed uncoloured,
+    // because only the Recent news cache was patched.
+    await expect(upvote).toHaveAttribute('aria-pressed', 'true', {
+      timeout: 15_000,
+    });
+
+    // Same vote, other list: the Recent news cache must agree without a
+    // refetch.
+    await page.getByRole('tab', { name: 'Recent news' }).click();
+    await expect(
+      recentPanel(page)
+        .getByRole('listitem')
+        .filter({ hasText: title })
+        .first()
+        .getByRole('button', { name: 'Upvote' }),
+    ).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+
+    await page.reload();
+    await page.getByRole('tab', { name: /^Bookmarked/ }).click();
+    const reloadedRow = bookmarkedPanel(page)
+      .getByRole('listitem')
+      .filter({ hasText: title });
+    await expect(
+      reloadedRow.getByRole('button', { name: 'Upvote' }),
+    ).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+
+    // Flipping to a downvote from the Bookmarked tab updates both arrows.
+    await reloadedRow.getByRole('button', { name: 'Downvote' }).click();
+    await expect(
+      reloadedRow.getByRole('button', { name: 'Downvote' }),
+    ).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+    await expect(
+      reloadedRow.getByRole('button', { name: 'Upvote' }),
+    ).toHaveAttribute('aria-pressed', 'false', { timeout: 15_000 });
   });
 
   test('the Bookmarked tab shows a count badge matching the number of bookmarks', async ({

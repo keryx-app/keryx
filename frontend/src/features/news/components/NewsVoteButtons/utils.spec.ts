@@ -1,7 +1,11 @@
 import type { InfiniteData } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 
-import type { NewsEntryFeedItemOut, PaginatedNewsOut } from '@/api/openapi'
+import type {
+  NewsEntryFeedItemOut,
+  NewsGroupOut,
+  PaginatedNewsOut,
+} from '@/api/openapi'
 
 import { patchVoteInNewsCache } from './utils'
 
@@ -74,6 +78,30 @@ describe('patchVoteInNewsCache', () => {
     const cleared = patchVoteInNewsCache(withVote, 'a', null)
 
     expect(asEntry(cleared.pages[0].items[0]).vote).toBeNull()
+  })
+
+  it('sets the vote on a matching entry nested inside a group', () => {
+    const groupData = {
+      pageParams: [0],
+      pages: [
+        {
+          items: [
+            {
+              id: 'g1',
+              type: 'group' as const,
+              title: 'Grouped story',
+              entries: [entry('m1'), entry('m2')],
+            },
+          ],
+          pagination: { total: 1, limit: 10, offset: 0 },
+        },
+      ],
+    } as unknown as InfiniteData<PaginatedNewsOut>
+
+    const result = patchVoteInNewsCache(groupData, 'm2', 'downvote')
+    const group = result.pages[0].items[0] as unknown as NewsGroupOut
+
+    expect(group.entries.map((e) => e.vote)).toEqual([null, 'downvote'])
   })
 
   it('leaves a group item untouched, matching no vote id against its own', () => {
