@@ -22,7 +22,7 @@ We use `bulletproof-react`. ESLint enforces the import direction (`import/no-res
 | Feature | `src/features/<x>/` (`api/`, `components/`, `hooks/`, `utils/` as needed) | shared code and its own folder |
 | App | `src/routes/` | anything |
 
-- A feature never imports from another feature. That includes types and paths in a spec's `vi.mock`.
+- A feature never imports from another feature. That includes types and paths in a spec's `vi.mock` (lint doesn't check `vi.mock` strings, so check these by hand).
 - Code that more than one feature needs lives in shared: hooks in `src/hooks` (e.g. `@/hooks/useCurrentUser`), API clients in `src/api` (e.g. `@/api/users`), and plain utils in `src/utils` (e.g. `@/utils/authHint`). Anything only one feature uses stays in that feature's folder.
 - When feature A's component needs to render feature B's UI, give A's component a slot prop (`children` or a named `ReactNode` prop) and pass B's component in from the route. Example: `routes/__root.tsx` renders `<UserMenu menuItems={<AdminMenuItem />} />`.
 - When a page needs several features, compose them in the route file and test it with a `-<route>.spec.tsx` beside it (e.g. `routes/settings/-preferences.spec.tsx`).

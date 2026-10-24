@@ -60,7 +60,7 @@ Detailed rules live in `.claude/agents/clean-architect.md` and `.claude/agents/b
 
 Detailed rules live in `.claude/agents/frontend-engineer.md` and the `react-component` skill.
 
-- Bulletproof React. Imports flow one way: shared (`@/components`, `@/lib`, `@/api`) → `@/features/*`
+- Bulletproof React. Imports flow one way: shared (`@/api`, `@/components`, `@/hooks`, `@/lib`, `@/utils`) → `@/features/*`
   → `@/routes`.
 - **A feature never imports from another feature**, and shared code (`src/api`, `src/components`,
   `src/hooks`, `src/lib`, `src/utils`) never imports features or routes. ESLint enforces both

@@ -6,7 +6,7 @@ import { setAuthHint } from '@/utils/authHint'
 import { authApi } from '../../api/authApi'
 
 export const useUserMenu = () => {
-  const { user, isAuthenticated } = useCurrentUser()
+  const { isAuthenticated } = useCurrentUser()
   const navigate = useNavigate()
 
   const logout = async () => {
@@ -16,5 +16,5 @@ export const useUserMenu = () => {
     await navigate({ to: '/' })
   }
 
-  return { user, isAuthenticated, logout }
+  return { isAuthenticated, logout }
 }
