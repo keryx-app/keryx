@@ -39,7 +39,8 @@ export const NewsTabs = () => {
           )}
         </TabsTab>
       </TabsList>
-      <TabsPanel value="recent">
+      {/* Top gap the summary card's margin used to give the tag pills. */}
+      <TabsPanel value="recent" className="pt-4 sm:pt-6">
         <TagPills />
         <NewsList />
       </TabsPanel>
