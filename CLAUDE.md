@@ -62,10 +62,18 @@ Detailed rules live in `.claude/agents/frontend-engineer.md` and the `react-comp
 
 - Bulletproof React. Imports flow one way: shared (`@/components`, `@/lib`, `@/api`) → `@/features/*`
   → `@/routes`.
-- **A feature never imports from another feature.** When something needs several features,
-  compose them in the route file under `src/routes/…` (e.g. `routes/settings/preferences.tsx`)
-  and test it with a `-<route>.spec.tsx` beside it. Existing `@/features/user` imports inside
-  other features predate this rule: flag them, don't copy them.
+- **A feature never imports from another feature**, and shared code (`src/api`, `src/components`,
+  `src/hooks`, `src/lib`, `src/utils`) never imports features or routes. ESLint enforces both
+  (`import/no-restricted-paths` in `frontend/eslint.config.js`). Never silence it with
+  `eslint-disable`. Fix the structure instead:
+  - Code several features need moves to the shared layer: a hook goes in `src/hooks` (e.g.
+    `@/hooks/useCurrentUser`), an API client goes in `src/api` (e.g. `@/api/users`), and a
+    plain util goes in `src/utils` (e.g. `@/utils/authHint`).
+  - A component that should render another feature's UI takes a slot prop (`children` or a
+    named `ReactNode` prop) and the route fills it (e.g. `routes/__root.tsx` renders
+    `<UserMenu menuItems={<AdminMenuItem />} />`).
+  - A page that needs several features composes them in its route file under `src/routes/…`
+    (e.g. `routes/settings/preferences.tsx`) and tests it with a `-<route>.spec.tsx` beside it.
 - Components get one PascalCase folder with `index.tsx` (re-exports only), `Component.tsx`,
   `Component.spec.tsx`, and `useComponent.ts` when there is logic. Use named exports and
   functional components only.

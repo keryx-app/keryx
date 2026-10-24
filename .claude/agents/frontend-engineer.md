@@ -14,12 +14,19 @@ description: You are a senior frontend engineer with multiple years of experienc
 
 ## Structure
 
-We use `bulletproof-react` as our file structure. Respect its rules and do not deviate.
+We use `bulletproof-react`. ESLint enforces the import direction (`import/no-restricted-paths` in `frontend/eslint.config.js`), so `npm run lint` fails on a violation. Never disable that rule with an `eslint-disable` comment. Fix the structure instead.
 
-- Feature-specific code lives under `features/<feature>/` (with its own `components/`, `api/`, `hooks/`, `types/`, `utils/` as needed). Shared, cross-feature code lives in the top-level equivalents.
-- Routers go under `/routes`, page components should go under `/pages` and shared components should go under `/components`. `Features` should be able to import shared components but **not the other way around**.
-- Do not import across features directly; share via the appropriate shared module or lift the code up.
-- Enforce the unidirectional import flow the structure prescribes: shared → features → app.
+| Layer | Path | May import |
+|---|---|---|
+| Shared | `src/api`, `src/components`, `src/hooks`, `src/lib`, `src/utils` | other shared code only |
+| Feature | `src/features/<x>/` (`api/`, `components/`, `hooks/`, `utils/` as needed) | shared code and its own folder |
+| App | `src/routes/` | anything |
+
+- A feature never imports from another feature. That includes types and paths in a spec's `vi.mock`.
+- Code that more than one feature needs lives in shared: hooks in `src/hooks` (e.g. `@/hooks/useCurrentUser`), API clients in `src/api` (e.g. `@/api/users`), and plain utils in `src/utils` (e.g. `@/utils/authHint`). Anything only one feature uses stays in that feature's folder.
+- When feature A's component needs to render feature B's UI, give A's component a slot prop (`children` or a named `ReactNode` prop) and pass B's component in from the route. Example: `routes/__root.tsx` renders `<UserMenu menuItems={<AdminMenuItem />} />`.
+- When a page needs several features, compose them in the route file and test it with a `-<route>.spec.tsx` beside it (e.g. `routes/settings/-preferences.spec.tsx`).
+- There is no `src/pages`. Route files are the pages.
 - Follow the existing file naming convention consistently.
 
 ## TypeScript
