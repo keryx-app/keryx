@@ -41,13 +41,17 @@ const newsData = (vote: CacheVote) => ({
 // useUserNews caches under [QueryKeys.News, tagId], never the bare
 // [QueryKeys.News] -- seeding both the "All" (tagId undefined) and a
 // filtered variant here catches a hook that only patches the bare key and
-// silently no-ops against the real cache (see useNewsVoteButtons.ts).
+// silently no-ops against the real cache (see useNewsVoteButtons.ts). The
+// Bookmarked tab (useBookmarkedNews) has its own [QueryKeys.Bookmarks]
+// cache, which is seeded too so the hook is checked against both lists the
+// same entry can appear in.
 const setup = (vote: CacheVote = null) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   queryClient.setQueryData([QueryKeys.News, undefined], newsData(vote))
   queryClient.setQueryData([QueryKeys.News, 'tag-1'], newsData(vote))
+  queryClient.setQueryData([QueryKeys.Bookmarks], newsData(vote))
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
@@ -64,6 +68,13 @@ const cachedVote = (
 ): CacheVote =>
   (
     queryClient.getQueryData([QueryKeys.News, tagId]) as ReturnType<
+      typeof newsData
+    >
+  ).pages[0].items[0].vote
+
+const cachedBookmarkVote = (queryClient: QueryClient): CacheVote =>
+  (
+    queryClient.getQueryData([QueryKeys.Bookmarks]) as ReturnType<
       typeof newsData
     >
   ).pages[0].items[0].vote
@@ -98,6 +109,23 @@ describe('useNewsVoteButtons', () => {
     // needs to stay consistent regardless.
     expect(cachedVote(queryClient, 'tag-1')).toBe('upvote')
     expect(castVoteMock).toHaveBeenCalledWith('e1', { vote_type: 'upvote' })
+  })
+
+  it('also patches the Bookmarked list so its arrow is coloured too', async () => {
+    const { result, queryClient } = setup(null)
+
+    act(() => result.current.upvote())
+
+    await waitFor(() => expect(cachedBookmarkVote(queryClient)).toBe('upvote'))
+    expect(cachedVote(queryClient)).toBe('upvote')
+  })
+
+  it('clears the vote in the Bookmarked list when the active arrow is clicked', async () => {
+    const { result, queryClient } = setup('downvote')
+
+    act(() => result.current.downvote())
+
+    await waitFor(() => expect(cachedBookmarkVote(queryClient)).toBeNull())
   })
 
   it('clears the vote when the already-active arrow is clicked', async () => {
@@ -138,5 +166,6 @@ describe('useNewsVoteButtons', () => {
       expect(castVoteMock).toHaveBeenCalledWith('e1', { vote_type: 'upvote' }),
     )
     await waitFor(() => expect(cachedVote(queryClient)).toBe('downvote'))
+    expect(cachedBookmarkVote(queryClient)).toBe('downvote')
   })
 })

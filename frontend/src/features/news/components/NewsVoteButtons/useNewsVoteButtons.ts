@@ -20,6 +20,17 @@ type VoteChange = VoteType | null
 
 type NewsCache = InfiniteData<PaginatedNewsOut>
 
+// The same entry can be shown in two lists, each with its own cache: the
+// feed (useUserNews, keyed [QueryKeys.News, tagId, hidePaywalled]) and the
+// Bookmarked tab (useBookmarkedNews, keyed [QueryKeys.Bookmarks]). Both
+// hold InfiniteData<PaginatedNewsOut>, so the same patch applies to each.
+// Filters match by prefix, so every variant of a key is reached, not just
+// whichever filter happens to be active right now.
+const VOTE_CACHE_FILTERS = [
+  { queryKey: [QueryKeys.News] },
+  { queryKey: [QueryKeys.Bookmarks] },
+]
+
 export const useNewsVoteButtons = ({
   newsEntryId,
   vote,
@@ -35,18 +46,18 @@ export const useNewsVoteButtons = ({
       }
     },
     onMutate: async (change: VoteChange) => {
-      // The cache key is [QueryKeys.News, tagId] (useUserNews), not the bare
-      // [QueryKeys.News] -- queryKey filters below match by prefix, so this
-      // reaches every tagId variant currently cached, not just whichever
-      // filter happens to be active right now.
-      await queryClient.cancelQueries({ queryKey: [QueryKeys.News] })
-      const previous = queryClient.getQueriesData<NewsCache>({
-        queryKey: [QueryKeys.News],
-      })
-      queryClient.setQueriesData<NewsCache>(
-        { queryKey: [QueryKeys.News] },
-        (data) => data && patchVoteInNewsCache(data, newsEntryId, change),
+      await Promise.all(
+        VOTE_CACHE_FILTERS.map((filters) => queryClient.cancelQueries(filters)),
       )
+      const previous = VOTE_CACHE_FILTERS.flatMap((filters) =>
+        queryClient.getQueriesData<NewsCache>(filters),
+      )
+      VOTE_CACHE_FILTERS.forEach((filters) => {
+        queryClient.setQueriesData<NewsCache>(
+          filters,
+          (data) => data && patchVoteInNewsCache(data, newsEntryId, change),
+        )
+      })
       return { previous }
     },
     onError: (_error, _change, context) => {
