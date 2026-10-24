@@ -1,0 +1,105 @@
+# Keryx
+
+News aggregator: ingests RSS feeds, uses LLMs to tag, geolocate and group articles into
+stories, and serves each reader a personalised feed plus on-demand AI summaries.
+
+Start with [docs/architecture/c4.md](docs/architecture/c4.md) for the system, container and
+component views, the key flows and the news scoring model. [DEPLOY.md](DEPLOY.md) covers Railway.
+
+## Repo layout
+
+| Path | What |
+|---|---|
+| `backend/` | FastAPI (Python 3.12, async SQLAlchemy, asyncpg), managed with `uv`. Also hosts the Inngest functions. |
+| `frontend/` | React 19 SPA: Vite, TanStack Router (file-based) / Query / Form, Tailwind, shadcn. |
+| `e2e/` | Playwright specs, run against the full docker-compose stack. |
+| `edge/` | Traefik: `/api/*` → backend (prefix stripped), `/*` → frontend. |
+| `cron-ingest/` | Railway cron that triggers ingestion via the admin API. |
+| `docs/` | Architecture docs and superpowers plans. |
+
+## Commands
+
+Everything runs through `just` (see `Justfile`) and docker compose.
+
+- `just dev`: migrate, seed, and start api, frontend, traefik and inngest (app at http://localhost)
+- `just debug`: same, with debugpy waiting on port 5678
+- `just makemigrations "message"` / `just migrate` / `just seed`
+- `just test-db-setup`, then `just test-integration`: backend integration tests against `kerykes_test_db`
+- `cd backend && uv run pytest tests/unit`: backend unit tests
+- `just e2e` (optionally `just e2e 1/4` for a shard) / `just e2e-ui`: Playwright against a fresh `kerykes_e2e_db`
+- `cd frontend && npm test`: Vitest
+- `cd frontend && npm run lint && npm run check`: ESLint and Prettier
+- `cd frontend && npm run generate-api`: regenerate the OpenAPI client from the running backend (`localhost:8000`)
+- `cd frontend && npm run generate-routes`: regenerate `routeTree.gen.ts`
+
+Local databases are kept separate on purpose: `kerykes_db` (dev), `kerykes_test_db`
+(integration), and `kerykes_e2e_db` (e2e, dropped and reseeded every run). Don't point tests at
+the dev database.
+
+Pre-commit runs ruff (check + format) on the backend and prettier + eslint on the frontend.
+
+## Backend conventions
+
+Detailed rules live in `.claude/agents/clean-architect.md` and `.claude/agents/backend-tester.md`.
+
+- Three layers, with dependencies pointing inward only: `api/routers/<resource>/{api,schemas}.py`
+  → `api/services/` → `api/crud/`. Routers hold no business logic and never touch the DB.
+  CRUD holds no business logic.
+- Naming by layer: routers use REST verbs (`create_`, `list_`, `get_`, `update_`, `delete_`),
+  services use domain verbs (`register_`, `ingest_`), crud uses SQL verbs (`insert_`, `select_`,
+  `update_`, `delete_`).
+- Async all the way from endpoint to DB. Never block the event loop.
+- ORM models live in `backend/infrastructure/models/`, migrations in `backend/infrastructure/alembic/`.
+- Tests: `tests/unit/` for logic (dependencies mocked) and `tests/integration/` for endpoints
+  and DB access (real database). Both mirror the source tree and share fixtures through
+  `conftest.py`.
+- LLM calls go through `pydantic-ai` (Anthropic). Embeddings come from Voyage AI. Background
+  jobs run on Inngest.
+
+## Frontend conventions
+
+Detailed rules live in `.claude/agents/frontend-engineer.md` and the `react-component` skill.
+
+- Bulletproof React. Imports flow one way: shared (`@/components`, `@/lib`, `@/api`) → `@/features/*`
+  → `@/routes`.
+- **A feature never imports from another feature.** When something needs several features,
+  compose them in the route file under `src/routes/…` (e.g. `routes/settings/preferences.tsx`)
+  and test it with a `-<route>.spec.tsx` beside it. Existing `@/features/user` imports inside
+  other features predate this rule: flag them, don't copy them.
+- Components get one PascalCase folder with `index.tsx` (re-exports only), `Component.tsx`,
+  `Component.spec.tsx`, and `useComponent.ts` when there is logic. Use named exports and
+  functional components only.
+- Server state goes through TanStack Query hooks in the feature's `api/`, built on the generated
+  OpenAPI client (`src/api/openapi`, axios). Query keys live in `src/lib/query-keys.ts`.
+- Use TanStack Form for forms. No `any`.
+- shadcn components live in `src/components/ui`. Don't hand-edit them, and ask before adding new
+  ones or new dependencies.
+- New user-facing functionality gets unit tests and an e2e spec in `e2e/`.
+
+## Workflow
+
+- Issues are tracked in Linear under the `KER` team.
+- Branch names: `kplatis/ker-<n>-<short-slug>`.
+- Commits and PR titles: `<type>(<scope>): ker-<n> <description>`, enforced on PR titles by
+  `.github/workflows/pr-title-lint.yml`. Types are
+  `feat|fix|chore|docs|refactor|test|perf|ci|build|style|revert`. A scope is required and is
+  one of `backend|frontend|full-stack|infra|docs`. `feat` bumps the minor version and
+  everything else bumps the patch (semantic-version on main).
+- PRs are squash-merged into `main`.
+- **When opening a PR (you or any subagent), write the description using
+  `.github/pull_request_template.md`.** Read the template first, keep its headings in order
+  (currently `## Summary` and `## Proposed Changes`), and replace every `<placeholder>`. Keep it
+  short and plain: a sentence or two for the summary, then bullets for the changes.
+- A push to `main` runs the sharded e2e suite, tags a version and deploys to Railway. Keep e2e
+  green: endpoint or UI changes often need matching updates in `e2e/`.
+
+## Keeping docs current
+
+Update `docs/architecture/c4.md` in the same PR when a change:
+
+- adds, removes or renames a container, external service, or background job (Inngest function)
+- changes a key flow (ingestion, tagging, grouping, feed scoring, summaries, auth)
+- changes how news scoring is calculated
+- adds a new backend router area or frontend feature folder
+
+Routine endpoints, UI tweaks and bug fixes don't need a C4 update.
