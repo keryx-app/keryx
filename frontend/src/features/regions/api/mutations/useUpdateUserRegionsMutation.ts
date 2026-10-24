@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import type { RegionPreferenceIn } from '@/api/openapi'
-import { usersApi } from '@/features/user/api/usersApi'
+import { usersApi } from '@/api/users'
 import { QueryKeys } from '@/lib/query-keys'
 
 type UseUpdateUserRegionsMutationOptions = {

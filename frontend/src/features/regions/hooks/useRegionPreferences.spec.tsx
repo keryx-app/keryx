@@ -4,12 +4,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { RegionOut, RegionPreference } from '@/api/openapi'
-import { usersApi } from '@/features/user/api/usersApi'
+import { usersApi } from '@/api/users'
 import { QueryKeys } from '@/lib/query-keys'
 
 import { useRegionPreferences } from './useRegionPreferences'
 
-vi.mock('@/features/user/api/usersApi', () => ({
+vi.mock('@/api/users', () => ({
   usersApi: { listMyRegions: vi.fn(), updateMyRegions: vi.fn() },
 }))
 

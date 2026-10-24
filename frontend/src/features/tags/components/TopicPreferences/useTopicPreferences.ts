@@ -5,7 +5,7 @@ import type {
   ApiRoutersUsersMeSchemasTagOut,
   TagPreference,
 } from '@/api/openapi'
-import { usersApi } from '@/features/user/api/usersApi'
+import { usersApi } from '@/api/users'
 import { QueryKeys } from '@/lib/query-keys'
 
 export type TopicPreferenceTag = ApiRoutersUsersMeSchemasTagOut

@@ -1,8 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 
 import type { UserRead } from '@/api/openapi'
+import { usersApi } from '@/api/users'
 
-import { usersApi } from '../api/usersApi'
 import { getAuthHint, setAuthHint } from './authHint'
 
 let version = 0
