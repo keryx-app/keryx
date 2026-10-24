@@ -236,6 +236,56 @@ async def test_list_orders_by_most_recently_bookmarked_first(
     assert [item["id"] for item in response.json()["items"]] == [second_id, first_id]
 
 
+async def test_list_orders_by_oldest_bookmark_first_when_sort_dir_is_asc(
+    authenticated_user, db_session
+):
+    news_source = await insert_news_source("Test Source", False, db_session)
+    source = await insert_news_feed(
+        "Reuters",
+        "https://example.com/reuters.xml",
+        FeedType.RSS,
+        news_source.id,
+        db_session,
+    )
+    await insert_news_entries(
+        [
+            NewsItem(
+                title="First",
+                link="https://example.com/first",
+                pub_date=datetime(2024, 1, 1, tzinfo=UTC),
+                external_id="ext-first",
+            ),
+            NewsItem(
+                title="Second",
+                link="https://example.com/second",
+                pub_date=datetime(2024, 1, 2, tzinfo=UTC),
+                external_id="ext-second",
+            ),
+        ],
+        source.id,
+        db_session,
+    )
+    [first_id, second_id] = await select_news_entry_ids_by_external_ids(
+        ["ext-first", "ext-second"], db_session
+    )
+    # "Second" has the newer publish date but is bookmarked first, so it
+    # must come first -- proving the sort is by bookmark time, not article
+    # date.
+    await post_bookmark(second_id)
+    await post_bookmark(first_id)
+
+    response = await get_bookmarks({"sort_dir": "asc"})
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()["items"]] == [second_id, first_id]
+
+
+async def test_list_returns_422_for_an_unknown_sort_dir(authenticated_user):
+    response = await get_bookmarks({"sort_dir": "sideways"})
+
+    assert response.status_code == 422
+
+
 async def test_list_pages_through_results_with_limit_and_offset(
     authenticated_user, db_session
 ):

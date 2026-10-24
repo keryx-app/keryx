@@ -27,7 +27,11 @@ from api.services.bookmarks import (
     list_bookmarked_news_for_user,
     remove_bookmark,
 )
-from api.services.news import list_feed_tags_for_user, list_news_for_user
+from api.services.news import (
+    SortDirection,
+    list_feed_tags_for_user,
+    list_news_for_user,
+)
 from api.services.votes import (
     NewsEntryNotFoundError as VoteNotFoundError,
 )
@@ -131,11 +135,14 @@ async def delete_news_vote(
 )
 async def list_bookmarks(
     pagination: PaginationParams = Depends(),
+    sort_dir: SortDirection = Query(
+        SortDirection.DESC, description="Order by when each entry was bookmarked"
+    ),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     items, total = await list_bookmarked_news_for_user(
-        user.id, pagination.limit, pagination.offset, db
+        user.id, pagination.limit, pagination.offset, db, sort_dir=sort_dir
     )
     return PaginatedNewsOut(
         items=[NewsEntryFeedItemOut.model_validate(item) for item in items],

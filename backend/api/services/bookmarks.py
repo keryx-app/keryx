@@ -23,6 +23,7 @@ from api.crud.bookmarks import (
 )
 from api.crud.news import NewsEntryItem, news_entry_exists, select_news_entries_by_ids
 from api.crud.votes import select_votes_for_entries
+from api.services.news import SortDirection
 
 logger = logging.getLogger(__name__)
 
@@ -50,15 +51,22 @@ async def remove_bookmark(
 
 
 async def list_bookmarked_news_for_user(
-    user_id: uuid.UUID, limit: int, offset: int, db: AsyncSession
+    user_id: uuid.UUID,
+    limit: int,
+    offset: int,
+    db: AsyncSession,
+    sort_dir: SortDirection = SortDirection.DESC,
 ) -> tuple[list[NewsEntryItem], int]:
-    """A page of the user's bookmarked entries, most recently bookmarked
-    first, in the same `NewsEntryItem` shape `list_news_for_user`
-    (api/services/news.py) produces -- so the router can hand it to the
-    same response schema `GET /news` uses.
+    """A page of the user's bookmarked entries, ordered by when each was
+    bookmarked (most recent first unless `sort_dir` is ascending), in the
+    same `NewsEntryItem` shape `list_news_for_user` (api/services/news.py)
+    produces -- so the router can hand it to the same response schema
+    `GET /news` uses.
     """
     total = await count_bookmarks_for_user(user_id, db)
-    entry_ids = await select_bookmarked_entry_ids(user_id, limit, offset, db)
+    entry_ids = await select_bookmarked_entry_ids(
+        user_id, limit, offset, db, sort_dir=sort_dir
+    )
 
     entries = await select_news_entries_by_ids(entry_ids, db)
     entries_by_id = {entry.id: entry for entry in entries}
