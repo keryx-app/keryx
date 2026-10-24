@@ -48,7 +48,7 @@ const clearBookmarksAndVotes = async (page: Page) => {
   }
 };
 
-// All 5 tests below share one fixture account (see emailFor), and the last
+// All 6 tests below share one fixture account (see emailFor), and the last
 // one asserts an exact Bookmarked-tab count -- a number that's only
 // well-defined if nothing else is concurrently bookmarking/unbookmarking on
 // this same account while it reads and asserts. Serializing keeps that
@@ -318,10 +318,18 @@ test.describe('news bookmarks', () => {
     // positions. They are the two newest bookmarks, so with oldest-first
     // they sit at the end of the list -- still inside the first page (10)
     // given how few bookmarks this file creates.
-    const titles = (
-      await bookmarkedRows.getByRole('link').allTextContents()
-    ).map((title) => title.trim());
-    expect(titles.indexOf(olderTitle)).toBeGreaterThanOrEqual(0);
-    expect(titles.indexOf(olderTitle)).toBeLessThan(titles.indexOf(newerTitle));
+    // Polled so a mid-refetch list is re-read instead of failing the test.
+    await expect
+      .poll(
+        async () => {
+          const titles = (
+            await bookmarkedRows.getByRole('link').allTextContents()
+          ).map((title) => title.trim());
+          const olderIndex = titles.indexOf(olderTitle);
+          return olderIndex >= 0 && olderIndex < titles.indexOf(newerTitle);
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(true);
   });
 });
