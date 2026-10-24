@@ -10,7 +10,7 @@ import { useCompleteOnboardingMutation } from './useCompleteOnboardingMutation'
 
 const refreshCurrentUserMock = vi.fn()
 
-vi.mock('../../hooks/useCurrentUser', () => ({
+vi.mock('@/hooks/useCurrentUser', () => ({
   refreshCurrentUser: () => refreshCurrentUserMock(),
 }))
 vi.mock('@/api/users', () => ({

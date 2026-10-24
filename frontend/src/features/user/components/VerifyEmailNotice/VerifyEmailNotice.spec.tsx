@@ -2,15 +2,16 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { useCurrentUser } from '@/hooks/useCurrentUser'
+
 import { authApi } from '../../api/authApi'
-import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { VerifyEmailNotice } from './VerifyEmailNotice'
 
 vi.mock('../../api/authApi', () => ({
   authApi: { requestVerifyToken: vi.fn() },
 }))
 
-vi.mock('../../hooks/useCurrentUser', () => ({
+vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: vi.fn(),
 }))
 

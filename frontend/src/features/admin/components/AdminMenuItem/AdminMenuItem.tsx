@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { useCurrentUser } from '@/features/user/hooks/useCurrentUser'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 
 export const AdminMenuItem = () => {
   const { user, isAuthenticated } = useCurrentUser()

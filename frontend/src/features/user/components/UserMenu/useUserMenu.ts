@@ -1,8 +1,9 @@
 import { useNavigate } from '@tanstack/react-router'
 
+import { refreshCurrentUser, useCurrentUser } from '@/hooks/useCurrentUser'
+import { setAuthHint } from '@/utils/authHint'
+
 import { authApi } from '../../api/authApi'
-import { setAuthHint } from '../../hooks/authHint'
-import { refreshCurrentUser, useCurrentUser } from '../../hooks/useCurrentUser'
 
 export const useUserMenu = () => {
   const { user, isAuthenticated } = useCurrentUser()

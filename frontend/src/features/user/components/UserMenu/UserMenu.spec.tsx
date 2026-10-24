@@ -4,16 +4,17 @@ import userEvent from '@testing-library/user-event'
 import type * as ReactRouter from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { refreshCurrentUser, useCurrentUser } from '@/hooks/useCurrentUser'
+import { AUTH_HINT_STORAGE_KEY } from '@/utils/authHint'
+
 import { authApi } from '../../api/authApi'
-import { AUTH_HINT_STORAGE_KEY } from '../../hooks/authHint'
-import { refreshCurrentUser, useCurrentUser } from '../../hooks/useCurrentUser'
 import { UserMenu } from '.'
 
 const { navigateMock } = vi.hoisted(() => ({
   navigateMock: vi.fn(),
 }))
 
-vi.mock('../../hooks/useCurrentUser', () => ({
+vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: vi.fn(),
   refreshCurrentUser: vi.fn(),
 }))

@@ -7,11 +7,11 @@ import {
   DropdownMenu,
   DropdownMenuContent,
 } from '@/components/ui/dropdown-menu'
-import { useCurrentUser } from '@/features/user/hooks/useCurrentUser'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 
 import { AdminMenuItem } from '.'
 
-vi.mock('@/features/user/hooks/useCurrentUser', () => ({
+vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: vi.fn(),
 }))
 

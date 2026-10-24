@@ -4,8 +4,9 @@ import userEvent from '@testing-library/user-event'
 import type * as ReactRouter from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { AUTH_HINT_STORAGE_KEY } from '@/utils/authHint'
+
 import { authApi } from '../../api/authApi'
-import { AUTH_HINT_STORAGE_KEY } from '../../hooks/authHint'
 import { LoginForm } from './LoginForm'
 
 const { navigateMock, useSearchMock } = vi.hoisted(() => ({
