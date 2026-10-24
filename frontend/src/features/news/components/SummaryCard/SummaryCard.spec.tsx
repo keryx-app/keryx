@@ -174,6 +174,40 @@ describe('SummaryCard', () => {
     expect(state.generate).toHaveBeenCalledOnce()
   })
 
+  it('shows the topics without a collapse toggle', () => {
+    useSummaryCardMock.mockReturnValue(
+      hookState({
+        summary: {
+          ...baseSummary,
+          status: 'completed',
+          topics: [
+            {
+              id: 't1',
+              position: 0,
+              tag: {
+                id: 'tag-1',
+                title: 'Motorsport',
+                category: { id: 'c1', name: 'Sport' },
+              },
+              text: 'Norris took pole.',
+              sources_count: 1,
+            },
+          ],
+        },
+      }),
+    )
+
+    render(<SummaryCard />)
+
+    // The card has the Summary tab to itself now, so the only control is
+    // Regenerate -- the header is no longer a collapse trigger button.
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    expect(
+      screen.getByRole('button', { name: 'Regenerate' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Norris took pole.')).toBeVisible()
+  })
+
   it('shows a stale note joining multiple reasons with "and"', () => {
     useSummaryCardMock.mockReturnValue(
       hookState({
