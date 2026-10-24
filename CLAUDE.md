@@ -80,10 +80,26 @@ Detailed rules live in `.claude/agents/frontend-engineer.md` and the `react-comp
 
 - Issues are tracked in Linear under the `KER` team.
 - Branch names: `kplatis/ker-<n>-<short-slug>`.
-- Commits and PR titles: `<type>(<scope>): ker-<n> <description>`. Types are
-  `feat|fix|chore|ci|docs`. Scopes are `backend|frontend|full-stack|infra|docs`. `feat` bumps
-  the minor version and everything else bumps the patch (semantic-version on main).
-- PRs are squash-merged into `main`. Use the `pull-request-creator` agent style for
-  descriptions: short, plain language, a "Proposed Changes" section and a bullet list.
+- Commits and PR titles: `<type>(<scope>): ker-<n> <description>`, enforced on PR titles by
+  `.github/workflows/pr-title-lint.yml`. Types are
+  `feat|fix|chore|docs|refactor|test|perf|ci|build|style|revert`. A scope is required and is
+  one of `backend|frontend|full-stack|infra|docs`. `feat` bumps the minor version and
+  everything else bumps the patch (semantic-version on main).
+- PRs are squash-merged into `main`.
+- **When opening a PR (you or any subagent), write the description using
+  `.github/pull_request_template.md`.** Read the template first, keep its headings in order
+  (currently `## Summary` and `## Proposed Changes`), and replace every `<placeholder>`. Keep it
+  short and plain: a sentence or two for the summary, then bullets for the changes.
 - A push to `main` runs the sharded e2e suite, tags a version and deploys to Railway. Keep e2e
   green: endpoint or UI changes often need matching updates in `e2e/`.
+
+## Keeping docs current
+
+Update `docs/architecture/c4.md` in the same PR when a change:
+
+- adds, removes or renames a container, external service, or background job (Inngest function)
+- changes a key flow (ingestion, tagging, grouping, feed scoring, summaries, auth)
+- changes how news scoring is calculated
+- adds a new backend router area or frontend feature folder
+
+Routine endpoints, UI tweaks and bug fixes don't need a C4 update.
