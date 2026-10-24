@@ -76,14 +76,22 @@ async def delete_bookmark(
 
 
 async def select_bookmarked_entry_ids(
-    user_id: uuid.UUID, limit: int, offset: int, db: AsyncSession
+    user_id: uuid.UUID,
+    limit: int,
+    offset: int,
+    db: AsyncSession,
+    sort_dir: str = "desc",
 ) -> list[str]:
-    """An ordered page of the user's bookmarked entry ids, most recently
-    bookmarked first."""
+    """An ordered page of the user's bookmarked entry ids, by when each was
+    bookmarked: most recent first by default, oldest first when `sort_dir`
+    is `"asc"`."""
+    order = (
+        Bookmark.created_at.asc() if sort_dir == "asc" else Bookmark.created_at.desc()
+    )
     stmt = (
         select(Bookmark.news_entry_id)
         .where(Bookmark.user_id == user_id)
-        .order_by(Bookmark.created_at.desc())
+        .order_by(order)
         .limit(limit)
         .offset(offset)
     )

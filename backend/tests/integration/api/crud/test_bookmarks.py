@@ -100,6 +100,21 @@ async def test_select_bookmarked_entry_ids_orders_most_recent_first(
     assert entry_ids == [second_entry, first_entry]
 
 
+async def test_select_bookmarked_entry_ids_orders_oldest_first_when_sort_dir_is_asc(
+    db_session, test_user, make_entry
+):
+    first_entry = await make_entry("ext-first")
+    second_entry = await make_entry("ext-second")
+    await insert_bookmark(test_user.id, first_entry, db_session)
+    await insert_bookmark(test_user.id, second_entry, db_session)
+
+    entry_ids = await select_bookmarked_entry_ids(
+        test_user.id, 20, 0, db_session, sort_dir="asc"
+    )
+
+    assert entry_ids == [first_entry, second_entry]
+
+
 async def test_select_bookmarked_entry_ids_respects_limit_and_offset(
     db_session, test_user, make_entry
 ):
