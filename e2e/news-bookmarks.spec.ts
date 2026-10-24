@@ -278,4 +278,50 @@ test.describe('news bookmarks', () => {
       timeout: 15_000,
     });
   });
+
+  test('the Bookmarked tab lists the oldest bookmark first', async ({
+    page,
+  }) => {
+    const rows = recentPanel(page).getByRole('listitem');
+    await expect(rows.nth(7)).toBeVisible();
+
+    const olderTitle = (
+      (await rows.nth(6).getByRole('link').textContent()) ?? ''
+    ).trim();
+    const newerTitle = (
+      (await rows.nth(7).getByRole('link').textContent()) ?? ''
+    ).trim();
+
+    // Bookmarked in this order, so olderTitle has the earlier bookmark
+    // timestamp. Waiting for each button to flip before clicking the next
+    // keeps the two POSTs (and so their created_at values) in sequence.
+    await rows.nth(6).getByRole('button', { name: 'Add bookmark' }).click();
+    await expect(
+      rows.nth(6).getByRole('button', { name: 'Remove bookmark' }),
+    ).toBeVisible({ timeout: 15_000 });
+    await rows.nth(7).getByRole('button', { name: 'Add bookmark' }).click();
+    await expect(
+      rows.nth(7).getByRole('button', { name: 'Remove bookmark' }),
+    ).toBeVisible({ timeout: 15_000 });
+
+    await page.getByRole('tab', { name: /^Bookmarked/ }).click();
+    const bookmarkedRows = bookmarkedPanel(page).getByRole('listitem');
+    // Bumped timeout: races the Bookmarked panel's refetch after bookmarking
+    // (see setTopicPreference in news-topics.spec.ts for the same
+    // rationale).
+    await expect(bookmarkedRows.filter({ hasText: newerTitle })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Earlier tests in this serial file leave bookmarks of their own, so
+    // only the relative order of these two is asserted, not their absolute
+    // positions. They are the two newest bookmarks, so with oldest-first
+    // they sit at the end of the list -- still inside the first page (10)
+    // given how few bookmarks this file creates.
+    const titles = (
+      await bookmarkedRows.getByRole('link').allTextContents()
+    ).map((title) => title.trim());
+    expect(titles.indexOf(olderTitle)).toBeGreaterThanOrEqual(0);
+    expect(titles.indexOf(olderTitle)).toBeLessThan(titles.indexOf(newerTitle));
+  });
 });
