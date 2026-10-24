@@ -52,12 +52,12 @@ describe('useBookmarkedNews', () => {
     expect(result.current.total).toBe(0)
   })
 
-  it('requests the first page with a page size of 10', () => {
+  it('requests the first page with a page size of 10, oldest bookmark first', () => {
     listBookmarksMock.mockReturnValue(new Promise(() => {}))
 
     renderHook(() => useBookmarkedNews(), { wrapper: createWrapper() })
 
-    expect(listBookmarksMock).toHaveBeenCalledWith(10, 0)
+    expect(listBookmarksMock).toHaveBeenCalledWith('asc', 10, 0)
   })
 
   it('exposes the first page of news and the total count once the request resolves', async () => {
@@ -133,7 +133,7 @@ describe('useBookmarkedNews', () => {
     result.current.fetchNextPage()
 
     await waitFor(() => expect(result.current.news).toHaveLength(15))
-    expect(listBookmarksMock).toHaveBeenLastCalledWith(10, 10)
+    expect(listBookmarksMock).toHaveBeenLastCalledWith('asc', 10, 10)
     expect(result.current.news).toEqual([...firstPage, ...secondPage])
     expect(result.current.hasNextPage).toBe(false)
   })

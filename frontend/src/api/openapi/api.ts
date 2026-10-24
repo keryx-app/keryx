@@ -3925,12 +3925,14 @@ export const NewsApiAxiosParamCreator = function (
     /**
      *
      * @summary List Bookmarks
+     * @param {SortDirection} [sortDir] Order by when each entry was bookmarked
      * @param {number} [limit]
      * @param {number} [offset]
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     listBookmarks: async (
+      sortDir?: SortDirection,
       limit?: number,
       offset?: number,
       options: RawAxiosRequestConfig = {},
@@ -3952,6 +3954,10 @@ export const NewsApiAxiosParamCreator = function (
       const localVarQueryParameter = {} as any
 
       // authentication APIKeyCookie required
+
+      if (sortDir !== undefined) {
+        localVarQueryParameter['sort_dir'] = sortDir
+      }
 
       if (limit !== undefined) {
         localVarQueryParameter['limit'] = limit
@@ -4220,12 +4226,14 @@ export const NewsApiFp = function (configuration?: Configuration) {
     /**
      *
      * @summary List Bookmarks
+     * @param {SortDirection} [sortDir] Order by when each entry was bookmarked
      * @param {number} [limit]
      * @param {number} [offset]
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     async listBookmarks(
+      sortDir?: SortDirection,
       limit?: number,
       offset?: number,
       options?: RawAxiosRequestConfig,
@@ -4236,6 +4244,7 @@ export const NewsApiFp = function (configuration?: Configuration) {
       ) => AxiosPromise<PaginatedNewsOut>
     > {
       const localVarAxiosArgs = await localVarAxiosParamCreator.listBookmarks(
+        sortDir,
         limit,
         offset,
         options,
@@ -4398,18 +4407,20 @@ export const NewsApiFactory = function (
     /**
      *
      * @summary List Bookmarks
+     * @param {SortDirection} [sortDir] Order by when each entry was bookmarked
      * @param {number} [limit]
      * @param {number} [offset]
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     listBookmarks(
+      sortDir?: SortDirection,
       limit?: number,
       offset?: number,
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<PaginatedNewsOut> {
       return localVarFp
-        .listBookmarks(limit, offset, options)
+        .listBookmarks(sortDir, limit, offset, options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -4511,18 +4522,20 @@ export class NewsApi extends BaseAPI {
   /**
    *
    * @summary List Bookmarks
+   * @param {SortDirection} [sortDir] Order by when each entry was bookmarked
    * @param {number} [limit]
    * @param {number} [offset]
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
   public listBookmarks(
+    sortDir?: SortDirection,
     limit?: number,
     offset?: number,
     options?: RawAxiosRequestConfig,
   ) {
     return NewsApiFp(this.configuration)
-      .listBookmarks(limit, offset, options)
+      .listBookmarks(sortDir, limit, offset, options)
       .then((request) => request(this.axios, this.basePath))
   }
 

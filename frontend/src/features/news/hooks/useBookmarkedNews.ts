@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 
+import { SortDirection } from '@/api/openapi'
 import { QueryKeys } from '@/lib/query-keys'
 
 import { newsApi } from '../api/newsApi'
@@ -18,7 +19,13 @@ export const useBookmarkedNews = () => {
   } = useInfiniteQuery({
     queryKey: [QueryKeys.Bookmarks],
     queryFn: async ({ pageParam }) => {
-      const response = await newsApi.listBookmarks(PAGE_SIZE, pageParam)
+      // KER-126: the Bookmarked tab reads oldest bookmark first, so a newly
+      // saved entry lands at the end of the list rather than the top.
+      const response = await newsApi.listBookmarks(
+        SortDirection.Asc,
+        PAGE_SIZE,
+        pageParam,
+      )
       return response.data
     },
     initialPageParam: 0,
