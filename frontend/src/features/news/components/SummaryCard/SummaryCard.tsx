@@ -1,12 +1,7 @@
 import type { ReactNode } from 'react'
-import { ChevronDownIcon, SparklesIcon } from 'lucide-react'
+import { SparklesIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import {
-  Collapsible,
-  CollapsiblePanel,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { formatRelativeTime } from '../NewsFeedEntry/utils'
@@ -14,9 +9,7 @@ import { formatStaleReasons, formatWindowHours } from './utils'
 import { useSummaryCard } from './useSummaryCard'
 
 const CardShell = ({ children }: { children: ReactNode }) => (
-  <div className="my-4 rounded-xl border border-gold/30 bg-[#141414] p-4 sm:my-6 sm:p-6">
-    {children}
-  </div>
+  <div className="my-4 sm:my-6">{children}</div>
 )
 
 export const SummaryCard = () => {
@@ -131,55 +124,47 @@ export const SummaryCard = () => {
 
   return (
     <CardShell>
-      <Collapsible defaultOpen>
-        <CollapsibleTrigger className="group flex w-full items-center gap-3 text-left">
-          <SparklesIcon
-            aria-hidden="true"
-            className="size-5 shrink-0 text-gold"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="font-medium">
-              Catch up on the last {windowHours} hours
+      <div className="flex items-start gap-3">
+        <SparklesIcon
+          aria-hidden="true"
+          className="size-5 shrink-0 text-gold"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="font-medium">
+            Catch up on the last {windowHours} hours
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {summary.topics.length} {storyLabel} · generated{' '}
+            {formatRelativeTime(generatedAt)}
+            {staleNote && <> · {staleNote}</>}
+          </p>
+        </div>
+      </div>
+      <div className="mt-4 space-y-4 border-t border-border pt-4">
+        {summary.topics.map((topic) => (
+          <div key={topic.id}>
+            <p className="text-xs font-semibold tracking-wide text-gold uppercase">
+              {topic.tag.title}
             </p>
-            <p className="text-sm text-muted-foreground">
-              {summary.topics.length} {storyLabel} · generated{' '}
-              {formatRelativeTime(generatedAt)}
-              {staleNote && <> · {staleNote}</>}
-            </p>
+            <p className="text-sm">{topic.text}</p>
+            <span className="text-xs text-muted-foreground">
+              {topic.sources_count}{' '}
+              {topic.sources_count === 1 ? 'source' : 'sources'} ›
+            </span>
           </div>
-          <ChevronDownIcon
-            aria-hidden="true"
-            className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[panel-open]:rotate-180"
-          />
-        </CollapsibleTrigger>
-        <CollapsiblePanel>
-          <div className="mt-4 space-y-4 border-t border-border pt-4">
-            {summary.topics.map((topic) => (
-              <div key={topic.id}>
-                <p className="text-xs font-semibold tracking-wide text-gold uppercase">
-                  {topic.tag.title}
-                </p>
-                <p className="text-sm">{topic.text}</p>
-                <span className="text-xs text-muted-foreground">
-                  {topic.sources_count}{' '}
-                  {topic.sources_count === 1 ? 'source' : 'sources'} ›
-                </span>
-              </div>
-            ))}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={generate}
-              disabled={isTriggering}
-              className="border-gold/40 bg-gold/10 text-gold hover:bg-gold/20"
-            >
-              <SparklesIcon aria-hidden="true" className="size-4" />
-              Regenerate
-            </Button>
-          </div>
-        </CollapsiblePanel>
-      </Collapsible>
+        ))}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={generate}
+          disabled={isTriggering}
+          className="border-gold/40 bg-gold/10 text-gold hover:bg-gold/20"
+        >
+          <SparklesIcon aria-hidden="true" className="size-4" />
+          Regenerate
+        </Button>
+      </div>
     </CardShell>
   )
 }
