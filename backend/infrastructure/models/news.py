@@ -267,17 +267,18 @@ class NewsEntryModel(Base):
     # The article's <link> -- its permalink. This is the dedup key: a feed
     # re-publishing an article (e.g. BBC bumping the `#N` fragment on its
     # <guid> after an edit) keeps the same <link>, so `insert_news_entries`
-    # (api/crud/news.py) updates the existing row instead of inserting a
-    # duplicate. Deduped verbatim -- no normalisation.
+    # (api/crud/news.py) refreshes the existing row's title instead of
+    # inserting a duplicate. Deduped verbatim -- no normalisation.
     url = mapped_column(String, nullable=False, unique=True)
     date = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     # timestamp this row was inserted into the database -- distinct from
     # `date`, which is the article's *published* date as reported by the
-    # feed (see insert_news_entries in api/crud/news.py, which sets `date`
-    # from the feed's pub_date). Source-health "ingested in the last 24h"
-    # stats use this column, not `date`.
+    # feed on first ingest (or the ingest time when the feed has no
+    # <pubDate>). `date` is never updated afterwards, see
+    # insert_news_entries in api/crud/news.py. Source-health "ingested in
+    # the last 24h" stats use this column, not `date`.
     ingested_at = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), index=True
     )

@@ -111,12 +111,14 @@ async def test_insert_news_entries_persists_new_items_and_returns_them(
     }
 
 
-async def test_insert_news_entries_republish_updates_existing_row_in_place(
+async def test_insert_news_entries_republish_updates_title_but_keeps_original_date(
     db_session, feed_id
 ):
-    """A re-publish arrives with the same <link> (so the same url) but a
-    bumped guid. It must update title/date on the existing row, keep the
-    row's id, and NOT be reported as newly inserted.
+    """A re-publish arrives with the same <link> (so the same url), a
+    bumped guid and a later pubDate. It must refresh the title on the
+    existing row, keep the row's id and its ORIGINAL date (so the article
+    doesn't jump back to the top of the feed), and NOT be reported as
+    newly inserted.
     """
     original = NewsItem(
         title="Original Title",
@@ -144,7 +146,32 @@ async def test_insert_news_entries_republish_updates_existing_row_in_place(
     assert len(rows) == 1
     assert rows[0].id == original_row.id
     assert rows[0].title == "Reworded Headline"
-    assert rows[0].date == datetime(2024, 1, 1, 15, 30, tzinfo=UTC)
+    assert rows[0].date == datetime(2024, 1, 1, 10, 0, tzinfo=UTC)
+
+
+async def test_insert_news_entries_reingest_without_pubdate_keeps_first_seen_date(
+    db_session, feed_id
+):
+    """formula1.com's feed has no <pubDate>, so RssNewsReader stamps every
+    item with "now" on every fetch. Re-ingesting the same article on the
+    next cron run must not move its date to that run's "now".
+    """
+    first_run = NewsItem(
+        title="Antonelli wins in Austin",
+        link="https://www.formula1.com/en/latest/article/antonelli-wins.abc",
+        pub_date=datetime(2026, 10, 20, 18, 0, tzinfo=UTC),
+        external_id="https://www.formula1.com/en/latest/article/antonelli-wins.abc",
+    )
+    await insert_news_entries([first_run], feed_id, db_session)
+
+    next_run = first_run.model_copy(
+        update={"pub_date": datetime(2026, 10, 20, 18, 30, tzinfo=UTC)}
+    )
+    await insert_news_entries([next_run], feed_id, db_session)
+
+    db_session.expire_all()
+    [row] = await fetch_all(db_session)
+    assert row.date == datetime(2026, 10, 20, 18, 0, tzinfo=UTC)
 
 
 async def test_insert_news_entries_with_mixed_new_and_republished_returns_only_new(

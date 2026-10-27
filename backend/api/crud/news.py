@@ -117,8 +117,11 @@ async def insert_news_entries(
     """Upsert a batch of feed items, keyed on `url` (the article's <link>).
 
     A brand-new article is inserted. An article we already have (same
-    `url`, e.g. a BBC re-publish with a bumped `#N` guid) has its `title`
-    and `date` refreshed on the existing row -- the row's `id`, votes,
+    `url`, e.g. a BBC re-publish with a bumped `#N` guid) has only its
+    `title` refreshed on the existing row. Its `date` is kept as first
+    ingested: feeds without a <pubDate> (formula1.com) get "now" on every
+    fetch, and feeds that bump <pubDate> on edits (BBC) would otherwise
+    push old articles back to the top of the feed. The row's `id`, votes,
     tags and entities are left untouched, and it is deliberately NOT
     re-classified.
 
@@ -150,10 +153,7 @@ async def insert_news_entries(
     )
     stmt = insert_stmt.on_conflict_do_update(
         index_elements=["url"],
-        set_={
-            "title": insert_stmt.excluded.title,
-            "date": insert_stmt.excluded.date,
-        },
+        set_={"title": insert_stmt.excluded.title},
     ).returning(
         NewsEntryModel.url,
         literal_column("(xmax = 0)").label("inserted"),
