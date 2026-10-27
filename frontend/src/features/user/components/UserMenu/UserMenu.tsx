@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ChevronDownIcon } from 'lucide-react'
 
@@ -9,12 +10,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { AdminMenuItem } from '@/features/admin/components/AdminMenuItem'
 
 import { useUserMenu } from './useUserMenu'
 
-export const UserMenu = () => {
-  const { user, isAuthenticated, logout } = useUserMenu()
+export type UserMenuProps = {
+  /** Extra items for the account menu, rendered after Preferences. The root route passes items owned by other features. */
+  menuItems?: ReactNode
+}
+
+export const UserMenu = ({ menuItems }: UserMenuProps) => {
+  const { isAuthenticated, logout } = useUserMenu()
 
   if (isAuthenticated) {
     return (
@@ -36,7 +41,7 @@ export const UserMenu = () => {
           >
             Preferences
           </DropdownMenuItem>
-          <AdminMenuItem />
+          {menuItems}
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={logout}>Logout</DropdownMenuItem>
         </DropdownMenuContent>

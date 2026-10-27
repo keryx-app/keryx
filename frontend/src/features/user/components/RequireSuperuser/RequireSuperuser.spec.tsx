@@ -2,10 +2,11 @@ import { render, screen } from '@testing-library/react'
 import type * as ReactRouter from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useCurrentUser } from '../../hooks/useCurrentUser'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
+
 import { RequireSuperuser } from './RequireSuperuser'
 
-vi.mock('../../hooks/useCurrentUser', () => ({
+vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: vi.fn(),
 }))
 

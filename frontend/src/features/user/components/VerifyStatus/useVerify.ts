@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import axios from 'axios'
 
+import { refreshCurrentUser } from '@/hooks/useCurrentUser'
+
 import { authApi } from '../../api/authApi'
-import { refreshCurrentUser } from '../../hooks/useCurrentUser'
 
 const routeApi = getRouteApi('/auth/verify')
 

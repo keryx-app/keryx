@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { usersApi } from '@/features/user/api/usersApi'
+import { usersApi } from '@/api/users'
 import { QueryKeys } from '@/lib/query-keys'
 
 type UseUserRegionsQueryOptions = {

@@ -1,1 +1,0 @@
-export { NewsNavItem } from './NewsNavItem'

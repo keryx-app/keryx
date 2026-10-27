@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import axios from 'axios'
 
+import { useCurrentUser } from '@/hooks/useCurrentUser'
+
 import { authApi } from '../../api/authApi'
-import { useCurrentUser } from '../../hooks/useCurrentUser'
 
 export const useResendVerificationEmail = () => {
   const { user } = useCurrentUser()

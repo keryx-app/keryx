@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useLocation } from '@tanstack/react-router'
 
-import { useCurrentUser } from '../../hooks/useCurrentUser'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 
 export const useRequireSuperuser = () => {
   const { user, isLoading, isAuthenticated } = useCurrentUser()

@@ -1,9 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
+import { usersApi } from '@/api/users'
+import { refreshCurrentUser } from '@/hooks/useCurrentUser'
 import { QueryKeys } from '@/lib/query-keys'
-
-import { refreshCurrentUser } from '../../hooks/useCurrentUser'
-import { usersApi } from '../usersApi'
 
 type UseCompleteOnboardingOptions = {
   /** Called once the user and feed refreshes have been triggered. */

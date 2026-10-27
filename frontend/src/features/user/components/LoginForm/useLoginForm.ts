@@ -3,9 +3,10 @@ import { useForm } from '@tanstack/react-form'
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import axios from 'axios'
 
+import { refreshCurrentUser } from '@/hooks/useCurrentUser'
+import { setAuthHint } from '@/utils/authHint'
+
 import { authApi } from '../../api/authApi'
-import { setAuthHint } from '../../hooks/authHint'
-import { refreshCurrentUser } from '../../hooks/useCurrentUser'
 
 const routeApi = getRouteApi('/auth/login')
 

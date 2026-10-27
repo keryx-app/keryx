@@ -4,16 +4,18 @@ import userEvent from '@testing-library/user-event'
 import type * as ReactRouter from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { refreshCurrentUser, useCurrentUser } from '@/hooks/useCurrentUser'
+import { AUTH_HINT_STORAGE_KEY } from '@/utils/authHint'
+
 import { authApi } from '../../api/authApi'
-import { AUTH_HINT_STORAGE_KEY } from '../../hooks/authHint'
-import { refreshCurrentUser, useCurrentUser } from '../../hooks/useCurrentUser'
 import { UserMenu } from '.'
 
 const { navigateMock } = vi.hoisted(() => ({
   navigateMock: vi.fn(),
 }))
 
-vi.mock('../../hooks/useCurrentUser', () => ({
+vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: vi.fn(),
   refreshCurrentUser: vi.fn(),
 }))
@@ -124,44 +126,25 @@ describe('UserMenu', () => {
     ).toHaveAttribute('href', '/settings/preferences')
   })
 
-  it('shows the Admin Panel item in the menu for a superuser', async () => {
+  it('renders the menuItems slot inside the account menu', async () => {
     currentUserMock.mockReturnValue({
       user: {
         id: '1',
         email: 'jane@example.com',
-        is_superuser: true,
         has_completed_onboarding: true,
       },
       isLoading: false,
       isAuthenticated: true,
     })
 
-    render(<UserMenu />)
+    render(
+      <UserMenu menuItems={<DropdownMenuItem>Extra item</DropdownMenuItem>} />,
+    )
     await openMenu('Account')
 
     expect(
-      screen.getByRole('menuitem', { name: 'Admin Panel' }),
-    ).toHaveAttribute('href', '/admin/tags')
-  })
-
-  it('hides the Admin Panel item in the menu for a non-superuser', async () => {
-    currentUserMock.mockReturnValue({
-      user: {
-        id: '1',
-        email: 'jane@example.com',
-        is_superuser: false,
-        has_completed_onboarding: true,
-      },
-      isLoading: false,
-      isAuthenticated: true,
-    })
-
-    render(<UserMenu />)
-    await openMenu('Account')
-
-    expect(
-      screen.queryByRole('menuitem', { name: 'Admin Panel' }),
-    ).not.toBeInTheDocument()
+      screen.getByRole('menuitem', { name: 'Extra item' }),
+    ).toBeInTheDocument()
   })
 
   it('renders sign in and register links while loading, if there is no auth hint yet', () => {

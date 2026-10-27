@@ -4,12 +4,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { TagPreference } from '@/api/openapi'
-import { usersApi } from '@/features/user/api/usersApi'
+import { usersApi } from '@/api/users'
 import { QueryKeys } from '@/lib/query-keys'
 
 import { useTopicPreferences } from './useTopicPreferences'
 
-vi.mock('@/features/user/api/usersApi', () => ({
+vi.mock('@/api/users', () => ({
   usersApi: { listMyTags: vi.fn(), updateMyTags: vi.fn() },
 }))
 

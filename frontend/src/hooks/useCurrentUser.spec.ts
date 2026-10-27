@@ -1,11 +1,12 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { usersApi } from '../api/usersApi'
-import { AUTH_HINT_STORAGE_KEY, setAuthHint } from './authHint'
+import { usersApi } from '@/api/users'
+import { AUTH_HINT_STORAGE_KEY, setAuthHint } from '@/utils/authHint'
+
 import { refreshCurrentUser, useCurrentUser } from './useCurrentUser'
 
-vi.mock('../api/usersApi', () => ({
+vi.mock('@/api/users', () => ({
   usersApi: { getCurrentUser: vi.fn() },
 }))
 

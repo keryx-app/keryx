@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Navigate } from '@tanstack/react-router'
 
-import { useCurrentUser } from '../../hooks/useCurrentUser'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 
 export type RedirectAuthenticatedProps = {
   /** Where to send a signed-in visitor. */

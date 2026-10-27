@@ -1,9 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 
 import type { UserRead } from '@/api/openapi'
-
-import { usersApi } from '../api/usersApi'
-import { getAuthHint, setAuthHint } from './authHint'
+import { usersApi } from '@/api/users'
+import { getAuthHint, setAuthHint } from '@/utils/authHint'
 
 let version = 0
 const listeners = new Set<() => void>()

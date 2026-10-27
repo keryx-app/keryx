@@ -3,17 +3,17 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { usersApi } from '@/api/users'
 import { QueryKeys } from '@/lib/query-keys'
 
-import { usersApi } from '../usersApi'
 import { useCompleteOnboardingMutation } from './useCompleteOnboardingMutation'
 
 const refreshCurrentUserMock = vi.fn()
 
-vi.mock('../../hooks/useCurrentUser', () => ({
+vi.mock('@/hooks/useCurrentUser', () => ({
   refreshCurrentUser: () => refreshCurrentUserMock(),
 }))
-vi.mock('../usersApi', () => ({
+vi.mock('@/api/users', () => ({
   usersApi: { completeOnboarding: vi.fn() },
 }))
 
