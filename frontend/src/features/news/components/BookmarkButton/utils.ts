@@ -1,6 +1,6 @@
 import type { InfiniteData } from '@tanstack/react-query'
 
-import type { PaginatedNewsOut } from '@/api/openapi'
+import type { NewsEntryOut, PaginatedNewsOut } from '@/api/openapi'
 
 /**
  * Returns a copy of the cached infinite-query data with `newsEntryId`'s
@@ -31,3 +31,63 @@ export const patchBookmarkInNewsCache = (
     }),
   })),
 })
+
+/**
+ * Returns a copy of the Bookmarked tab's cached infinite-query data with
+ * `newsEntryId` filtered out of every page and each page's
+ * `pagination.total` one lower. The total drops even when the entry isn't
+ * in a loaded page (unbookmarked from Recent news before the tab scrolled
+ * that far), since the server's count drops either way -- and both the tab
+ * badge and `getNextPageParam` read it. Pure, like the patch above.
+ */
+export const removeEntryFromBookmarksCache = (
+  data: InfiniteData<PaginatedNewsOut>,
+  newsEntryId: string,
+): InfiniteData<PaginatedNewsOut> => ({
+  ...data,
+  pages: data.pages.map((page) => ({
+    ...page,
+    items: page.items.filter((item) => item.id !== newsEntryId),
+    pagination: {
+      ...page.pagination,
+      total: Math.max(page.pagination.total - 1, 0),
+    },
+  })),
+})
+
+/**
+ * Returns a copy of the Bookmarked tab's cached infinite-query data with
+ * each page's `pagination.total` one higher and, when every bookmark is
+ * already loaded, `entry` appended to the last page. The tab lists oldest
+ * bookmark first (KER-126), so a new one belongs at the very end; while
+ * later pages are still unloaded, the higher total alone makes
+ * `getNextPageParam` report another page, and infinite scroll fetches the
+ * entry in its real position. Pure, like the patch above.
+ */
+export const addEntryToBookmarksCache = (
+  data: InfiniteData<PaginatedNewsOut>,
+  entry: NewsEntryOut,
+): InfiniteData<PaginatedNewsOut> => {
+  const lastIndex = data.pages.length - 1
+  const loaded = data.pages.reduce(
+    (count, page) => count + page.items.length,
+    0,
+  )
+  const isFullyLoaded =
+    lastIndex >= 0 && loaded >= data.pages[lastIndex].pagination.total
+
+  return {
+    ...data,
+    pages: data.pages.map((page, index) => ({
+      ...page,
+      items:
+        isFullyLoaded && index === lastIndex
+          ? [
+              ...page.items,
+              { ...entry, type: 'entry' as const, bookmarked: true },
+            ]
+          : page.items,
+      pagination: { ...page.pagination, total: page.pagination.total + 1 },
+    })),
+  }
+}

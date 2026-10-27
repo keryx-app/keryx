@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest'
 
 import type { NewsEntryFeedItemOut, PaginatedNewsOut } from '@/api/openapi'
 
-import { patchBookmarkInNewsCache } from './utils'
+import {
+  addEntryToBookmarksCache,
+  patchBookmarkInNewsCache,
+  removeEntryFromBookmarksCache,
+} from './utils'
 
 const asEntry = (item: PaginatedNewsOut['items'][number]) =>
   item as NewsEntryFeedItemOut
@@ -132,5 +136,127 @@ describe('patchBookmarkInNewsCache', () => {
     const [group] = result.pages[0].items
     if (group.type !== 'group') throw new Error('expected a group item')
     expect(group.entries[0].bookmarked).toBe(false)
+  })
+})
+
+const bookmarks = (
+  pages: string[][],
+  total: number,
+): InfiniteData<PaginatedNewsOut> => ({
+  pageParams: pages.map((_, index) => index * 2),
+  pages: pages.map((ids, index) => ({
+    items: ids.map((id) => entry(id, true)),
+    pagination: { total, limit: 2, offset: index * 2 },
+  })),
+})
+
+const ids = (cache: InfiniteData<PaginatedNewsOut>) =>
+  cache.pages.map((page) => page.items.map((item) => item.id))
+
+const totals = (cache: InfiniteData<PaginatedNewsOut>) =>
+  cache.pages.map((page) => page.pagination.total)
+
+describe('removeEntryFromBookmarksCache', () => {
+  it('drops the entry from whichever page holds it', () => {
+    const result = removeEntryFromBookmarksCache(
+      bookmarks([['a', 'b'], ['c']], 3),
+      'b',
+    )
+
+    expect(ids(result)).toEqual([['a'], ['c']])
+  })
+
+  it('lowers the total on every page by one', () => {
+    const result = removeEntryFromBookmarksCache(
+      bookmarks([['a', 'b'], ['c']], 3),
+      'b',
+    )
+
+    expect(totals(result)).toEqual([2, 2])
+  })
+
+  it('still lowers the total when the entry is on a page not loaded yet', () => {
+    // Unbookmarked from Recent news while the Bookmarked tab has only
+    // fetched its first page: the server count still drops by one.
+    const result = removeEntryFromBookmarksCache(
+      bookmarks([['a', 'b']], 5),
+      'z',
+    )
+
+    expect(ids(result)).toEqual([['a', 'b']])
+    expect(totals(result)).toEqual([4])
+  })
+
+  it('never takes the total below zero', () => {
+    const result = removeEntryFromBookmarksCache(bookmarks([[]], 0), 'a')
+
+    expect(totals(result)).toEqual([0])
+  })
+
+  it('does not mutate the input', () => {
+    const input = bookmarks([['a', 'b']], 2)
+
+    removeEntryFromBookmarksCache(input, 'a')
+
+    expect(ids(input)).toEqual([['a', 'b']])
+    expect(totals(input)).toEqual([2])
+  })
+})
+
+describe('addEntryToBookmarksCache', () => {
+  it('appends the entry, marked bookmarked, to the last page when every bookmark is loaded', () => {
+    const result = addEntryToBookmarksCache(
+      bookmarks([['a', 'b'], ['c']], 3),
+      entry('n', false),
+    )
+
+    expect(ids(result)).toEqual([
+      ['a', 'b'],
+      ['c', 'n'],
+    ])
+    const added = asEntry(result.pages[1].items[1])
+    expect(added.bookmarked).toBe(true)
+    expect(added.type).toBe('entry')
+  })
+
+  it('appends into an empty list', () => {
+    const result = addEntryToBookmarksCache(
+      bookmarks([[]], 0),
+      entry('n', false),
+    )
+
+    expect(ids(result)).toEqual([['n']])
+    expect(totals(result)).toEqual([1])
+  })
+
+  it('raises the total on every page by one', () => {
+    const result = addEntryToBookmarksCache(
+      bookmarks([['a', 'b'], ['c']], 3),
+      entry('n'),
+    )
+
+    expect(totals(result)).toEqual([4, 4])
+  })
+
+  it('only raises the total when later pages are still unloaded', () => {
+    // Oldest-first order puts the new bookmark at the very end, which
+    // infinite scroll will fetch once the reader reaches it -- appending
+    // it now would place it ahead of entries it should follow.
+    const result = addEntryToBookmarksCache(
+      bookmarks([['a', 'b']], 5),
+      entry('n'),
+    )
+
+    expect(ids(result)).toEqual([['a', 'b']])
+    expect(totals(result)).toEqual([6])
+  })
+
+  it('does not mutate the input', () => {
+    const input = bookmarks([['a']], 1)
+
+    addEntryToBookmarksCache(input, entry('n'))
+
+    expect(ids(input)).toEqual([['a']])
+    expect(totals(input)).toEqual([1])
   })
 })
