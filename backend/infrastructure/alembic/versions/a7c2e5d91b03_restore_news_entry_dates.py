@@ -14,7 +14,11 @@ On first insert `date` is never later than `ingested_at` (a past pubDate,
 or "now" for feeds without one), so any row with `date > ingested_at` was
 pushed forward by a later run. Clamp those back to `ingested_at`, i.e.
 when we first saw the article. The original pubDate of a BBC-style
-re-publish is lost, and first-seen is the closest value we still have.
+re-publish is lost, and first-seen is the closest value we still have. Rows
+created before migration e4a1f8c2b6d3 (which added `ingested_at`) have that
+migration's run time as `ingested_at`, so they are clamped to it rather than
+to their real first-seen time, but still never later than the wrong date they
+had.
 
 Data only. The downgrade is a no-op: the overwritten dates can't be
 recovered.

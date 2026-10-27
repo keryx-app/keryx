@@ -13,8 +13,11 @@ This script inserts entries directly (bypassing RSS/HTTP) and labels them
 immediately, so a known topic always yields a known, deterministic set of
 news. It reuses `insert_news_entries`' upsert-on-`url` behavior: the seed
 `link`s are unique per entry (`https://example.com/e2e-seed/{slug}/{n}`), so
-re-seeding refreshes each existing row's title/date in place rather than
-adding duplicates. The tag is re-applied on every run the same way
+re-seeding refreshes each existing row's title in place rather than adding
+duplicates. The date is set on first seed only (`insert_news_entries` keeps
+an existing row's date), so on a long-lived dev DB the seeded entries age;
+`kerykes_e2e_db` is dropped and re-seeded every run, so e2e always gets fresh
+dates. The tag is re-applied on every run the same way
 `seed_user.py` resets tag selections -- so re-seeding always converges to the
 same state instead of layering stale tags from a previous run.
 """
