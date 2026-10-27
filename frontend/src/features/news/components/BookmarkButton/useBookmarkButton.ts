@@ -69,10 +69,18 @@ export const useBookmarkButton = ({ entry }: UseBookmarkButtonArgs) => {
         queryClient.setQueryData(queryKey, data)
       })
     },
-    // Deliberately no onSettled invalidate: both lists are already patched
-    // to the state the server just confirmed, and a refetch here is exactly
-    // the extra request KER-124 removes. useBookmarkedNews still refetches
-    // on its own once stale, which reconciles any drift.
+    // Deliberately no unconditional onSettled invalidate: both lists are
+    // assumed to match the server after the optimistic patch, and a refetch
+    // here is exactly the extra request KER-124 removes. Any drift heals on
+    // useBookmarkedNews's next stale refetch. The one exception: if the
+    // Bookmarked list has no data at all, onMutate's cancelQueries aborted
+    // its first fetch (an early click) and nothing would ever refetch it, so
+    // invalidate to load it.
+    onSettled: () => {
+      if (queryClient.getQueryData([QueryKeys.Bookmarks]) === undefined) {
+        void queryClient.invalidateQueries(BOOKMARKS_FILTERS)
+      }
+    },
   })
 
   const toggleBookmark = () => {

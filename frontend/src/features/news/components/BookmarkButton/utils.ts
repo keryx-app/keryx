@@ -62,12 +62,17 @@ export const removeEntryFromBookmarksCache = (
  * bookmark first (KER-126), so a new one belongs at the very end; while
  * later pages are still unloaded, the higher total alone makes
  * `getNextPageParam` report another page, and infinite scroll fetches the
- * entry in its real position. Pure, like the patch above.
+ * entry in its real position. If the entry id is already in any loaded page
+ * (a stale feed cache, e.g. bookmarked in another tab), `data` is returned
+ * unchanged: no append and no total change. Pure, like the patch above.
  */
 export const addEntryToBookmarksCache = (
   data: InfiniteData<PaginatedNewsOut>,
   entry: NewsEntryOut,
 ): InfiniteData<PaginatedNewsOut> => {
+  if (data.pages.some((page) => page.items.some((i) => i.id === entry.id))) {
+    return data
+  }
   const lastIndex = data.pages.length - 1
   const loaded = data.pages.reduce(
     (count, page) => count + page.items.length,

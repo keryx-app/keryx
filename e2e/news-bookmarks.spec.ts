@@ -198,6 +198,8 @@ test.describe('news bookmarks', () => {
 
     // KER-124: from here on, every change to the Bookmarked tab must come
     // from the optimistic cache patch, not a refetch of the list.
+    // The zero-refetch assertion relies on the Bookmarked panel remounting
+    // within useBookmarkedNews's 60s staleTime.
     let bookmarkListRequests = 0;
     page.on('request', (request) => {
       if (

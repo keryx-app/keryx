@@ -204,6 +204,13 @@ describe('removeEntryFromBookmarksCache', () => {
 })
 
 describe('addEntryToBookmarksCache', () => {
+  it('returns the data unchanged when the entry is already in a page', () => {
+    const input = bookmarks([['a', 'b'], ['c']], 3)
+    const result = addEntryToBookmarksCache(input, entry('b'))
+
+    expect(result).toBe(input)
+  })
+
   it('appends the entry, marked bookmarked, to the last page when every bookmark is loaded', () => {
     const result = addEntryToBookmarksCache(
       bookmarks([['a', 'b'], ['c']], 3),

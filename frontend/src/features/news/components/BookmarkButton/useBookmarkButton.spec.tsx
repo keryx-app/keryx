@@ -52,7 +52,7 @@ const setup = ({
   bookmarks,
 }: {
   bookmarked: boolean
-  bookmarks: InfiniteData<PaginatedNewsOut>
+  bookmarks?: InfiniteData<PaginatedNewsOut>
 }) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -60,7 +60,7 @@ const setup = ({
   const target = entry('e1', bookmarked)
   queryClient.setQueryData([QueryKeys.News, undefined], page([target]))
   queryClient.setQueryData([QueryKeys.News, 'tag-1'], page([target]))
-  queryClient.setQueryData([QueryKeys.Bookmarks], bookmarks)
+  if (bookmarks) queryClient.setQueryData([QueryKeys.Bookmarks], bookmarks)
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
@@ -187,5 +187,22 @@ describe('useBookmarkButton', () => {
     await waitFor(() => expect(deleteBookmarkMock).toHaveBeenCalled())
     await waitFor(() => expect(queryClient.isMutating()).toBe(0))
     expect(invalidateSpy).not.toHaveBeenCalled()
+  })
+
+  it('invalidates the Bookmarked list when it had no data yet, and still patches the feed', async () => {
+    // An early click cancels the Bookmarked tab's first fetch, leaving it
+    // with no data and nothing to refetch it.
+    const { result, queryClient } = setup({ bookmarked: false })
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+
+    act(() => result.current.toggleBookmark())
+
+    await waitFor(() => expect(createBookmarkMock).toHaveBeenCalled())
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: [QueryKeys.Bookmarks],
+    })
+    expect(newsBookmarked(queryClient)).toBe(true)
+    expect(newsBookmarked(queryClient, 'tag-1')).toBe(true)
   })
 })
