@@ -117,9 +117,8 @@ test.describe('news bookmarks', () => {
     ).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
 
     await page.getByRole('tab', { name: /^Bookmarked/ }).click();
-    // Bumped timeout: races the Bookmarked panel's refetch after bookmarking
-    // (see setTopicPreference in news-topics.spec.ts for the same
-    // rationale).
+    // Bumped timeout: guards against parallel-worker CPU contention (see
+    // setTopicPreference in news-topics.spec.ts for the same rationale).
     await expect(
       bookmarkedPanel(page).getByRole('listitem').filter({ hasText: title }),
     ).toBeVisible({ timeout: 15_000 });
@@ -147,9 +146,8 @@ test.describe('news bookmarks', () => {
     ).toHaveAttribute('aria-pressed', 'false', { timeout: 15_000 });
 
     await page.getByRole('tab', { name: /^Bookmarked/ }).click();
-    // Bumped timeout: races the Bookmarked panel's refetch after the
-    // removal (see setTopicPreference in news-topics.spec.ts for the same
-    // rationale).
+    // Bumped timeout: guards against parallel-worker CPU contention (see
+    // setTopicPreference in news-topics.spec.ts for the same rationale).
     await expect(
       bookmarkedPanel(page).getByRole('listitem').filter({ hasText: title }),
     ).toHaveCount(0, { timeout: 15_000 });
@@ -167,9 +165,9 @@ test.describe('news bookmarks', () => {
     ).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
 
     await page.getByRole('tab', { name: /^Bookmarked/ }).click();
-    // Bumped timeouts below: each races the Bookmarked panel's refetch
-    // after a bookmark mutation (see setTopicPreference in
-    // news-topics.spec.ts for the same rationale).
+    // Bumped timeouts below: guards against parallel-worker CPU contention
+    // (see setTopicPreference in news-topics.spec.ts for the same
+    // rationale).
     const bookmarkedRow = bookmarkedPanel(page)
       .getByRole('listitem')
       .filter({ hasText: title });
@@ -181,6 +179,71 @@ test.describe('news bookmarks', () => {
     await expect(
       bookmarkedPanel(page).getByRole('listitem').filter({ hasText: title }),
     ).toHaveCount(0, { timeout: 15_000 });
+  });
+
+  test('bookmarking, unbookmarking and voting update the Bookmarked tab without refetching it', async ({
+    page,
+  }) => {
+    // Rows 0-7 are used by the other tests in this file.
+    const rows = recentPanel(page).getByRole('listitem');
+    const keptRow = rows.nth(8);
+    const removedRow = rows.nth(9);
+    await expect(removedRow).toBeVisible();
+    const keptTitle = (
+      (await keptRow.getByRole('link').textContent()) ?? ''
+    ).trim();
+    const removedTitle = (
+      (await removedRow.getByRole('link').textContent()) ?? ''
+    ).trim();
+
+    // KER-124: from here on, every change to the Bookmarked tab must come
+    // from the optimistic cache patch, not a refetch of the list.
+    let bookmarkListRequests = 0;
+    page.on('request', (request) => {
+      if (
+        request.method() === 'GET' &&
+        new URL(request.url()).pathname === '/api/news/bookmarks'
+      ) {
+        bookmarkListRequests += 1;
+      }
+    });
+
+    await keptRow.getByRole('button', { name: 'Add bookmark' }).click();
+    await removedRow.getByRole('button', { name: 'Add bookmark' }).click();
+    await expect(
+      removedRow.getByRole('button', { name: 'Remove bookmark' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByRole('tab', { name: /^Bookmarked/ }).click();
+    const bookmarkedRows = bookmarkedPanel(page).getByRole('listitem');
+    await expect(bookmarkedRows.filter({ hasText: keptTitle })).toBeVisible();
+    const removedBookmark = bookmarkedRows.filter({ hasText: removedTitle });
+    await expect(removedBookmark).toBeVisible();
+
+    const countBefore = await bookmarkedRows.count();
+    await removedBookmark
+      .getByRole('button', { name: 'Remove bookmark' })
+      .click();
+    // Default timeout on purpose: the row goes as soon as it's clicked.
+    await expect(removedBookmark).toHaveCount(0);
+    await expect(bookmarkedRows).toHaveCount(countBefore - 1);
+
+    const keptBookmark = bookmarkedRows.filter({ hasText: keptTitle });
+    const upvote = keptBookmark.getByRole('button', { name: 'Upvote' });
+    await upvote.click();
+    await expect(upvote).toHaveAttribute('aria-pressed', 'true');
+
+    // The feed shows the same state without a refetch either.
+    await page.getByRole('tab', { name: 'Recent news' }).click();
+    await expect(
+      recentPanel(page)
+        .getByRole('listitem')
+        .filter({ hasText: removedTitle })
+        .first()
+        .getByRole('button', { name: 'Add bookmark' }),
+    ).toHaveAttribute('aria-pressed', 'false');
+
+    expect(bookmarkListRequests).toBe(0);
   });
 
   test('voting from the Bookmarked tab colours the arrow, shows in Recent news, and survives a reload', async ({
@@ -306,9 +369,8 @@ test.describe('news bookmarks', () => {
 
     await page.getByRole('tab', { name: /^Bookmarked/ }).click();
     const bookmarkedRows = bookmarkedPanel(page).getByRole('listitem');
-    // Bumped timeout: races the Bookmarked panel's refetch after bookmarking
-    // (see setTopicPreference in news-topics.spec.ts for the same
-    // rationale).
+    // Bumped timeout: guards against parallel-worker CPU contention (see
+    // setTopicPreference in news-topics.spec.ts for the same rationale).
     await expect(bookmarkedRows.filter({ hasText: newerTitle })).toBeVisible({
       timeout: 15_000,
     });
