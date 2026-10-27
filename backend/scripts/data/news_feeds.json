@@ -173,5 +173,370 @@
         "feed_url": "https://www.euronews.com/rss?format=mrss&level=vertical&name=next",
         "feed_type": "rss",
         "source": "Euronews"
+    },
+    {
+        "name": "Al Jazeera - All News",
+        "feed_url": "https://www.aljazeera.com/xml/rss/all.xml",
+        "feed_type": "rss",
+        "source": "Al Jazeera"
+    },
+    {
+        "name": "NPR - World",
+        "feed_url": "https://feeds.npr.org/1004/rss.xml",
+        "feed_type": "rss",
+        "source": "NPR"
+    },
+    {
+        "name": "Deutsche Welle - World",
+        "feed_url": "https://rss.dw.com/xml/rss-en-world",
+        "feed_type": "rss",
+        "source": "Deutsche Welle"
+    },
+    {
+        "name": "France 24 - English",
+        "feed_url": "https://www.france24.com/en/rss",
+        "feed_type": "rss",
+        "source": "France 24"
+    },
+    {
+        "name": "The Japan Times - Latest",
+        "feed_url": "https://www.japantimes.co.jp/feed/",
+        "feed_type": "rss",
+        "source": "The Japan Times",
+        "is_paywalled": true
+    },
+    {
+        "name": "South China Morning Post - World",
+        "feed_url": "https://www.scmp.com/rss/91/feed",
+        "feed_type": "rss",
+        "source": "South China Morning Post",
+        "is_paywalled": true
+    },
+    {
+        "name": "The Hindu - International",
+        "feed_url": "https://www.thehindu.com/news/international/feeder/default.rss",
+        "feed_type": "rss",
+        "source": "The Hindu"
+    },
+    {
+        "name": "ABC News Australia - Just In",
+        "feed_url": "https://www.abc.net.au/news/feed/51120/rss.xml",
+        "feed_type": "rss",
+        "source": "ABC News Australia"
+    },
+    {
+        "name": "CBC News - World",
+        "feed_url": "https://www.cbc.ca/webfeed/rss/rss-world",
+        "feed_type": "rss",
+        "source": "CBC News"
+    },
+    {
+        "name": "Politico Europe",
+        "feed_url": "https://www.politico.eu/feed/",
+        "feed_type": "rss",
+        "source": "Politico Europe"
+    },
+    {
+        "name": "Africanews",
+        "feed_url": "https://www.africanews.com/feed/rss",
+        "feed_type": "rss",
+        "source": "Africanews"
+    },
+    {
+        "name": "MercoPress - South Atlantic News",
+        "feed_url": "https://mercopress.com/rss/",
+        "feed_type": "rss",
+        "source": "MercoPress"
+    },
+    {
+        "name": "The Kyiv Independent - News",
+        "feed_url": "https://kyivindependent.com/news-archive/rss/",
+        "feed_type": "rss",
+        "source": "The Kyiv Independent"
+    },
+    {
+        "name": "CNA - Latest News",
+        "feed_url": "https://www.channelnewsasia.com/rssfeeds/8395884",
+        "feed_type": "rss",
+        "source": "CNA"
+    },
+    {
+        "name": "Dawn - Home",
+        "feed_url": "https://www.dawn.com/feeds/home",
+        "feed_type": "rss",
+        "source": "Dawn"
+    },
+    {
+        "name": "CNBC - Top News",
+        "feed_url": "https://www.cnbc.com/id/100003114/device/rss/rss.html",
+        "feed_type": "rss",
+        "source": "CNBC"
+    },
+    {
+        "name": "CNBC - Business",
+        "feed_url": "https://www.cnbc.com/id/10001147/device/rss/rss.html",
+        "feed_type": "rss",
+        "source": "CNBC"
+    },
+    {
+        "name": "CNBC - Economy",
+        "feed_url": "https://www.cnbc.com/id/20910258/device/rss/rss.html",
+        "feed_type": "rss",
+        "source": "CNBC"
+    },
+    {
+        "name": "CNBC - Politics",
+        "feed_url": "https://www.cnbc.com/id/10000113/device/rss/rss.html",
+        "feed_type": "rss",
+        "source": "CNBC"
+    },
+    {
+        "name": "MarketWatch - Top Stories",
+        "feed_url": "https://feeds.content.dowjones.io/public/rss/mw_topstories",
+        "feed_type": "rss",
+        "source": "MarketWatch",
+        "is_paywalled": true
+    },
+    {
+        "name": "Bloomberg - Markets",
+        "feed_url": "https://feeds.bloomberg.com/markets/news.rss",
+        "feed_type": "rss",
+        "source": "Bloomberg",
+        "is_paywalled": true
+    },
+    {
+        "name": "Bloomberg - Economics",
+        "feed_url": "https://feeds.bloomberg.com/economics/news.rss",
+        "feed_type": "rss",
+        "source": "Bloomberg",
+        "is_paywalled": true
+    },
+    {
+        "name": "Bloomberg - Politics",
+        "feed_url": "https://feeds.bloomberg.com/politics/news.rss",
+        "feed_type": "rss",
+        "source": "Bloomberg",
+        "is_paywalled": true
+    },
+    {
+        "name": "The Economist - Business",
+        "feed_url": "https://www.economist.com/business/rss.xml",
+        "feed_type": "rss",
+        "source": "The Economist",
+        "is_paywalled": true
+    },
+    {
+        "name": "The Economist - Finance & Economics",
+        "feed_url": "https://www.economist.com/finance-and-economics/rss.xml",
+        "feed_type": "rss",
+        "source": "The Economist",
+        "is_paywalled": true
+    },
+    {
+        "name": "Politico - Politics",
+        "feed_url": "https://rss.politico.com/politics-news.xml",
+        "feed_type": "rss",
+        "source": "Politico"
+    },
+    {
+        "name": "The Hill - Business",
+        "feed_url": "https://thehill.com/business/feed/",
+        "feed_type": "rss",
+        "source": "The Hill"
+    },
+    {
+        "name": "NPR - Business",
+        "feed_url": "https://feeds.npr.org/1006/rss.xml",
+        "feed_type": "rss",
+        "source": "NPR"
+    },
+    {
+        "name": "Ars Technica - All",
+        "feed_url": "https://feeds.arstechnica.com/arstechnica/index",
+        "feed_type": "rss",
+        "source": "Ars Technica"
+    },
+    {
+        "name": "Hacker News - Front Page",
+        "feed_url": "https://hnrss.org/frontpage",
+        "feed_type": "rss",
+        "source": "Hacker News"
+    },
+    {
+        "name": "MIT Technology Review",
+        "feed_url": "https://www.technologyreview.com/feed/",
+        "feed_type": "rss",
+        "source": "MIT Technology Review",
+        "is_paywalled": true
+    },
+    {
+        "name": "NASA - News Releases",
+        "feed_url": "https://www.nasa.gov/news-release/feed/",
+        "feed_type": "rss",
+        "source": "NASA"
+    },
+    {
+        "name": "Space.com - All",
+        "feed_url": "https://www.space.com/feeds/all",
+        "feed_type": "rss",
+        "source": "Space.com"
+    },
+    {
+        "name": "ScienceDaily - All",
+        "feed_url": "https://www.sciencedaily.com/rss/all.xml",
+        "feed_type": "rss",
+        "source": "ScienceDaily"
+    },
+    {
+        "name": "Scientific American",
+        "feed_url": "https://www.scientificamerican.com/platform/syndication/rss/",
+        "feed_type": "rss",
+        "source": "Scientific American",
+        "is_paywalled": true
+    },
+    {
+        "name": "Carbon Brief",
+        "feed_url": "https://www.carbonbrief.org/feed/",
+        "feed_type": "rss",
+        "source": "Carbon Brief"
+    },
+    {
+        "name": "Inside Climate News",
+        "feed_url": "https://insideclimatenews.org/feed/",
+        "feed_type": "rss",
+        "source": "Inside Climate News"
+    },
+    {
+        "name": "STAT News",
+        "feed_url": "https://www.statnews.com/feed/",
+        "feed_type": "rss",
+        "source": "STAT",
+        "is_paywalled": true
+    },
+    {
+        "name": "Quanta Magazine",
+        "feed_url": "https://api.quantamagazine.org/feed/",
+        "feed_type": "rss",
+        "source": "Quanta Magazine"
+    },
+    {
+        "name": "Phys.org - Latest",
+        "feed_url": "https://phys.org/rss-feed/",
+        "feed_type": "rss",
+        "source": "Phys.org"
+    },
+    {
+        "name": "Science News",
+        "feed_url": "https://www.sciencenews.org/feed",
+        "feed_type": "rss",
+        "source": "Science News"
+    },
+    {
+        "name": "Universe Today",
+        "feed_url": "https://www.universetoday.com/feed/",
+        "feed_type": "rss",
+        "source": "Universe Today"
+    },
+    {
+        "name": "KFF Health News",
+        "feed_url": "https://kffhealthnews.org/feed/",
+        "feed_type": "rss",
+        "source": "KFF Health News"
+    },
+    {
+        "name": "Autosport - All",
+        "feed_url": "https://www.autosport.com/rss/feed/all",
+        "feed_type": "rss",
+        "source": "Autosport"
+    },
+    {
+        "name": "Motorsport.com - All News",
+        "feed_url": "https://www.motorsport.com/rss/all/news/",
+        "feed_type": "rss",
+        "source": "Motorsport.com"
+    },
+    {
+        "name": "Sky Sports - Tennis",
+        "feed_url": "https://www.skysports.com/rss/12110",
+        "feed_type": "rss",
+        "source": "Sky Sports"
+    },
+    {
+        "name": "Sky Sports - Rugby Union",
+        "feed_url": "https://www.skysports.com/rss/12321",
+        "feed_type": "rss",
+        "source": "Sky Sports"
+    },
+    {
+        "name": "Cyclingnews - All",
+        "feed_url": "https://www.cyclingnews.com/feeds.xml",
+        "feed_type": "rss",
+        "source": "Cyclingnews"
+    },
+    {
+        "name": "ESPNcricinfo - Latest News",
+        "feed_url": "https://www.espncricinfo.com/rss/content/story/feeds/0.xml",
+        "feed_type": "rss",
+        "source": "ESPNcricinfo"
+    },
+    {
+        "name": "ProFootballTalk - NFL",
+        "feed_url": "https://profootballtalk.nbcsports.com/feed/",
+        "feed_type": "rss",
+        "source": "NBC Sports ProFootballTalk"
+    },
+    {
+        "name": "Variety - All",
+        "feed_url": "https://variety.com/feed/",
+        "feed_type": "rss",
+        "source": "Variety"
+    },
+    {
+        "name": "The Hollywood Reporter - All",
+        "feed_url": "https://www.hollywoodreporter.com/feed/",
+        "feed_type": "rss",
+        "source": "The Hollywood Reporter"
+    },
+    {
+        "name": "Pitchfork - News",
+        "feed_url": "https://pitchfork.com/feed/feed-news/rss",
+        "feed_type": "rss",
+        "source": "Pitchfork"
+    },
+    {
+        "name": "Rolling Stone - All",
+        "feed_url": "https://www.rollingstone.com/feed/",
+        "feed_type": "rss",
+        "source": "Rolling Stone"
+    },
+    {
+        "name": "NPR - Arts & Life",
+        "feed_url": "https://feeds.npr.org/1008/rss.xml",
+        "feed_type": "rss",
+        "source": "NPR"
+    },
+    {
+        "name": "Smithsonian Magazine - Latest",
+        "feed_url": "https://www.smithsonianmag.com/rss/latest_articles/",
+        "feed_type": "rss",
+        "source": "Smithsonian Magazine"
+    },
+    {
+        "name": "Bon Appétit - All",
+        "feed_url": "https://www.bonappetit.com/feed/rss",
+        "feed_type": "rss",
+        "source": "Bon Appétit"
+    },
+    {
+        "name": "Condé Nast Traveler - All",
+        "feed_url": "https://www.cntraveler.com/feed/rss",
+        "feed_type": "rss",
+        "source": "Condé Nast Traveler"
+    },
+    {
+        "name": "Tech.eu",
+        "feed_url": "https://tech.eu/feed/",
+        "feed_type": "rss",
+        "source": "Tech.eu"
     }
 ]
