@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { InfiniteData } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { NewsEntryOut, PaginatedNewsOut } from '@/api/openapi'
 import { QueryKeys } from '@/lib/query-keys'
 
 import { newsApi } from '../../api/newsApi'
@@ -15,56 +17,80 @@ vi.mock('../../api/newsApi', () => ({
 const createBookmarkMock = vi.mocked(newsApi.createBookmark)
 const deleteBookmarkMock = vi.mocked(newsApi.deleteBookmark)
 
-const newsData = (bookmarked: boolean) => ({
+const entry = (id: string, bookmarked: boolean): NewsEntryOut => ({
+  id,
+  title: `Story ${id}`,
+  url: `https://example.com/${id}`,
+  date: '2026-08-01T00:00:00Z',
+  external_id: null,
+  news_feed: { id: 's1', name: 'Reuters' },
+  is_paywalled: false,
+  tag: null,
+  bookmarked,
+})
+
+const page = (
+  entries: NewsEntryOut[],
+  total = entries.length,
+): InfiniteData<PaginatedNewsOut> => ({
   pageParams: [0],
   pages: [
     {
-      items: [
-        {
-          id: 'e1',
-          title: 'Story',
-          url: 'https://example.com/e1',
-          date: '2026-08-01T00:00:00Z',
-          external_id: null,
-          news_feed: { id: 's1', name: 'Reuters' },
-          tag: null,
-          bookmarked,
-        },
-      ],
-      pagination: { total: 1, limit: 10, offset: 0 },
+      items: entries.map((e) => ({ ...e, type: 'entry' as const })),
+      pagination: { total, limit: 10, offset: 0 },
     },
   ],
 })
 
-// useUserNews caches under [QueryKeys.News, tagId], never the bare
-// [QueryKeys.News] -- seeding both the "All" (tagId undefined) and a
-// filtered variant here catches a hook that only patches the bare key and
-// silently no-ops against the real cache (see useBookmarkButton.ts).
-const setup = (bookmarked: boolean) => {
+// useUserNews caches under [QueryKeys.News, tagId, hidePaywalled], never the
+// bare [QueryKeys.News] -- seeding both the "All" and a filtered variant
+// catches a hook that only patches the bare key and silently no-ops against
+// the real cache. The Bookmarked tab (useBookmarkedNews) has its own
+// [QueryKeys.Bookmarks] cache, which the toggle must keep in step too.
+const setup = ({
+  bookmarked,
+  bookmarks,
+}: {
+  bookmarked: boolean
+  bookmarks: InfiniteData<PaginatedNewsOut>
+}) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  queryClient.setQueryData([QueryKeys.News, undefined], newsData(bookmarked))
-  queryClient.setQueryData([QueryKeys.News, 'tag-1'], newsData(bookmarked))
+  const target = entry('e1', bookmarked)
+  queryClient.setQueryData([QueryKeys.News, undefined], page([target]))
+  queryClient.setQueryData([QueryKeys.News, 'tag-1'], page([target]))
+  queryClient.setQueryData([QueryKeys.Bookmarks], bookmarks)
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
-  const { result } = renderHook(
-    () => useBookmarkButton({ newsEntryId: 'e1', bookmarked }),
-    { wrapper },
-  )
+  const { result } = renderHook(() => useBookmarkButton({ entry: target }), {
+    wrapper,
+  })
   return { result, queryClient }
 }
 
-const cachedBookmarked = (
+const newsBookmarked = (
   queryClient: QueryClient,
   tagId: string | undefined = undefined,
-): boolean =>
-  (
-    queryClient.getQueryData([QueryKeys.News, tagId]) as ReturnType<
-      typeof newsData
-    >
-  ).pages[0].items[0].bookmarked
+) => {
+  const data = queryClient.getQueryData<InfiniteData<PaginatedNewsOut>>([
+    QueryKeys.News,
+    tagId,
+  ])
+  const [item] = data!.pages[0].items
+  return item.type === 'group' ? undefined : item.bookmarked
+}
+
+const bookmarkIds = (queryClient: QueryClient) =>
+  queryClient
+    .getQueryData<InfiniteData<PaginatedNewsOut>>([QueryKeys.Bookmarks])!
+    .pages.flatMap((p) => p.items.map((item) => item.id))
+
+const bookmarkTotal = (queryClient: QueryClient) =>
+  queryClient.getQueryData<InfiniteData<PaginatedNewsOut>>([
+    QueryKeys.Bookmarks,
+  ])!.pages[0].pagination.total
 
 describe('useBookmarkButton', () => {
   beforeEach(() => {
@@ -76,57 +102,90 @@ describe('useBookmarkButton', () => {
     deleteBookmarkMock.mockResolvedValue({ data: undefined })
   })
 
-  it('reflects the current bookmarked state', () => {
-    const { result } = setup(true)
+  it('reflects the entry bookmarked state', () => {
+    const { result } = setup({
+      bookmarked: true,
+      bookmarks: page([entry('e1', true)]),
+    })
 
     expect(result.current.isBookmarked).toBe(true)
   })
 
-  it('optimistically patches the cache and calls createBookmark when toggled on', async () => {
-    const { result, queryClient } = setup(false)
+  it('treats an entry without a bookmarked field as not bookmarked', () => {
+    const queryClient = new QueryClient()
+    const withoutField = { ...entry('e1', false), bookmarked: undefined }
+    const { result } = renderHook(
+      () => useBookmarkButton({ entry: withoutField }),
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={queryClient}>
+            {children}
+          </QueryClientProvider>
+        ),
+      },
+    )
+
+    expect(result.current.isBookmarked).toBe(false)
+  })
+
+  it('on add, patches the feed and appends to a fully loaded Bookmarked list', async () => {
+    const { result, queryClient } = setup({
+      bookmarked: false,
+      bookmarks: page([entry('old', true)]),
+    })
 
     act(() => result.current.toggleBookmark())
 
-    await waitFor(() => expect(cachedBookmarked(queryClient)).toBe(true))
-    // Also patched under the filtered tagId variant -- a button doesn't
-    // know which filter is currently active, so every cached News entry
-    // needs to stay consistent regardless.
-    expect(cachedBookmarked(queryClient, 'tag-1')).toBe(true)
+    await waitFor(() => expect(newsBookmarked(queryClient)).toBe(true))
+    expect(newsBookmarked(queryClient, 'tag-1')).toBe(true)
+    expect(bookmarkIds(queryClient)).toEqual(['old', 'e1'])
+    expect(bookmarkTotal(queryClient)).toBe(2)
     expect(createBookmarkMock).toHaveBeenCalledWith('e1')
     expect(deleteBookmarkMock).not.toHaveBeenCalled()
   })
 
-  it('optimistically patches the cache and calls deleteBookmark when toggled off', async () => {
-    const { result, queryClient } = setup(true)
+  it('on remove, patches the feed and drops the row from the Bookmarked list', async () => {
+    const { result, queryClient } = setup({
+      bookmarked: true,
+      bookmarks: page([entry('old', true), entry('e1', true)]),
+    })
 
     act(() => result.current.toggleBookmark())
 
-    await waitFor(() => expect(cachedBookmarked(queryClient)).toBe(false))
-    expect(cachedBookmarked(queryClient, 'tag-1')).toBe(false)
+    await waitFor(() => expect(newsBookmarked(queryClient)).toBe(false))
+    expect(newsBookmarked(queryClient, 'tag-1')).toBe(false)
+    expect(bookmarkIds(queryClient)).toEqual(['old'])
+    expect(bookmarkTotal(queryClient)).toBe(1)
     expect(deleteBookmarkMock).toHaveBeenCalledWith('e1')
     expect(createBookmarkMock).not.toHaveBeenCalled()
   })
 
-  it('rolls the cache back when the request fails', async () => {
-    createBookmarkMock.mockRejectedValueOnce(new Error('boom'))
-    const { result, queryClient } = setup(false)
+  it('rolls both caches back when the request fails', async () => {
+    deleteBookmarkMock.mockRejectedValueOnce(new Error('boom'))
+    const { result, queryClient } = setup({
+      bookmarked: true,
+      bookmarks: page([entry('e1', true)]),
+    })
 
     act(() => result.current.toggleBookmark())
 
-    await waitFor(() => expect(createBookmarkMock).toHaveBeenCalled())
-    await waitFor(() => expect(cachedBookmarked(queryClient)).toBe(false))
+    await waitFor(() => expect(deleteBookmarkMock).toHaveBeenCalled())
+    await waitFor(() => expect(newsBookmarked(queryClient)).toBe(true))
+    expect(bookmarkIds(queryClient)).toEqual(['e1'])
+    expect(bookmarkTotal(queryClient)).toBe(1)
   })
 
-  it('invalidates the bookmarks query once the mutation settles', async () => {
-    const { result, queryClient } = setup(false)
+  it('never invalidates, so neither list refetches', async () => {
+    const { result, queryClient } = setup({
+      bookmarked: true,
+      bookmarks: page([entry('e1', true)]),
+    })
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
 
     act(() => result.current.toggleBookmark())
 
-    await waitFor(() =>
-      expect(invalidateSpy).toHaveBeenCalledWith({
-        queryKey: [QueryKeys.Bookmarks],
-      }),
-    )
+    await waitFor(() => expect(deleteBookmarkMock).toHaveBeenCalled())
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+    expect(invalidateSpy).not.toHaveBeenCalled()
   })
 })

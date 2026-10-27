@@ -144,49 +144,22 @@ describe('NewsFeedEntry', () => {
     })
   })
 
-  it('renders the bookmark button seeded with the entry current bookmarked state', () => {
-    render(
-      <NewsFeedEntry
-        entry={{
-          id: '1',
-          title: 'Breaking news',
-          url: 'https://example.com/1',
-          date: NOW.toISOString(),
-          external_id: null,
-          news_feed: { id: 's1', name: 'Reuters' },
-          is_paywalled: false,
-          tag: null,
-          bookmarked: true,
-        }}
-      />,
-    )
-
-    expect(BookmarkButtonMock.mock.calls[0][0]).toEqual({
-      newsEntryId: '1',
+  it('passes the whole entry to the bookmark button', () => {
+    const entry = {
+      id: '1',
+      title: 'Breaking news',
+      url: 'https://example.com/1',
+      date: NOW.toISOString(),
+      external_id: null,
+      news_feed: { id: 's1', name: 'Reuters' },
+      is_paywalled: false,
+      tag: null,
       bookmarked: true,
-    })
-  })
+    }
 
-  it('passes false to the bookmark button when the entry has no bookmarked field', () => {
-    render(
-      <NewsFeedEntry
-        entry={{
-          id: '1',
-          title: 'Breaking news',
-          url: 'https://example.com/1',
-          date: NOW.toISOString(),
-          external_id: null,
-          news_feed: { id: 's1', name: 'Reuters' },
-          is_paywalled: false,
-          tag: null,
-        }}
-      />,
-    )
+    render(<NewsFeedEntry entry={entry} />)
 
-    expect(BookmarkButtonMock.mock.calls[0][0]).toEqual({
-      newsEntryId: '1',
-      bookmarked: false,
-    })
+    expect(BookmarkButtonMock.mock.calls[0][0]).toEqual({ entry })
   })
 
   it('shows a paywall icon next to the source when the entry is paywalled', () => {

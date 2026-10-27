@@ -41,9 +41,6 @@ export const NewsFeedEntry = ({ entry }: NewsFeedEntryProps) => (
         <span>{formatRelativeTime(entry.date)}</span>
       </p>
     </div>
-    <BookmarkButton
-      newsEntryId={entry.id}
-      bookmarked={entry.bookmarked ?? false}
-    />
+    <BookmarkButton entry={entry} />
   </div>
 )

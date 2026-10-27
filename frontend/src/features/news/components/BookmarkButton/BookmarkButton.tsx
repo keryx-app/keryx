@@ -1,23 +1,17 @@
 import { Bookmark } from 'lucide-react'
 
+import type { NewsEntryOut } from '@/api/openapi'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 import { useBookmarkButton } from './useBookmarkButton'
 
 export type BookmarkButtonProps = {
-  newsEntryId: string
-  bookmarked: boolean
+  entry: NewsEntryOut
 }
 
-export const BookmarkButton = ({
-  newsEntryId,
-  bookmarked,
-}: BookmarkButtonProps) => {
-  const { isBookmarked, toggleBookmark } = useBookmarkButton({
-    newsEntryId,
-    bookmarked,
-  })
+export const BookmarkButton = ({ entry }: BookmarkButtonProps) => {
+  const { isBookmarked, toggleBookmark } = useBookmarkButton({ entry })
 
   return (
     <Button
