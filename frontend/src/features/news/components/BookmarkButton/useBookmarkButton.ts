@@ -1,46 +1,66 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InfiniteData } from '@tanstack/react-query'
 
-import type { PaginatedNewsOut } from '@/api/openapi'
+import type { NewsEntryOut, PaginatedNewsOut } from '@/api/openapi'
 import { QueryKeys } from '@/lib/query-keys'
 
 import { newsApi } from '../../api/newsApi'
-import { patchBookmarkInNewsCache } from './utils'
+import {
+  addEntryToBookmarksCache,
+  patchBookmarkInNewsCache,
+  removeEntryFromBookmarksCache,
+} from './utils'
 
 type UseBookmarkButtonArgs = {
-  newsEntryId: string
-  bookmarked: boolean
+  entry: NewsEntryOut
 }
 
 type NewsCache = InfiniteData<PaginatedNewsOut>
 
-export const useBookmarkButton = ({
-  newsEntryId,
-  bookmarked,
-}: UseBookmarkButtonArgs) => {
+// The feed's cache key is [QueryKeys.News, tagId, hidePaywalled]
+// (useUserNews), not the bare [QueryKeys.News] -- filters match by prefix, so
+// this reaches every variant currently cached, not just whichever filter
+// happens to be active right now. The Bookmarked tab's list is
+// [QueryKeys.Bookmarks] (useBookmarkedNews).
+const NEWS_FILTERS = { queryKey: [QueryKeys.News] }
+const BOOKMARKS_FILTERS = { queryKey: [QueryKeys.Bookmarks] }
+
+export const useBookmarkButton = ({ entry }: UseBookmarkButtonArgs) => {
   const queryClient = useQueryClient()
+  const bookmarked = entry.bookmarked ?? false
 
   const { mutate } = useMutation({
     mutationFn: async (nextBookmarked: boolean): Promise<void> => {
       if (nextBookmarked) {
-        await newsApi.createBookmark(newsEntryId)
+        await newsApi.createBookmark(entry.id)
       } else {
-        await newsApi.deleteBookmark(newsEntryId)
+        await newsApi.deleteBookmark(entry.id)
       }
     },
     onMutate: async (nextBookmarked: boolean) => {
-      // The cache key is [QueryKeys.News, tagId] (useUserNews), not the bare
-      // [QueryKeys.News] -- queryKey filters below match by prefix, so this
-      // reaches every tagId variant currently cached, not just whichever
-      // filter happens to be active right now.
-      await queryClient.cancelQueries({ queryKey: [QueryKeys.News] })
-      const previous = queryClient.getQueriesData<NewsCache>({
-        queryKey: [QueryKeys.News],
-      })
+      await Promise.all([
+        queryClient.cancelQueries(NEWS_FILTERS),
+        queryClient.cancelQueries(BOOKMARKS_FILTERS),
+      ])
+      const previous = [
+        ...queryClient.getQueriesData<NewsCache>(NEWS_FILTERS),
+        ...queryClient.getQueriesData<NewsCache>(BOOKMARKS_FILTERS),
+      ]
       queryClient.setQueriesData<NewsCache>(
-        { queryKey: [QueryKeys.News] },
+        NEWS_FILTERS,
         (data) =>
-          data && patchBookmarkInNewsCache(data, newsEntryId, nextBookmarked),
+          data && patchBookmarkInNewsCache(data, entry.id, nextBookmarked),
+      )
+      // KER-124: the Bookmarked tab is patched in place rather than
+      // invalidated, so a removed row disappears (and the tab count moves)
+      // the moment it's clicked, without waiting on a refetch.
+      queryClient.setQueriesData<NewsCache>(
+        BOOKMARKS_FILTERS,
+        (data) =>
+          data &&
+          (nextBookmarked
+            ? addEntryToBookmarksCache(data, entry)
+            : removeEntryFromBookmarksCache(data, entry.id)),
       )
       return { previous }
     },
@@ -49,12 +69,17 @@ export const useBookmarkButton = ({
         queryClient.setQueryData(queryKey, data)
       })
     },
-    // The `news` cache is patched optimistically above, but the separate
-    // `bookmarks` list (and its tab count) isn't -- inserting/removing a
-    // full entry and re-deriving pagination there is significantly more
-    // work than it's worth, so it's just invalidated and left to refetch.
+    // Deliberately no unconditional onSettled invalidate: both lists are
+    // assumed to match the server after the optimistic patch, and a refetch
+    // here is exactly the extra request KER-124 removes. Any drift heals on
+    // useBookmarkedNews's next stale refetch. The one exception: if the
+    // Bookmarked list has no data at all, onMutate's cancelQueries aborted
+    // its first fetch (an early click) and nothing would ever refetch it, so
+    // invalidate to load it.
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: [QueryKeys.Bookmarks] })
+      if (queryClient.getQueryData([QueryKeys.Bookmarks]) === undefined) {
+        void queryClient.invalidateQueries(BOOKMARKS_FILTERS)
+      }
     },
   })
 
