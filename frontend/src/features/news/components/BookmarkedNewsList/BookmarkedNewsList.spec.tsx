@@ -117,6 +117,9 @@ describe('BookmarkedNewsList', () => {
     render(<BookmarkedNewsList />)
 
     expect(screen.getByText('Refreshing bookmarks…')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Refreshing bookmarks…',
+    )
     expect(screen.getAllByRole('listitem')).toHaveLength(1)
     expect(screen.queryByText('Loading bookmarks…')).not.toBeInTheDocument()
   })

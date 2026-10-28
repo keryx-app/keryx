@@ -22,8 +22,11 @@ export const BookmarkedNewsList = () => {
   return (
     <>
       {isRefetching && (
-        <div className="flex items-center justify-center gap-2 py-2 text-sm text-muted-foreground">
-          <Spinner />
+        <div
+          role="status"
+          className="flex items-center justify-center gap-2 py-2 text-sm text-muted-foreground"
+        >
+          <Spinner aria-hidden="true" />
           <span>Refreshing bookmarks…</span>
         </div>
       )}

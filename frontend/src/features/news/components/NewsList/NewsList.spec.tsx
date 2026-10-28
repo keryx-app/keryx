@@ -219,7 +219,7 @@ describe('NewsList', () => {
     render(<NewsList />)
 
     expect(screen.getByText('Refreshing news…')).toBeInTheDocument()
-    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Refreshing news…')
     // The list stays on screen; it is not swapped for the full-page loader.
     expect(screen.getAllByRole('listitem')).toHaveLength(1)
     expect(screen.queryByText('Loading news…')).not.toBeInTheDocument()

@@ -54,9 +54,9 @@ export const useUserNews = () => {
     // coming back after a while. NewsList keeps the existing list on screen
     // and shows a small "Refreshing news…" row above it while this runs
     // (KER-159), so there is no full loading-screen flash. staleTime
-    // throttles it to at most once a minute. Remounting on navigation and the
-    // connection coming back are still suppressed: those would refetch with
-    // nothing useful to show for it. queryClient.invalidateQueries still
+    // throttles both focus and remount refetches (e.g. switching back to the
+    // Recent tab) to at most once a minute. Only reconnect refetches are
+    // suppressed. queryClient.invalidateQueries still
     // forces a refetch of active observers regardless of staleTime, so the
     // topic-save refresh path is unaffected.
     staleTime: 60_000,

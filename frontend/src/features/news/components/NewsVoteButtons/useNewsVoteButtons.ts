@@ -65,9 +65,9 @@ export const useNewsVoteButtons = ({
         queryClient.setQueryData(queryKey, data)
       })
     },
-    // Deliberately no onSettled invalidate: NewsList shows its full-screen
-    // loader whenever the news query is fetching, so a refetch here would
-    // blank the feed on every vote. The optimistic patch + the server's own
+    // Deliberately no onSettled invalidate: it would refetch the list and
+    // flash NewsList's "Refreshing news…" row on every vote. The optimistic
+    // patch + the server's own
     // validation keep the cache correct.
   })
 
