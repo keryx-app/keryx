@@ -18,6 +18,7 @@ const NewsFeedEntryMock = vi.mocked(NewsFeedEntry)
 
 const baseState = {
   isLoading: false,
+  isRefetching: false,
   isFetchingNextPage: false,
   isError: false,
   hasNextPage: false,
@@ -104,5 +105,43 @@ describe('BookmarkedNewsList', () => {
     render(<BookmarkedNewsList />)
 
     expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
+  })
+
+  it('renders a refreshing loader above the existing bookmarks during a background refetch', () => {
+    useBookmarkedNewsListMock.mockReturnValue({
+      ...baseState,
+      news: [entry],
+      isRefetching: true,
+    })
+
+    render(<BookmarkedNewsList />)
+
+    expect(screen.getByText('Refreshing bookmarks…')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    expect(screen.queryByText('Loading bookmarks…')).not.toBeInTheDocument()
+  })
+
+  it('renders the refreshing loader above the empty state during a background refetch', () => {
+    useBookmarkedNewsListMock.mockReturnValue({
+      ...baseState,
+      news: [],
+      isRefetching: true,
+    })
+
+    render(<BookmarkedNewsList />)
+
+    expect(screen.getByText('Refreshing bookmarks…')).toBeInTheDocument()
+    expect(screen.getByText('No bookmarked news yet.')).toBeInTheDocument()
+  })
+
+  it('does not render the refreshing loader when no refetch is in flight', () => {
+    useBookmarkedNewsListMock.mockReturnValue({
+      ...baseState,
+      news: [entry],
+    })
+
+    render(<BookmarkedNewsList />)
+
+    expect(screen.queryByText('Refreshing bookmarks…')).not.toBeInTheDocument()
   })
 })

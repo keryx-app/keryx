@@ -114,4 +114,40 @@ describe('useBookmarkedNewsList', () => {
     expect(result.current.isLoading).toBe(false)
     expect(result.current.isError).toBe(false)
   })
+
+  it('reports isRefetching while a background refetch runs over already-loaded bookmarks', () => {
+    useBookmarkedNewsMock.mockReturnValue({
+      news: [],
+      total: 0,
+      isLoading: false,
+      isFetching: true,
+      isFetchingNextPage: false,
+      isError: false,
+      hasNextPage: false,
+      fetchNextPage: vi.fn(),
+    })
+    useIntersectionObserverMock.mockReturnValue({ current: null })
+
+    const { result } = renderHook(() => useBookmarkedNewsList())
+
+    expect(result.current.isRefetching).toBe(true)
+  })
+
+  it('does not report isRefetching during the first load', () => {
+    useBookmarkedNewsMock.mockReturnValue({
+      news: [],
+      total: 0,
+      isLoading: true,
+      isFetching: true,
+      isFetchingNextPage: false,
+      isError: false,
+      hasNextPage: false,
+      fetchNextPage: vi.fn(),
+    })
+    useIntersectionObserverMock.mockReturnValue({ current: null })
+
+    const { result } = renderHook(() => useBookmarkedNewsList())
+
+    expect(result.current.isRefetching).toBe(false)
+  })
 })

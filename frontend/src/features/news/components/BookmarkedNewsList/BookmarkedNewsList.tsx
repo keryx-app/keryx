@@ -8,6 +8,7 @@ export const BookmarkedNewsList = () => {
   const {
     news,
     isLoading,
+    isRefetching,
     isFetchingNextPage,
     isError,
     hasNextPage,
@@ -18,21 +19,31 @@ export const BookmarkedNewsList = () => {
 
   if (isError) return <p>Failed to load bookmarks.</p>
 
-  if (news.length === 0) return <p>No bookmarked news yet.</p>
-
   return (
     <>
-      <ul className="divide-y divide-border">
-        {news.map((item) => (
-          <li key={item.id}>
-            <NewsFeedEntry entry={item} />
-          </li>
-        ))}
-      </ul>
-      {hasNextPage && (
-        <div ref={sentinelRef} className="flex justify-center py-6">
-          {isFetchingNextPage && <Spinner />}
+      {isRefetching && (
+        <div className="flex items-center justify-center gap-2 py-2 text-sm text-muted-foreground">
+          <Spinner />
+          <span>Refreshing bookmarks…</span>
         </div>
+      )}
+      {news.length === 0 ? (
+        <p>No bookmarked news yet.</p>
+      ) : (
+        <>
+          <ul className="divide-y divide-border">
+            {news.map((item) => (
+              <li key={item.id}>
+                <NewsFeedEntry entry={item} />
+              </li>
+            ))}
+          </ul>
+          {hasNextPage && (
+            <div ref={sentinelRef} className="flex justify-center py-6">
+              {isFetchingNextPage && <Spinner />}
+            </div>
+          )}
+        </>
       )}
     </>
   )

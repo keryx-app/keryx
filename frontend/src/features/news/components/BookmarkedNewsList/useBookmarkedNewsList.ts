@@ -6,6 +6,7 @@ export const useBookmarkedNewsList = () => {
   const {
     news,
     isLoading,
+    isFetching,
     isFetchingNextPage,
     isError,
     hasNextPage,
@@ -20,6 +21,9 @@ export const useBookmarkedNewsList = () => {
   return {
     news,
     isLoading,
+    // A full-list refetch over bookmarks already on screen (e.g. window
+    // refocus). The first load is covered by isLoading instead.
+    isRefetching: isFetching && !isLoading,
     isFetchingNextPage,
     isError,
     hasNextPage,
