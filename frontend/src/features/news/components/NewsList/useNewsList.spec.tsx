@@ -109,4 +109,55 @@ describe('useNewsList', () => {
     expect(result.current.isLoading).toBe(false)
     expect(result.current.isError).toBe(false)
   })
+
+  it('reports isRefetching while a background refetch runs over already-loaded news', () => {
+    useUserNewsMock.mockReturnValue({
+      news: [],
+      isLoading: false,
+      isFetching: true,
+      isFetchingNextPage: false,
+      isError: false,
+      hasNextPage: false,
+      fetchNextPage: vi.fn(),
+    })
+    useIntersectionObserverMock.mockReturnValue({ current: null })
+
+    const { result } = renderHook(() => useNewsList())
+
+    expect(result.current.isRefetching).toBe(true)
+  })
+
+  it('does not report isRefetching during the first load', () => {
+    useUserNewsMock.mockReturnValue({
+      news: [],
+      isLoading: true,
+      isFetching: true,
+      isFetchingNextPage: false,
+      isError: false,
+      hasNextPage: false,
+      fetchNextPage: vi.fn(),
+    })
+    useIntersectionObserverMock.mockReturnValue({ current: null })
+
+    const { result } = renderHook(() => useNewsList())
+
+    expect(result.current.isRefetching).toBe(false)
+  })
+
+  it('does not report isRefetching when nothing is being fetched', () => {
+    useUserNewsMock.mockReturnValue({
+      news: [],
+      isLoading: false,
+      isFetching: false,
+      isFetchingNextPage: false,
+      isError: false,
+      hasNextPage: false,
+      fetchNextPage: vi.fn(),
+    })
+    useIntersectionObserverMock.mockReturnValue({ current: null })
+
+    const { result } = renderHook(() => useNewsList())
+
+    expect(result.current.isRefetching).toBe(false)
+  })
 })
