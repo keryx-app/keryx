@@ -24,6 +24,7 @@ const NewsGroupMock = vi.mocked(NewsGroup)
 
 const baseState = {
   isLoading: false,
+  isRefetching: false,
   isFetchingNextPage: false,
   isError: false,
   hasNextPage: false,
@@ -206,5 +207,45 @@ describe('NewsList', () => {
     expect(
       screen.queryByRole('status', { name: 'Loading' }),
     ).not.toBeInTheDocument()
+  })
+
+  it('renders a refreshing loader above the existing list during a background refetch', () => {
+    useNewsListMock.mockReturnValue({
+      ...baseState,
+      news: [entry],
+      isRefetching: true,
+    })
+
+    render(<NewsList />)
+
+    expect(screen.getByText('Refreshing news…')).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
+    // The list stays on screen; it is not swapped for the full-page loader.
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    expect(screen.queryByText('Loading news…')).not.toBeInTheDocument()
+  })
+
+  it('renders the refreshing loader above the empty state during a background refetch', () => {
+    useNewsListMock.mockReturnValue({
+      ...baseState,
+      news: [],
+      isRefetching: true,
+    })
+
+    render(<NewsList />)
+
+    expect(screen.getByText('Refreshing news…')).toBeInTheDocument()
+    expect(screen.getByText('No news to show.')).toBeInTheDocument()
+  })
+
+  it('does not render the refreshing loader when no refetch is in flight', () => {
+    useNewsListMock.mockReturnValue({
+      ...baseState,
+      news: [entry],
+    })
+
+    render(<NewsList />)
+
+    expect(screen.queryByText('Refreshing news…')).not.toBeInTheDocument()
   })
 })

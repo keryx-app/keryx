@@ -6,6 +6,7 @@ export const useNewsList = () => {
   const {
     news,
     isLoading,
+    isFetching,
     isFetchingNextPage,
     isError,
     hasNextPage,
@@ -20,6 +21,9 @@ export const useNewsList = () => {
   return {
     news,
     isLoading,
+    // A full-list refetch over news that is already on screen (window
+    // refocus, topic save). The first load is covered by isLoading instead.
+    isRefetching: isFetching && !isLoading,
     isFetchingNextPage,
     isError,
     hasNextPage,

@@ -9,6 +9,7 @@ export const NewsList = () => {
   const {
     news,
     isLoading,
+    isRefetching,
     isFetchingNextPage,
     isError,
     hasNextPage,
@@ -19,25 +20,35 @@ export const NewsList = () => {
 
   if (isError) return <p>Failed to load news.</p>
 
-  if (news.length === 0) return <p>No news to show.</p>
-
   return (
     <>
-      <ul className="divide-y divide-border">
-        {news.map((item) => (
-          <li key={item.id}>
-            {item.type === 'group' ? (
-              <NewsGroup group={item} />
-            ) : (
-              <NewsFeedEntry entry={item} />
-            )}
-          </li>
-        ))}
-      </ul>
-      {hasNextPage && (
-        <div ref={sentinelRef} className="flex justify-center py-6">
-          {isFetchingNextPage && <Spinner />}
+      {isRefetching && (
+        <div className="flex items-center justify-center gap-2 py-2 text-sm text-muted-foreground">
+          <Spinner />
+          <span>Refreshing news…</span>
         </div>
+      )}
+      {news.length === 0 ? (
+        <p>No news to show.</p>
+      ) : (
+        <>
+          <ul className="divide-y divide-border">
+            {news.map((item) => (
+              <li key={item.id}>
+                {item.type === 'group' ? (
+                  <NewsGroup group={item} />
+                ) : (
+                  <NewsFeedEntry entry={item} />
+                )}
+              </li>
+            ))}
+          </ul>
+          {hasNextPage && (
+            <div ref={sentinelRef} className="flex justify-center py-6">
+              {isFetchingNextPage && <Spinner />}
+            </div>
+          )}
+        </>
       )}
     </>
   )
