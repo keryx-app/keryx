@@ -19,6 +19,7 @@ from api.services.email_templates import (
     render_password_reset_email,
     render_verification_email,
 )
+from api.services.subscriptions import register_free_subscription
 from api.settings import get_auth_settings, get_email_settings
 
 AUTH_TOKEN_LIFETIME_SECONDS = 60 * 60 * 24 * 7  # 7 days
@@ -33,6 +34,10 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
     async def on_after_register(self, user: User, request: Request | None = None):
         logger.info(f"User {user.id} has registered.")
+        # Not best-effort like the verification email below: a user
+        # without a subscription can't be checked against plan limits
+        # (KER-162), so a failure here should surface as an error.
+        await register_free_subscription(user.id, self.user_db.session)
         try:
             await self.request_verify(user, request)
         except Exception:

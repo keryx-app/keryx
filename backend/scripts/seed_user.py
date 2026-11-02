@@ -12,6 +12,7 @@ from sqlalchemy import delete, update
 from api.auth import UserManager
 from api.database import SessionLocal
 from api.routers.auth.schemas import UserUpdate
+from api.services.subscriptions import register_free_subscription
 
 # Imported (but unused directly) so the `tags` table (defined by the `Tag`
 # model) is registered in Base.metadata before `selected_tags`'s foreign key
@@ -99,16 +100,24 @@ async def seed_user() -> None:
         user_db = SQLAlchemyUserDatabase(db, User)
         user_manager = UserManager(user_db)
 
-        await _get_or_create_user(
+        superuser = await _get_or_create_user(
             user_manager, SUPERUSER_EMAIL, SUPERUSER_PASSWORD, is_superuser=True
         )
         test_user = await _get_or_create_user(
             user_manager, TEST_USER_EMAIL, TEST_USER_PASSWORD, is_superuser=False
         )
-        for email in E2E_FIXTURE_EMAILS:
+        fixture_users = [
             await _get_or_create_user(
                 user_manager, email, E2E_FIXTURE_PASSWORD, is_superuser=False
             )
+            for email in E2E_FIXTURE_EMAILS
+        ]
+
+        # _get_or_create_user bypasses on_after_register (see its
+        # docstring), which is where real signups get their subscription.
+        # Idempotent, so re-seeding leaves existing rows alone.
+        for user in [superuser, test_user, *fixture_users]:
+            await register_free_subscription(user.id, db)
 
         # These accounts predate topic-onboarding and email verification (or,
         # for the E2E_FIXTURE_EMAILS accounts, are seeded pre-verified by
