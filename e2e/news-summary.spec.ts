@@ -78,6 +78,7 @@ test.describe('news summary digest', () => {
     await expect(
       page.getByRole('button', { name: 'Generate summary' }),
     ).toBeVisible();
+    await expect(page.getByText('10 of 10 left this month')).toBeVisible();
   });
 
   test('generating completes automatically over SSE, without a reload, to the empty-window state', async ({
@@ -103,6 +104,9 @@ test.describe('news summary digest', () => {
     await expect(
       page.getByText('Nothing new since your last visit.'),
     ).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('9 of 10 left this month')).toBeVisible({
+      timeout: 15_000,
+    });
   });
 
   test('a completed summary persists across a reload', async ({ page }) => {

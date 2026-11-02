@@ -36,45 +36,53 @@ const summary = {
   stale_reasons: ['age'],
 }
 
+const quota = {
+  can_generate: true,
+  used: 3,
+  limit: 10,
+  resets_at: '2026-12-01T00:00:00Z',
+}
+
 describe('useLatestSummary', () => {
   beforeEach(() => {
     getLatestSummaryMock.mockReset()
   })
 
-  it('returns the fetched summary', async () => {
-    getLatestSummaryMock.mockResolvedValue({ data: summary } as never)
+  it('returns the fetched summary and quota', async () => {
+    getLatestSummaryMock.mockResolvedValue({
+      data: { summary, quota },
+    } as never)
 
     const { result } = renderHook(() => useLatestSummary(), {
       wrapper: createWrapper(),
     })
 
     await waitFor(() => expect(result.current.summary).toEqual(summary))
+    expect(result.current.quota).toEqual(quota)
   })
 
-  it('returns null when no summary exists yet (404)', async () => {
-    getLatestSummaryMock.mockRejectedValue(
-      Object.assign(new Error('Not Found'), {
-        isAxiosError: true,
-        response: { status: 404 },
-      }),
-    )
+  it('returns a null summary with the quota when none exists yet', async () => {
+    getLatestSummaryMock.mockResolvedValue({
+      data: { summary: null, quota },
+    } as never)
 
     const { result } = renderHook(() => useLatestSummary(), {
       wrapper: createWrapper(),
     })
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    await waitFor(() => expect(result.current.quota).toEqual(quota))
     expect(result.current.summary).toBeNull()
-    expect(result.current.isError).toBe(false)
   })
 
-  it('surfaces a non-404 failure as isError', async () => {
-    getLatestSummaryMock.mockRejectedValue(new Error('boom'))
+  it('surfaces a failure as isError', async () => {
+    getLatestSummaryMock.mockRejectedValue(new Error('network down'))
 
     const { result } = renderHook(() => useLatestSummary(), {
       wrapper: createWrapper(),
     })
 
     await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.summary).toBeNull()
+    expect(result.current.quota).toBeNull()
   })
 })

@@ -43,6 +43,7 @@ E2E_FIXTURE_SLUGS = [
     "news-groups",
     "news-topics",
     "news-summary",
+    "news-summary-limit",
     "news-paywall",
     "settings-regions",
 ]

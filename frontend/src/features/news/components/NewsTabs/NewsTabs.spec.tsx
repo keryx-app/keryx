@@ -69,6 +69,7 @@ const latestSummaryState = (summaryOverrides?: Record<string, unknown>) => ({
         ...summaryOverrides,
       }
     : null,
+  quota: null,
   isLoading: false,
   isError: false,
 })

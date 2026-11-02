@@ -161,6 +161,13 @@ export type ItemsInner =
   | ({ type: 'entry' } & NewsEntryFeedItemOut)
   | ({ type: 'group' } & NewsGroupOut)
 
+/**
+ * `summary` is null until the user generates their first one; `quota` is always present so the UI can show it either way.
+ */
+export interface LatestSummaryOut {
+  summary: SummaryOut | null
+  quota: SummaryQuotaOut
+}
 export interface LocationInner {}
 export interface NewsEntryFeedItemOut {
   id: string
@@ -320,6 +327,12 @@ export interface SummaryOut {
   stale_reasons: Array<string>
 }
 
+export interface SummaryQuotaOut {
+  can_generate: boolean
+  used: number
+  limit: number
+  resets_at: string
+}
 /**
  * Outcome of a summary generation attempt (see api.services.summaries.generate_summary).
  */
@@ -4881,7 +4894,10 @@ export const SummariesApiFp = function (configuration?: Configuration) {
     async getLatestSummary(
       options?: RawAxiosRequestConfig,
     ): Promise<
-      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<SummaryOut>
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<LatestSummaryOut>
     > {
       const localVarAxiosArgs =
         await localVarAxiosParamCreator.getLatestSummary(options)
@@ -4956,7 +4972,7 @@ export const SummariesApiFactory = function (
      */
     getLatestSummary(
       options?: RawAxiosRequestConfig,
-    ): AxiosPromise<SummaryOut> {
+    ): AxiosPromise<LatestSummaryOut> {
       return localVarFp
         .getLatestSummary(options)
         .then((request) => request(axios, basePath))

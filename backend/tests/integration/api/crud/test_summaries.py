@@ -19,6 +19,7 @@ from api.crud.news_groups import add_entries_to_group, create_news_group
 from api.crud.summaries import (
     count_new_candidate_groups,
     count_new_candidate_standalone_entries,
+    count_summaries_since,
     delete_summary_topics_by_tag_id,
     insert_summary,
     insert_summary_topics,
@@ -388,3 +389,53 @@ async def test_delete_summary_topics_by_tag_id_is_a_noop_when_tag_has_no_topics(
     tag_id = await make_tag(db_session, "US Sports", "Sports")
 
     assert await delete_summary_topics_by_tag_id(tag_id, db_session) == 0
+
+
+async def _add_summary(db_session, user_id, status, created_at) -> None:
+    db_session.add(
+        Summary(
+            user_id=user_id,
+            status=status,
+            window_start=created_at - timedelta(hours=12),
+            window_end=created_at,
+            created_at=created_at,
+        )
+    )
+    await db_session.commit()
+
+
+async def test_count_summaries_since_counts_pending_and_completed(db_session, user_id):
+    since = datetime(2026, 11, 1, tzinfo=UTC)
+    await _add_summary(db_session, user_id, SummaryStatus.PENDING, since)
+    await _add_summary(
+        db_session, user_id, SummaryStatus.COMPLETED, since + timedelta(days=3)
+    )
+
+    assert await count_summaries_since(user_id, since, db_session) == 2
+
+
+async def test_count_summaries_since_ignores_failed_summaries(db_session, user_id):
+    since = datetime(2026, 11, 1, tzinfo=UTC)
+    await _add_summary(
+        db_session, user_id, SummaryStatus.FAILED, since + timedelta(days=1)
+    )
+
+    assert await count_summaries_since(user_id, since, db_session) == 0
+
+
+async def test_count_summaries_since_ignores_summaries_before_since(
+    db_session, user_id
+):
+    since = datetime(2026, 11, 1, tzinfo=UTC)
+    await _add_summary(
+        db_session, user_id, SummaryStatus.COMPLETED, since - timedelta(seconds=1)
+    )
+
+    assert await count_summaries_since(user_id, since, db_session) == 0
+
+
+async def test_count_summaries_since_ignores_other_users(db_session, user_id):
+    since = datetime(2026, 11, 1, tzinfo=UTC)
+    await _add_summary(db_session, user_id, SummaryStatus.COMPLETED, since)
+
+    assert await count_summaries_since(uuid.uuid4(), since, db_session) == 0

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
-import type { SummaryOut } from '@/api/openapi'
+import type { LatestSummaryOut, SummaryOut } from '@/api/openapi'
 import { QueryKeys } from '@/lib/query-keys'
 
 import { summaryApi } from '../../api/summaryApi'
@@ -11,7 +11,7 @@ export const useSummaryCard = () => {
   const queryClient = useQueryClient()
   const eventSourceRef = useRef<EventSource | null>(null)
 
-  const { summary, isLoading, isError } = useLatestSummary()
+  const { summary, quota, isLoading, isError } = useLatestSummary()
 
   const { mutate: mutateGenerate, isPending: isTriggering } = useMutation({
     mutationFn: async (): Promise<SummaryOut> => {
@@ -19,7 +19,15 @@ export const useSummaryCard = () => {
       return response.data
     },
     onSuccess: (created) => {
-      queryClient.setQueryData([QueryKeys.Summary], created)
+      queryClient.setQueryData<LatestSummaryOut>(
+        [QueryKeys.Summary],
+        (current) => (current ? { ...current, summary: created } : current),
+      )
+    },
+    // Success uses up a generation, and a 429 means the cached quota was
+    // stale -- either way, refetch so the quota shown is the server's.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: [QueryKeys.Summary] })
     },
   })
 
@@ -55,6 +63,7 @@ export const useSummaryCard = () => {
 
   return {
     summary,
+    quota,
     isLoading,
     isError,
     isTriggering,

@@ -16,12 +16,6 @@ vi.mock('../../api/summaryApi', () => ({
 const getLatestSummaryMock = vi.mocked(summaryApi.getLatestSummary)
 const createSummaryMock = vi.mocked(summaryApi.createSummary)
 
-const notFoundError = () =>
-  Object.assign(new Error('Not Found'), {
-    isAxiosError: true,
-    response: { status: 404 },
-  })
-
 const createWrapper = () => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -77,6 +71,15 @@ const completedSummary = {
   ],
 }
 
+const quota = {
+  can_generate: true,
+  used: 3,
+  limit: 10,
+  resets_at: '2026-12-01T00:00:00Z',
+}
+
+const latest = (summary: unknown) => ({ data: { summary, quota } })
+
 describe('useSummaryCard', () => {
   beforeEach(() => {
     getLatestSummaryMock.mockReset()
@@ -96,8 +99,9 @@ describe('useSummaryCard', () => {
     expect(result.current.summary).toBeNull()
   })
 
-  it('returns null when no summary exists yet (404)', async () => {
-    getLatestSummaryMock.mockRejectedValueOnce(notFoundError())
+  it('returns a null summary and the quota when none exists yet', async () => {
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getLatestSummaryMock.mockResolvedValueOnce(latest(null))
 
     const { result } = renderHook(() => useSummaryCard(), {
       wrapper: createWrapper(),
@@ -106,9 +110,10 @@ describe('useSummaryCard', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false))
     expect(result.current.summary).toBeNull()
     expect(result.current.isError).toBe(false)
+    expect(result.current.quota).toEqual(quota)
   })
 
-  it('surfaces a non-404 failure as isError', async () => {
+  it('surfaces a failure as isError', async () => {
     getLatestSummaryMock.mockRejectedValueOnce(new Error('network down'))
 
     const { result } = renderHook(() => useSummaryCard(), {
@@ -121,7 +126,7 @@ describe('useSummaryCard', () => {
 
   it('returns the fetched summary', async () => {
     // @ts-expect-error only the fields the hook reads are relevant here
-    getLatestSummaryMock.mockResolvedValueOnce({ data: pendingSummary })
+    getLatestSummaryMock.mockResolvedValueOnce(latest(pendingSummary))
 
     const { result } = renderHook(() => useSummaryCard(), {
       wrapper: createWrapper(),
@@ -131,7 +136,8 @@ describe('useSummaryCard', () => {
   })
 
   it('seeds the cache with the pending summary generate() returns', async () => {
-    getLatestSummaryMock.mockRejectedValueOnce(notFoundError())
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getLatestSummaryMock.mockResolvedValueOnce(latest(null))
     // @ts-expect-error only the fields the hook reads are relevant here
     createSummaryMock.mockResolvedValueOnce({ data: pendingSummary })
 
@@ -140,13 +146,16 @@ describe('useSummaryCard', () => {
     })
     await waitFor(() => expect(result.current.isLoading).toBe(false))
 
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getLatestSummaryMock.mockResolvedValue(latest(pendingSummary))
     result.current.generate()
 
     await waitFor(() => expect(result.current.summary).toEqual(pendingSummary))
   })
 
   it('exposes isTriggering while the generate call is in flight', async () => {
-    getLatestSummaryMock.mockRejectedValueOnce(notFoundError())
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getLatestSummaryMock.mockResolvedValueOnce(latest(null))
     createSummaryMock.mockReturnValue(new Promise(() => {}))
 
     const { result } = renderHook(() => useSummaryCard(), {
@@ -161,7 +170,7 @@ describe('useSummaryCard', () => {
 
   it('opens an EventSource while pending', async () => {
     // @ts-expect-error only the fields the hook reads are relevant here
-    getLatestSummaryMock.mockResolvedValueOnce({ data: pendingSummary })
+    getLatestSummaryMock.mockResolvedValueOnce(latest(pendingSummary))
 
     renderHook(() => useSummaryCard(), { wrapper: createWrapper() })
 
@@ -170,7 +179,8 @@ describe('useSummaryCard', () => {
   })
 
   it('does not open an EventSource when there is no summary yet', async () => {
-    getLatestSummaryMock.mockRejectedValueOnce(notFoundError())
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getLatestSummaryMock.mockResolvedValueOnce(latest(null))
 
     renderHook(() => useSummaryCard(), { wrapper: createWrapper() })
 
@@ -180,9 +190,9 @@ describe('useSummaryCard', () => {
 
   it('invalidates the summary query when a message arrives', async () => {
     // @ts-expect-error only the fields the hook reads are relevant here
-    getLatestSummaryMock.mockResolvedValueOnce({ data: pendingSummary })
+    getLatestSummaryMock.mockResolvedValueOnce(latest(pendingSummary))
     // @ts-expect-error only the fields the hook reads are relevant here
-    getLatestSummaryMock.mockResolvedValueOnce({ data: completedSummary })
+    getLatestSummaryMock.mockResolvedValueOnce(latest(completedSummary))
 
     const { result } = renderHook(() => useSummaryCard(), {
       wrapper: createWrapper(),
@@ -198,7 +208,7 @@ describe('useSummaryCard', () => {
 
   it('closes the EventSource once the summary leaves pending', async () => {
     // @ts-expect-error only the fields the hook reads are relevant here
-    getLatestSummaryMock.mockResolvedValueOnce({ data: pendingSummary })
+    getLatestSummaryMock.mockResolvedValueOnce(latest(pendingSummary))
 
     const { result } = renderHook(() => useSummaryCard(), {
       wrapper: createWrapper(),
@@ -207,12 +217,59 @@ describe('useSummaryCard', () => {
     const opened = FakeEventSource.instances[0]
 
     // @ts-expect-error only the fields the hook reads are relevant here
-    getLatestSummaryMock.mockResolvedValueOnce({ data: completedSummary })
+    getLatestSummaryMock.mockResolvedValueOnce(latest(completedSummary))
     opened.onmessage?.()
 
     await waitFor(() =>
       expect(result.current.summary?.status).toBe('completed'),
     )
     expect(opened.closed).toBe(true)
+  })
+
+  it('refetches the latest summary and quota after generating', async () => {
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getLatestSummaryMock.mockResolvedValueOnce(latest(null))
+    // @ts-expect-error only the fields the hook reads are relevant here
+    createSummaryMock.mockResolvedValueOnce({ data: pendingSummary })
+
+    const { result } = renderHook(() => useSummaryCard(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getLatestSummaryMock.mockResolvedValue({
+      data: { summary: pendingSummary, quota: { ...quota, used: 4 } },
+    })
+    result.current.generate()
+
+    await waitFor(() => expect(result.current.quota?.used).toBe(4))
+  })
+
+  it('refetches the quota when generating is rejected at the limit', async () => {
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getLatestSummaryMock.mockResolvedValueOnce(latest(null))
+    createSummaryMock.mockRejectedValueOnce(
+      Object.assign(new Error('Too Many Requests'), {
+        isAxiosError: true,
+        response: { status: 429 },
+      }),
+    )
+
+    const { result } = renderHook(() => useSummaryCard(), {
+      wrapper: createWrapper(),
+    })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    // @ts-expect-error only the fields the hook reads are relevant here
+    getLatestSummaryMock.mockResolvedValue({
+      data: {
+        summary: null,
+        quota: { ...quota, can_generate: false, used: 10 },
+      },
+    })
+    result.current.generate()
+
+    await waitFor(() => expect(result.current.quota?.can_generate).toBe(false))
   })
 })

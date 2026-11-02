@@ -351,3 +351,30 @@ async def delete_summary_topics_by_tag_id(tag_id: str, db: AsyncSession) -> int:
     await db.execute(delete(SummaryTopic).where(SummaryTopic.id.in_(topic_ids)))
     await db.commit()
     return len(topic_ids)
+
+
+async def count_summaries_since(
+    user_id: uuid.UUID, since: datetime, db: AsyncSession
+) -> int:
+    """Pending and completed summaries the user created at or after
+    `since`. Failed attempts are excluded."""
+    stmt = (
+        select(func.count())
+        .select_from(Summary)
+        .where(
+            Summary.user_id == user_id,
+            Summary.status.in_([SummaryStatus.PENDING, SummaryStatus.COMPLETED]),
+            Summary.created_at >= since,
+        )
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one()
+
+
+async def lock_summary_generation(user_id: uuid.UUID, db: AsyncSession) -> None:
+    """Serializes summary generation per user: blocks until no other
+    transaction holds this user's lock. Transaction-scoped, so it is
+    released by the next commit or rollback on `db`."""
+    await db.execute(
+        select(func.pg_advisory_xact_lock(func.hashtext(f"summary:{user_id}")))
+    )

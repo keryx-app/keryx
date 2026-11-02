@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import httpx
 import uvicorn
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import update
+from sqlalchemy import func, select, update
 
 from api.crud.news import (
     NewsItem,
@@ -78,8 +78,6 @@ async def test_post_persists_the_summary_row(authenticated_user, db_session):
         response = await post_summary()
 
     summary_id = response.json()["id"]
-    from sqlalchemy import select
-
     result = await db_session.execute(select(Summary).where(Summary.id == summary_id))
     row = result.scalar_one()
     assert row.user_id == authenticated_user.id
@@ -154,9 +152,19 @@ async def test_get_latest_returns_401_when_unauthenticated():
     assert response.status_code == 401
 
 
-async def test_get_latest_returns_404_when_no_summary_exists(authenticated_user):
+async def test_get_latest_returns_no_summary_and_a_full_quota_for_a_new_user(
+    authenticated_user,
+):
     response = await get_latest_summary()
-    assert response.status_code == 404
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["summary"] is None
+    assert body["quota"]["can_generate"] is True
+    assert body["quota"]["used"] == 0
+    assert body["quota"]["limit"] == 10
+    reset = datetime.fromisoformat(body["quota"]["resets_at"])
+    assert reset.day == 1 and reset.hour == 0 and reset > datetime.now(UTC)
 
 
 async def test_get_latest_returns_the_users_most_recent_summary(authenticated_user):
@@ -166,8 +174,9 @@ async def test_get_latest_returns_the_users_most_recent_summary(authenticated_us
     response = await get_latest_summary()
 
     assert response.status_code == 200
-    assert response.json()["id"] == created.json()["id"]
-    assert response.json()["status"] == "pending"
+    assert response.json()["summary"]["id"] == created.json()["id"]
+    assert response.json()["summary"]["status"] == "pending"
+    assert response.json()["quota"]["used"] == 1
 
 
 async def test_get_latest_only_returns_the_callers_own_summary(
@@ -183,7 +192,9 @@ async def test_get_latest_only_returns_the_callers_own_summary(
 
     response = await get_latest_summary()
 
-    assert response.status_code == 404
+    assert response.status_code == 200
+    assert response.json()["summary"] is None
+    assert response.json()["quota"]["used"] == 0
 
 
 async def test_get_latest_is_not_stale_immediately_after_completion(
@@ -195,8 +206,8 @@ async def test_get_latest_is_not_stale_immediately_after_completion(
 
     response = await get_latest_summary()
 
-    assert response.json()["is_stale"] is False
-    assert response.json()["stale_reasons"] == []
+    assert response.json()["summary"]["is_stale"] is False
+    assert response.json()["summary"]["stale_reasons"] == []
 
 
 async def test_get_latest_is_stale_from_age_past_six_hours(
@@ -210,8 +221,8 @@ async def test_get_latest_is_stale_from_age_past_six_hours(
 
     response = await get_latest_summary()
 
-    assert response.json()["is_stale"] is True
-    assert "age" in response.json()["stale_reasons"]
+    assert response.json()["summary"]["is_stale"] is True
+    assert "age" in response.json()["summary"]["stale_reasons"]
 
 
 async def test_get_latest_is_stale_from_preferences_changed(
@@ -229,8 +240,8 @@ async def test_get_latest_is_stale_from_preferences_changed(
 
     response = await get_latest_summary()
 
-    assert response.json()["is_stale"] is True
-    assert "preferences_changed" in response.json()["stale_reasons"]
+    assert response.json()["summary"]["is_stale"] is True
+    assert "preferences_changed" in response.json()["summary"]["stale_reasons"]
 
 
 async def test_get_latest_is_stale_from_new_content(authenticated_user, db_session):
@@ -277,8 +288,8 @@ async def test_get_latest_is_stale_from_new_content(authenticated_user, db_sessi
 
     response = await get_latest_summary()
 
-    assert response.json()["is_stale"] is True
-    assert "new_content" in response.json()["stale_reasons"]
+    assert response.json()["summary"]["is_stale"] is True
+    assert "new_content" in response.json()["summary"]["stale_reasons"]
 
 
 async def test_get_latest_pending_summary_is_never_stale(authenticated_user):
@@ -287,8 +298,8 @@ async def test_get_latest_pending_summary_is_never_stale(authenticated_user):
 
     response = await get_latest_summary()
 
-    assert response.json()["is_stale"] is False
-    assert response.json()["stale_reasons"] == []
+    assert response.json()["summary"]["is_stale"] is False
+    assert response.json()["summary"]["stale_reasons"] == []
 
 
 def _free_port() -> int:
@@ -350,3 +361,86 @@ async def test_subscribe_streams_a_published_message(authenticated_user):
     finally:
         server.should_exit = True
         await server_task
+
+
+async def add_summaries(db_session, user_id, count: int, status: SummaryStatus):
+    now = datetime.now(UTC)
+    for _ in range(count):
+        db_session.add(
+            Summary(
+                user_id=user_id,
+                status=status,
+                window_start=now - timedelta(hours=12),
+                window_end=now,
+            )
+        )
+    await db_session.commit()
+
+
+async def test_post_returns_429_once_the_monthly_limit_is_reached(
+    authenticated_user, db_session
+):
+    await add_summaries(db_session, authenticated_user.id, 10, SummaryStatus.COMPLETED)
+
+    with mock_inngest_send():
+        response = await post_summary()
+
+    assert response.status_code == 429
+    detail = response.json()["detail"]
+    assert detail["message"] == "Monthly summary limit reached"
+    assert detail["used"] == 10
+    assert detail["limit"] == 10
+    assert datetime.fromisoformat(detail["resets_at"]) > datetime.now(UTC)
+
+
+async def test_post_at_the_limit_does_not_insert_a_summary(
+    authenticated_user, db_session
+):
+    await add_summaries(db_session, authenticated_user.id, 10, SummaryStatus.COMPLETED)
+
+    with mock_inngest_send():
+        response = await post_summary()
+
+    assert response.status_code == 429
+    count = (
+        await db_session.execute(
+            select(func.count())
+            .select_from(Summary)
+            .where(Summary.user_id == authenticated_user.id)
+        )
+    ).scalar_one()
+    assert count == 10
+
+
+async def test_failed_summaries_do_not_count_toward_the_limit(
+    authenticated_user, db_session
+):
+    await add_summaries(db_session, authenticated_user.id, 9, SummaryStatus.COMPLETED)
+    await add_summaries(db_session, authenticated_user.id, 5, SummaryStatus.FAILED)
+
+    with mock_inngest_send():
+        response = await post_summary()
+
+    assert response.status_code == 202
+
+
+async def test_post_returns_the_pending_summary_even_at_the_limit(
+    authenticated_user, db_session
+):
+    await add_summaries(db_session, authenticated_user.id, 9, SummaryStatus.COMPLETED)
+    with mock_inngest_send():
+        first = await post_summary()  # the 10th: pending, uses the last slot
+        second = await post_summary()
+
+    assert second.status_code == 202
+    assert second.json()["id"] == first.json()["id"]
+
+
+async def test_get_latest_reports_the_limit_reached(authenticated_user, db_session):
+    await add_summaries(db_session, authenticated_user.id, 10, SummaryStatus.COMPLETED)
+
+    response = await get_latest_summary()
+
+    assert response.json()["quota"]["can_generate"] is False
+    assert response.json()["quota"]["used"] == 10
+    assert response.json()["quota"]["limit"] == 10

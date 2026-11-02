@@ -34,8 +34,10 @@ from fastapi_users.password import PasswordHelper
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.crud.subscriptions import insert_subscription
 from api.dependencies import get_current_user, get_current_user_optional
 from api.main import app
+from infrastructure.models.subscription import Plan
 from infrastructure.models.user import (
     Bookmark,
     User,
@@ -66,6 +68,9 @@ async def test_user(db_session: AsyncSession) -> User:
     db_session.add(user)
     await db_session.commit()
     await db_session.refresh(user)
+    # Every real user has a subscription (api/auth.py, KER-161); summary
+    # quota checks fail loudly without one.
+    await insert_subscription(user.id, Plan.FREE, db_session)
     try:
         yield user
     finally:
