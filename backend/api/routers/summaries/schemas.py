@@ -31,3 +31,18 @@ class SummaryOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class SummaryQuotaOut(BaseModel):
+    can_generate: bool
+    used: int
+    limit: int
+    resets_at: datetime
+
+
+class LatestSummaryOut(BaseModel):
+    """`summary` is null until the user generates their first one; `quota`
+    is always present so the UI can show it either way."""
+
+    summary: SummaryOut | None
+    quota: SummaryQuotaOut

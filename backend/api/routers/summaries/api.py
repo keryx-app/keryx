@@ -8,12 +8,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.crud.summaries import SummaryItem
 from api.database import get_db
 from api.dependencies import get_current_user
-from api.routers.summaries.schemas import SummaryOut, SummaryTopicOut
+from api.routers.summaries.schemas import (
+    LatestSummaryOut,
+    SummaryOut,
+    SummaryQuotaOut,
+    SummaryTopicOut,
+)
 from api.services.pubsub import get_redis_client
 from api.services.summaries import (
     get_latest_summary_with_staleness,
     trigger_summary_generation,
 )
+from api.services.summary_quota import SummaryQuotaExceededError, get_summary_quota
 from infrastructure.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -51,14 +57,25 @@ async def create_summary(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    summary = await trigger_summary_generation(user.id, db)
+    try:
+        summary = await trigger_summary_generation(user.id, db)
+    except SummaryQuotaExceededError as error:
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "message": "Monthly summary limit reached",
+                "used": error.quota.used,
+                "limit": error.quota.limit,
+                "resets_at": error.quota.resets_at.isoformat(),
+            },
+        ) from error
     return _to_summary_out(summary, is_stale=False, stale_reasons=[])
 
 
 @router.get(
     "/latest",
     status_code=200,
-    response_model=SummaryOut,
+    response_model=LatestSummaryOut,
     operation_id="getLatestSummary",
 )
 async def get_latest(
@@ -66,12 +83,16 @@ async def get_latest(
     db: AsyncSession = Depends(get_db),
 ):
     summary, stale_reasons = await get_latest_summary_with_staleness(user.id, db)
-    if summary is None:
-        raise HTTPException(status_code=404, detail="No summary found")
-    return _to_summary_out(
-        summary,
-        is_stale=bool(stale_reasons),
-        stale_reasons=[r.value for r in stale_reasons],
+    quota = await get_summary_quota(user.id, db)
+    return LatestSummaryOut(
+        summary=None
+        if summary is None
+        else _to_summary_out(
+            summary,
+            is_stale=bool(stale_reasons),
+            stale_reasons=[r.value for r in stale_reasons],
+        ),
+        quota=SummaryQuotaOut(**quota.model_dump()),
     )
 
 

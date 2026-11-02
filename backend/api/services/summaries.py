@@ -23,6 +23,7 @@ from api.crud.summaries import (
     count_new_candidate_standalone_entries,
     insert_summary,
     insert_summary_topics,
+    lock_summary_generation,
     select_group_candidates,
     select_latest_summary,
     select_pending_summary,
@@ -37,6 +38,7 @@ from api.crud.users import (
     update_user_last_seen_at,
 )
 from api.inngest.client import get_inngest_client
+from api.services.summary_quota import SummaryQuotaExceededError, get_summary_quota
 from api.settings import get_anthropic_settings
 from infrastructure.models.summary import SummaryStatus
 
@@ -120,14 +122,26 @@ async def trigger_summary_generation(
     one if generation is already in flight -- covers both "Generate" and
     "Regenerate" in the UI, which are the same action from here.
 
+    Returning an in-flight summary is free. Starting a new one needs quota
+    left on the user's plan (api.services.summary_quota), else raises
+    `SummaryQuotaExceededError`. The per-user lock, held until
+    `insert_summary` commits, keeps two concurrent requests from both
+    passing the pending and quota checks.
+
     Reads `User.last_seen_at` *before* overwriting it with `now` -- the
     window formula needs the value from the user's previous summary
     request, and writing first would make every request collapse to the
     12h floor.
     """
+    await lock_summary_generation(user_id, db)
+
     existing_pending = await select_pending_summary(user_id, db)
     if existing_pending is not None:
         return existing_pending
+
+    quota = await get_summary_quota(user_id, db)
+    if not quota.can_generate:
+        raise SummaryQuotaExceededError(quota)
 
     user = await select_user_by_id(user_id, db)
     now = datetime.now(UTC)
