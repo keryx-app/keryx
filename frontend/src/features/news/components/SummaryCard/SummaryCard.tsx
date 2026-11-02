@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { formatRelativeTime } from '../NewsFeedEntry/utils'
+import { SummaryQuota } from '../SummaryQuota'
 import { formatStaleReasons, formatWindowHours } from './utils'
 import { useSummaryCard } from './useSummaryCard'
 
@@ -13,10 +14,13 @@ const CardShell = ({ children }: { children: ReactNode }) => (
 )
 
 export const SummaryCard = () => {
-  const { summary, isLoading, isError, isTriggering, generate } =
+  const { summary, quota, isLoading, isError, isTriggering, generate } =
     useSummaryCard()
 
   if (isError) return null
+
+  const canGenerate = !isTriggering && (quota?.can_generate ?? false)
+  const quotaNote = quota && <SummaryQuota quota={quota} />
 
   if (isLoading || summary?.status === 'pending') {
     return (
@@ -61,17 +65,20 @@ export const SummaryCard = () => {
               </p>
             </div>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={generate}
-            disabled={isTriggering}
-            className="shrink-0 self-start border-gold/40 bg-gold/10 text-gold hover:bg-gold/20 sm:self-center"
-          >
-            <SparklesIcon aria-hidden="true" className="size-4" />
-            Generate summary
-          </Button>
+          <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={generate}
+              disabled={!canGenerate}
+              className="border-gold/40 bg-gold/10 text-gold hover:bg-gold/20"
+            >
+              <SparklesIcon aria-hidden="true" className="size-4" />
+              Generate summary
+            </Button>
+            {quotaNote}
+          </div>
         </div>
       </CardShell>
     )
@@ -84,15 +91,18 @@ export const SummaryCard = () => {
           <span className="text-sm text-muted-foreground">
             Something went wrong generating your summary.
           </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={generate}
-            disabled={isTriggering}
-          >
-            Retry
-          </Button>
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={generate}
+              disabled={!canGenerate}
+            >
+              Retry
+            </Button>
+            {quotaNote}
+          </div>
         </div>
       </CardShell>
     )
@@ -110,6 +120,7 @@ export const SummaryCard = () => {
             Nothing new since your last visit.
           </span>
         </div>
+        {quotaNote && <div className="mt-2 pl-8">{quotaNote}</div>}
       </CardShell>
     )
   }
@@ -153,17 +164,20 @@ export const SummaryCard = () => {
             </span>
           </div>
         ))}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={generate}
-          disabled={isTriggering}
-          className="border-gold/40 bg-gold/10 text-gold hover:bg-gold/20"
-        >
-          <SparklesIcon aria-hidden="true" className="size-4" />
-          Regenerate
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={generate}
+            disabled={!canGenerate}
+            className="border-gold/40 bg-gold/10 text-gold hover:bg-gold/20"
+          >
+            <SparklesIcon aria-hidden="true" className="size-4" />
+            Regenerate
+          </Button>
+          {quotaNote}
+        </div>
       </div>
     </CardShell>
   )

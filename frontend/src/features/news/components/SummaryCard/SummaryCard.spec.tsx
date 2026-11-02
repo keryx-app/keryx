@@ -16,6 +16,12 @@ const hookState = (overrides = {}) => ({
   isLoading: false,
   isError: false,
   isTriggering: false,
+  quota: {
+    can_generate: true,
+    used: 3,
+    limit: 10,
+    resets_at: '2026-12-01T00:00:00Z',
+  },
   generate: vi.fn(),
   ...overrides,
 })
@@ -29,6 +35,25 @@ const baseSummary = {
   completed_at: '2026-09-20T12:00:00Z',
   is_stale: false,
   stale_reasons: [] as string[],
+}
+
+const topic = {
+  id: 't1',
+  position: 0,
+  tag: {
+    id: 'tag-1',
+    title: 'Motorsport',
+    category: { id: 'c1', name: 'Sport' },
+  },
+  text: 'Norris took pole at Zandvoort.',
+  sources_count: 2,
+}
+
+const limitReached = {
+  can_generate: false,
+  used: 10,
+  limit: 10,
+  resets_at: '2026-12-01T00:00:00Z',
 }
 
 describe('SummaryCard', () => {
@@ -250,5 +275,78 @@ describe('SummaryCard', () => {
     expect(
       screen.getByRole('button', { name: 'Generate summary' }),
     ).toBeDisabled()
+  })
+
+  it('shows the remaining generations next to Generate summary', () => {
+    useSummaryCardMock.mockReturnValue(hookState())
+
+    render(<SummaryCard />)
+
+    expect(screen.getByText('7 of 10 left this month')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Generate summary' }),
+    ).toBeEnabled()
+  })
+
+  it('disables Generate summary once the monthly limit is reached', () => {
+    useSummaryCardMock.mockReturnValue(hookState({ quota: limitReached }))
+
+    render(<SummaryCard />)
+
+    expect(
+      screen.getByRole('button', { name: 'Generate summary' }),
+    ).toBeDisabled()
+    expect(
+      screen.getByText('Monthly limit reached · resets Dec 1'),
+    ).toBeInTheDocument()
+  })
+
+  it('disables Retry once the monthly limit is reached', () => {
+    useSummaryCardMock.mockReturnValue(
+      hookState({
+        quota: limitReached,
+        summary: {
+          ...baseSummary,
+          status: 'failed',
+          error: 'boom',
+          topics: [],
+        },
+      }),
+    )
+
+    render(<SummaryCard />)
+
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled()
+    expect(
+      screen.getByText('Monthly limit reached · resets Dec 1'),
+    ).toBeInTheDocument()
+  })
+
+  it('disables Regenerate once the monthly limit is reached', () => {
+    useSummaryCardMock.mockReturnValue(
+      hookState({
+        quota: limitReached,
+        summary: { ...baseSummary, status: 'completed', topics: [topic] },
+      }),
+    )
+
+    render(<SummaryCard />)
+
+    expect(screen.getByRole('button', { name: 'Regenerate' })).toBeDisabled()
+    expect(
+      screen.getByText('Monthly limit reached · resets Dec 1'),
+    ).toBeInTheDocument()
+  })
+
+  it('shows the remaining generations next to Regenerate', () => {
+    useSummaryCardMock.mockReturnValue(
+      hookState({
+        summary: { ...baseSummary, status: 'completed', topics: [topic] },
+      }),
+    )
+
+    render(<SummaryCard />)
+
+    expect(screen.getByText('7 of 10 left this month')).toBeInTheDocument()
   })
 })
