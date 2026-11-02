@@ -1,0 +1,47 @@
+"""Integration tests for `UserManager` hooks in api/auth.py that aren't
+about email verification (see routers/test_auth_verify.py for those).
+
+`send_email` is patched so registering never calls Resend."""
+
+import uuid
+from unittest.mock import AsyncMock
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import delete
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.crud.subscriptions import select_subscription_by_user_id
+from api.main import app
+from infrastructure.models.subscription import Plan
+from infrastructure.models.user import Bookmark, User, Vote, selected_tags
+
+
+@pytest.fixture(autouse=True)
+async def _cleanup_users(db_session: AsyncSession):
+    """Registered users aren't covered by any shared fixture's teardown.
+    Deleting them cascades to `subscriptions`."""
+    yield
+    await db_session.execute(delete(Vote))
+    await db_session.execute(delete(Bookmark))
+    await db_session.execute(delete(selected_tags))
+    await db_session.execute(delete(User))
+    await db_session.commit()
+
+
+async def test_register_puts_the_new_user_on_the_free_plan(monkeypatch, db_session):
+    monkeypatch.setattr("api.auth.send_email", AsyncMock())
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/auth/register",
+            json={"email": "new-user@example.com", "password": "s3cr3t-password"},
+        )
+
+    assert response.status_code == 201
+    subscription = await select_subscription_by_user_id(
+        uuid.UUID(response.json()["id"]), db_session
+    )
+    assert subscription is not None
+    assert subscription.plan == Plan.FREE
