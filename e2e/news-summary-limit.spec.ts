@@ -42,9 +42,10 @@ const latest = async (page: Page): Promise<Latest> =>
 
 // Generates through the API until the quota is used up, waiting for each
 // summary to leave `pending` -- asking again while one is pending just
-// returns it and doesn't count.
+// returns it and doesn't count. Starts from the current quota so a Playwright
+// retry (the DB is only reseeded once per run) does zero or fewer iterations.
 const useUpQuota = async (page: Page) => {
-  for (let i = 0; i < MONTHLY_LIMIT; i++) {
+  while ((await latest(page)).quota.can_generate) {
     const response = await page.request.post('/api/summaries');
     expect(response.status()).toBe(202);
     await expect

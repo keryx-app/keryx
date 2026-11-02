@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import httpx
 import uvicorn
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import update
+from sqlalchemy import func, select, update
 
 from api.crud.news import (
     NewsItem,
@@ -78,8 +78,6 @@ async def test_post_persists_the_summary_row(authenticated_user, db_session):
         response = await post_summary()
 
     summary_id = response.json()["id"]
-    from sqlalchemy import select
-
     result = await db_session.execute(select(Summary).where(Summary.id == summary_id))
     row = result.scalar_one()
     assert row.user_id == authenticated_user.id
@@ -401,10 +399,9 @@ async def test_post_at_the_limit_does_not_insert_a_summary(
     await add_summaries(db_session, authenticated_user.id, 10, SummaryStatus.COMPLETED)
 
     with mock_inngest_send():
-        await post_summary()
+        response = await post_summary()
 
-    from sqlalchemy import func, select
-
+    assert response.status_code == 429
     count = (
         await db_session.execute(
             select(func.count())
