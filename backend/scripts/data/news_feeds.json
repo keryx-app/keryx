@@ -175,12 +175,6 @@
         "source": "Euronews"
     },
     {
-        "name": "Al Jazeera - All News",
-        "feed_url": "https://www.aljazeera.com/xml/rss/all.xml",
-        "feed_type": "rss",
-        "source": "Al Jazeera"
-    },
-    {
         "name": "NPR - World",
         "feed_url": "https://feeds.npr.org/1004/rss.xml",
         "feed_type": "rss",
@@ -217,12 +211,6 @@
         "feed_url": "https://www.thehindu.com/news/international/feeder/default.rss",
         "feed_type": "rss",
         "source": "The Hindu"
-    },
-    {
-        "name": "ABC News Australia - Just In",
-        "feed_url": "https://www.abc.net.au/news/feed/51120/rss.xml",
-        "feed_type": "rss",
-        "source": "ABC News Australia"
     },
     {
         "name": "CBC News - World",
@@ -298,27 +286,6 @@
         "is_paywalled": true
     },
     {
-        "name": "Bloomberg - Markets",
-        "feed_url": "https://feeds.bloomberg.com/markets/news.rss",
-        "feed_type": "rss",
-        "source": "Bloomberg",
-        "is_paywalled": true
-    },
-    {
-        "name": "Bloomberg - Economics",
-        "feed_url": "https://feeds.bloomberg.com/economics/news.rss",
-        "feed_type": "rss",
-        "source": "Bloomberg",
-        "is_paywalled": true
-    },
-    {
-        "name": "Bloomberg - Politics",
-        "feed_url": "https://feeds.bloomberg.com/politics/news.rss",
-        "feed_type": "rss",
-        "source": "Bloomberg",
-        "is_paywalled": true
-    },
-    {
         "name": "The Economist - Business",
         "feed_url": "https://www.economist.com/business/rss.xml",
         "feed_type": "rss",
@@ -355,12 +322,6 @@
         "feed_url": "https://feeds.arstechnica.com/arstechnica/index",
         "feed_type": "rss",
         "source": "Ars Technica"
-    },
-    {
-        "name": "Hacker News - Front Page",
-        "feed_url": "https://hnrss.org/frontpage",
-        "feed_type": "rss",
-        "source": "Hacker News"
     },
     {
         "name": "MIT Technology Review",
