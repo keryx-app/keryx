@@ -18,6 +18,7 @@ from api.inngest.functions import (
     group_news_entries,
     refresh_feed_caches,
     refresh_user_feed_cache,
+    schedule_newsletters,
     tag_news_entries,
 )
 
@@ -44,6 +45,7 @@ def mount_inngest(app: fastapi.FastAPI) -> None:
             refresh_user_feed_cache,
             refresh_feed_caches,
             generate_summary,
+            schedule_newsletters,
         ],
         serve_path="/inngest",
         public_path=public_path,
