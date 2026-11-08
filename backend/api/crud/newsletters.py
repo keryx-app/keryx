@@ -135,5 +135,7 @@ async def update_newsletter_next_send_at(
     await db.execute(
         update(NewsletterPreference)
         .where(NewsletterPreference.user_id == user_id)
-        .values(next_send_at=next_send_at)
+        # An explicit updated_at suppresses onupdate: it stays "when the reader
+        # last changed their preference", not "when the scheduler last ran".
+        .values(next_send_at=next_send_at, updated_at=NewsletterPreference.updated_at)
     )

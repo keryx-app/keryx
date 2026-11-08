@@ -226,8 +226,12 @@ async def schedule_newsletters(ctx: inngest.Context) -> None:
     await ctx.step.send_event(
         "request-newsletter-deliveries",
         [
+            # Inngest drops a repeat event with the same id, so re-sending
+            # after a retried step never requests the same delivery twice.
             inngest.Event(
-                name="newsletter/requested", data={"delivery_id": delivery_id}
+                id=f"newsletter-requested-{delivery_id}",
+                name="newsletter/requested",
+                data={"delivery_id": delivery_id},
             )
             for delivery_id in delivery_ids
         ],

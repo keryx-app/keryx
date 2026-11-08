@@ -167,9 +167,17 @@ async def test_schedule_newsletters_requests_one_delivery_per_new_delivery():
     assert len(ctx.step.sent_events) == 1
     step_id, events = ctx.step.sent_events[0]
     assert step_id == "request-newsletter-deliveries"
-    assert [(event.name, event.data) for event in events] == [
-        ("newsletter/requested", {"delivery_id": "delivery-1"}),
-        ("newsletter/requested", {"delivery_id": "delivery-2"}),
+    assert [(event.id, event.name, event.data) for event in events] == [
+        (
+            "newsletter-requested-delivery-1",
+            "newsletter/requested",
+            {"delivery_id": "delivery-1"},
+        ),
+        (
+            "newsletter-requested-delivery-2",
+            "newsletter/requested",
+            {"delivery_id": "delivery-2"},
+        ),
     ]
 
 

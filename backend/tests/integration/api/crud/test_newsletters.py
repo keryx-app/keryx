@@ -189,7 +189,16 @@ async def _save_daily(user_id, next_send_at, db_session) -> None:
     )
 
 
-async def test_select_due_includes_past_and_exactly_now(db_session, user_id):
+async def test_select_due_includes_past_rows(db_session, user_id):
+    await _save_daily(user_id, _NOW - timedelta(hours=1), db_session)
+
+    due = await select_due_newsletter_preferences(_NOW, db_session)
+    await db_session.rollback()
+
+    assert user_id in {item.user_id for item in due}
+
+
+async def test_select_due_includes_rows_due_exactly_now(db_session, user_id):
     await _save_daily(user_id, _NOW, db_session)
 
     due = await select_due_newsletter_preferences(_NOW, db_session)
@@ -249,6 +258,14 @@ async def test_insert_delivery_for_an_existing_slot_returns_none(db_session, use
 async def test_update_next_send_at_moves_only_that_column(db_session, user_id):
     await _save_daily(user_id, _NOW, db_session)
     later = _NOW + timedelta(days=1)
+    updated_at_before = (
+        await db_session.execute(
+            select(NewsletterPreference.updated_at).where(
+                NewsletterPreference.user_id == user_id
+            )
+        )
+    ).scalar_one()
+    await db_session.commit()
 
     await update_newsletter_next_send_at(user_id, later, db_session)
     await db_session.commit()
@@ -259,9 +276,11 @@ async def test_update_next_send_at_moves_only_that_column(db_session, user_id):
                 NewsletterPreference.next_send_at,
                 NewsletterPreference.send_hour,
                 NewsletterPreference.timezone,
+                NewsletterPreference.updated_at,
             ).where(NewsletterPreference.user_id == user_id)
         )
     ).one()
+    assert row.updated_at == updated_at_before
     assert row.next_send_at == later
     assert row.send_hour == 7
     assert row.timezone == "Europe/Athens"
