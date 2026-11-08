@@ -6,9 +6,18 @@ All timezone and DST handling lives in `compute_next_send_at`, so the rest
 of the system only ever compares UTC instants.
 """
 
+import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.crud.newsletters import (
+    NewsletterPreferenceItem,
+    delete_newsletter_preference,
+    select_newsletter_preference,
+    upsert_newsletter_preference,
+)
 from infrastructure.models.newsletter import NewsletterFrequency, Weekday
 
 _DAYS_TO_SEARCH = 8
@@ -63,3 +72,37 @@ def compute_next_send_at(
         if candidate > after:
             return candidate
     raise AssertionError("unreachable: every schedule has a slot within 8 days")
+
+
+async def get_newsletter_preference(
+    user_id: uuid.UUID, db: AsyncSession
+) -> NewsletterPreferenceItem | None:
+    """The user's newsletter preference, or `None` when it is off."""
+    return await select_newsletter_preference(user_id, db)
+
+
+async def update_newsletter_preference(
+    user_id: uuid.UUID,
+    frequency: NewsletterFrequency,
+    send_hour: int,
+    weekday: Weekday | None,
+    timezone: str,
+    db: AsyncSession,
+    now: datetime | None = None,
+) -> NewsletterPreferenceItem:
+    """Turns the newsletter on or changes its schedule, recomputing when it
+    is next due. Callers validate `timezone`, `send_hour` and `weekday`
+    (api/routers/users_me/schemas.py). Deliberately leaves
+    `User.preferences_updated_at` alone: the newsletter doesn't change the
+    feed, so it must not mark on-demand summaries stale."""
+    next_send_at = compute_next_send_at(
+        frequency, send_hour, weekday, timezone, after=now or datetime.now(UTC)
+    )
+    return await upsert_newsletter_preference(
+        user_id, frequency, send_hour, weekday, timezone, next_send_at, db
+    )
+
+
+async def disable_newsletter(user_id: uuid.UUID, db: AsyncSession) -> None:
+    """Turns the newsletter off. A no-op if it is already off."""
+    await delete_newsletter_preference(user_id, db)

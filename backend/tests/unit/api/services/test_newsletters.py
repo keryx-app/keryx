@@ -2,10 +2,16 @@
 pure; the service functions run with the crud layer mocked out."""
 
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from api.services.newsletters import compute_next_send_at
+from api.services.newsletters import (
+    compute_next_send_at,
+    disable_newsletter,
+    get_newsletter_preference,
+    update_newsletter_preference,
+)
 from infrastructure.models.newsletter import NewsletterFrequency, Weekday
 
 DAILY = NewsletterFrequency.DAILY
@@ -162,3 +168,57 @@ def test_compute_next_send_at_maps_every_weekday_to_its_calendar_day(
     result = compute_next_send_at(WEEKLY, 7, weekday, "UTC", utc(2026, 11, 8, 12, 0))
 
     assert result == utc(2026, 11, expected_day, 7, 0)
+
+
+async def test_update_newsletter_preference_stores_the_computed_next_send():
+    now = utc(2026, 11, 8, 10, 0)
+    with patch(
+        "api.services.newsletters.upsert_newsletter_preference",
+        AsyncMock(return_value="stored-item"),
+    ) as mock_upsert:
+        result = await update_newsletter_preference(
+            "user-id", WEEKLY, 7, MONDAY, "Europe/Athens", "db", now=now
+        )
+
+    assert result == "stored-item"
+    mock_upsert.assert_awaited_once_with(
+        "user-id",
+        WEEKLY,
+        7,
+        MONDAY,
+        "Europe/Athens",
+        utc(2026, 11, 9, 5, 0),
+        "db",
+    )
+
+
+async def test_update_newsletter_preference_defaults_now_to_the_current_time():
+    before = datetime.now(UTC)
+    with patch(
+        "api.services.newsletters.upsert_newsletter_preference", AsyncMock()
+    ) as mock_upsert:
+        await update_newsletter_preference("user-id", DAILY, 7, None, "UTC", "db")
+
+    next_send_at = mock_upsert.await_args.args[5]
+    assert next_send_at > before
+    assert (next_send_at.hour, next_send_at.minute) == (7, 0)
+
+
+async def test_get_newsletter_preference_returns_the_stored_item():
+    with patch(
+        "api.services.newsletters.select_newsletter_preference",
+        AsyncMock(return_value="stored-item"),
+    ) as mock_select:
+        result = await get_newsletter_preference("user-id", "db")
+
+    assert result == "stored-item"
+    mock_select.assert_awaited_once_with("user-id", "db")
+
+
+async def test_disable_newsletter_deletes_the_preference():
+    with patch(
+        "api.services.newsletters.delete_newsletter_preference", AsyncMock()
+    ) as mock_delete:
+        await disable_newsletter("user-id", "db")
+
+    mock_delete.assert_awaited_once_with("user-id", "db")

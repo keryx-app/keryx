@@ -1,6 +1,11 @@
-from pydantic import BaseModel
+from datetime import datetime
+from typing import Self
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from infrastructure.models.news import RegionKind
+from infrastructure.models.newsletter import NewsletterFrequency, Weekday
 from infrastructure.models.user import RegionPreference, TagPreference
 
 
@@ -57,3 +62,37 @@ class RegionOut(BaseModel):
 
 class RegionsOut(BaseModel):
     regions: list[RegionOut]
+
+
+class NewsletterPreferenceIn(BaseModel):
+    frequency: NewsletterFrequency
+    send_hour: int = Field(ge=0, le=23)
+    weekday: Weekday | None = None
+    timezone: str
+
+    @field_validator("timezone")
+    @classmethod
+    def timezone_must_be_iana(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"Unknown timezone: {value!r}") from exc
+        return value
+
+    @model_validator(mode="after")
+    def weekday_only_for_weekly(self) -> Self:
+        if self.frequency == NewsletterFrequency.WEEKLY and self.weekday is None:
+            raise ValueError("weekday is required for a weekly newsletter")
+        if self.frequency == NewsletterFrequency.DAILY and self.weekday is not None:
+            raise ValueError("weekday must be omitted for a daily newsletter")
+        return self
+
+
+class NewsletterPreferenceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    frequency: NewsletterFrequency
+    send_hour: int
+    weekday: Weekday | None
+    timezone: str
+    next_send_at: datetime
