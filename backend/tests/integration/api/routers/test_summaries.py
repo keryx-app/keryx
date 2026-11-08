@@ -26,7 +26,7 @@ from api.crud.users import replace_user_tag_preferences
 from api.main import app
 from api.services.pubsub import get_redis_client
 from infrastructure.models.news import FeedType
-from infrastructure.models.summary import Summary, SummaryStatus
+from infrastructure.models.summary import Summary, SummaryKind, SummaryStatus
 from infrastructure.models.user import TagPreference
 
 
@@ -444,3 +444,60 @@ async def test_get_latest_reports_the_limit_reached(authenticated_user, db_sessi
     assert response.json()["quota"]["can_generate"] is False
     assert response.json()["quota"]["used"] == 10
     assert response.json()["quota"]["limit"] == 10
+
+
+async def add_newsletter_summary(
+    db_session, user_id, status: SummaryStatus = SummaryStatus.COMPLETED
+) -> str:
+    now = datetime.now(UTC)
+    summary = Summary(
+        user_id=user_id,
+        kind=SummaryKind.NEWSLETTER,
+        status=status,
+        window_start=now - timedelta(days=1),
+        window_end=now,
+        completed_at=now if status == SummaryStatus.COMPLETED else None,
+    )
+    db_session.add(summary)
+    await db_session.commit()
+    return summary.id
+
+
+async def test_get_latest_never_returns_a_newsletter_summary(
+    authenticated_user, db_session
+):
+    await add_newsletter_summary(db_session, authenticated_user.id)
+
+    response = await get_latest_summary()
+
+    assert response.status_code == 200
+    assert response.json()["summary"] is None
+
+
+async def test_newsletter_summaries_do_not_count_toward_the_limit(
+    authenticated_user, db_session
+):
+    await add_summaries(db_session, authenticated_user.id, 9, SummaryStatus.COMPLETED)
+    for _ in range(3):
+        await add_newsletter_summary(db_session, authenticated_user.id)
+
+    latest = await get_latest_summary()
+    with mock_inngest_send():
+        created = await post_summary()
+
+    assert latest.json()["quota"]["used"] == 9
+    assert created.status_code == 202
+
+
+async def test_post_is_not_blocked_by_a_pending_newsletter_summary(
+    authenticated_user, db_session
+):
+    newsletter_id = await add_newsletter_summary(
+        db_session, authenticated_user.id, SummaryStatus.PENDING
+    )
+
+    with mock_inngest_send():
+        response = await post_summary()
+
+    assert response.status_code == 202
+    assert response.json()["id"] != newsletter_id
