@@ -13,7 +13,14 @@ Kept intentionally thin -- the real logic lives in
 `api.services.grouping`, which is what gets unit tested. See this package's
 usage in `backend/tests/integration/api/routers/test_inngest.py` for why
 this module has no direct unit test of its own.
+
+`schedule_newsletters` is the one cron-triggered function: every hour it
+records a delivery for each reader whose newsletter is due (see
+`api.services.newsletters.schedule_due_newsletters`) and emits one
+`newsletter/requested` event per new delivery.
 """
+
+from datetime import UTC, datetime
 
 import inngest
 from api.crud.news import select_news_entries_by_ids
@@ -24,6 +31,7 @@ from api.inngest.client import get_inngest_client
 from api.services.content_extraction import extract_content_for_entry
 from api.services.grouping import group_news_entry
 from api.services.news import refresh_feed_cache_for_user
+from api.services.newsletters import schedule_due_newsletters
 from api.services.pubsub import publish_summary_event
 from api.services.summaries import generate_summary_content
 from api.services.tagging import classify_and_tag_news_entries
@@ -198,3 +206,33 @@ async def generate_summary(ctx: inngest.Context) -> None:
     status = await ctx.step.run("select-summary-status", get_status)
     if status is not None:
         await publish_summary_event(user_id, summary_id, SummaryStatus(status))
+
+
+@get_inngest_client().create_function(
+    fn_id="schedule-newsletters",
+    trigger=inngest.TriggerCron(cron="0 * * * *"),
+)
+async def schedule_newsletters(ctx: inngest.Context) -> None:
+    async def schedule() -> list[str]:
+        async with SessionLocal() as db:
+            return await schedule_due_newsletters(datetime.now(UTC), db)
+
+    # Its own step so a failed event send retries without scheduling again:
+    # the deliveries are already committed and `next_send_at` has moved on.
+    delivery_ids = await ctx.step.run("schedule-due-newsletters", schedule)
+    if not delivery_ids:
+        return
+
+    await ctx.step.send_event(
+        "request-newsletter-deliveries",
+        [
+            # Inngest drops a repeat event with the same id, so re-sending
+            # after a retried step never requests the same delivery twice.
+            inngest.Event(
+                id=f"newsletter-requested-{delivery_id}",
+                name="newsletter/requested",
+                data={"delivery_id": delivery_id},
+            )
+            for delivery_id in delivery_ids
+        ],
+    )

@@ -1,4 +1,5 @@
-"""Unit tests for the two-step body of api.inngest.functions.generate_summary
+"""Unit tests for api.inngest.functions.generate_summary and
+schedule_newsletters. For generate_summary, the two-step body
 -- everything it delegates to (generate_summary_content, select_summary_status,
 publish_summary_event) is mocked, since this only tests that the function
 wires its two steps together correctly, not their individual behavior
@@ -33,8 +34,15 @@ from infrastructure.models.summary import SummaryStatus  # noqa: E402
 
 
 class _StubStep:
+    def __init__(self):
+        self.sent_events: list[tuple[str, list]] = []
+
     async def run(self, _step_id, fn):
         return await fn()
+
+    async def send_event(self, step_id, events):
+        self.sent_events.append((step_id, events))
+        return [f"event-{i}" for i, _ in enumerate(events)]
 
 
 class _StubEvent:
@@ -43,8 +51,8 @@ class _StubEvent:
 
 
 class _StubContext:
-    def __init__(self, data):
-        self.event = _StubEvent(data)
+    def __init__(self, data=None):
+        self.event = _StubEvent(data or {})
         self.step = _StubStep()
 
 
@@ -139,3 +147,49 @@ async def test_generate_summary_skips_publish_when_summary_row_is_gone():
         await generate_summary._handler(ctx)
 
     mock_publish.assert_not_awaited()
+
+
+async def test_schedule_newsletters_requests_one_delivery_per_new_delivery():
+    from api.inngest.functions import schedule_newsletters
+
+    ctx = _StubContext()
+
+    with patch(
+        "api.inngest.functions.schedule_due_newsletters",
+        AsyncMock(return_value=["delivery-1", "delivery-2"]),
+    ) as mock_schedule:
+        await schedule_newsletters._handler(ctx)
+
+    mock_schedule.assert_awaited_once()
+    now = mock_schedule.await_args.args[0]
+    assert now.tzinfo is not None
+
+    assert len(ctx.step.sent_events) == 1
+    step_id, events = ctx.step.sent_events[0]
+    assert step_id == "request-newsletter-deliveries"
+    assert [(event.id, event.name, event.data) for event in events] == [
+        (
+            "newsletter-requested-delivery-1",
+            "newsletter/requested",
+            {"delivery_id": "delivery-1"},
+        ),
+        (
+            "newsletter-requested-delivery-2",
+            "newsletter/requested",
+            {"delivery_id": "delivery-2"},
+        ),
+    ]
+
+
+async def test_schedule_newsletters_sends_nothing_when_nobody_is_due():
+    from api.inngest.functions import schedule_newsletters
+
+    ctx = _StubContext()
+
+    with patch(
+        "api.inngest.functions.schedule_due_newsletters",
+        AsyncMock(return_value=[]),
+    ):
+        await schedule_newsletters._handler(ctx)
+
+    assert ctx.step.sent_events == []

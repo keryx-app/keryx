@@ -1,5 +1,6 @@
 """Business logic for the email newsletter: when each reader's next
-newsletter is due, and storing their newsletter preference (see
+newsletter is due, storing their newsletter preference, and the hourly run
+that turns due preferences into deliveries (see
 docs/superpowers/specs/2026-11-08-newsletter-design.md).
 
 All timezone and DST handling lives in `compute_next_send_at`, so the rest
@@ -15,7 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.crud.newsletters import (
     NewsletterPreferenceItem,
     delete_newsletter_preference,
+    insert_newsletter_delivery,
+    select_due_newsletter_preferences,
     select_newsletter_preference,
+    update_newsletter_next_send_at,
     upsert_newsletter_preference,
 )
 from infrastructure.models.newsletter import NewsletterFrequency, Weekday
@@ -106,3 +110,33 @@ async def update_newsletter_preference(
 async def disable_newsletter(user_id: uuid.UUID, db: AsyncSession) -> None:
     """Turns the newsletter off. A no-op if it is already off."""
     await delete_newsletter_preference(user_id, db)
+
+
+async def schedule_due_newsletters(now: datetime, db: AsyncSession) -> list[str]:
+    """Records one pending delivery for every reader whose newsletter is due
+    at `now` and moves each of them to their following slot. Returns the ids
+    of the deliveries this run inserted.
+
+    Runs as one transaction: the due rows stay locked until the commit, and
+    rows another run already holds are skipped, so overlapping runs never
+    double-schedule. A slot that already has a delivery inserts nothing but
+    still advances. The next slot is computed from `now`, not from the slot
+    that came due, so a reader missed by several runs gets one late
+    newsletter instead of one per missed slot."""
+    delivery_ids: list[str] = []
+    for preference in await select_due_newsletter_preferences(now, db):
+        delivery_id = await insert_newsletter_delivery(
+            preference.user_id, preference.next_send_at, db
+        )
+        if delivery_id is not None:
+            delivery_ids.append(delivery_id)
+        next_send_at = compute_next_send_at(
+            preference.frequency,
+            preference.send_hour,
+            preference.weekday,
+            preference.timezone,
+            after=now,
+        )
+        await update_newsletter_next_send_at(preference.user_id, next_send_at, db)
+    await db.commit()
+    return delivery_ids
