@@ -1,4 +1,5 @@
 import enum
+from uuid import uuid4
 
 from fastapi_users_db_sqlalchemy import GUID
 from sqlalchemy import (
@@ -8,6 +9,8 @@ from sqlalchemy import (
     ForeignKey,
     SmallInteger,
     String,
+    Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import mapped_column
@@ -37,6 +40,17 @@ class Weekday(enum.StrEnum):
     FRIDAY = "friday"
     SATURDAY = "saturday"
     SUNDAY = "sunday"
+
+
+class NewsletterDeliveryStatus(enum.StrEnum):
+    """Where one scheduled newsletter is in its life. `pending` from the
+    moment the scheduler records it; then `sent`, `skipped` (nothing to
+    send, or the reader can no longer receive it) or `failed`."""
+
+    PENDING = "pending"
+    SENT = "sent"
+    SKIPPED = "skipped"
+    FAILED = "failed"
 
 
 class NewsletterPreference(Base):
@@ -89,3 +103,43 @@ class NewsletterPreference(Base):
         server_default=func.now(),
         onupdate=func.now(),
     )
+
+
+class NewsletterDelivery(Base):
+    """One scheduled newsletter for one reader. The hourly scheduler
+    (api.services.newsletters.schedule_due_newsletters) inserts it as
+    `pending` with `scheduled_for` set to the slot that came due; the
+    unique `(user_id, scheduled_for)` makes a repeated run a no-op. `id`
+    doubles as the Resend idempotency key when the email is sent."""
+
+    __tablename__ = "newsletter_deliveries"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "scheduled_for",
+            name="uq_newsletter_deliveries_user_id_scheduled_for",
+        ),
+    )
+
+    id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    user_id = mapped_column(
+        GUID, ForeignKey("users.id", ondelete="cascade"), nullable=False
+    )
+    scheduled_for = mapped_column(DateTime(timezone=True), nullable=False)
+    summary_id = mapped_column(
+        String(36), ForeignKey("summaries.id", ondelete="set null"), nullable=True
+    )
+    status = mapped_column(
+        Enum(
+            NewsletterDeliveryStatus,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
+        default=NewsletterDeliveryStatus.PENDING,
+    )
+    resend_id = mapped_column(String, nullable=True)
+    error = mapped_column(Text, nullable=True)
+    created_at = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    sent_at = mapped_column(DateTime(timezone=True), nullable=True)
