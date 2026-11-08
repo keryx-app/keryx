@@ -22,6 +22,7 @@ from infrastructure.models.news import (
 )
 from infrastructure.models.summary import (
     Summary,
+    SummaryKind,
     SummaryStatus,
     SummaryTopic,
     summary_topic_entries,
@@ -160,11 +161,20 @@ def _to_summary_item(summary: Summary, topics: list[SummaryTopicItem]) -> Summar
 
 
 async def insert_summary(
-    user_id: uuid.UUID, window_start: datetime, window_end: datetime, db: AsyncSession
+    user_id: uuid.UUID,
+    window_start: datetime,
+    window_end: datetime,
+    db: AsyncSession,
+    kind: SummaryKind = SummaryKind.ON_DEMAND,
 ) -> SummaryItem:
     stmt = (
         insert(Summary)
-        .values(user_id=user_id, window_start=window_start, window_end=window_end)
+        .values(
+            user_id=user_id,
+            window_start=window_start,
+            window_end=window_end,
+            kind=kind,
+        )
         .returning(Summary)
     )
     result = await db.execute(stmt)
@@ -175,12 +185,19 @@ async def insert_summary(
 async def select_pending_summary(
     user_id: uuid.UUID, db: AsyncSession
 ) -> SummaryItem | None:
-    """A summary can never have topics while PENDING (they're only inserted
+    """The user's in-flight on-demand summary, if any. Newsletter summaries
+    are ignored so a scheduled send never blocks "Generate".
+
+    A summary can never have topics while PENDING (they're only inserted
     once generation completes), so this skips eager-loading `topics`
     entirely rather than joining tables that are guaranteed empty."""
     stmt = (
         select(Summary)
-        .where(Summary.user_id == user_id, Summary.status == SummaryStatus.PENDING)
+        .where(
+            Summary.user_id == user_id,
+            Summary.kind == SummaryKind.ON_DEMAND,
+            Summary.status == SummaryStatus.PENDING,
+        )
         .order_by(Summary.created_at.desc())
         .limit(1)
     )
@@ -192,6 +209,8 @@ async def select_pending_summary(
 async def select_latest_summary(
     user_id: uuid.UUID, db: AsyncSession
 ) -> SummaryItem | None:
+    """The user's most recent on-demand summary -- the one their summary
+    card shows. Newsletter summaries are never returned."""
     stmt = (
         select(Summary)
         .options(
@@ -200,7 +219,7 @@ async def select_latest_summary(
             .selectinload(Tag.category),
             selectinload(Summary.topics).selectinload(SummaryTopic.entries),
         )
-        .where(Summary.user_id == user_id)
+        .where(Summary.user_id == user_id, Summary.kind == SummaryKind.ON_DEMAND)
         .order_by(Summary.created_at.desc())
         .limit(1)
     )
@@ -356,13 +375,15 @@ async def delete_summary_topics_by_tag_id(tag_id: str, db: AsyncSession) -> int:
 async def count_summaries_since(
     user_id: uuid.UUID, since: datetime, db: AsyncSession
 ) -> int:
-    """Pending and completed summaries the user created at or after
-    `since`. Failed attempts are excluded."""
+    """Pending and completed on-demand summaries the user created at or
+    after `since`. Failed attempts and newsletter summaries are excluded --
+    newsletters don't count toward the plan quota."""
     stmt = (
         select(func.count())
         .select_from(Summary)
         .where(
             Summary.user_id == user_id,
+            Summary.kind == SummaryKind.ON_DEMAND,
             Summary.status.in_([SummaryStatus.PENDING, SummaryStatus.COMPLETED]),
             Summary.created_at >= since,
         )

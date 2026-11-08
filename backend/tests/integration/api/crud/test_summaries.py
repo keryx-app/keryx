@@ -25,6 +25,8 @@ from api.crud.summaries import (
     insert_summary_topics,
     reassign_summary_topic_tag,
     select_group_candidates,
+    select_latest_summary,
+    select_pending_summary,
     select_standalone_entry_candidates,
     select_summary_status,
 )
@@ -32,6 +34,7 @@ from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from infrastructure.models.news import FeedType, NewsEntryModel
 from infrastructure.models.summary import (
     Summary,
+    SummaryKind,
     SummaryStatus,
     SummaryTopic,
     summary_topic_entries,
@@ -391,17 +394,20 @@ async def test_delete_summary_topics_by_tag_id_is_a_noop_when_tag_has_no_topics(
     assert await delete_summary_topics_by_tag_id(tag_id, db_session) == 0
 
 
-async def _add_summary(db_session, user_id, status, created_at) -> None:
-    db_session.add(
-        Summary(
-            user_id=user_id,
-            status=status,
-            window_start=created_at - timedelta(hours=12),
-            window_end=created_at,
-            created_at=created_at,
-        )
+async def _add_summary(
+    db_session, user_id, status, created_at, kind=SummaryKind.ON_DEMAND
+) -> str:
+    summary = Summary(
+        user_id=user_id,
+        status=status,
+        kind=kind,
+        window_start=created_at - timedelta(hours=12),
+        window_end=created_at,
+        created_at=created_at,
     )
+    db_session.add(summary)
     await db_session.commit()
+    return summary.id
 
 
 async def test_count_summaries_since_counts_pending_and_completed(db_session, user_id):
@@ -439,3 +445,71 @@ async def test_count_summaries_since_ignores_other_users(db_session, user_id):
     await _add_summary(db_session, user_id, SummaryStatus.COMPLETED, since)
 
     assert await count_summaries_since(uuid.uuid4(), since, db_session) == 0
+
+
+async def test_insert_summary_defaults_to_on_demand(db_session, user_id):
+    summary = await insert_summary(user_id, _WINDOW_START, _NOW, db_session)
+
+    row = await db_session.get(Summary, summary.id)
+    assert row.kind == SummaryKind.ON_DEMAND
+
+
+async def test_insert_summary_can_insert_a_newsletter_summary(db_session, user_id):
+    summary = await insert_summary(
+        user_id, _WINDOW_START, _NOW, db_session, kind=SummaryKind.NEWSLETTER
+    )
+
+    row = await db_session.get(Summary, summary.id)
+    assert row.kind == SummaryKind.NEWSLETTER
+
+
+async def test_count_summaries_since_ignores_newsletter_summaries(db_session, user_id):
+    since = datetime(2026, 11, 1, tzinfo=UTC)
+    await _add_summary(
+        db_session, user_id, SummaryStatus.COMPLETED, since, SummaryKind.NEWSLETTER
+    )
+    await _add_summary(
+        db_session,
+        user_id,
+        SummaryStatus.PENDING,
+        since + timedelta(hours=1),
+        SummaryKind.NEWSLETTER,
+    )
+
+    assert await count_summaries_since(user_id, since, db_session) == 0
+
+
+async def test_select_latest_summary_skips_a_newer_newsletter_summary(
+    db_session, user_id
+):
+    on_demand_id = await _add_summary(
+        db_session, user_id, SummaryStatus.COMPLETED, _NOW - timedelta(hours=1)
+    )
+    await _add_summary(
+        db_session, user_id, SummaryStatus.COMPLETED, _NOW, SummaryKind.NEWSLETTER
+    )
+
+    latest = await select_latest_summary(user_id, db_session)
+
+    assert latest is not None
+    assert latest.id == on_demand_id
+
+
+async def test_select_latest_summary_returns_none_when_only_newsletters_exist(
+    db_session, user_id
+):
+    await _add_summary(
+        db_session, user_id, SummaryStatus.COMPLETED, _NOW, SummaryKind.NEWSLETTER
+    )
+
+    assert await select_latest_summary(user_id, db_session) is None
+
+
+async def test_select_pending_summary_ignores_a_pending_newsletter_summary(
+    db_session, user_id
+):
+    await _add_summary(
+        db_session, user_id, SummaryStatus.PENDING, _NOW, SummaryKind.NEWSLETTER
+    )
+
+    assert await select_pending_summary(user_id, db_session) is None
