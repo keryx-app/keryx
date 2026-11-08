@@ -6,10 +6,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.database import get_db
 from api.dependencies import get_current_user
 from api.routers.users_me.schemas import (
+    NewsletterPreferenceIn,
+    NewsletterPreferenceOut,
     RegionPreferencesIn,
     RegionsOut,
     TagPreferencesIn,
     TagsOut,
+)
+from api.services.newsletters import (
+    disable_newsletter,
+    get_newsletter_preference,
+    update_newsletter_preference,
 )
 from api.services.regions import (
     DuplicateRegionIdsError,
@@ -99,6 +106,55 @@ async def update_my_regions(
     except (UnknownRegionsError, DuplicateRegionIdsError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return RegionsOut(regions=regions)
+
+
+@router.get(
+    "/newsletter",
+    status_code=200,
+    response_model=NewsletterPreferenceOut | None,
+    operation_id="getMyNewsletter",
+)
+async def get_my_newsletter(
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    preference = await get_newsletter_preference(user.id, db)
+    if preference is None:
+        return None
+    return NewsletterPreferenceOut.model_validate(preference)
+
+
+@router.put(
+    "/newsletter",
+    status_code=200,
+    response_model=NewsletterPreferenceOut,
+    operation_id="updateMyNewsletter",
+)
+async def update_my_newsletter(
+    payload: NewsletterPreferenceIn,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    preference = await update_newsletter_preference(
+        user.id,
+        payload.frequency,
+        payload.send_hour,
+        payload.weekday,
+        payload.timezone,
+        db,
+    )
+    return NewsletterPreferenceOut.model_validate(preference)
+
+
+@router.delete(
+    "/newsletter",
+    status_code=204,
+    operation_id="deleteMyNewsletter",
+)
+async def delete_my_newsletter(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    await disable_newsletter(user.id, db)
 
 
 @router.post(
