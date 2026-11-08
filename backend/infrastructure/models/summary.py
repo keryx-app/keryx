@@ -27,6 +27,16 @@ class SummaryStatus(enum.StrEnum):
     FAILED = "failed"
 
 
+class SummaryKind(enum.StrEnum):
+    """Why a summary was generated. `on_demand` summaries are the reader's
+    "catch up" card and count toward their plan quota; `newsletter`
+    summaries are written for a scheduled email and are invisible to both
+    (see docs/superpowers/specs/2026-11-08-newsletter-design.md)."""
+
+    ON_DEMAND = "on_demand"
+    NEWSLETTER = "newsletter"
+
+
 summary_topic_entries = Table(
     "summary_topic_entries",
     Base.metadata,
@@ -50,8 +60,9 @@ class Summary(Base):
     digest. Every trigger inserts a new row -- summaries are kept as
     history, never overwritten (see
     docs/superpowers/specs/2026-09-20-news-summary-digest-design.md) -- so
-    "the current summary" for a user is simply their most recent row by
-    `created_at`.
+    "the current summary" for a user is simply their most recent
+    `on_demand` row by `created_at`. `newsletter` rows are the content of
+    scheduled newsletter emails and never surface as the current summary.
     """
 
     __tablename__ = "summaries"
@@ -68,6 +79,15 @@ class Summary(Base):
         nullable=False,
         default=SummaryStatus.PENDING,
         server_default=SummaryStatus.PENDING.value,
+    )
+    kind = mapped_column(
+        Enum(
+            SummaryKind,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
+        default=SummaryKind.ON_DEMAND,
+        server_default=SummaryKind.ON_DEMAND.value,
     )
     window_start = mapped_column(DateTime(timezone=True), nullable=False)
     window_end = mapped_column(DateTime(timezone=True), nullable=False)
