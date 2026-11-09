@@ -28,6 +28,20 @@ class NewsletterPreferenceItem(BaseModel):
     updated_at: datetime
 
 
+class NewsletterDeliveryItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    user_id: uuid.UUID
+    scheduled_for: datetime
+    summary_id: str | None
+    status: NewsletterDeliveryStatus
+    resend_id: str | None
+    error: str | None
+    created_at: datetime
+    sent_at: datetime | None
+
+
 async def select_newsletter_preference(
     user_id: uuid.UUID, db: AsyncSession
 ) -> NewsletterPreferenceItem | None:
@@ -139,3 +153,56 @@ async def update_newsletter_next_send_at(
         # last changed their preference", not "when the scheduler last ran".
         .values(next_send_at=next_send_at, updated_at=NewsletterPreference.updated_at)
     )
+
+
+async def select_newsletter_delivery(
+    delivery_id: str, db: AsyncSession
+) -> NewsletterDeliveryItem | None:
+    result = await db.execute(
+        select(NewsletterDelivery).where(NewsletterDelivery.id == delivery_id)
+    )
+    delivery = result.scalar_one_or_none()
+    return (
+        NewsletterDeliveryItem.model_validate(delivery)
+        if delivery is not None
+        else None
+    )
+
+
+async def update_newsletter_delivery_summary(
+    delivery_id: str, summary_id: str, db: AsyncSession
+) -> None:
+    """Links the summary written for this delivery."""
+    await db.execute(
+        update(NewsletterDelivery)
+        .where(NewsletterDelivery.id == delivery_id)
+        .values(summary_id=summary_id)
+    )
+    await db.commit()
+
+
+async def update_newsletter_delivery_outcome(
+    delivery_id: str,
+    status: NewsletterDeliveryStatus,
+    db: AsyncSession,
+    *,
+    error: str | None = None,
+    resend_id: str | None = None,
+) -> bool:
+    """Moves a pending delivery to `status`, recording `error` and
+    `resend_id`, and `sent_at` for a sent one. Only a pending delivery
+    changes, so a finished one is never overwritten by a late retry or
+    failure handler. Returns whether it changed."""
+    values: dict = {"status": status, "error": error, "resend_id": resend_id}
+    if status == NewsletterDeliveryStatus.SENT:
+        values["sent_at"] = func.now()
+    result = await db.execute(
+        update(NewsletterDelivery)
+        .where(
+            NewsletterDelivery.id == delivery_id,
+            NewsletterDelivery.status == NewsletterDeliveryStatus.PENDING,
+        )
+        .values(**values)
+    )
+    await db.commit()
+    return result.rowcount == 1

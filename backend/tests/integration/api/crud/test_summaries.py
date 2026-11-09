@@ -29,6 +29,7 @@ from api.crud.summaries import (
     select_pending_summary,
     select_standalone_entry_candidates,
     select_summary_status,
+    select_summary_topics_with_sources,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from infrastructure.models.news import FeedType, NewsEntryModel
@@ -513,3 +514,53 @@ async def test_select_pending_summary_ignores_a_pending_newsletter_summary(
     )
 
     assert await select_pending_summary(user_id, db_session) is None
+
+
+async def test_select_summary_topics_with_sources_returns_topics_in_order(
+    db_session, user_id
+):
+    f1_tag = await make_tag(db_session, "Formula 1", "Motorsport")
+    vote_tag = await make_tag(db_session, "Elections", "Politics")
+    older = await make_entry(db_session, "ext-older", _NOW - timedelta(hours=3))
+    newer = await make_entry(db_session, "ext-newer", _NOW - timedelta(hours=1))
+    vote = await make_entry(db_session, "ext-vote", _NOW - timedelta(hours=2))
+    summary = await insert_summary(
+        user_id, _WINDOW_START, _NOW, db_session, kind=SummaryKind.NEWSLETTER
+    )
+    await insert_summary_topics(
+        summary.id,
+        [
+            {
+                "position": 1,
+                "tag_id": vote_tag,
+                "text": "Votes were counted.",
+                "entry_ids": [vote],
+            },
+            {
+                "position": 0,
+                "tag_id": f1_tag,
+                "text": "A race happened.",
+                "entry_ids": [older, newer],
+            },
+        ],
+        db_session,
+    )
+
+    topics = await select_summary_topics_with_sources(summary.id, db_session)
+
+    assert [(t.position, t.tag_title, t.text) for t in topics] == [
+        (0, "Formula 1", "A race happened."),
+        (1, "Elections", "Votes were counted."),
+    ]
+    assert [(s.title, s.url, s.source_name) for s in topics[0].sources] == [
+        ("Story ext-newer", "https://example.com/ext-newer", "Test Source ext-newer"),
+        ("Story ext-older", "https://example.com/ext-older", "Test Source ext-older"),
+    ]
+
+
+async def test_select_summary_topics_with_sources_is_empty_without_topics(
+    db_session, user_id
+):
+    summary = await insert_summary(user_id, _WINDOW_START, _NOW, db_session)
+
+    assert await select_summary_topics_with_sources(summary.id, db_session) == []

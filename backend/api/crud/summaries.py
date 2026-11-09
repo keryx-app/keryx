@@ -15,6 +15,7 @@ from sqlalchemy.orm import selectinload
 from api.crud.news import NewsEntryTagItem
 from infrastructure.models.news import (
     NewsEntryModel,
+    NewsFeed,
     NewsGroup,
     Tag,
     news_entry_tags,
@@ -54,6 +55,21 @@ class SummaryTopicItem(BaseModel):
     tag: NewsEntryTagItem
     text: str
     sources_count: int
+
+
+class SummarySourceItem(BaseModel):
+    """One article behind a summary topic, as the newsletter links it."""
+
+    title: str
+    url: str
+    source_name: str
+
+
+class SummaryTopicWithSourcesItem(BaseModel):
+    position: int
+    tag_title: str
+    text: str
+    sources: list[SummarySourceItem]
 
 
 class SummaryItem(BaseModel):
@@ -399,3 +415,40 @@ async def lock_summary_generation(user_id: uuid.UUID, db: AsyncSession) -> None:
     await db.execute(
         select(func.pg_advisory_xact_lock(func.hashtext(f"summary:{user_id}")))
     )
+
+
+async def select_summary_topics_with_sources(
+    summary_id: str, db: AsyncSession
+) -> list[SummaryTopicWithSourcesItem]:
+    """A summary's topics in order, each with its articles (newest first)
+    and their publisher names -- what the newsletter email shows."""
+    stmt = (
+        select(SummaryTopic)
+        .options(
+            selectinload(SummaryTopic.tag),
+            selectinload(SummaryTopic.entries)
+            .selectinload(NewsEntryModel.news_feed)
+            .selectinload(NewsFeed.news_source),
+        )
+        .where(SummaryTopic.summary_id == summary_id)
+        .order_by(SummaryTopic.position)
+    )
+    topics = (await db.execute(stmt)).scalars().all()
+    return [
+        SummaryTopicWithSourcesItem(
+            position=topic.position,
+            tag_title=topic.tag.title,
+            text=topic.text,
+            sources=[
+                SummarySourceItem(
+                    title=entry.title,
+                    url=entry.url,
+                    source_name=entry.news_feed.news_source.name,
+                )
+                for entry in sorted(
+                    topic.entries, key=lambda entry: entry.date, reverse=True
+                )
+            ],
+        )
+        for topic in topics
+    ]
