@@ -2,6 +2,8 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeftIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { NewsletterPreferencesFields } from '@/features/newsletter/components/NewsletterPreferencesFields'
+import { useNewsletterPreferences } from '@/features/newsletter/hooks/useNewsletterPreferences'
 import { RegionPreferencesFields } from '@/features/regions/components/RegionPreferencesFields'
 import { useRegionPreferences } from '@/features/regions/hooks/useRegionPreferences'
 import { SettingsSidebar } from '@/features/settings/components/SettingsSidebar'
@@ -9,13 +11,25 @@ import { TopicPreferenceGroups } from '@/features/tags/components/TopicPreferenc
 import { useTopicPreferences } from '@/features/tags/components/TopicPreferences'
 import { RequireAuth } from '@/features/user/components/RequireAuth'
 
-type PreferencesTab = 'topics' | 'regions'
+type PreferencesTab = 'topics' | 'regions' | 'newsletter'
+
+const TABS: PreferencesTab[] = ['topics', 'regions', 'newsletter']
+
+const DESCRIPTIONS: Record<PreferencesTab, string> = {
+  topics:
+    'Choose what your feed shows. Muted topics are hidden and priority topics rank first.',
+  regions:
+    'Choose where you want more or fewer stories from, whatever the topic. Nothing is ever hidden.',
+  newsletter: 'Get the top stories in your topics by email, daily or weekly.',
+}
 
 export const Route = createFileRoute('/settings/preferences')({
   validateSearch: (
     search: Record<string, unknown>,
   ): { tab: PreferencesTab } => ({
-    tab: search.tab === 'regions' ? 'regions' : 'topics',
+    tab: TABS.includes(search.tab as PreferencesTab)
+      ? (search.tab as PreferencesTab)
+      : 'topics',
   }),
   component: SettingsPreferencesRoute,
 })
@@ -29,8 +43,8 @@ function SettingsPreferencesRoute() {
   )
 }
 
-// Composes the tags, regions and settings features; lives in the route so
-// no feature has to import another.
+// Composes the tags, regions, newsletter and settings features; lives in the
+// route so no feature has to import another.
 function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
   const topicPreferences = useTopicPreferences({
     enabled: activeTab === 'topics',
@@ -39,10 +53,23 @@ function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
     enabled: activeTab === 'regions',
   })
 
-  const { save, resync, isSaving } =
-    activeTab === 'topics' ? topicPreferences : regionPreferences
+  const newsletterPreferences = useNewsletterPreferences({
+    enabled: activeTab === 'newsletter',
+  })
+
+  const active =
+    activeTab === 'topics'
+      ? topicPreferences
+      : activeTab === 'regions'
+        ? regionPreferences
+        : newsletterPreferences
+  const { save, resync, isSaving } = active
   // The topics hook has no dirty tracking, so its buttons stay enabled.
-  const hasChanges = activeTab === 'topics' || regionPreferences.isDirty
+  const hasChanges =
+    activeTab === 'topics' ||
+    (activeTab === 'regions'
+      ? regionPreferences.isDirty
+      : newsletterPreferences.isDirty)
 
   return (
     <div className="mx-auto max-w-6xl p-8">
@@ -58,9 +85,7 @@ function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
         <div>
           <h1 className="text-3xl font-bold">Preferences</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {activeTab === 'topics'
-              ? 'Choose what your feed shows. Muted topics are hidden and priority topics rank first.'
-              : 'Choose where you want more or fewer stories from, whatever the topic. Nothing is ever hidden.'}
+            {DESCRIPTIONS[activeTab]}
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
@@ -80,7 +105,7 @@ function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
       <div className="flex gap-8">
         <SettingsSidebar activeTab={activeTab} />
         <div className="min-w-0 flex-1">
-          {activeTab === 'topics' ? (
+          {activeTab === 'topics' && (
             <>
               <h2 className="text-xl font-semibold">Topics</h2>
               <p className="mt-1 mb-6 text-sm text-muted-foreground">
@@ -93,7 +118,8 @@ function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
                 onPreferenceChange={topicPreferences.setPreference}
               />
             </>
-          ) : (
+          )}
+          {activeTab === 'regions' && (
             <>
               <h2 className="text-xl font-semibold">Regions</h2>
               <p className="mt-1 mb-6 text-sm text-muted-foreground">
@@ -106,6 +132,22 @@ function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
                 areas={regionPreferences.areas}
                 isLoading={regionPreferences.isLoading}
                 onLevelChange={regionPreferences.setLevel}
+              />
+            </>
+          )}
+          {activeTab === 'newsletter' && (
+            <>
+              <h2 className="text-xl font-semibold">Newsletter</h2>
+              <p className="mt-1 mb-6 text-sm text-muted-foreground">
+                An AI summary of the top stories in the topics you follow. A
+                daily newsletter covers the last 24 hours, a weekly one the past
+                7 days.
+              </p>
+              <NewsletterPreferencesFields
+                form={newsletterPreferences.form}
+                isLoading={newsletterPreferences.isLoading}
+                nextSend={newsletterPreferences.nextSend}
+                hasUnsavedChanges={newsletterPreferences.isDirty}
               />
             </>
           )}

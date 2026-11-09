@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 
 export type SettingsSidebarProps = {
-  activeTab: 'topics' | 'regions'
+  activeTab: 'topics' | 'regions' | 'newsletter'
 }
 
 export const SettingsSidebar = ({ activeTab }: SettingsSidebarProps) => {
@@ -33,6 +33,17 @@ export const SettingsSidebar = ({ activeTab }: SettingsSidebarProps) => {
         )}
       >
         Regions
+      </Link>
+      <Link
+        to="/settings/preferences"
+        search={{ tab: 'newsletter' }}
+        aria-current={activeTab === 'newsletter' ? 'page' : undefined}
+        className={cn(
+          'rounded-md px-3 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
+          activeTab === 'newsletter' && 'bg-muted text-foreground',
+        )}
+      >
+        Newsletter
       </Link>
     </nav>
   )
