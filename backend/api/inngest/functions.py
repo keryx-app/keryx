@@ -1,19 +1,19 @@
 """Inngest function definitions.
 
-Three functions chained by events: `extract_news_content` fetches and
-parses each newly-ingested entry's article page (in steps of
-`_ENTRIES_PER_STEP` entries, each entry retried on its own inside the step,
-so a single blocked or slow site never affects the rest of the batch),
-then sends `news/entries.content-extracted`. `tag_news_entries`
-subscribes to that event, classifies using the extracted content plus the
-title, then sends `news/entries.tagged`. `group_news_entries` subscribes to
-that and clusters same-story entries via embedding similarity.
+`process_ingested_entries` runs the whole pipeline for one ingestion batch
+(`news/entries.ingested`) in a single run, so an ingest costs one run instead
+of four event-chained ones: it fetches and parses each entry's article page,
+classifies using the extracted content plus the title, clusters same-story
+entries via embedding similarity, then rebuilds every user's feed cache.
+Extraction and grouping run `_ENTRIES_PER_STEP` entries per step, each entry
+retried on its own inside the step, so a single blocked site or failed
+embedding never affects the rest of the batch.
 
 Kept intentionally thin -- the real logic lives in
 `api.services.content_extraction`, `api.services.tagging`, and
-`api.services.grouping`, which is what gets unit tested. See this package's
-usage in `backend/tests/integration/api/routers/test_inngest.py` for why
-this module has no direct unit test of its own.
+`api.services.grouping`, which is what gets unit tested. The tests in
+`backend/tests/unit/api/inngest/test_functions.py` only check how steps are
+wired together.
 
 `schedule_newsletters` is the one cron-triggered function: every hour it
 records a delivery for each reader whose newsletter is due (see
@@ -52,16 +52,15 @@ from infrastructure.models.summary import SummaryStatus
 
 logger = logging.getLogger(__name__)
 
-_EXTRACTION_CONCURRENCY_LIMIT = 5
-"""Caps how many article fetches run in parallel within a single
-`extract_news_content` run, so a large ingest batch doesn't fire dozens of
-concurrent requests at external sites at once."""
+_INGESTION_CONCURRENCY_LIMIT = 5
+"""Caps how many ingestion batches are processed at once, so a backlog
+doesn't fire dozens of concurrent requests at external sites, Voyage AI or
+Claude."""
 
-_EXTRACTION_RETRIES = 2
-"""A couple of attempts for transient fetch failures (timeout, connection
-error, 429, 5xx -- see `api.services.content_extraction`). An explicit
-block or an unparsable page is never retried regardless of this setting,
-since that logic returns normally instead of raising."""
+_INGESTION_RETRIES = 2
+"""Retries per step. Single-entry failures are retried inside the step (see
+`_attempt_entry`), so these mostly cover shared outages: the database, the
+tagging LLM call, or every entry in a step failing at once."""
 
 _NEWSLETTER_DELIVERY_RETRIES = 3
 """Retries per step. Mostly for Resend errors on `send`; a failed summary
@@ -70,17 +69,6 @@ never raises (it marks the delivery failed), so the LLM isn't retried."""
 _NEWSLETTER_DELIVERY_CONCURRENCY_LIMIT = 5
 """Caps how many newsletters are written and sent at once, so a busy hour
 doesn't flood the LLM or Resend with parallel requests."""
-
-_GROUPING_CONCURRENCY_LIMIT = 5
-"""Caps how many embedding/title-generation calls (Voyage AI, Claude) run
-in parallel within a single `group_news_entries` run."""
-
-_GROUPING_RETRIES = 2
-"""A couple of attempts per entry if its embedding or title-generation call
-fails -- `api.services.grouping.group_news_entry` doesn't distinguish
-transient from permanent failures itself (unlike content extraction's
-HTTP-status-based classification), so any exception is retried up to this
-many times before that entry is left ungrouped for this run."""
 
 _ENTRIES_PER_STEP = 10
 """How many entries one extraction or grouping step handles. Inngest bills
@@ -121,14 +109,20 @@ def _raise_if_all_failed(succeeded: Sequence[bool], action: str) -> None:
 
 
 @get_inngest_client().create_function(
-    fn_id="extract-news-content",
+    fn_id="process-ingested-entries",
     trigger=inngest.TriggerEvent(event="news/entries.ingested"),
-    retries=_EXTRACTION_RETRIES,
-    concurrency=[inngest.Concurrency(limit=_EXTRACTION_CONCURRENCY_LIMIT)],
+    retries=_INGESTION_RETRIES,
+    concurrency=[inngest.Concurrency(limit=_INGESTION_CONCURRENCY_LIMIT)],
 )
-async def extract_news_content(ctx: inngest.Context) -> None:
+async def process_ingested_entries(ctx: inngest.Context) -> None:
     entry_ids = ctx.event.data["entry_ids"]
+    await _extract_content(ctx, entry_ids)
+    await _tag(ctx, entry_ids)
+    await _group(ctx, entry_ids)
+    await _refresh_all_feed_caches(ctx)
 
+
+async def _extract_content(ctx: inngest.Context, entry_ids: list[str]) -> None:
     async def load_entries() -> list[dict[str, str]]:
         async with SessionLocal() as db:
             entries = await select_news_entries_by_ids(entry_ids, db)
@@ -156,46 +150,16 @@ async def extract_news_content(ctx: inngest.Context) -> None:
 
         await ctx.step.run(f"extract-chunk-{index}", extract_chunk)
 
-    async def send_content_extracted_event() -> None:
-        await get_inngest_client().send(
-            inngest.Event(
-                name="news/entries.content-extracted", data={"entry_ids": entry_ids}
-            )
-        )
 
-    await ctx.step.run("send-content-extracted-event", send_content_extracted_event)
-
-
-@get_inngest_client().create_function(
-    fn_id="tag-news-entries",
-    trigger=inngest.TriggerEvent(event="news/entries.content-extracted"),
-)
-async def tag_news_entries(ctx: inngest.Context) -> None:
-    entry_ids = ctx.event.data["entry_ids"]
-
+async def _tag(ctx: inngest.Context, entry_ids: list[str]) -> None:
     async def classify_and_tag() -> None:
         async with SessionLocal() as db:
             await classify_and_tag_news_entries(entry_ids, db)
 
     await ctx.step.run("classify-and-tag", classify_and_tag)
 
-    async def send_tagged_event() -> None:
-        await get_inngest_client().send(
-            inngest.Event(name="news/entries.tagged", data={"entry_ids": entry_ids})
-        )
 
-    await ctx.step.run("send-tagged-event", send_tagged_event)
-
-
-@get_inngest_client().create_function(
-    fn_id="group-news-entries",
-    trigger=inngest.TriggerEvent(event="news/entries.tagged"),
-    retries=_GROUPING_RETRIES,
-    concurrency=[inngest.Concurrency(limit=_GROUPING_CONCURRENCY_LIMIT)],
-)
-async def group_news_entries(ctx: inngest.Context) -> None:
-    entry_ids = ctx.event.data["entry_ids"]
-
+async def _group(ctx: inngest.Context, entry_ids: list[str]) -> None:
     async def group_one(entry_id: str) -> None:
         async with SessionLocal() as db:
             await group_news_entry(entry_id, db)
@@ -214,42 +178,8 @@ async def group_news_entries(ctx: inngest.Context) -> None:
 
         await ctx.step.run(f"group-chunk-{index}", group_chunk)
 
-    async def send_grouped_event() -> None:
-        await get_inngest_client().send(
-            inngest.Event(name="news/entries.grouped", data={"entry_ids": entry_ids})
-        )
 
-    await ctx.step.run("send-grouped-event", send_grouped_event)
-
-
-@get_inngest_client().create_function(
-    fn_id="refresh-user-feed-cache",
-    trigger=inngest.TriggerEvent(event="news/user-feed.invalidated"),
-)
-async def refresh_user_feed_cache(ctx: inngest.Context) -> None:
-    user_id = ctx.event.data["user_id"]
-
-    async def refresh() -> None:
-        async with SessionLocal() as db:
-            await refresh_feed_cache_for_user(user_id, db)
-
-    await ctx.step.run("refresh", refresh)
-
-
-_FEED_REFRESH_CONCURRENCY_LIMIT = 5
-"""Caps how many users' feed caches are rebuilt in parallel within a single
-`refresh_feed_caches` run."""
-
-_FEED_REFRESH_RETRIES = 2
-
-
-@get_inngest_client().create_function(
-    fn_id="refresh-feed-caches",
-    trigger=inngest.TriggerEvent(event="news/entries.grouped"),
-    retries=_FEED_REFRESH_RETRIES,
-    concurrency=[inngest.Concurrency(limit=_FEED_REFRESH_CONCURRENCY_LIMIT)],
-)
-async def refresh_feed_caches(ctx: inngest.Context) -> None:
+async def _refresh_all_feed_caches(ctx: inngest.Context) -> None:
     async def load_user_ids() -> list[str]:
         async with SessionLocal() as db:
             user_ids = await select_all_user_ids(db)
@@ -264,6 +194,20 @@ async def refresh_feed_caches(ctx: inngest.Context) -> None:
                 await refresh_feed_cache_for_user(user_id, db)
 
         await ctx.step.run(f"refresh-{user_id}", refresh)
+
+
+@get_inngest_client().create_function(
+    fn_id="refresh-user-feed-cache",
+    trigger=inngest.TriggerEvent(event="news/user-feed.invalidated"),
+)
+async def refresh_user_feed_cache(ctx: inngest.Context) -> None:
+    user_id = ctx.event.data["user_id"]
+
+    async def refresh() -> None:
+        async with SessionLocal() as db:
+            await refresh_feed_cache_for_user(user_id, db)
+
+    await ctx.step.run("refresh", refresh)
 
 
 @get_inngest_client().create_function(

@@ -1,7 +1,7 @@
 """Best-effort article content extraction for newly-ingested news entries.
 
 Called once per entry from the Inngest function in `api.inngest.functions`
-(`extract_news_content`) -- each entry is retried on its own inside its
+(`process_ingested_entries`) -- each entry is retried on its own inside its
 step, so a site that blocks or times out only affects that entry, never
 the rest of the batch. See
 `docs/superpowers/specs/2026-09-16-article-content-extraction-design.md`.

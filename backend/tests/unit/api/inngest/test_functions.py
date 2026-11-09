@@ -309,99 +309,94 @@ def _entry_ids(count):
     return [f"entry-{i}" for i in range(count)]
 
 
-async def test_extract_news_content_runs_one_step_per_chunk_of_entries():
-    from api.inngest.functions import extract_news_content
+def _pipeline_patches(
+    entry_ids, group=None, user_ids=("user-1", "user-2"), extract=None
+):
+    """Patches every service `process_ingested_entries` delegates to and
+    returns them by name, so each test overrides only the one it cares
+    about."""
+    entries = [type("E", (), {"id": i, "url": f"https://x/{i}"})() for i in entry_ids]
+    return {
+        "SessionLocal": _AsyncSessionStub,
+        "select_news_entries_by_ids": AsyncMock(return_value=entries),
+        "extract_content_for_entry": extract or AsyncMock(),
+        "classify_and_tag_news_entries": AsyncMock(),
+        "group_news_entry": group or AsyncMock(),
+        "select_all_user_ids": AsyncMock(return_value=list(user_ids)),
+        "refresh_feed_cache_for_user": AsyncMock(),
+        "asyncio.sleep": AsyncMock(),
+    }
 
+
+async def _run_pipeline(ctx, mocks):
+    from contextlib import ExitStack
+
+    from api.inngest.functions import process_ingested_entries
+
+    with ExitStack() as stack:
+        for name, mock in mocks.items():
+            stack.enter_context(patch(f"api.inngest.functions.{name}", mock))
+        await process_ingested_entries._handler(ctx)
+
+
+async def test_process_ingested_entries_runs_every_stage_in_one_run():
     ids = _entry_ids(23)
     ctx = _StubContext({"entry_ids": ids})
-    entries = [type("E", (), {"id": i, "url": f"https://x/{i}"})() for i in ids]
+    mocks = _pipeline_patches(ids)
 
-    with (
-        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
-        patch(
-            "api.inngest.functions.select_news_entries_by_ids",
-            AsyncMock(return_value=entries),
-        ),
-        patch(
-            "api.inngest.functions.extract_content_for_entry", AsyncMock()
-        ) as mock_extract,
-        patch("api.inngest.functions.get_inngest_client") as mock_client,
-    ):
-        mock_client.return_value.send = AsyncMock()
-        await extract_news_content._handler(ctx)
+    await _run_pipeline(ctx, mocks)
 
     assert ctx.step.ran == [
         "load-entries",
         "extract-chunk-0",
         "extract-chunk-1",
         "extract-chunk-2",
-        "send-content-extracted-event",
+        "classify-and-tag",
+        "group-chunk-0",
+        "group-chunk-1",
+        "group-chunk-2",
+        "load-user-ids",
+        "refresh-user-1",
+        "refresh-user-2",
     ]
-    assert sorted(call.args[0] for call in mock_extract.await_args_list) == sorted(ids)
+    extracted = [
+        call.args[0] for call in mocks["extract_content_for_entry"].await_args_list
+    ]
+    assert sorted(extracted) == sorted(ids)
+    assert mocks["classify_and_tag_news_entries"].await_args.args[0] == ids
+    grouped = [call.args[0] for call in mocks["group_news_entry"].await_args_list]
+    assert grouped == ids
 
 
-async def test_group_news_entries_runs_one_step_per_chunk_in_order():
-    from api.inngest.functions import group_news_entries
-
-    ids = _entry_ids(12)
-    ctx = _StubContext({"entry_ids": ids})
-
-    with (
-        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
-        patch("api.inngest.functions.group_news_entry", AsyncMock()) as mock_group,
-        patch("api.inngest.functions.get_inngest_client") as mock_client,
-    ):
-        mock_client.return_value.send = AsyncMock()
-        await group_news_entries._handler(ctx)
-
-    assert ctx.step.ran == ["group-chunk-0", "group-chunk-1", "send-grouped-event"]
-    assert [call.args[0] for call in mock_group.await_args_list] == ids
-
-
-async def test_group_news_entries_retries_a_failing_entry_without_failing_the_step():
-    from api.inngest.functions import group_news_entries
-
-    ctx = _StubContext({"entry_ids": ["entry-0", "entry-1"]})
-
+async def test_process_ingested_entries_retries_a_failing_entry_in_its_step():
     async def group(entry_id, db):
         if entry_id == "entry-0":
             raise RuntimeError("voyage down")
 
-    with (
-        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
-        patch(
-            "api.inngest.functions.group_news_entry", AsyncMock(side_effect=group)
-        ) as mock_group,
-        patch("api.inngest.functions.asyncio.sleep", AsyncMock()),
-        patch("api.inngest.functions.get_inngest_client") as mock_client,
-    ):
-        mock_client.return_value.send = AsyncMock()
-        await group_news_entries._handler(ctx)
+    ctx = _StubContext({"entry_ids": ["entry-0", "entry-1"]})
+    mocks = _pipeline_patches(
+        ["entry-0", "entry-1"], group=AsyncMock(side_effect=group)
+    )
 
-    calls = [call.args[0] for call in mock_group.await_args_list]
+    await _run_pipeline(ctx, mocks)
+
+    calls = [call.args[0] for call in mocks["group_news_entry"].await_args_list]
     assert calls.count("entry-0") == 3
     assert calls.count("entry-1") == 1
-    assert ctx.step.ran[-1] == "send-grouped-event"
+    assert ctx.step.ran[-1] == "refresh-user-2"
 
 
-async def test_group_news_entries_fails_the_step_when_every_entry_fails():
+async def test_process_ingested_entries_fails_the_step_when_every_entry_fails():
     import pytest
 
-    from api.inngest.functions import group_news_entries
-
     ctx = _StubContext({"entry_ids": ["entry-0", "entry-1"]})
+    mocks = _pipeline_patches(
+        ["entry-0", "entry-1"],
+        extract=AsyncMock(side_effect=RuntimeError("network down")),
+    )
 
-    with (
-        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
-        patch(
-            "api.inngest.functions.group_news_entry",
-            AsyncMock(side_effect=RuntimeError("voyage down")),
-        ),
-        patch("api.inngest.functions.asyncio.sleep", AsyncMock()),
-        patch("api.inngest.functions.get_inngest_client") as mock_client,
-    ):
-        mock_client.return_value.send = AsyncMock()
-        with pytest.raises(RuntimeError, match="Every entry"):
-            await group_news_entries._handler(ctx)
+    with pytest.raises(RuntimeError, match="Every entry"):
+        await _run_pipeline(ctx, mocks)
 
-    mock_client.return_value.send.assert_not_awaited()
+    assert ctx.step.ran == ["load-entries", "extract-chunk-0"]
+    mocks["classify_and_tag_news_entries"].assert_not_awaited()
