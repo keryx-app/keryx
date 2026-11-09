@@ -30,6 +30,7 @@ from api.crud.summaries import (
     select_standalone_entry_candidates,
     select_summary_status,
     select_summary_topics_with_sources,
+    select_summary_window,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from infrastructure.models.news import FeedType, NewsEntryModel
@@ -564,3 +565,16 @@ async def test_select_summary_topics_with_sources_is_empty_without_topics(
     summary = await insert_summary(user_id, _WINDOW_START, _NOW, db_session)
 
     assert await select_summary_topics_with_sources(summary.id, db_session) == []
+
+
+async def test_select_summary_window_returns_the_stored_window(db_session, user_id):
+    summary = await insert_summary(user_id, _WINDOW_START, _NOW, db_session)
+
+    assert await select_summary_window(summary.id, db_session) == (
+        _WINDOW_START,
+        _NOW,
+    )
+
+
+async def test_select_summary_window_returns_none_for_an_unknown_id(db_session):
+    assert await select_summary_window(str(uuid.uuid4()), db_session) is None

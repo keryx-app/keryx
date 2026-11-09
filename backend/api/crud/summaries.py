@@ -355,6 +355,17 @@ async def select_summary_status(
     return result.scalar_one_or_none()
 
 
+async def select_summary_window(
+    summary_id: str, db: AsyncSession
+) -> tuple[datetime, datetime] | None:
+    stmt = select(Summary.window_start, Summary.window_end).where(
+        Summary.id == summary_id
+    )
+    result = await db.execute(stmt)
+    row = result.one_or_none()
+    return (row.window_start, row.window_end) if row else None
+
+
 async def reassign_summary_topic_tag(
     source_tag_id: str, target_tag_id: str, db: AsyncSession
 ) -> None:

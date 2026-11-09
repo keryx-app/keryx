@@ -34,6 +34,7 @@ from api.crud.summaries import (
     insert_summary,
     select_summary_status,
     select_summary_topics_with_sources,
+    select_summary_window,
 )
 from api.crud.users import select_user_by_id
 from api.services.email import send_email
@@ -221,6 +222,8 @@ _NEWSLETTER_WINDOWS: dict[NewsletterFrequency, timedelta] = {
     NewsletterFrequency.WEEKLY: timedelta(days=7),
 }
 
+_FAILED_SUMMARY_MISSING = "Summary is missing"
+_SKIPPED_INACTIVE = "Account is inactive"
 _SKIPPED_UNVERIFIED = "Email address is not verified"
 _SKIPPED_TURNED_OFF = "Newsletter was turned off"
 _SKIPPED_NO_NEWS = "No news in the window"
@@ -258,7 +261,10 @@ async def prepare_newsletter(delivery_id: str, db: AsyncSession) -> dict | None:
         return None
 
     user = await select_user_by_id(delivery.user_id, db)
-    if user is None or not user.is_verified:
+    if user is None or not user.is_active:
+        await _skip(delivery_id, _SKIPPED_INACTIVE, db)
+        return None
+    if not user.is_verified:
         await _skip(delivery_id, _SKIPPED_UNVERIFIED, db)
         return None
     preference = await select_newsletter_preference(delivery.user_id, db)
@@ -341,9 +347,18 @@ async def send_newsletter(delivery_id: str, db: AsyncSession) -> None:
         return
 
     topics = await select_summary_topics_with_sources(delivery.summary_id, db)
-    window_start, window_end = compute_newsletter_window(
-        preference.frequency, delivery.scheduled_for
-    )
+    # The window the summary was written for, not one recomputed from the
+    # current preference: keeps the subject and payload stable across retries.
+    window = await select_summary_window(delivery.summary_id, db)
+    if window is None:
+        await update_newsletter_delivery_outcome(
+            delivery_id,
+            NewsletterDeliveryStatus.FAILED,
+            db,
+            error=_FAILED_SUMMARY_MISSING,
+        )
+        return
+    window_start, window_end = window
     frontend_url = get_email_settings().frontend_url
     token = sign_unsubscribe_token(user.id)
     email = render_newsletter_email(

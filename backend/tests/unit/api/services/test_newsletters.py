@@ -402,9 +402,12 @@ def make_preference(frequency=DAILY, weekday=None) -> NewsletterPreferenceItem:
     )
 
 
-def make_reader(is_verified=True):
+def make_reader(is_verified=True, is_active=True):
     return SimpleNamespace(
-        id=READER_ID, email="reader@example.com", is_verified=is_verified
+        id=READER_ID,
+        email="reader@example.com",
+        is_verified=is_verified,
+        is_active=is_active,
     )
 
 
@@ -448,6 +451,7 @@ def deps():
         "select_summary_status",
         "generate_summary_content",
         "select_summary_topics_with_sources",
+        "select_summary_window",
         "send_email",
     ]
     with ExitStack() as stack:
@@ -476,6 +480,10 @@ def deps():
         mocks["insert_summary"].return_value = SimpleNamespace(id="summary-1")
         mocks["select_summary_status"].return_value = SummaryStatus.COMPLETED
         mocks["select_summary_topics_with_sources"].return_value = make_topics()
+        mocks["select_summary_window"].return_value = (
+            SCHEDULED_FOR - timedelta(hours=24),
+            SCHEDULED_FOR,
+        )
         mocks["send_email"].return_value = "re_123"
         yield SimpleNamespace(**mocks)
 
@@ -573,6 +581,15 @@ async def test_prepare_skips_an_unverified_reader(deps):
         NewsletterDeliveryStatus.SKIPPED,
         error="Email address is not verified",
     )
+    deps.insert_summary.assert_not_awaited()
+
+
+async def test_prepare_skips_an_inactive_reader(deps):
+    deps.select_user_by_id.return_value = make_reader(is_active=False)
+
+    assert await prepare_newsletter("delivery-1", AsyncMock()) is None
+
+    assert_outcome(deps, NewsletterDeliveryStatus.SKIPPED, error="Account is inactive")
     deps.insert_summary.assert_not_awaited()
 
 
@@ -682,6 +699,32 @@ async def test_send_emails_the_newsletter_and_marks_it_sent(deps):
         "https://keryx.app/settings/preferences?tab=newsletter" in call.kwargs["html"]
     )
     assert_outcome(deps, NewsletterDeliveryStatus.SENT, resend_id="re_123")
+
+
+async def test_send_renders_the_subject_from_the_stored_window(deps):
+    deps.select_newsletter_delivery.return_value = make_delivery(summary_id="summary-1")
+    deps.select_summary_window.return_value = (
+        utc(2026, 11, 7, 5, 0),
+        utc(2026, 11, 8, 5, 0),
+    )
+
+    await send_newsletter("delivery-1", AsyncMock())
+
+    deps.select_summary_window.assert_awaited_once()
+    assert (
+        deps.send_email.await_args.kwargs["subject"]
+        == "Your daily Keryx briefing · Sun 8 Nov"
+    )
+
+
+async def test_send_fails_the_delivery_when_the_summary_is_missing(deps):
+    deps.select_newsletter_delivery.return_value = make_delivery(summary_id="summary-1")
+    deps.select_summary_window.return_value = None
+
+    await send_newsletter("delivery-1", AsyncMock())
+
+    deps.send_email.assert_not_awaited()
+    assert_outcome(deps, NewsletterDeliveryStatus.FAILED, error="Summary is missing")
 
 
 async def test_send_skips_when_the_newsletter_was_turned_off_meanwhile(deps):
