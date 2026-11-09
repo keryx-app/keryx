@@ -2,7 +2,8 @@
 pure; the service functions run with the crud layer mocked out."""
 
 import uuid
-from datetime import UTC, datetime
+from contextlib import ExitStack
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -10,18 +11,34 @@ import jwt
 import pytest
 from fastapi_users.jwt import generate_jwt
 
+from api.crud.newsletters import NewsletterDeliveryItem, NewsletterPreferenceItem
+from api.crud.summaries import (
+    SummaryCandidateItem,
+    SummarySourceItem,
+    SummaryTopicWithSourcesItem,
+)
 from api.services.newsletters import (
     UNSUBSCRIBE_TOKEN_AUDIENCE,
     InvalidUnsubscribeTokenError,
+    compute_newsletter_window,
     compute_next_send_at,
     disable_newsletter,
+    fail_newsletter_delivery,
+    generate_newsletter,
     get_newsletter_preference,
+    prepare_newsletter,
+    send_newsletter,
     sign_unsubscribe_token,
     unsubscribe_newsletter,
     update_newsletter_preference,
     verify_unsubscribe_token,
 )
-from infrastructure.models.newsletter import NewsletterFrequency, Weekday
+from infrastructure.models.newsletter import (
+    NewsletterDeliveryStatus,
+    NewsletterFrequency,
+    Weekday,
+)
+from infrastructure.models.summary import SummaryKind, SummaryStatus
 
 DAILY = NewsletterFrequency.DAILY
 WEEKLY = NewsletterFrequency.WEEKLY
@@ -349,3 +366,358 @@ async def test_unsubscribe_newsletter_rejects_an_invalid_token_without_touching_
         await unsubscribe_newsletter("not-a-jwt", db)
 
     delete.assert_not_awaited()
+
+
+SCHEDULED_FOR = datetime(2026, 11, 9, 5, 0, tzinfo=UTC)
+READER_ID = uuid.UUID("11111111-1111-1111-1111-111111111111")
+PENDING = NewsletterDeliveryStatus.PENDING
+TOPICS_PAYLOAD = [{"tag_id": "tag-f1", "entry_ids": ["e1", "e2"]}]
+
+
+def make_delivery(**overrides) -> NewsletterDeliveryItem:
+    fields = {
+        "id": "delivery-1",
+        "user_id": READER_ID,
+        "scheduled_for": SCHEDULED_FOR,
+        "summary_id": None,
+        "status": PENDING,
+        "resend_id": None,
+        "error": None,
+        "created_at": SCHEDULED_FOR,
+        "sent_at": None,
+    }
+    return NewsletterDeliveryItem(**(fields | overrides))
+
+
+def make_preference(frequency=DAILY, weekday=None) -> NewsletterPreferenceItem:
+    return NewsletterPreferenceItem(
+        user_id=READER_ID,
+        frequency=frequency,
+        send_hour=7,
+        weekday=weekday,
+        timezone="Europe/Athens",
+        next_send_at=SCHEDULED_FOR + timedelta(days=1),
+        created_at=SCHEDULED_FOR,
+        updated_at=SCHEDULED_FOR,
+    )
+
+
+def make_reader(is_verified=True):
+    return SimpleNamespace(
+        id=READER_ID, email="reader@example.com", is_verified=is_verified
+    )
+
+
+def make_candidate() -> SummaryCandidateItem:
+    return SummaryCandidateItem(
+        item_key="group-1",
+        tag_id="tag-f1",
+        source_count=2,
+        most_recent_date=SCHEDULED_FOR - timedelta(hours=1),
+        entry_ids=["e1", "e2"],
+    )
+
+
+def make_topics() -> list[SummaryTopicWithSourcesItem]:
+    return [
+        SummaryTopicWithSourcesItem(
+            position=0,
+            tag_title="Formula 1",
+            text="A race happened.",
+            sources=[
+                SummarySourceItem(
+                    title="Win", url="https://example.com/win", source_name="Reuters"
+                )
+            ],
+        )
+    ]
+
+
+@pytest.fixture
+def deps():
+    """Every collaborator of the delivery services, mocked. Defaults describe
+    the happy path; each test overrides what it needs."""
+    names = [
+        "select_newsletter_delivery",
+        "select_newsletter_preference",
+        "select_user_by_id",
+        "select_ranked_topic_candidates",
+        "insert_summary",
+        "update_newsletter_delivery_summary",
+        "update_newsletter_delivery_outcome",
+        "select_summary_status",
+        "generate_summary_content",
+        "select_summary_topics_with_sources",
+        "send_email",
+    ]
+    with ExitStack() as stack:
+        mocks = {
+            name: stack.enter_context(
+                patch(f"api.services.newsletters.{name}", new_callable=AsyncMock)
+            )
+            for name in names
+        }
+        stack.enter_context(
+            patch(
+                "api.services.newsletters.get_auth_settings",
+                return_value=SimpleNamespace(token_secret=SECRET),
+            )
+        )
+        stack.enter_context(
+            patch(
+                "api.services.newsletters.get_email_settings",
+                return_value=SimpleNamespace(frontend_url="https://keryx.app"),
+            )
+        )
+        mocks["select_newsletter_delivery"].return_value = make_delivery()
+        mocks["select_newsletter_preference"].return_value = make_preference()
+        mocks["select_user_by_id"].return_value = make_reader()
+        mocks["select_ranked_topic_candidates"].return_value = [make_candidate()]
+        mocks["insert_summary"].return_value = SimpleNamespace(id="summary-1")
+        mocks["select_summary_status"].return_value = SummaryStatus.COMPLETED
+        mocks["select_summary_topics_with_sources"].return_value = make_topics()
+        mocks["send_email"].return_value = "re_123"
+        yield SimpleNamespace(**mocks)
+
+
+def assert_outcome(deps, status, **kwargs):
+    deps.update_newsletter_delivery_outcome.assert_awaited_once()
+    call = deps.update_newsletter_delivery_outcome.await_args
+    assert call.args[0] == "delivery-1"
+    assert call.args[1] == status
+    for key, value in kwargs.items():
+        assert call.kwargs[key] == value
+
+
+def test_daily_window_is_the_24_hours_before_the_send():
+    assert compute_newsletter_window(DAILY, SCHEDULED_FOR) == (
+        SCHEDULED_FOR - timedelta(hours=24),
+        SCHEDULED_FOR,
+    )
+
+
+def test_weekly_window_is_the_7_days_before_the_send():
+    assert compute_newsletter_window(WEEKLY, SCHEDULED_FOR) == (
+        SCHEDULED_FOR - timedelta(days=7),
+        SCHEDULED_FOR,
+    )
+
+
+async def test_prepare_inserts_a_newsletter_summary_and_returns_the_topics(deps):
+    db = AsyncMock()
+
+    prepared = await prepare_newsletter("delivery-1", db)
+
+    window_start = SCHEDULED_FOR - timedelta(hours=24)
+    deps.select_ranked_topic_candidates.assert_awaited_once_with(
+        READER_ID, window_start, SCHEDULED_FOR, db
+    )
+    deps.insert_summary.assert_awaited_once_with(
+        READER_ID, window_start, SCHEDULED_FOR, db, kind=SummaryKind.NEWSLETTER
+    )
+    deps.update_newsletter_delivery_summary.assert_awaited_once_with(
+        "delivery-1", "summary-1", db
+    )
+    assert prepared == {"summary_id": "summary-1", "topics": TOPICS_PAYLOAD}
+    deps.update_newsletter_delivery_outcome.assert_not_awaited()
+
+
+async def test_prepare_uses_a_7_day_window_for_weekly(deps):
+    deps.select_newsletter_preference.return_value = make_preference(WEEKLY, MONDAY)
+
+    await prepare_newsletter("delivery-1", AsyncMock())
+
+    args = deps.select_ranked_topic_candidates.await_args.args
+    assert args[1:3] == (SCHEDULED_FOR - timedelta(days=7), SCHEDULED_FOR)
+
+
+async def test_prepare_reuses_the_summary_on_a_retry(deps):
+    deps.select_newsletter_delivery.return_value = make_delivery(summary_id="summary-0")
+
+    prepared = await prepare_newsletter("delivery-1", AsyncMock())
+
+    deps.insert_summary.assert_not_awaited()
+    deps.update_newsletter_delivery_summary.assert_not_awaited()
+    assert prepared["summary_id"] == "summary-0"
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        NewsletterDeliveryStatus.SENT,
+        NewsletterDeliveryStatus.SKIPPED,
+        NewsletterDeliveryStatus.FAILED,
+    ],
+)
+async def test_prepare_ignores_a_finished_delivery(deps, status):
+    deps.select_newsletter_delivery.return_value = make_delivery(status=status)
+
+    assert await prepare_newsletter("delivery-1", AsyncMock()) is None
+    deps.insert_summary.assert_not_awaited()
+    deps.update_newsletter_delivery_outcome.assert_not_awaited()
+
+
+async def test_prepare_ignores_a_missing_delivery(deps):
+    deps.select_newsletter_delivery.return_value = None
+
+    assert await prepare_newsletter("delivery-1", AsyncMock()) is None
+    deps.update_newsletter_delivery_outcome.assert_not_awaited()
+
+
+async def test_prepare_skips_an_unverified_reader(deps):
+    deps.select_user_by_id.return_value = make_reader(is_verified=False)
+
+    assert await prepare_newsletter("delivery-1", AsyncMock()) is None
+    assert_outcome(
+        deps,
+        NewsletterDeliveryStatus.SKIPPED,
+        error="Email address is not verified",
+    )
+    deps.insert_summary.assert_not_awaited()
+
+
+async def test_prepare_skips_when_the_newsletter_was_turned_off(deps):
+    deps.select_newsletter_preference.return_value = None
+
+    assert await prepare_newsletter("delivery-1", AsyncMock()) is None
+    assert_outcome(
+        deps, NewsletterDeliveryStatus.SKIPPED, error="Newsletter was turned off"
+    )
+    deps.insert_summary.assert_not_awaited()
+
+
+async def test_prepare_skips_when_no_news_qualifies(deps):
+    deps.select_ranked_topic_candidates.return_value = []
+
+    assert await prepare_newsletter("delivery-1", AsyncMock()) is None
+    assert_outcome(
+        deps, NewsletterDeliveryStatus.SKIPPED, error="No news in the window"
+    )
+    deps.insert_summary.assert_not_awaited()
+
+
+async def test_generate_writes_the_summary_and_is_ready_to_send(deps):
+    deps.select_summary_status.side_effect = [
+        SummaryStatus.PENDING,
+        SummaryStatus.COMPLETED,
+    ]
+    db = AsyncMock()
+
+    ready = await generate_newsletter("delivery-1", "summary-1", TOPICS_PAYLOAD, db)
+
+    deps.generate_summary_content.assert_awaited_once_with(
+        "summary-1", TOPICS_PAYLOAD, db
+    )
+    assert ready is True
+    deps.update_newsletter_delivery_outcome.assert_not_awaited()
+
+
+async def test_generate_does_not_rerun_the_llm_on_a_retry(deps):
+    deps.select_summary_status.return_value = SummaryStatus.COMPLETED
+
+    ready = await generate_newsletter(
+        "delivery-1", "summary-1", TOPICS_PAYLOAD, AsyncMock()
+    )
+
+    deps.generate_summary_content.assert_not_awaited()
+    assert ready is True
+
+
+async def test_generate_fails_the_delivery_when_the_summary_failed(deps):
+    deps.select_summary_status.side_effect = [
+        SummaryStatus.PENDING,
+        SummaryStatus.FAILED,
+    ]
+
+    ready = await generate_newsletter(
+        "delivery-1", "summary-1", TOPICS_PAYLOAD, AsyncMock()
+    )
+
+    assert ready is False
+    assert_outcome(
+        deps, NewsletterDeliveryStatus.FAILED, error="Summary generation failed"
+    )
+
+
+async def test_generate_skips_when_the_summary_has_no_topics(deps):
+    deps.select_summary_status.side_effect = [
+        SummaryStatus.PENDING,
+        SummaryStatus.COMPLETED,
+    ]
+    deps.select_summary_topics_with_sources.return_value = []
+
+    ready = await generate_newsletter(
+        "delivery-1", "summary-1", TOPICS_PAYLOAD, AsyncMock()
+    )
+
+    assert ready is False
+    assert_outcome(
+        deps, NewsletterDeliveryStatus.SKIPPED, error="Summary has no topics"
+    )
+
+
+async def test_send_emails_the_newsletter_and_marks_it_sent(deps):
+    deps.select_newsletter_delivery.return_value = make_delivery(summary_id="summary-1")
+
+    await send_newsletter("delivery-1", AsyncMock())
+
+    deps.send_email.assert_awaited_once()
+    call = deps.send_email.await_args
+    assert call.kwargs["to"] == "reader@example.com"
+    assert call.kwargs["subject"] == "Your daily Keryx briefing · Mon 9 Nov"
+    assert "A race happened." in call.kwargs["html"]
+    assert "A race happened." in call.kwargs["text"]
+    assert call.kwargs["idempotency_key"] == "delivery-1"
+    headers = call.kwargs["headers"]
+    assert headers["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
+    assert headers["List-Unsubscribe"].startswith(
+        "<https://keryx.app/api/newsletter/unsubscribe?token="
+    )
+    token = headers["List-Unsubscribe"].split("token=")[1].rstrip(">")
+    assert verify_unsubscribe_token(token) == READER_ID
+    assert (
+        f"https://keryx.app/newsletter/unsubscribe?token={token}" in call.kwargs["html"]
+    )
+    assert (
+        "https://keryx.app/settings/preferences?tab=newsletter" in call.kwargs["html"]
+    )
+    assert_outcome(deps, NewsletterDeliveryStatus.SENT, resend_id="re_123")
+
+
+async def test_send_skips_when_the_newsletter_was_turned_off_meanwhile(deps):
+    deps.select_newsletter_delivery.return_value = make_delivery(summary_id="summary-1")
+    deps.select_newsletter_preference.return_value = None
+
+    await send_newsletter("delivery-1", AsyncMock())
+
+    deps.send_email.assert_not_awaited()
+    assert_outcome(
+        deps, NewsletterDeliveryStatus.SKIPPED, error="Newsletter was turned off"
+    )
+
+
+async def test_send_ignores_a_finished_delivery(deps):
+    deps.select_newsletter_delivery.return_value = make_delivery(
+        summary_id="summary-1", status=NewsletterDeliveryStatus.SENT
+    )
+
+    await send_newsletter("delivery-1", AsyncMock())
+
+    deps.send_email.assert_not_awaited()
+    deps.update_newsletter_delivery_outcome.assert_not_awaited()
+
+
+async def test_send_lets_a_resend_error_propagate_for_a_retry(deps):
+    deps.select_newsletter_delivery.return_value = make_delivery(summary_id="summary-1")
+    deps.send_email.side_effect = RuntimeError("Resend is down")
+
+    with pytest.raises(RuntimeError):
+        await send_newsletter("delivery-1", AsyncMock())
+
+    deps.update_newsletter_delivery_outcome.assert_not_awaited()
+
+
+async def test_fail_records_the_error(deps):
+    await fail_newsletter_delivery("delivery-1", "Resend is down", AsyncMock())
+
+    assert_outcome(deps, NewsletterDeliveryStatus.FAILED, error="Resend is down")
