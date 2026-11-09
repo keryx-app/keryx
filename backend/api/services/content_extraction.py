@@ -1,9 +1,9 @@
 """Best-effort article content extraction for newly-ingested news entries.
 
 Called once per entry from the Inngest function in `api.inngest.functions`
-(`extract_news_content`) -- one entry per Inngest step, so a site that
-blocks or times out only affects that entry's own step/retry, never the
-rest of the batch. See
+(`extract_news_content`) -- each entry is retried on its own inside its
+step, so a site that blocks or times out only affects that entry, never
+the rest of the batch. See
 `docs/superpowers/specs/2026-09-16-article-content-extraction-design.md`.
 """
 
@@ -30,8 +30,8 @@ _USER_AGENT = (
 class TransientExtractionError(Exception):
     """A fetch failure that might succeed on retry: a timeout, a connection
     error, HTTP 429, or a 5xx. Raised (rather than swallowed) so the caller
-    -- the Inngest step wrapping a single entry's extraction -- retries just
-    that entry, via the function's `retries` setting. Any other failure (an
+    -- the Inngest step running this entry's extraction -- retries just
+    that entry. Any other failure (an
     explicit 4xx block, or a 2xx page trafilatura can't parse) is NOT
     retryable and must not raise this."""
 

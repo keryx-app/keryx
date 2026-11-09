@@ -295,3 +295,113 @@ async def test_mark_newsletter_delivery_failed_has_a_fallback_message():
         await mark_newsletter_delivery_failed(ctx)
 
     assert mock_fail.await_args.args[:2] == ("delivery-1", "Delivery failed")
+
+
+class _AsyncSessionStub:
+    async def __aenter__(self):
+        return "db"
+
+    async def __aexit__(self, *args):
+        return None
+
+
+def _entry_ids(count):
+    return [f"entry-{i}" for i in range(count)]
+
+
+async def test_extract_news_content_runs_one_step_per_chunk_of_entries():
+    from api.inngest.functions import extract_news_content
+
+    ids = _entry_ids(23)
+    ctx = _StubContext({"entry_ids": ids})
+    entries = [type("E", (), {"id": i, "url": f"https://x/{i}"})() for i in ids]
+
+    with (
+        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
+        patch(
+            "api.inngest.functions.select_news_entries_by_ids",
+            AsyncMock(return_value=entries),
+        ),
+        patch(
+            "api.inngest.functions.extract_content_for_entry", AsyncMock()
+        ) as mock_extract,
+        patch("api.inngest.functions.get_inngest_client") as mock_client,
+    ):
+        mock_client.return_value.send = AsyncMock()
+        await extract_news_content._handler(ctx)
+
+    assert ctx.step.ran == [
+        "load-entries",
+        "extract-chunk-0",
+        "extract-chunk-1",
+        "extract-chunk-2",
+        "send-content-extracted-event",
+    ]
+    assert sorted(call.args[0] for call in mock_extract.await_args_list) == sorted(ids)
+
+
+async def test_group_news_entries_runs_one_step_per_chunk_in_order():
+    from api.inngest.functions import group_news_entries
+
+    ids = _entry_ids(12)
+    ctx = _StubContext({"entry_ids": ids})
+
+    with (
+        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
+        patch("api.inngest.functions.group_news_entry", AsyncMock()) as mock_group,
+        patch("api.inngest.functions.get_inngest_client") as mock_client,
+    ):
+        mock_client.return_value.send = AsyncMock()
+        await group_news_entries._handler(ctx)
+
+    assert ctx.step.ran == ["group-chunk-0", "group-chunk-1", "send-grouped-event"]
+    assert [call.args[0] for call in mock_group.await_args_list] == ids
+
+
+async def test_group_news_entries_retries_a_failing_entry_without_failing_the_step():
+    from api.inngest.functions import group_news_entries
+
+    ctx = _StubContext({"entry_ids": ["entry-0", "entry-1"]})
+
+    async def group(entry_id, db):
+        if entry_id == "entry-0":
+            raise RuntimeError("voyage down")
+
+    with (
+        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
+        patch(
+            "api.inngest.functions.group_news_entry", AsyncMock(side_effect=group)
+        ) as mock_group,
+        patch("api.inngest.functions.asyncio.sleep", AsyncMock()),
+        patch("api.inngest.functions.get_inngest_client") as mock_client,
+    ):
+        mock_client.return_value.send = AsyncMock()
+        await group_news_entries._handler(ctx)
+
+    calls = [call.args[0] for call in mock_group.await_args_list]
+    assert calls.count("entry-0") == 3
+    assert calls.count("entry-1") == 1
+    assert ctx.step.ran[-1] == "send-grouped-event"
+
+
+async def test_group_news_entries_fails_the_step_when_every_entry_fails():
+    import pytest
+
+    from api.inngest.functions import group_news_entries
+
+    ctx = _StubContext({"entry_ids": ["entry-0", "entry-1"]})
+
+    with (
+        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
+        patch(
+            "api.inngest.functions.group_news_entry",
+            AsyncMock(side_effect=RuntimeError("voyage down")),
+        ),
+        patch("api.inngest.functions.asyncio.sleep", AsyncMock()),
+        patch("api.inngest.functions.get_inngest_client") as mock_client,
+    ):
+        mock_client.return_value.send = AsyncMock()
+        with pytest.raises(RuntimeError, match="Every entry"):
+            await group_news_entries._handler(ctx)
+
+    mock_client.return_value.send.assert_not_awaited()

@@ -1,8 +1,9 @@
 """Similarity-based news-story grouping for newly-classified entries.
 
 Called once per entry from the Inngest function in `api.inngest.functions`
-(`group_news_entries`) -- one entry per Inngest step, so a slow embedding
-call or an unlucky match never affects the rest of the batch.
+(`group_news_entries`) -- each entry is retried on its own inside its
+step, so a slow embedding call or an unlucky match never affects the rest
+of the batch.
 """
 
 import logging

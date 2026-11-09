@@ -1,9 +1,10 @@
 """Inngest function definitions.
 
 Three functions chained by events: `extract_news_content` fetches and
-parses each newly-ingested entry's article page (one Inngest step per
-entry, so a single blocked or slow site never affects the rest of the
-batch), then sends `news/entries.content-extracted`. `tag_news_entries`
+parses each newly-ingested entry's article page (in steps of
+`_ENTRIES_PER_STEP` entries, each entry retried on its own inside the step,
+so a single blocked or slow site never affects the rest of the batch),
+then sends `news/entries.content-extracted`. `tag_news_entries`
 subscribes to that event, classifies using the extracted content plus the
 title, then sends `news/entries.tagged`. `group_news_entries` subscribes to
 that and clusters same-story entries via embedding similarity.
@@ -22,7 +23,11 @@ records a delivery for each reader whose newsletter is due (see
 (prepare, generate, send), so a retried send never writes the summary again.
 """
 
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
+from itertools import batched
 
 import inngest
 from api.crud.news import select_news_entries_by_ids
@@ -44,6 +49,8 @@ from api.services.pubsub import publish_summary_event
 from api.services.summaries import generate_summary_content
 from api.services.tagging import classify_and_tag_news_entries
 from infrastructure.models.summary import SummaryStatus
+
+logger = logging.getLogger(__name__)
 
 _EXTRACTION_CONCURRENCY_LIMIT = 5
 """Caps how many article fetches run in parallel within a single
@@ -75,6 +82,43 @@ transient from permanent failures itself (unlike content extraction's
 HTTP-status-based classification), so any exception is retried up to this
 many times before that entry is left ungrouped for this run."""
 
+_ENTRIES_PER_STEP = 10
+"""How many entries one extraction or grouping step handles. Inngest bills
+every step, so one step per entry made these two loops most of the monthly
+execution count. Batching trades per-entry step retries for the in-process
+attempts in `_attempt_entry`."""
+
+_ATTEMPTS_PER_ENTRY = 3
+"""In-step attempts per entry before it's logged and skipped, standing in
+for the per-entry Inngest retries a single-entry step used to get."""
+
+_EXTRACTION_PARALLELISM_PER_STEP = 5
+"""Caps how many article fetches run at once inside one extraction step."""
+
+
+async def _attempt_entry(work: Callable[[], Awaitable[None]], label: str) -> bool:
+    """Runs `work` up to `_ATTEMPTS_PER_ENTRY` times with a short backoff.
+    Returns whether it succeeded; a final failure is logged, not raised, so
+    one bad entry never re-runs the rest of its step."""
+    for attempt in range(1, _ATTEMPTS_PER_ENTRY + 1):
+        try:
+            await work()
+            return True
+        except Exception:
+            if attempt == _ATTEMPTS_PER_ENTRY:
+                logger.exception("Giving up on %s after %d attempts", label, attempt)
+                return False
+            await asyncio.sleep(2**attempt)
+    return False
+
+
+def _raise_if_all_failed(succeeded: Sequence[bool], action: str) -> None:
+    """When every entry in a step failed, the cause is likely shared (the
+    database, Voyage AI or Claude being down), so let Inngest retry the
+    whole step later instead of moving on."""
+    if succeeded and not any(succeeded):
+        raise RuntimeError(f"Every entry in this step failed to {action}")
+
 
 @get_inngest_client().create_function(
     fn_id="extract-news-content",
@@ -92,13 +136,25 @@ async def extract_news_content(ctx: inngest.Context) -> None:
 
     entries = await ctx.step.run("load-entries", load_entries)
 
-    for entry in entries:
+    async def extract_one(entry: dict[str, str]) -> None:
+        async with SessionLocal() as db:
+            await extract_content_for_entry(entry["id"], entry["url"], db)
 
-        async def extract(entry: dict[str, str] = entry) -> None:
-            async with SessionLocal() as db:
-                await extract_content_for_entry(entry["id"], entry["url"], db)
+    for index, chunk in enumerate(batched(entries, _ENTRIES_PER_STEP)):
 
-        await ctx.step.run(f"extract-{entry['id']}", extract)
+        async def extract_chunk(chunk: tuple[dict[str, str], ...] = chunk) -> None:
+            semaphore = asyncio.Semaphore(_EXTRACTION_PARALLELISM_PER_STEP)
+
+            async def bounded(entry: dict[str, str]) -> bool:
+                async with semaphore:
+                    return await _attempt_entry(
+                        lambda: extract_one(entry), f"extract {entry['id']}"
+                    )
+
+            succeeded = await asyncio.gather(*(bounded(entry) for entry in chunk))
+            _raise_if_all_failed(succeeded, "extract")
+
+        await ctx.step.run(f"extract-chunk-{index}", extract_chunk)
 
     async def send_content_extracted_event() -> None:
         await get_inngest_client().send(
@@ -140,13 +196,23 @@ async def tag_news_entries(ctx: inngest.Context) -> None:
 async def group_news_entries(ctx: inngest.Context) -> None:
     entry_ids = ctx.event.data["entry_ids"]
 
-    for entry_id in entry_ids:
+    async def group_one(entry_id: str) -> None:
+        async with SessionLocal() as db:
+            await group_news_entry(entry_id, db)
 
-        async def group(entry_id: str = entry_id) -> None:
-            async with SessionLocal() as db:
-                await group_news_entry(entry_id, db)
+    for index, chunk in enumerate(batched(entry_ids, _ENTRIES_PER_STEP)):
+        # Sequential on purpose: two same-story entries grouped concurrently
+        # could each miss the other and open two separate groups.
+        async def group_chunk(chunk: tuple[str, ...] = chunk) -> None:
+            succeeded = [
+                await _attempt_entry(
+                    lambda entry_id=entry_id: group_one(entry_id), f"group {entry_id}"
+                )
+                for entry_id in chunk
+            ]
+            _raise_if_all_failed(succeeded, "group")
 
-        await ctx.step.run(f"group-{entry_id}", group)
+        await ctx.step.run(f"group-chunk-{index}", group_chunk)
 
     async def send_grouped_event() -> None:
         await get_inngest_client().send(
