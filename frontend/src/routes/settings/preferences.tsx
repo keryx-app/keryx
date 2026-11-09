@@ -43,8 +43,8 @@ function SettingsPreferencesRoute() {
   )
 }
 
-// Composes the tags, regions and settings features; lives in the route so
-// no feature has to import another.
+// Composes the tags, regions, newsletter and settings features; lives in the
+// route so no feature has to import another.
 function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
   const topicPreferences = useTopicPreferences({
     enabled: activeTab === 'topics',

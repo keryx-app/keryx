@@ -129,6 +129,8 @@ describe('NewsletterPreferencesFields', () => {
   it('says the newsletter is off when nothing is saved', () => {
     renderFields({ ...weekly, frequency: 'off' })
 
-    expect(screen.getByText('Your newsletter is off.')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Your newsletter is off.',
+    )
   })
 })

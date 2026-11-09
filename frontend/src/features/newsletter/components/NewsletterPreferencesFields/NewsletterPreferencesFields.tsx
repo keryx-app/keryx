@@ -180,7 +180,7 @@ export const NewsletterPreferencesFields = ({
                         labelId="newsletter-timezone"
                       />
                       <span className="text-sm text-muted-foreground">
-                        Pre-filled from your browser.
+                        Defaults to your browser&apos;s timezone.
                       </span>
                     </div>
                   )}
@@ -196,7 +196,7 @@ export const NewsletterPreferencesFields = ({
           className="mt-0.5 size-4 shrink-0 text-muted-foreground"
           aria-hidden
         />
-        <div>
+        <div role="status">
           <p>
             {nextSend
               ? `Next newsletter: ${nextSend}`

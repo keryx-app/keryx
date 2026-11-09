@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { CheckIcon, ChevronsUpDownIcon } from 'lucide-react'
+import { useId, useMemo, useState } from 'react'
+import { ChevronsUpDownIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -16,7 +16,6 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { listTimezones } from '@/features/newsletter/utils/timezones'
-import { cn } from '@/lib/utils'
 
 export type TimezoneComboboxProps = {
   value: string
@@ -32,6 +31,7 @@ export const TimezoneCombobox = ({
   labelId,
 }: TimezoneComboboxProps) => {
   const [open, setOpen] = useState(false)
+  const valueId = useId()
   const zones = useMemo(() => listTimezones(value), [value])
 
   return (
@@ -42,12 +42,12 @@ export const TimezoneCombobox = ({
             variant="outline"
             role="combobox"
             aria-expanded={open}
-            aria-labelledby={`${labelId} timezone-value`}
+            aria-labelledby={`${labelId} ${valueId}`}
             className="w-full justify-between font-normal"
           />
         }
       >
-        <span id="timezone-value">{value}</span>
+        <span id={valueId}>{value}</span>
         <ChevronsUpDownIcon className="size-4 text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent className="w-(--anchor-width) p-0" align="start">
@@ -60,18 +60,13 @@ export const TimezoneCombobox = ({
                 <CommandItem
                   key={zone}
                   value={zone}
+                  data-checked={zone === value}
                   onSelect={() => {
                     onChange(zone)
                     setOpen(false)
                   }}
                 >
                   {zone}
-                  <CheckIcon
-                    className={cn(
-                      'ml-auto size-4',
-                      zone === value ? 'opacity-100' : 'opacity-0',
-                    )}
-                  />
                 </CommandItem>
               ))}
             </CommandGroup>

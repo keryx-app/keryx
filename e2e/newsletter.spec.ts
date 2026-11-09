@@ -26,7 +26,8 @@ const login = async (page: Page, email: string) => {
 // DELETE is idempotent, so every test starts with the newsletter off however
 // the previous run ended.
 const resetNewsletter = async (page: Page) => {
-  await page.request.delete('/api/users/me/newsletter');
+  const response = await page.request.delete('/api/users/me/newsletter');
+  expect(response.ok()).toBe(true);
 };
 
 // Reach the tab through the app's own links, as settings-regions.spec.ts does.
