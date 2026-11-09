@@ -55,4 +55,16 @@ describe('SettingsSidebar', () => {
       'page',
     )
   })
+
+  it('renders a Newsletter link, current when its tab is active', () => {
+    render(<SettingsSidebar activeTab="newsletter" />)
+
+    expect(screen.getByRole('link', { name: 'Newsletter' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(screen.getByRole('link', { name: 'Topics' })).not.toHaveAttribute(
+      'aria-current',
+    )
+  })
 })

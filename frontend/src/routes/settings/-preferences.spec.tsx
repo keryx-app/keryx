@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { RegionOut, RegionPreference, TagPreference } from '@/api/openapi'
+import { useNewsletterPreferences } from '@/features/newsletter/hooks/useNewsletterPreferences'
 import { useRegionPreferences } from '@/features/regions/hooks/useRegionPreferences'
 import {
   groupCountriesByArea,
@@ -27,6 +28,25 @@ vi.mock('@/features/regions/hooks/useRegionPreferences', () => ({
   useRegionPreferences: vi.fn(),
 }))
 
+vi.mock('@/features/newsletter/hooks/useNewsletterPreferences', () => ({
+  useNewsletterPreferences: vi.fn(),
+}))
+
+vi.mock('@/features/newsletter/components/NewsletterPreferencesFields', () => ({
+  NewsletterPreferencesFields: ({
+    nextSend,
+    hasUnsavedChanges,
+  }: {
+    nextSend: string | null
+    hasUnsavedChanges: boolean
+  }) => (
+    <div data-testid="newsletter-fields">
+      {nextSend ?? 'off'}
+      {hasUnsavedChanges ? ' (unsaved)' : ''}
+    </div>
+  ),
+}))
+
 // RequireAuth resolves the session against the API; the page itself is what's
 // under test here.
 vi.mock('@/features/user/components/RequireAuth', () => ({
@@ -44,7 +64,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 })
 
 // Renders the route's component as the router would for ?tab=<tab>.
-const renderPage = (tab: 'topics' | 'regions') => {
+const renderPage = (tab: 'topics' | 'regions' | 'newsletter') => {
   vi.spyOn(Route, 'useSearch').mockReturnValue({ tab })
   const Page = Route.options.component!
   return render(<Page />)
@@ -52,6 +72,17 @@ const renderPage = (tab: 'topics' | 'regions') => {
 
 const useTopicPreferencesMock = vi.mocked(useTopicPreferences)
 const useRegionPreferencesMock = vi.mocked(useRegionPreferences)
+const useNewsletterPreferencesMock = vi.mocked(useNewsletterPreferences)
+
+const baseNewsletterReturn = {
+  form: {} as ReturnType<typeof useNewsletterPreferences>['form'],
+  isLoading: false,
+  isDirty: false,
+  isSaving: false,
+  save: vi.fn(),
+  resync: vi.fn(),
+  nextSend: null as string | null,
+}
 
 const baseTopicReturn = {
   tags: [],
@@ -107,6 +138,8 @@ describe('PreferencesPage', () => {
     useRegionPreferencesMock.mockReset()
     useTopicPreferencesMock.mockReturnValue(baseTopicReturn)
     useRegionPreferencesMock.mockReturnValue(baseRegionReturn)
+    useNewsletterPreferencesMock.mockReset()
+    useNewsletterPreferencesMock.mockReturnValue(baseNewsletterReturn)
   })
 
   it('renders the Preferences header and a link back to news', () => {
@@ -235,5 +268,74 @@ describe('PreferencesPage', () => {
 
     expect(save).toHaveBeenCalled()
     expect(resync).toHaveBeenCalled()
+  })
+
+  it('renders the Newsletter tab with its heading and fields', () => {
+    useNewsletterPreferencesMock.mockReturnValue({
+      ...baseNewsletterReturn,
+      nextSend: 'Monday 16 Nov, 07:00 (Europe/Athens)',
+    })
+    renderPage('newsletter')
+
+    expect(
+      screen.getByRole('heading', { name: 'Newsletter', level: 2 }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Get the top stories in your topics by email, daily or weekly.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('newsletter-fields')).toHaveTextContent(
+      'Monday 16 Nov, 07:00 (Europe/Athens)',
+    )
+  })
+
+  it('only fetches the newsletter on its own tab', () => {
+    renderPage('topics')
+    expect(useNewsletterPreferencesMock).toHaveBeenCalledWith({
+      enabled: false,
+    })
+
+    renderPage('newsletter')
+    expect(useNewsletterPreferencesMock).toHaveBeenLastCalledWith({
+      enabled: true,
+    })
+  })
+
+  it('disables Save and Discard on the newsletter tab until something changes', () => {
+    renderPage('newsletter')
+
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled()
+  })
+
+  it('saves and discards newsletter edits, flagging unsaved changes', async () => {
+    const save = vi.fn()
+    const resync = vi.fn()
+    useNewsletterPreferencesMock.mockReturnValue({
+      ...baseNewsletterReturn,
+      isDirty: true,
+      save,
+      resync,
+    })
+    renderPage('newsletter')
+
+    expect(screen.getByTestId('newsletter-fields')).toHaveTextContent(
+      '(unsaved)',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+
+    expect(save).toHaveBeenCalled()
+    expect(resync).toHaveBeenCalled()
+  })
+
+  it('reads tab=newsletter from the URL and falls back to topics otherwise', () => {
+    const validate = Route.options.validateSearch as (
+      s: Record<string, unknown>,
+    ) => { tab: string }
+
+    expect(validate({ tab: 'newsletter' })).toEqual({ tab: 'newsletter' })
+    expect(validate({ tab: 'nope' })).toEqual({ tab: 'topics' })
   })
 })
