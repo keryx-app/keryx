@@ -1,5 +1,5 @@
-"""Unit tests for api.inngest.functions.generate_summary and
-schedule_newsletters. For generate_summary, the two-step body
+"""Unit tests for api.inngest.functions.generate_summary,
+schedule_newsletters and deliver_newsletter. For generate_summary, the two-step body
 -- everything it delegates to (generate_summary_content, select_summary_status,
 publish_summary_event) is mocked, since this only tests that the function
 wires its two steps together correctly, not their individual behavior
@@ -36,8 +36,10 @@ from infrastructure.models.summary import SummaryStatus  # noqa: E402
 class _StubStep:
     def __init__(self):
         self.sent_events: list[tuple[str, list]] = []
+        self.ran: list[str] = []
 
-    async def run(self, _step_id, fn):
+    async def run(self, step_id, fn):
+        self.ran.append(step_id)
         return await fn()
 
     async def send_event(self, step_id, events):
@@ -193,3 +195,103 @@ async def test_schedule_newsletters_sends_nothing_when_nobody_is_due():
         await schedule_newsletters._handler(ctx)
 
     assert ctx.step.sent_events == []
+
+
+async def test_deliver_newsletter_runs_prepare_generate_send():
+    from api.inngest.functions import deliver_newsletter
+
+    ctx = _StubContext({"delivery_id": "delivery-1"})
+    prepared = {"summary_id": "summary-1", "topics": [{"tag_id": "t", "entry_ids": []}]}
+
+    with (
+        patch(
+            "api.inngest.functions.prepare_newsletter",
+            AsyncMock(return_value=prepared),
+        ) as mock_prepare,
+        patch(
+            "api.inngest.functions.generate_newsletter", AsyncMock(return_value=True)
+        ) as mock_generate,
+        patch("api.inngest.functions.send_newsletter", AsyncMock()) as mock_send,
+    ):
+        await deliver_newsletter._handler(ctx)
+
+    assert ctx.step.ran == ["prepare", "generate", "send"]
+    assert mock_prepare.await_args.args[0] == "delivery-1"
+    assert mock_generate.await_args.args[:3] == (
+        "delivery-1",
+        "summary-1",
+        prepared["topics"],
+    )
+    assert mock_send.await_args.args[0] == "delivery-1"
+
+
+async def test_deliver_newsletter_stops_when_there_is_nothing_to_send():
+    from api.inngest.functions import deliver_newsletter
+
+    ctx = _StubContext({"delivery_id": "delivery-1"})
+
+    with (
+        patch("api.inngest.functions.prepare_newsletter", AsyncMock(return_value=None)),
+        patch("api.inngest.functions.generate_newsletter", AsyncMock()) as mock_gen,
+        patch("api.inngest.functions.send_newsletter", AsyncMock()) as mock_send,
+    ):
+        await deliver_newsletter._handler(ctx)
+
+    assert ctx.step.ran == ["prepare"]
+    mock_gen.assert_not_awaited()
+    mock_send.assert_not_awaited()
+
+
+async def test_deliver_newsletter_stops_when_generation_did_not_produce_an_email():
+    from api.inngest.functions import deliver_newsletter
+
+    ctx = _StubContext({"delivery_id": "delivery-1"})
+
+    with (
+        patch(
+            "api.inngest.functions.prepare_newsletter",
+            AsyncMock(return_value={"summary_id": "summary-1", "topics": []}),
+        ),
+        patch(
+            "api.inngest.functions.generate_newsletter", AsyncMock(return_value=False)
+        ),
+        patch("api.inngest.functions.send_newsletter", AsyncMock()) as mock_send,
+    ):
+        await deliver_newsletter._handler(ctx)
+
+    assert ctx.step.ran == ["prepare", "generate"]
+    mock_send.assert_not_awaited()
+
+
+async def test_mark_newsletter_delivery_failed_records_the_final_error():
+    from api.inngest.functions import mark_newsletter_delivery_failed
+
+    ctx = _StubContext(
+        {
+            "event": {
+                "name": "newsletter/requested",
+                "data": {"delivery_id": "delivery-1"},
+            },
+            "error": {"name": "ResendError", "message": "Resend is down"},
+        }
+    )
+
+    with patch(
+        "api.inngest.functions.fail_newsletter_delivery", AsyncMock()
+    ) as mock_fail:
+        await mark_newsletter_delivery_failed(ctx)
+
+    assert mock_fail.await_args.args[:2] == ("delivery-1", "Resend is down")
+
+
+async def test_mark_newsletter_delivery_failed_has_a_fallback_message():
+    from api.inngest.functions import mark_newsletter_delivery_failed
+
+    ctx = _StubContext({"event": {"data": {"delivery_id": "delivery-1"}}})
+
+    with patch(
+        "api.inngest.functions.fail_newsletter_delivery", AsyncMock()
+    ) as mock_fail:
+        await mark_newsletter_delivery_failed(ctx)
+
+    assert mock_fail.await_args.args[:2] == ("delivery-1", "Delivery failed")

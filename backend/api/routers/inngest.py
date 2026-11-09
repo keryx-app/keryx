@@ -13,6 +13,7 @@ import inngest.fast_api
 
 from api.inngest.client import get_inngest_client
 from api.inngest.functions import (
+    deliver_newsletter,
     extract_news_content,
     generate_summary,
     group_news_entries,
@@ -46,6 +47,7 @@ def mount_inngest(app: fastapi.FastAPI) -> None:
             refresh_feed_caches,
             generate_summary,
             schedule_newsletters,
+            deliver_newsletter,
         ],
         serve_path="/inngest",
         public_path=public_path,
