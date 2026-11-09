@@ -295,3 +295,108 @@ async def test_mark_newsletter_delivery_failed_has_a_fallback_message():
         await mark_newsletter_delivery_failed(ctx)
 
     assert mock_fail.await_args.args[:2] == ("delivery-1", "Delivery failed")
+
+
+class _AsyncSessionStub:
+    async def __aenter__(self):
+        return "db"
+
+    async def __aexit__(self, *args):
+        return None
+
+
+def _entry_ids(count):
+    return [f"entry-{i}" for i in range(count)]
+
+
+def _pipeline_patches(
+    entry_ids, group=None, user_ids=("user-1", "user-2"), extract=None
+):
+    """Patches every service `process_ingested_entries` delegates to and
+    returns them by name, so each test overrides only the one it cares
+    about."""
+    entries = [type("E", (), {"id": i, "url": f"https://x/{i}"})() for i in entry_ids]
+    return {
+        "SessionLocal": _AsyncSessionStub,
+        "select_news_entries_by_ids": AsyncMock(return_value=entries),
+        "extract_content_for_entry": extract or AsyncMock(),
+        "classify_and_tag_news_entries": AsyncMock(),
+        "group_news_entry": group or AsyncMock(),
+        "select_all_user_ids": AsyncMock(return_value=list(user_ids)),
+        "refresh_feed_cache_for_user": AsyncMock(),
+        "asyncio.sleep": AsyncMock(),
+    }
+
+
+async def _run_pipeline(ctx, mocks):
+    from contextlib import ExitStack
+
+    from api.inngest.functions import process_ingested_entries
+
+    with ExitStack() as stack:
+        for name, mock in mocks.items():
+            stack.enter_context(patch(f"api.inngest.functions.{name}", mock))
+        await process_ingested_entries._handler(ctx)
+
+
+async def test_process_ingested_entries_runs_every_stage_in_one_run():
+    ids = _entry_ids(23)
+    ctx = _StubContext({"entry_ids": ids})
+    mocks = _pipeline_patches(ids)
+
+    await _run_pipeline(ctx, mocks)
+
+    assert ctx.step.ran == [
+        "load-entries",
+        "extract-chunk-0",
+        "extract-chunk-1",
+        "extract-chunk-2",
+        "classify-and-tag",
+        "group-chunk-0",
+        "group-chunk-1",
+        "group-chunk-2",
+        "load-user-ids",
+        "refresh-user-1",
+        "refresh-user-2",
+    ]
+    extracted = [
+        call.args[0] for call in mocks["extract_content_for_entry"].await_args_list
+    ]
+    assert sorted(extracted) == sorted(ids)
+    assert mocks["classify_and_tag_news_entries"].await_args.args[0] == ids
+    grouped = [call.args[0] for call in mocks["group_news_entry"].await_args_list]
+    assert grouped == ids
+
+
+async def test_process_ingested_entries_retries_a_failing_entry_in_its_step():
+    async def group(entry_id, db):
+        if entry_id == "entry-0":
+            raise RuntimeError("voyage down")
+
+    ctx = _StubContext({"entry_ids": ["entry-0", "entry-1"]})
+    mocks = _pipeline_patches(
+        ["entry-0", "entry-1"], group=AsyncMock(side_effect=group)
+    )
+
+    await _run_pipeline(ctx, mocks)
+
+    calls = [call.args[0] for call in mocks["group_news_entry"].await_args_list]
+    assert calls.count("entry-0") == 3
+    assert calls.count("entry-1") == 1
+    assert ctx.step.ran[-1] == "refresh-user-2"
+
+
+async def test_process_ingested_entries_fails_the_step_when_every_entry_fails():
+    import pytest
+
+    ctx = _StubContext({"entry_ids": ["entry-0", "entry-1"]})
+    mocks = _pipeline_patches(
+        ["entry-0", "entry-1"],
+        extract=AsyncMock(side_effect=RuntimeError("network down")),
+    )
+
+    with pytest.raises(RuntimeError, match="Every entry"):
+        await _run_pipeline(ctx, mocks)
+
+    assert ctx.step.ran == ["load-entries", "extract-chunk-0"]
+    mocks["classify_and_tag_news_entries"].assert_not_awaited()

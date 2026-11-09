@@ -200,19 +200,6 @@
         "is_paywalled": true
     },
     {
-        "name": "South China Morning Post - World",
-        "feed_url": "https://www.scmp.com/rss/91/feed",
-        "feed_type": "rss",
-        "source": "South China Morning Post",
-        "is_paywalled": true
-    },
-    {
-        "name": "The Hindu - International",
-        "feed_url": "https://www.thehindu.com/news/international/feeder/default.rss",
-        "feed_type": "rss",
-        "source": "The Hindu"
-    },
-    {
         "name": "CBC News - World",
         "feed_url": "https://www.cbc.ca/webfeed/rss/rss-world",
         "feed_type": "rss",
@@ -231,12 +218,6 @@
         "source": "Africanews"
     },
     {
-        "name": "MercoPress - South Atlantic News",
-        "feed_url": "https://mercopress.com/rss/",
-        "feed_type": "rss",
-        "source": "MercoPress"
-    },
-    {
         "name": "The Kyiv Independent - News",
         "feed_url": "https://kyivindependent.com/news-archive/rss/",
         "feed_type": "rss",
@@ -247,12 +228,6 @@
         "feed_url": "https://www.channelnewsasia.com/rssfeeds/8395884",
         "feed_type": "rss",
         "source": "CNA"
-    },
-    {
-        "name": "Dawn - Home",
-        "feed_url": "https://www.dawn.com/feeds/home",
-        "feed_type": "rss",
-        "source": "Dawn"
     },
     {
         "name": "CNBC - Top News",
@@ -399,12 +374,6 @@
         "source": "Universe Today"
     },
     {
-        "name": "KFF Health News",
-        "feed_url": "https://kffhealthnews.org/feed/",
-        "feed_type": "rss",
-        "source": "KFF Health News"
-    },
-    {
         "name": "Autosport - All",
         "feed_url": "https://www.autosport.com/rss/feed/all",
         "feed_type": "rss",
@@ -435,34 +404,10 @@
         "source": "Cyclingnews"
     },
     {
-        "name": "ESPNcricinfo - Latest News",
-        "feed_url": "https://www.espncricinfo.com/rss/content/story/feeds/0.xml",
-        "feed_type": "rss",
-        "source": "ESPNcricinfo"
-    },
-    {
-        "name": "ProFootballTalk - NFL",
-        "feed_url": "https://profootballtalk.nbcsports.com/feed/",
-        "feed_type": "rss",
-        "source": "NBC Sports ProFootballTalk"
-    },
-    {
-        "name": "Variety - All",
-        "feed_url": "https://variety.com/feed/",
-        "feed_type": "rss",
-        "source": "Variety"
-    },
-    {
         "name": "The Hollywood Reporter - All",
         "feed_url": "https://www.hollywoodreporter.com/feed/",
         "feed_type": "rss",
         "source": "The Hollywood Reporter"
-    },
-    {
-        "name": "Pitchfork - News",
-        "feed_url": "https://pitchfork.com/feed/feed-news/rss",
-        "feed_type": "rss",
-        "source": "Pitchfork"
     },
     {
         "name": "Rolling Stone - All",
@@ -481,18 +426,6 @@
         "feed_url": "https://www.smithsonianmag.com/rss/latest_articles/",
         "feed_type": "rss",
         "source": "Smithsonian Magazine"
-    },
-    {
-        "name": "Bon Appétit - All",
-        "feed_url": "https://www.bonappetit.com/feed/rss",
-        "feed_type": "rss",
-        "source": "Bon Appétit"
-    },
-    {
-        "name": "Condé Nast Traveler - All",
-        "feed_url": "https://www.cntraveler.com/feed/rss",
-        "feed_type": "rss",
-        "source": "Condé Nast Traveler"
     },
     {
         "name": "Tech.eu",

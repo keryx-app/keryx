@@ -17,11 +17,8 @@ from unittest.mock import Mock, patch  # noqa: E402
 
 from api.routers.inngest import mount_inngest  # noqa: E402
 
-_FAKE_EXTRACT_FUNCTION = Mock(name="extract_news_content")
-_FAKE_TAG_FUNCTION = Mock(name="tag_news_entries")
-_FAKE_GROUP_FUNCTION = Mock(name="group_news_entries")
+_FAKE_PROCESS_INGESTED_FUNCTION = Mock(name="process_ingested_entries")
 _FAKE_REFRESH_USER_FEED_FUNCTION = Mock(name="refresh_user_feed_cache")
-_FAKE_REFRESH_ALL_FEEDS_FUNCTION = Mock(name="refresh_feed_caches")
 _FAKE_GENERATE_SUMMARY_FUNCTION = Mock(name="generate_summary")
 _FAKE_SCHEDULE_NEWSLETTERS_FUNCTION = Mock(name="schedule_newsletters")
 _FAKE_DELIVER_NEWSLETTER_FUNCTION = Mock(name="deliver_newsletter")
@@ -35,16 +32,13 @@ def test_mount_inngest_sets_public_path_in_production_mode():
     mock_client = Mock(is_production=True)
     with (
         patch("api.routers.inngest.get_inngest_client", return_value=mock_client),
-        patch("api.routers.inngest.extract_news_content", _FAKE_EXTRACT_FUNCTION),
-        patch("api.routers.inngest.tag_news_entries", _FAKE_TAG_FUNCTION),
-        patch("api.routers.inngest.group_news_entries", _FAKE_GROUP_FUNCTION),
+        patch(
+            "api.routers.inngest.process_ingested_entries",
+            _FAKE_PROCESS_INGESTED_FUNCTION,
+        ),
         patch(
             "api.routers.inngest.refresh_user_feed_cache",
             _FAKE_REFRESH_USER_FEED_FUNCTION,
-        ),
-        patch(
-            "api.routers.inngest.refresh_feed_caches",
-            _FAKE_REFRESH_ALL_FEEDS_FUNCTION,
         ),
         patch("api.routers.inngest.generate_summary", _FAKE_GENERATE_SUMMARY_FUNCTION),
         patch(
@@ -63,11 +57,8 @@ def test_mount_inngest_sets_public_path_in_production_mode():
         "fake-app",
         mock_client,
         [
-            _FAKE_EXTRACT_FUNCTION,
-            _FAKE_TAG_FUNCTION,
-            _FAKE_GROUP_FUNCTION,
+            _FAKE_PROCESS_INGESTED_FUNCTION,
             _FAKE_REFRESH_USER_FEED_FUNCTION,
-            _FAKE_REFRESH_ALL_FEEDS_FUNCTION,
             _FAKE_GENERATE_SUMMARY_FUNCTION,
             _FAKE_SCHEDULE_NEWSLETTERS_FUNCTION,
             _FAKE_DELIVER_NEWSLETTER_FUNCTION,
@@ -84,16 +75,13 @@ def test_mount_inngest_omits_public_path_outside_production():
     mock_client = Mock(is_production=False)
     with (
         patch("api.routers.inngest.get_inngest_client", return_value=mock_client),
-        patch("api.routers.inngest.extract_news_content", _FAKE_EXTRACT_FUNCTION),
-        patch("api.routers.inngest.tag_news_entries", _FAKE_TAG_FUNCTION),
-        patch("api.routers.inngest.group_news_entries", _FAKE_GROUP_FUNCTION),
+        patch(
+            "api.routers.inngest.process_ingested_entries",
+            _FAKE_PROCESS_INGESTED_FUNCTION,
+        ),
         patch(
             "api.routers.inngest.refresh_user_feed_cache",
             _FAKE_REFRESH_USER_FEED_FUNCTION,
-        ),
-        patch(
-            "api.routers.inngest.refresh_feed_caches",
-            _FAKE_REFRESH_ALL_FEEDS_FUNCTION,
         ),
         patch("api.routers.inngest.generate_summary", _FAKE_GENERATE_SUMMARY_FUNCTION),
         patch(
@@ -112,11 +100,8 @@ def test_mount_inngest_omits_public_path_outside_production():
         "fake-app",
         mock_client,
         [
-            _FAKE_EXTRACT_FUNCTION,
-            _FAKE_TAG_FUNCTION,
-            _FAKE_GROUP_FUNCTION,
+            _FAKE_PROCESS_INGESTED_FUNCTION,
             _FAKE_REFRESH_USER_FEED_FUNCTION,
-            _FAKE_REFRESH_ALL_FEEDS_FUNCTION,
             _FAKE_GENERATE_SUMMARY_FUNCTION,
             _FAKE_SCHEDULE_NEWSLETTERS_FUNCTION,
             _FAKE_DELIVER_NEWSLETTER_FUNCTION,
