@@ -1,6 +1,7 @@
 """Business logic for the email newsletter: when each reader's next
-newsletter is due, storing their newsletter preference, and the hourly run
-that turns due preferences into deliveries (see
+newsletter is due, storing their newsletter preference, the hourly run
+that turns due preferences into deliveries, and the signed one-click
+unsubscribe token (see
 docs/superpowers/specs/2026-11-08-newsletter-design.md).
 
 All timezone and DST handling lives in `compute_next_send_at`, so the rest
@@ -11,6 +12,8 @@ import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+import jwt
+from fastapi_users.jwt import decode_jwt, generate_jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.newsletters import (
@@ -22,6 +25,7 @@ from api.crud.newsletters import (
     update_newsletter_next_send_at,
     upsert_newsletter_preference,
 )
+from api.settings import get_auth_settings
 from infrastructure.models.newsletter import NewsletterFrequency, Weekday
 
 _DAYS_TO_SEARCH = 8
@@ -110,6 +114,50 @@ async def update_newsletter_preference(
 async def disable_newsletter(user_id: uuid.UUID, db: AsyncSession) -> None:
     """Turns the newsletter off. A no-op if it is already off."""
     await delete_newsletter_preference(user_id, db)
+
+
+UNSUBSCRIBE_TOKEN_AUDIENCE = "newsletter-unsubscribe"
+"""The token's purpose, carried as its JWT audience. Tokens signed for any
+other purpose with the same secret (fastapi-users' verify and reset tokens)
+fail verification."""
+
+
+class InvalidUnsubscribeTokenError(Exception):
+    """The unsubscribe token is malformed, tampered with, or not an
+    unsubscribe token."""
+
+
+def sign_unsubscribe_token(user_id: uuid.UUID) -> str:
+    """A token that unsubscribes `user_id` from the newsletter, for the
+    one-click link in every newsletter email. Signed the same way as
+    fastapi-users' verify tokens, but never expires: the link must keep
+    working in old emails."""
+    return generate_jwt(
+        {"sub": str(user_id), "aud": UNSUBSCRIBE_TOKEN_AUDIENCE},
+        get_auth_settings().token_secret,
+    )
+
+
+def verify_unsubscribe_token(token: str) -> uuid.UUID:
+    """The user id `token` was signed for. Raises
+    `InvalidUnsubscribeTokenError` if it isn't a valid unsubscribe token."""
+    try:
+        claims = decode_jwt(
+            token,
+            get_auth_settings().token_secret,
+            [UNSUBSCRIBE_TOKEN_AUDIENCE],
+        )
+        return uuid.UUID(claims["sub"])
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError) as exc:
+        raise InvalidUnsubscribeTokenError("Invalid unsubscribe token") from exc
+
+
+async def unsubscribe_newsletter(token: str, db: AsyncSession) -> None:
+    """Turns off the newsletter for the user `token` was signed for, without
+    a login. Idempotent: an already unsubscribed (or deleted) user is a
+    no-op. Raises `InvalidUnsubscribeTokenError` for a bad token."""
+    user_id = verify_unsubscribe_token(token)
+    await disable_newsletter(user_id, db)
 
 
 async def schedule_due_newsletters(now: datetime, db: AsyncSession) -> list[str]:
