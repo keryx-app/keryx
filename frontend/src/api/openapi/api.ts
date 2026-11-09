@@ -253,6 +253,36 @@ export const NewsGroupOutTypeEnum = {
 export type NewsGroupOutTypeEnum =
   (typeof NewsGroupOutTypeEnum)[keyof typeof NewsGroupOutTypeEnum]
 
+/**
+ * How often a reader gets the newsletter. \"Off\" is not a value: it is the absence of a `newsletter_preferences` row, the same convention as `selected_tags` uses for `normal`. Adding a member here needs an `ALTER TYPE newsletterfrequency ADD VALUE` migration.
+ */
+
+export const NewsletterFrequency = {
+  Daily: 'daily',
+  Weekly: 'weekly',
+} as const
+
+export type NewsletterFrequency =
+  (typeof NewsletterFrequency)[keyof typeof NewsletterFrequency]
+
+export interface NewsletterPreferenceIn {
+  frequency: NewsletterFrequency
+  send_hour: number
+  weekday?: Weekday | null
+  timezone: string
+}
+
+export interface NewsletterPreferenceOut {
+  frequency: NewsletterFrequency
+  send_hour: number
+  weekday: Weekday | null
+  timezone: string
+  next_send_at: string
+}
+
+export interface NewsletterUnsubscribeOut {
+  unsubscribed: boolean
+}
 export interface PaginatedNewsOut {
   items: Array<ItemsInner>
   pagination: PaginationOut
@@ -429,12 +459,6 @@ export interface ValidationError {
   input?: any
   ctx?: object
 }
-export interface VerificationTokenIn {
-  email: string
-}
-export interface VerificationTokenOut {
-  token: string
-}
 export interface VoteIn {
   vote_type: VoteType
 }
@@ -454,6 +478,22 @@ export const VoteType = {
 } as const
 
 export type VoteType = (typeof VoteType)[keyof typeof VoteType]
+
+/**
+ * A day of the week, stored and exposed by name so no reader of the data has to know which numbering convention was used. Members are in calendar order, Monday first.
+ */
+
+export const Weekday = {
+  Monday: 'monday',
+  Tuesday: 'tuesday',
+  Wednesday: 'wednesday',
+  Thursday: 'thursday',
+  Friday: 'friday',
+  Saturday: 'saturday',
+  Sunday: 'sunday',
+} as const
+
+export type Weekday = (typeof Weekday)[keyof typeof Weekday]
 
 /**
  * AdminApi - axios parameter creator
@@ -4715,6 +4755,152 @@ export class NewsFeedsApi extends BaseAPI {
 }
 
 /**
+ * NewsletterApi - axios parameter creator
+ */
+export const NewsletterApiAxiosParamCreator = function (
+  configuration?: Configuration,
+) {
+  return {
+    /**
+     * One-click unsubscribe (RFC 8058). Mail clients POST here with a `List-Unsubscribe=One-Click` form body, which is ignored.
+     * @summary Unsubscribe
+     * @param {string} token
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    unsubscribeNewsletter: async (
+      token: string,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'token' is not null or undefined
+      assertParamExists('unsubscribeNewsletter', 'token', token)
+      const localVarPath = `/newsletter/unsubscribe`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      if (token !== undefined) {
+        localVarQueryParameter['token'] = token
+      }
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+  }
+}
+
+/**
+ * NewsletterApi - functional programming interface
+ */
+export const NewsletterApiFp = function (configuration?: Configuration) {
+  const localVarAxiosParamCreator =
+    NewsletterApiAxiosParamCreator(configuration)
+  return {
+    /**
+     * One-click unsubscribe (RFC 8058). Mail clients POST here with a `List-Unsubscribe=One-Click` form body, which is ignored.
+     * @summary Unsubscribe
+     * @param {string} token
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async unsubscribeNewsletter(
+      token: string,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<NewsletterUnsubscribeOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.unsubscribeNewsletter(token, options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['NewsletterApi.unsubscribeNewsletter']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+  }
+}
+
+/**
+ * NewsletterApi - factory interface
+ */
+export const NewsletterApiFactory = function (
+  configuration?: Configuration,
+  basePath?: string,
+  axios?: AxiosInstance,
+) {
+  const localVarFp = NewsletterApiFp(configuration)
+  return {
+    /**
+     * One-click unsubscribe (RFC 8058). Mail clients POST here with a `List-Unsubscribe=One-Click` form body, which is ignored.
+     * @summary Unsubscribe
+     * @param {string} token
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    unsubscribeNewsletter(
+      token: string,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<NewsletterUnsubscribeOut> {
+      return localVarFp
+        .unsubscribeNewsletter(token, options)
+        .then((request) => request(axios, basePath))
+    },
+  }
+}
+
+/**
+ * NewsletterApi - object-oriented interface
+ */
+export class NewsletterApi extends BaseAPI {
+  /**
+   * One-click unsubscribe (RFC 8058). Mail clients POST here with a `List-Unsubscribe=One-Click` form body, which is ignored.
+   * @summary Unsubscribe
+   * @param {string} token
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public unsubscribeNewsletter(token: string, options?: RawAxiosRequestConfig) {
+    return NewsletterApiFp(this.configuration)
+      .unsubscribeNewsletter(token, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+}
+
+/**
  * SummariesApi - axios parameter creator
  */
 export const SummariesApiAxiosParamCreator = function (
@@ -5166,170 +5352,6 @@ export class TagsApi extends BaseAPI {
 }
 
 /**
- * TestingApi - axios parameter creator
- */
-export const TestingApiAxiosParamCreator = function (
-  configuration?: Configuration,
-) {
-  return {
-    /**
-     * Builds the same JWT `UserManager.request_verify` would email to the user, without sending an email -- mirrors `BaseUserManager.request_verify` exactly (see fastapi_users.manager).
-     * @summary Generate Verification Token
-     * @param {VerificationTokenIn} verificationTokenIn
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    testingGenerateVerificationToken: async (
-      verificationTokenIn: VerificationTokenIn,
-      options: RawAxiosRequestConfig = {},
-    ): Promise<RequestArgs> => {
-      // verify required parameter 'verificationTokenIn' is not null or undefined
-      assertParamExists(
-        'testingGenerateVerificationToken',
-        'verificationTokenIn',
-        verificationTokenIn,
-      )
-      const localVarPath = `/testing/users/verification-token`
-      // use dummy base URL string because the URL constructor only accepts absolute URLs.
-      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
-      let baseOptions
-      if (configuration) {
-        baseOptions = configuration.baseOptions
-      }
-
-      const localVarRequestOptions = {
-        method: 'POST',
-        ...baseOptions,
-        ...options,
-      }
-      const localVarHeaderParameter = {} as any
-      const localVarQueryParameter = {} as any
-
-      // authentication APIKeyHeader required
-      await setApiKeyToObject(
-        localVarHeaderParameter,
-        'X-API-Key',
-        configuration,
-      )
-
-      localVarHeaderParameter['Content-Type'] = 'application/json'
-      localVarHeaderParameter['Accept'] = 'application/json'
-
-      setSearchParams(localVarUrlObj, localVarQueryParameter)
-      let headersFromBaseOptions =
-        baseOptions && baseOptions.headers ? baseOptions.headers : {}
-      localVarRequestOptions.headers = {
-        ...localVarHeaderParameter,
-        ...headersFromBaseOptions,
-        ...options.headers,
-      }
-      localVarRequestOptions.data = serializeDataIfNeeded(
-        verificationTokenIn,
-        localVarRequestOptions,
-        configuration,
-      )
-
-      return {
-        url: toPathString(localVarUrlObj),
-        options: localVarRequestOptions,
-      }
-    },
-  }
-}
-
-/**
- * TestingApi - functional programming interface
- */
-export const TestingApiFp = function (configuration?: Configuration) {
-  const localVarAxiosParamCreator = TestingApiAxiosParamCreator(configuration)
-  return {
-    /**
-     * Builds the same JWT `UserManager.request_verify` would email to the user, without sending an email -- mirrors `BaseUserManager.request_verify` exactly (see fastapi_users.manager).
-     * @summary Generate Verification Token
-     * @param {VerificationTokenIn} verificationTokenIn
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    async testingGenerateVerificationToken(
-      verificationTokenIn: VerificationTokenIn,
-      options?: RawAxiosRequestConfig,
-    ): Promise<
-      (
-        axios?: AxiosInstance,
-        basePath?: string,
-      ) => AxiosPromise<VerificationTokenOut>
-    > {
-      const localVarAxiosArgs =
-        await localVarAxiosParamCreator.testingGenerateVerificationToken(
-          verificationTokenIn,
-          options,
-        )
-      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
-      const localVarOperationServerBasePath =
-        operationServerMap['TestingApi.testingGenerateVerificationToken']?.[
-          localVarOperationServerIndex
-        ]?.url
-      return (axios, basePath) =>
-        createRequestFunction(
-          localVarAxiosArgs,
-          globalAxios,
-          BASE_PATH,
-          configuration,
-        )(axios, localVarOperationServerBasePath || basePath)
-    },
-  }
-}
-
-/**
- * TestingApi - factory interface
- */
-export const TestingApiFactory = function (
-  configuration?: Configuration,
-  basePath?: string,
-  axios?: AxiosInstance,
-) {
-  const localVarFp = TestingApiFp(configuration)
-  return {
-    /**
-     * Builds the same JWT `UserManager.request_verify` would email to the user, without sending an email -- mirrors `BaseUserManager.request_verify` exactly (see fastapi_users.manager).
-     * @summary Generate Verification Token
-     * @param {VerificationTokenIn} verificationTokenIn
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    testingGenerateVerificationToken(
-      verificationTokenIn: VerificationTokenIn,
-      options?: RawAxiosRequestConfig,
-    ): AxiosPromise<VerificationTokenOut> {
-      return localVarFp
-        .testingGenerateVerificationToken(verificationTokenIn, options)
-        .then((request) => request(axios, basePath))
-    },
-  }
-}
-
-/**
- * TestingApi - object-oriented interface
- */
-export class TestingApi extends BaseAPI {
-  /**
-   * Builds the same JWT `UserManager.request_verify` would email to the user, without sending an email -- mirrors `BaseUserManager.request_verify` exactly (see fastapi_users.manager).
-   * @summary Generate Verification Token
-   * @param {VerificationTokenIn} verificationTokenIn
-   * @param {*} [options] Override http request option.
-   * @throws {RequiredError}
-   */
-  public testingGenerateVerificationToken(
-    verificationTokenIn: VerificationTokenIn,
-    options?: RawAxiosRequestConfig,
-  ) {
-    return TestingApiFp(this.configuration)
-      .testingGenerateVerificationToken(verificationTokenIn, options)
-      .then((request) => request(this.axios, this.basePath))
-  }
-}
-
-/**
  * UsersApi - axios parameter creator
  */
 export const UsersApiAxiosParamCreator = function (
@@ -5355,6 +5377,47 @@ export const UsersApiAxiosParamCreator = function (
 
       const localVarRequestOptions = {
         method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
+     * @summary Delete My Newsletter
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    deleteMyNewsletter: async (
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/users/me/newsletter`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'DELETE',
         ...baseOptions,
         ...options,
       }
@@ -5437,6 +5500,49 @@ export const UsersApiAxiosParamCreator = function (
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
       const localVarPath = `/auth/users/me`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
+     * @summary Get My Newsletter
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getMyNewsletter: async (
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/users/me/newsletter`
       // use dummy base URL string because the URL constructor only accepts absolute URLs.
       const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
       let baseOptions
@@ -5661,6 +5767,63 @@ export const UsersApiAxiosParamCreator = function (
     },
     /**
      *
+     * @summary Update My Newsletter
+     * @param {NewsletterPreferenceIn} newsletterPreferenceIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    updateMyNewsletter: async (
+      newsletterPreferenceIn: NewsletterPreferenceIn,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'newsletterPreferenceIn' is not null or undefined
+      assertParamExists(
+        'updateMyNewsletter',
+        'newsletterPreferenceIn',
+        newsletterPreferenceIn,
+      )
+      const localVarPath = `/users/me/newsletter`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'PUT',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Content-Type'] = 'application/json'
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+      localVarRequestOptions.data = serializeDataIfNeeded(
+        newsletterPreferenceIn,
+        localVarRequestOptions,
+        configuration,
+      )
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
      * @summary Update My Regions
      * @param {RegionPreferencesIn} regionPreferencesIn
      * @param {*} [options] Override http request option.
@@ -5866,6 +6029,32 @@ export const UsersApiFp = function (configuration?: Configuration) {
     },
     /**
      *
+     * @summary Delete My Newsletter
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async deleteMyNewsletter(
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.deleteMyNewsletter(options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['UsersApi.deleteMyNewsletter']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
      * @summary Users:Delete User
      * @param {string} id
      * @param {*} [options] Override http request option.
@@ -5910,6 +6099,35 @@ export const UsersApiFp = function (configuration?: Configuration) {
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
         operationServerMap['UsersApi.getCurrentUser']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
+     * @summary Get My Newsletter
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async getMyNewsletter(
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<NewsletterPreferenceOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.getMyNewsletter(options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['UsersApi.getMyNewsletter']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -6022,6 +6240,40 @@ export const UsersApiFp = function (configuration?: Configuration) {
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
         operationServerMap['UsersApi.updateCurrentUser']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
+     * @summary Update My Newsletter
+     * @param {NewsletterPreferenceIn} newsletterPreferenceIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async updateMyNewsletter(
+      newsletterPreferenceIn: NewsletterPreferenceIn,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<NewsletterPreferenceOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.updateMyNewsletter(
+          newsletterPreferenceIn,
+          options,
+        )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['UsersApi.updateMyNewsletter']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -6154,6 +6406,17 @@ export const UsersApiFactory = function (
     },
     /**
      *
+     * @summary Delete My Newsletter
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    deleteMyNewsletter(options?: RawAxiosRequestConfig): AxiosPromise<void> {
+      return localVarFp
+        .deleteMyNewsletter(options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
      * @summary Users:Delete User
      * @param {string} id
      * @param {*} [options] Override http request option.
@@ -6176,6 +6439,19 @@ export const UsersApiFactory = function (
     getCurrentUser(options?: RawAxiosRequestConfig): AxiosPromise<UserRead> {
       return localVarFp
         .getCurrentUser(options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
+     * @summary Get My Newsletter
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getMyNewsletter(
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<NewsletterPreferenceOut> {
+      return localVarFp
+        .getMyNewsletter(options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -6230,6 +6506,21 @@ export const UsersApiFactory = function (
     ): AxiosPromise<UserRead> {
       return localVarFp
         .updateCurrentUser(userUpdate, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
+     * @summary Update My Newsletter
+     * @param {NewsletterPreferenceIn} newsletterPreferenceIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    updateMyNewsletter(
+      newsletterPreferenceIn: NewsletterPreferenceIn,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<NewsletterPreferenceOut> {
+      return localVarFp
+        .updateMyNewsletter(newsletterPreferenceIn, options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -6300,6 +6591,18 @@ export class UsersApi extends BaseAPI {
 
   /**
    *
+   * @summary Delete My Newsletter
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public deleteMyNewsletter(options?: RawAxiosRequestConfig) {
+    return UsersApiFp(this.configuration)
+      .deleteMyNewsletter(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
    * @summary Users:Delete User
    * @param {string} id
    * @param {*} [options] Override http request option.
@@ -6320,6 +6623,18 @@ export class UsersApi extends BaseAPI {
   public getCurrentUser(options?: RawAxiosRequestConfig) {
     return UsersApiFp(this.configuration)
       .getCurrentUser(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
+   * @summary Get My Newsletter
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public getMyNewsletter(options?: RawAxiosRequestConfig) {
+    return UsersApiFp(this.configuration)
+      .getMyNewsletter(options)
       .then((request) => request(this.axios, this.basePath))
   }
 
@@ -6373,6 +6688,22 @@ export class UsersApi extends BaseAPI {
   ) {
     return UsersApiFp(this.configuration)
       .updateCurrentUser(userUpdate, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
+   * @summary Update My Newsletter
+   * @param {NewsletterPreferenceIn} newsletterPreferenceIn
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public updateMyNewsletter(
+    newsletterPreferenceIn: NewsletterPreferenceIn,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return UsersApiFp(this.configuration)
+      .updateMyNewsletter(newsletterPreferenceIn, options)
       .then((request) => request(this.axios, this.basePath))
   }
 
