@@ -12,10 +12,14 @@ from api.crud.newsletters import (
     delete_newsletter_preference,
     insert_newsletter_delivery,
     select_due_newsletter_preferences,
+    select_newsletter_delivery,
     select_newsletter_preference,
+    update_newsletter_delivery_outcome,
+    update_newsletter_delivery_summary,
     update_newsletter_next_send_at,
     upsert_newsletter_preference,
 )
+from api.crud.summaries import insert_summary
 from infrastructure.models.newsletter import (
     NewsletterDelivery,
     NewsletterDeliveryStatus,
@@ -23,6 +27,7 @@ from infrastructure.models.newsletter import (
     NewsletterPreference,
     Weekday,
 )
+from infrastructure.models.summary import SummaryKind
 from infrastructure.models.user import User
 
 _FIRST_SEND = datetime(2026, 11, 9, 5, 0, tzinfo=UTC)
@@ -306,3 +311,90 @@ async def test_scheduler_crud_leaves_committing_to_the_caller(db_session, user_i
         )
     ).scalar_one()
     assert next_send_at == _NOW
+
+
+async def _pending_delivery(db_session, user_id) -> str:
+    delivery_id = await insert_newsletter_delivery(user_id, _FIRST_SEND, db_session)
+    await db_session.commit()
+    return delivery_id
+
+
+async def test_select_delivery_returns_the_delivery(db_session, user_id):
+    delivery_id = await _pending_delivery(db_session, user_id)
+
+    delivery = await select_newsletter_delivery(delivery_id, db_session)
+
+    assert delivery.id == delivery_id
+    assert delivery.user_id == user_id
+    assert delivery.scheduled_for == _FIRST_SEND
+    assert delivery.status == NewsletterDeliveryStatus.PENDING
+    assert delivery.summary_id is None
+    assert delivery.sent_at is None
+
+
+async def test_select_delivery_returns_none_for_an_unknown_id(db_session, user_id):
+    assert await select_newsletter_delivery(str(uuid.uuid4()), db_session) is None
+
+
+async def test_update_delivery_summary_links_the_summary(db_session, user_id):
+    delivery_id = await _pending_delivery(db_session, user_id)
+    summary = await insert_summary(
+        user_id,
+        _FIRST_SEND - timedelta(days=1),
+        _FIRST_SEND,
+        db_session,
+        kind=SummaryKind.NEWSLETTER,
+    )
+
+    await update_newsletter_delivery_summary(delivery_id, summary.id, db_session)
+
+    delivery = await select_newsletter_delivery(delivery_id, db_session)
+    assert delivery.summary_id == summary.id
+
+
+async def test_update_outcome_marks_a_pending_delivery_sent(db_session, user_id):
+    delivery_id = await _pending_delivery(db_session, user_id)
+
+    changed = await update_newsletter_delivery_outcome(
+        delivery_id, NewsletterDeliveryStatus.SENT, db_session, resend_id="re_123"
+    )
+
+    delivery = await select_newsletter_delivery(delivery_id, db_session)
+    assert changed is True
+    assert delivery.status == NewsletterDeliveryStatus.SENT
+    assert delivery.resend_id == "re_123"
+    assert delivery.sent_at is not None
+    assert delivery.error is None
+
+
+async def test_update_outcome_records_why_a_delivery_was_skipped(db_session, user_id):
+    delivery_id = await _pending_delivery(db_session, user_id)
+
+    await update_newsletter_delivery_outcome(
+        delivery_id,
+        NewsletterDeliveryStatus.SKIPPED,
+        db_session,
+        error="No news in the window",
+    )
+
+    delivery = await select_newsletter_delivery(delivery_id, db_session)
+    assert delivery.status == NewsletterDeliveryStatus.SKIPPED
+    assert delivery.error == "No news in the window"
+    assert delivery.sent_at is None
+
+
+async def test_update_outcome_never_changes_a_finished_delivery(db_session, user_id):
+    delivery_id = await _pending_delivery(db_session, user_id)
+    await update_newsletter_delivery_outcome(
+        delivery_id, NewsletterDeliveryStatus.SENT, db_session, resend_id="re_123"
+    )
+
+    changed = await update_newsletter_delivery_outcome(
+        delivery_id, NewsletterDeliveryStatus.FAILED, db_session, error="late failure"
+    )
+
+    delivery = await select_newsletter_delivery(delivery_id, db_session)
+    assert changed is False
+    assert delivery.status == NewsletterDeliveryStatus.SENT
+    assert delivery.error is None
+    assert delivery.resend_id == "re_123"

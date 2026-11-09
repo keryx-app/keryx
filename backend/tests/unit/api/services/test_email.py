@@ -116,3 +116,80 @@ async def test_send_email_attaches_inline_images_as_base64():
     assert payload["attachments"] == [
         {"filename": "logo.png", "content": "iVBORw==", "content_id": "logo"}
     ]
+
+
+async def test_send_email_returns_the_resend_id():
+    mock_send = AsyncMock(return_value={"id": "email-id"})
+
+    with (
+        patch("api.services.email.get_email_settings", return_value=_fake_settings()),
+        patch(
+            "api.services.email.get_app_settings",
+            return_value=_fake_app_settings(enable_test_endpoints=False),
+        ),
+        patch.object(resend.Emails, "send_async", mock_send),
+    ):
+        resend_id = await send_email("user@example.com", "Subject", "<p>x</p>", "x")
+
+    assert resend_id == "email-id"
+
+
+async def test_send_email_passes_custom_headers():
+    mock_send = AsyncMock(return_value={"id": "email-id"})
+    headers = {
+        "List-Unsubscribe": "<https://keryx.app/api/newsletter/unsubscribe?token=t>",
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    }
+
+    with (
+        patch("api.services.email.get_email_settings", return_value=_fake_settings()),
+        patch(
+            "api.services.email.get_app_settings",
+            return_value=_fake_app_settings(enable_test_endpoints=False),
+        ),
+        patch.object(resend.Emails, "send_async", mock_send),
+    ):
+        await send_email(
+            "user@example.com", "Subject", "<p>x</p>", "x", headers=headers
+        )
+
+    params = mock_send.await_args.args[0]
+    assert params["headers"] == headers
+
+
+async def test_send_email_passes_the_idempotency_key_as_a_send_option():
+    mock_send = AsyncMock(return_value={"id": "email-id"})
+
+    with (
+        patch("api.services.email.get_email_settings", return_value=_fake_settings()),
+        patch(
+            "api.services.email.get_app_settings",
+            return_value=_fake_app_settings(enable_test_endpoints=False),
+        ),
+        patch.object(resend.Emails, "send_async", mock_send),
+    ):
+        await send_email(
+            "user@example.com",
+            "Subject",
+            "<p>x</p>",
+            "x",
+            idempotency_key="delivery-1",
+        )
+
+    assert mock_send.await_args.args[1] == {"idempotency_key": "delivery-1"}
+
+
+async def test_send_email_returns_none_when_test_endpoints_are_enabled():
+    mock_send = AsyncMock(return_value={"id": "email-id"})
+
+    with (
+        patch("api.services.email.get_email_settings", return_value=_fake_settings()),
+        patch(
+            "api.services.email.get_app_settings",
+            return_value=_fake_app_settings(enable_test_endpoints=True),
+        ),
+        patch.object(resend.Emails, "send_async", mock_send),
+    ):
+        resend_id = await send_email("user@example.com", "Subject", "<p>x</p>", "x")
+
+    assert resend_id is None

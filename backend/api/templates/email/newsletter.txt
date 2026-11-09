@@ -1,0 +1,16 @@
+{{ heading }}
+
+{{ intro }}
+{% for topic in topics %}
+{{ topic.title }}
+{{ topic.text }}
+{% for article in topic.articles -%}
+- {{ article.title }} ({{ article.source }}): {{ article.url }}
+{% endfor -%}
+{% endfor %}
+Open Keryx: {{ app_url }}
+
+--
+You're receiving this because {{ to }} is subscribed to the {{ frequency }} Keryx newsletter.
+Manage newsletter: {{ manage_url }}
+Unsubscribe: {{ unsubscribe_url }}

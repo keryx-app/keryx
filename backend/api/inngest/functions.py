@@ -18,6 +18,8 @@ this module has no direct unit test of its own.
 records a delivery for each reader whose newsletter is due (see
 `api.services.newsletters.schedule_due_newsletters`) and emits one
 `newsletter/requested` event per new delivery.
+`deliver_newsletter` handles each `newsletter/requested` event in three steps
+(prepare, generate, send), so a retried send never writes the summary again.
 """
 
 from datetime import UTC, datetime
@@ -31,7 +33,13 @@ from api.inngest.client import get_inngest_client
 from api.services.content_extraction import extract_content_for_entry
 from api.services.grouping import group_news_entry
 from api.services.news import refresh_feed_cache_for_user
-from api.services.newsletters import schedule_due_newsletters
+from api.services.newsletters import (
+    fail_newsletter_delivery,
+    generate_newsletter,
+    prepare_newsletter,
+    schedule_due_newsletters,
+    send_newsletter,
+)
 from api.services.pubsub import publish_summary_event
 from api.services.summaries import generate_summary_content
 from api.services.tagging import classify_and_tag_news_entries
@@ -47,6 +55,14 @@ _EXTRACTION_RETRIES = 2
 error, 429, 5xx -- see `api.services.content_extraction`). An explicit
 block or an unparsable page is never retried regardless of this setting,
 since that logic returns normally instead of raising."""
+
+_NEWSLETTER_DELIVERY_RETRIES = 3
+"""Retries per step. Mostly for Resend errors on `send`; a failed summary
+never raises (it marks the delivery failed), so the LLM isn't retried."""
+
+_NEWSLETTER_DELIVERY_CONCURRENCY_LIMIT = 5
+"""Caps how many newsletters are written and sent at once, so a busy hour
+doesn't flood the LLM or Resend with parallel requests."""
 
 _GROUPING_CONCURRENCY_LIMIT = 5
 """Caps how many embedding/title-generation calls (Voyage AI, Claude) run
@@ -236,3 +252,48 @@ async def schedule_newsletters(ctx: inngest.Context) -> None:
             for delivery_id in delivery_ids
         ],
     )
+
+
+async def mark_newsletter_delivery_failed(ctx: inngest.Context) -> None:
+    """`deliver-newsletter`'s failure handler: once a step has used up its
+    retries, records the delivery as failed with the last error."""
+    delivery_id = ctx.event.data["event"]["data"]["delivery_id"]
+    error = (ctx.event.data.get("error") or {}).get("message") or "Delivery failed"
+    async with SessionLocal() as db:
+        await fail_newsletter_delivery(delivery_id, error, db)
+
+
+@get_inngest_client().create_function(
+    fn_id="deliver-newsletter",
+    trigger=inngest.TriggerEvent(event="newsletter/requested"),
+    retries=_NEWSLETTER_DELIVERY_RETRIES,
+    concurrency=[inngest.Concurrency(limit=_NEWSLETTER_DELIVERY_CONCURRENCY_LIMIT)],
+    on_failure=mark_newsletter_delivery_failed,
+)
+async def deliver_newsletter(ctx: inngest.Context) -> None:
+    delivery_id = ctx.event.data["delivery_id"]
+
+    async def prepare() -> dict | None:
+        async with SessionLocal() as db:
+            return await prepare_newsletter(delivery_id, db)
+
+    prepared = await ctx.step.run("prepare", prepare)
+    if prepared is None:
+        return
+
+    async def generate() -> bool:
+        async with SessionLocal() as db:
+            return await generate_newsletter(
+                delivery_id, prepared["summary_id"], prepared["topics"], db
+            )
+
+    # Separate steps: Inngest memoises each one, so a retried `send` doesn't
+    # run the LLM again.
+    if not await ctx.step.run("generate", generate):
+        return
+
+    async def send() -> None:
+        async with SessionLocal() as db:
+            await send_newsletter(delivery_id, db)
+
+    await ctx.step.run("send", send)
