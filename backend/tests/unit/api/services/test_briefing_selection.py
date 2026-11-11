@@ -4,6 +4,8 @@ database, no mocks."""
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from api.services.briefing_selection import (
     DEFAULT_THRESHOLDS,
     BriefingTier,
@@ -264,6 +266,14 @@ def test_why_for_a_world_story_that_also_matched():
     )
 
 
+def test_why_for_a_lead_picked_by_affinity_with_nothing_matched():
+    candidate = cand("c", affinity=0.3, publishers=2)
+
+    assert explain_selection(candidate, BriefingTier.LEAD) == (
+        "Picked by what you follow."
+    )
+
+
 def test_why_for_a_topic_with_nothing_matched():
     assert explain_selection(cand("c"), BriefingTier.TOPICS) == (
         "Picked by what you follow."
@@ -275,6 +285,11 @@ def test_also_and_none_have_no_why():
 
     assert explain_selection(candidate, BriefingTier.ALSO) is None
     assert explain_selection(candidate, BriefingTier.NONE) is None
+
+
+def test_duplicate_candidate_ids_are_rejected():
+    with pytest.raises(ValueError, match="a"):
+        select_briefing([cand("a", affinity=1.0), cand("a", importance=1.0)])
 
 
 def test_select_briefing_fills_in_the_why_line():

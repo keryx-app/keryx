@@ -27,6 +27,9 @@ Tiers are filled in this order, and a candidate lands in at most one:
     also   = top ALSO_MAX of the rest by combined.
     none   = top NONE_MAX of what's left by combined, kept for replay only.
 
+- The input is one `CandidateScore` per candidate, carrying the representative
+  story's `tag_id` (the tag the world tier's "at most 1 per tag" rule uses).
+  Duplicate `candidate_id`s raise `ValueError`.
 - `also_only` candidates (every source paywalled, or no readable text) can
   only land in also or none.
 - Ties break on the newest article first, then on `candidate_id`.
@@ -38,14 +41,17 @@ Why lines (shown when a reader expands an item; also and none have none):
   "<tag> (Priority)", "<region> (a region you follow)", "you follow
   <entity>", in that order, ", and " before the last; plus
   " Only one source so far." for a single-source story.
-- lead with no matches (the fallback): "Shown because it is one of the
-  biggest stories today, covered by <n> sources. It is outside your topics."
+- lead with no matches but positive affinity: "Picked by what you follow."
+- lead with no matches and no affinity (the fallback for new readers):
+  "Shown because it is one of the biggest stories today, covered by <n>
+  sources. It is outside your topics."
 - topics with no matches: "Picked by what you follow."
 - world: the same big-story sentence, or, when something matched,
   "Matched: <parts>. It also ranks among the biggest stories today."
 """
 
 import enum
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -153,7 +159,7 @@ def explain_selection(candidate: CandidateScore, tier: BriefingTier) -> str | No
             return _big_story_sentence(candidate)
         return f"{matched} It also ranks among the biggest stories today."
     if matched is None:
-        if tier == BriefingTier.LEAD:
+        if tier == BriefingTier.LEAD and candidate.affinity <= 0:
             return _big_story_sentence(candidate)
         return "Picked by what you follow."
     if candidate.publisher_count == 1:
@@ -211,6 +217,14 @@ def select_briefing(
 ) -> list[SelectedItem]:
     """See the module docstring for the rules. Returns lead, topics, world
     and also in position order, then none in rank order."""
+    duplicates = sorted(
+        cid
+        for cid, count in Counter(c.candidate_id for c in candidates).items()
+        if count > 1
+    )
+    if duplicates:
+        raise ValueError(f"Duplicate candidate_id(s): {', '.join(duplicates)}")
+
     t = thresholds
 
     def combined(c: CandidateScore) -> float:
