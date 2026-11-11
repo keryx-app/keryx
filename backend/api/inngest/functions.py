@@ -9,7 +9,9 @@ story candidates for the Briefing (api.services.story_candidates), then
 rebuilds the feed cache of every user who logged in within the last 14 days.
 Extraction and grouping run `_ENTRIES_PER_STEP` entries per step, each entry
 retried on its own inside the step, so a single blocked site or failed
-embedding never affects the rest of the batch.
+embedding never affects the rest of the batch. Each per-user refresh rebuilds
+the reader's feed and their briefing draft (`api.services.briefings`), and
+`refresh-user-feed-cache` is debounced by 60 s per user.
 
 Kept intentionally thin -- the real logic lives in
 `api.services.content_extraction`, `api.services.tagging`,
@@ -38,9 +40,9 @@ from api.crud.summaries import select_summary_status
 from api.crud.users import select_active_user_ids
 from api.database import SessionLocal
 from api.inngest.client import get_inngest_client
+from api.services.briefings import refresh_reader_rankings
 from api.services.content_extraction import extract_content_for_entry
 from api.services.grouping import group_news_entry
-from api.services.news import refresh_feed_cache_for_user
 from api.services.newsletters import (
     fail_newsletter_delivery,
     generate_newsletter,
@@ -219,21 +221,27 @@ async def _refresh_active_feed_caches(ctx: inngest.Context) -> None:
 
         async def refresh(user_id: str = user_id) -> None:
             async with SessionLocal() as db:
-                await refresh_feed_cache_for_user(user_id, db)
+                await refresh_reader_rankings(user_id, db)
 
         await ctx.step.run(f"refresh-{user_id}", refresh)
+
+
+_VOTE_DEBOUNCE = timedelta(seconds=60)
+"""Votes come in bursts. Rebuild a reader's feed and briefing draft once,
+60 s after their last vote (or login), instead of once per event."""
 
 
 @get_inngest_client().create_function(
     fn_id="refresh-user-feed-cache",
     trigger=inngest.TriggerEvent(event="news/user-feed.invalidated"),
+    debounce=inngest.Debounce(key="event.data.user_id", period=_VOTE_DEBOUNCE),
 )
 async def refresh_user_feed_cache(ctx: inngest.Context) -> None:
     user_id = ctx.event.data["user_id"]
 
     async def refresh() -> None:
         async with SessionLocal() as db:
-            await refresh_feed_cache_for_user(user_id, db)
+            await refresh_reader_rankings(user_id, db)
 
     await ctx.step.run("refresh", refresh)
 

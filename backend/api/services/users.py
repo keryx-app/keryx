@@ -9,7 +9,7 @@ from api.crud.users import (
     select_user_tag_preferences,
     set_user_onboarding_completed,
 )
-from api.services.news import refresh_feed_cache_for_user
+from api.services.briefings import refresh_rankings_after_settings_change
 from infrastructure.models.user import TagPreference
 
 logger = logging.getLogger(__name__)
@@ -49,9 +49,9 @@ async def list_tag_preferences(
 
 async def complete_onboarding(user_id: uuid.UUID, db: AsyncSession) -> None:
     """Record that the user has finished (or skipped) onboarding, then
-    synchronously (re)builds their feed cache. `complete_onboarding` is
-    called from the last onboarding step, `/onboarding/regions`, on both
-    its "Save & finish" and "Skip for now" paths (see
+    synchronously (re)builds their feed cache and first briefing draft.
+    `complete_onboarding` is called from the last onboarding step,
+    `/onboarding/regions`, on both its "Save & finish" and "Skip for now" paths (see
     frontend/src/routes/onboarding/regions.tsx and
     frontend/src/features/user/api/mutations/useCompleteOnboardingMutation.ts,
     which invalidates and immediately refetches `/news` right after
@@ -59,7 +59,7 @@ async def complete_onboarding(user_id: uuid.UUID, db: AsyncSession) -> None:
     exists before their first `/news` call.
     """
     await set_user_onboarding_completed(user_id, db)
-    await refresh_feed_cache_for_user(user_id, db)
+    await refresh_rankings_after_settings_change(user_id, db)
 
 
 async def set_tag_preferences(
@@ -82,5 +82,5 @@ async def set_tag_preferences(
         raise UnknownTagsError(unknown)
 
     await replace_user_tag_preferences(user_id, dict(requested), db)
-    await refresh_feed_cache_for_user(user_id, db)
+    await refresh_rankings_after_settings_change(user_id, db)
     return await list_tag_preferences(user_id, db)

@@ -16,6 +16,7 @@ Known limitation: `story_candidates` covers only the last 72 h, so rebuilding
 a current briefing whose window is older only sees what's still in it.
 """
 
+import logging
 import uuid
 from datetime import UTC, datetime
 
@@ -46,6 +47,9 @@ from api.services.briefing_pool import (
     to_briefing_items,
 )
 from api.services.briefing_selection import select_briefing
+from api.services.news import refresh_feed_cache_for_user
+
+logger = logging.getLogger(__name__)
 
 
 async def _compute_items(
@@ -113,3 +117,29 @@ async def rebuild_current_briefing(
     await replace_briefing_items(
         current.id, current.window_start, current.window_end, now, items, db
     )
+
+
+async def refresh_reader_rankings(user_id: uuid.UUID, db: AsyncSession) -> None:
+    """After new news or a vote: the reader's feed, then their draft. A
+    briefing failure is logged and never fails the feed refresh."""
+    await refresh_feed_cache_for_user(user_id, db)
+    try:
+        await rebuild_briefing_draft(user_id, db)
+    except Exception:
+        await db.rollback()
+        logger.exception("Failed to rebuild the briefing draft for user %s", user_id)
+
+
+async def refresh_rankings_after_settings_change(
+    user_id: uuid.UUID, db: AsyncSession
+) -> None:
+    """After a tag, region or mute change (and onboarding), synchronously:
+    the feed, the draft and the current briefing, so the new settings show
+    straight away. A briefing failure is logged and never fails the request."""
+    await refresh_feed_cache_for_user(user_id, db)
+    try:
+        await rebuild_briefing_draft(user_id, db)
+        await rebuild_current_briefing(user_id, db)
+    except Exception:
+        await db.rollback()
+        logger.exception("Failed to rebuild the briefing for user %s", user_id)

@@ -11,7 +11,7 @@ async def test_complete_onboarding_sets_the_flag_then_refreshes_the_feed_cache()
             "api.services.users.set_user_onboarding_completed", AsyncMock()
         ) as set_flag_mock,
         patch(
-            "api.services.users.refresh_feed_cache_for_user", AsyncMock()
+            "api.services.users.refresh_rankings_after_settings_change", AsyncMock()
         ) as refresh_mock,
     ):
         await complete_onboarding("user-id", "db")
