@@ -4,13 +4,16 @@ about email verification (see routers/test_auth_verify.py for those).
 `send_email` is patched so registering never calls Resend."""
 
 import uuid
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.auth import UserManager
 from api.crud.subscriptions import select_subscription_by_user_id
 from api.main import app
 from infrastructure.models.subscription import Plan
@@ -45,3 +48,14 @@ async def test_register_puts_the_new_user_on_the_free_plan(monkeypatch, db_sessi
     )
     assert subscription is not None
     assert subscription.plan == Plan.FREE
+
+
+async def test_login_requests_a_feed_cache_refresh(monkeypatch, db_session):
+    refresh = AsyncMock()
+    monkeypatch.setattr("api.auth.request_feed_cache_refresh", refresh)
+    manager = UserManager(SQLAlchemyUserDatabase(db_session, User))
+    user = SimpleNamespace(id=uuid.uuid4())
+
+    await manager.on_after_login(user)
+
+    refresh.assert_awaited_once_with(user.id)

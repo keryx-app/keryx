@@ -6,7 +6,7 @@ from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from infrastructure.models.user import TagPreference, User, selected_tags
+from infrastructure.models.user import AccessToken, TagPreference, User, selected_tags
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +29,23 @@ async def select_user_tag_preferences(
 
 async def select_all_user_ids(db: AsyncSession) -> list[uuid.UUID]:
     result = await db.execute(select(User.id))
+    return [row[0] for row in result.fetchall()]
+
+
+async def select_active_user_ids(since: datetime, db: AsyncSession) -> list[uuid.UUID]:
+    """Users who logged in at or after `since`, judged by their access
+    tokens' `created_at`. Login tokens expire after
+    `AUTH_TOKEN_LIFETIME_SECONDS` (7 days, api/auth.py), so anyone using the
+    app logs in at least that often. Expired tokens stay in `access_tokens`
+    (only logout deletes one), which is what lets a window look further back
+    than one token's lifetime. Sorted for a stable step order."""
+    stmt = (
+        select(AccessToken.user_id)
+        .where(AccessToken.created_at >= since)
+        .distinct()
+        .order_by(AccessToken.user_id)
+    )
+    result = await db.execute(stmt)
     return [row[0] for row in result.fetchall()]
 
 

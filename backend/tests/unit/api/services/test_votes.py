@@ -37,7 +37,7 @@ USER_ID = "user-1"
 def _mock_inngest_client():
     mock_client = Mock()
     mock_client.send = AsyncMock(return_value=["event-id"])
-    return patch("api.services.votes.get_inngest_client", return_value=mock_client)
+    return patch("api.services.news.get_inngest_client", return_value=mock_client)
 
 
 def _patches(*, exists=True, existing_vote=None, upsert_return=None):
@@ -134,7 +134,7 @@ async def test_cast_vote_sends_feed_invalidated_event():
         patch("api.services.votes.news_entry_exists", AsyncMock(return_value=True)),
         patch("api.services.votes.select_vote", AsyncMock(return_value=None)),
         patch("api.services.votes.upsert_vote", AsyncMock(return_value=upvoted)),
-        patch("api.services.votes.get_inngest_client", return_value=mock_client),
+        patch("api.services.news.get_inngest_client", return_value=mock_client),
     ):
         await cast_vote(USER_ID, ENTRY_ID, VoteType.UPVOTE, "db")
 
@@ -150,7 +150,7 @@ async def test_remove_vote_sends_feed_invalidated_event():
     with (
         patch("api.services.votes.news_entry_exists", AsyncMock(return_value=True)),
         patch("api.services.votes.delete_vote", AsyncMock()),
-        patch("api.services.votes.get_inngest_client", return_value=mock_client),
+        patch("api.services.news.get_inngest_client", return_value=mock_client),
     ):
         await remove_vote(USER_ID, ENTRY_ID, "db")
 
@@ -170,7 +170,7 @@ async def test_cast_vote_succeeds_even_when_inngest_send_fails():
         patch("api.services.votes.news_entry_exists", AsyncMock(return_value=True)),
         patch("api.services.votes.select_vote", AsyncMock(return_value=None)),
         patch("api.services.votes.upsert_vote", AsyncMock(return_value=upvoted)),
-        patch("api.services.votes.get_inngest_client", return_value=mock_client),
+        patch("api.services.news.get_inngest_client", return_value=mock_client),
     ):
         result = await cast_vote(USER_ID, ENTRY_ID, VoteType.UPVOTE, "db")
 
