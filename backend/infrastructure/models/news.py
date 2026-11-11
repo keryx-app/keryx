@@ -9,6 +9,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Index,
+    Integer,
     String,
     Table,
     Text,
@@ -350,3 +351,28 @@ class NewsEntryModel(Base):
         runs synchronously against an async session.
         """
         return self.news_feed.news_source.is_paywalled
+
+
+class StoryCandidate(Base):
+    """One row per story active in the last 72 h -- a `NewsGroup.id` or a
+    standalone `NewsEntryModel.id`, the same item-key convention as
+    `user_feed_items` -- recomputed for every user at once on each ingest
+    run by `api.services.story_candidates`.
+
+    Stories merged across tags share a `candidate_id` (the representative
+    story's `item_id`) and the candidate-level `publisher_count`,
+    `importance`, `also_only` and entry date range. `tag_id` is the story's
+    own tag. `item_id` has no foreign key because it points at one of two
+    tables, like `UserFeedItem.item_id`."""
+
+    __tablename__ = "story_candidates"
+
+    item_id = mapped_column(String(36), primary_key=True)
+    candidate_id = mapped_column(String(36), nullable=False, index=True)
+    tag_id = mapped_column(ForeignKey("tags.id", ondelete="cascade"), nullable=False)
+    publisher_count = mapped_column(Integer, nullable=False)
+    importance = mapped_column(Float, nullable=False)
+    also_only = mapped_column(Boolean, nullable=False)
+    earliest_entry_at = mapped_column(DateTime(timezone=True), nullable=False)
+    latest_entry_at = mapped_column(DateTime(timezone=True), nullable=False)
+    computed_at = mapped_column(DateTime(timezone=True), nullable=False)
