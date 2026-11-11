@@ -322,7 +322,8 @@ def _pipeline_patches(
         "extract_content_for_entry": extract or AsyncMock(),
         "classify_and_tag_news_entries": AsyncMock(),
         "group_news_entry": group or AsyncMock(),
-        "select_all_user_ids": AsyncMock(return_value=list(user_ids)),
+        "compute_story_candidates": AsyncMock(return_value=0),
+        "select_active_user_ids": AsyncMock(return_value=list(user_ids)),
         "refresh_feed_cache_for_user": AsyncMock(),
         "asyncio.sleep": AsyncMock(),
     }
@@ -355,7 +356,8 @@ async def test_process_ingested_entries_runs_every_stage_in_one_run():
         "group-chunk-0",
         "group-chunk-1",
         "group-chunk-2",
-        "load-user-ids",
+        "compute-story-candidates",
+        "load-active-user-ids",
         "refresh-user-1",
         "refresh-user-2",
     ]
@@ -400,3 +402,21 @@ async def test_process_ingested_entries_fails_the_step_when_every_entry_fails():
 
     assert ctx.step.ran == ["load-entries", "extract-chunk-0"]
     mocks["classify_and_tag_news_entries"].assert_not_awaited()
+
+
+async def test_process_ingested_entries_rebuilds_only_recently_active_users():
+    from datetime import UTC, datetime, timedelta
+
+    ctx = _StubContext({"entry_ids": ["entry-0"]})
+    mocks = _pipeline_patches(["entry-0"], user_ids=("user-1",))
+
+    before = datetime.now(UTC)
+    await _run_pipeline(ctx, mocks)
+    after = datetime.now(UTC)
+
+    since = mocks["select_active_user_ids"].await_args.args[0]
+    assert before - timedelta(days=14) <= since <= after - timedelta(days=14)
+    mocks["compute_story_candidates"].assert_awaited_once()
+    assert [
+        c.args[0] for c in mocks["refresh_feed_cache_for_user"].await_args_list
+    ] == ["user-1"]

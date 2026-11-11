@@ -4,14 +4,17 @@
 (`news/entries.ingested`) in a single run, so an ingest costs one run instead
 of four event-chained ones: it fetches and parses each entry's article page,
 classifies using the extracted content plus the title, clusters same-story
-entries via embedding similarity, then rebuilds every user's feed cache.
+entries via embedding similarity, recomputes the shared
+story candidates for the Briefing (api.services.story_candidates), then
+rebuilds the feed cache of every user who logged in within the last 14 days.
 Extraction and grouping run `_ENTRIES_PER_STEP` entries per step, each entry
 retried on its own inside the step, so a single blocked site or failed
 embedding never affects the rest of the batch.
 
 Kept intentionally thin -- the real logic lives in
-`api.services.content_extraction`, `api.services.tagging`, and
-`api.services.grouping`, which is what gets unit tested. The tests in
+`api.services.content_extraction`, `api.services.tagging`,
+`api.services.grouping`, and `api.services.story_candidates`, which is what
+gets unit tested. The tests in
 `backend/tests/unit/api/inngest/test_functions.py` only check how steps are
 wired together.
 
@@ -26,13 +29,13 @@ records a delivery for each reader whose newsletter is due (see
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from itertools import batched
 
 import inngest
 from api.crud.news import select_news_entries_by_ids
 from api.crud.summaries import select_summary_status
-from api.crud.users import select_all_user_ids
+from api.crud.users import select_active_user_ids
 from api.database import SessionLocal
 from api.inngest.client import get_inngest_client
 from api.services.content_extraction import extract_content_for_entry
@@ -46,6 +49,7 @@ from api.services.newsletters import (
     send_newsletter,
 )
 from api.services.pubsub import publish_summary_event
+from api.services.story_candidates import compute_story_candidates
 from api.services.summaries import generate_summary_content
 from api.services.tagging import classify_and_tag_news_entries
 from infrastructure.models.summary import SummaryStatus
@@ -83,6 +87,11 @@ for the per-entry Inngest retries a single-entry step used to get."""
 _EXTRACTION_PARALLELISM_PER_STEP = 5
 """Caps how many article fetches run at once inside one extraction step."""
 
+_ACTIVE_USER_WINDOW_DAYS = 14
+"""Feeds are rebuilt on ingest only for users who logged in within this
+window (see `select_active_user_ids`). Anyone else gets a refresh when they
+next log in (`UserManager.on_after_login` in api/auth.py)."""
+
 
 async def _attempt_entry(work: Callable[[], Awaitable[None]], label: str) -> bool:
     """Runs `work` up to `_ATTEMPTS_PER_ENTRY` times with a short backoff.
@@ -119,7 +128,8 @@ async def process_ingested_entries(ctx: inngest.Context) -> None:
     await _extract_content(ctx, entry_ids)
     await _tag(ctx, entry_ids)
     await _group(ctx, entry_ids)
-    await _refresh_all_feed_caches(ctx)
+    await _compute_story_candidates(ctx)
+    await _refresh_active_feed_caches(ctx)
 
 
 async def _extract_content(ctx: inngest.Context, entry_ids: list[str]) -> None:
@@ -179,13 +189,22 @@ async def _group(ctx: inngest.Context, entry_ids: list[str]) -> None:
         await ctx.step.run(f"group-chunk-{index}", group_chunk)
 
 
-async def _refresh_all_feed_caches(ctx: inngest.Context) -> None:
-    async def load_user_ids() -> list[str]:
+async def _compute_story_candidates(ctx: inngest.Context) -> None:
+    async def compute() -> int:
         async with SessionLocal() as db:
-            user_ids = await select_all_user_ids(db)
+            return await compute_story_candidates(datetime.now(UTC), db)
+
+    await ctx.step.run("compute-story-candidates", compute)
+
+
+async def _refresh_active_feed_caches(ctx: inngest.Context) -> None:
+    async def load_user_ids() -> list[str]:
+        since = datetime.now(UTC) - timedelta(days=_ACTIVE_USER_WINDOW_DAYS)
+        async with SessionLocal() as db:
+            user_ids = await select_active_user_ids(since, db)
             return [str(user_id) for user_id in user_ids]
 
-    user_ids = await ctx.step.run("load-user-ids", load_user_ids)
+    user_ids = await ctx.step.run("load-active-user-ids", load_user_ids)
 
     for user_id in user_ids:
 
