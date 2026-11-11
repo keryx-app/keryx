@@ -248,3 +248,24 @@ async def list_news_feeds_with_stats(
             reverse=sort_dir == SortDirection.DESC,
         )
     return items
+
+
+async def request_feed_cache_refresh(user_id: uuid.UUID) -> None:
+    """Tells `refresh-user-feed-cache` (api.inngest.functions) to rebuild
+    this user's `user_feed_items` cache in the background. Best-effort: if
+    Inngest is unreachable, the caller (a vote, a login) must still succeed --
+    the user's feed simply stays as it was until the next ingestion-triggered
+    refresh."""
+    try:
+        await get_inngest_client().send(
+            inngest.Event(
+                name="news/user-feed.invalidated", data={"user_id": str(user_id)}
+            )
+        )
+    except Exception:
+        logger.exception(
+            "Failed to send news/user-feed.invalidated event for user %s; "
+            "their feed cache will not be refreshed until the next "
+            "ingestion cycle",
+            user_id,
+        )

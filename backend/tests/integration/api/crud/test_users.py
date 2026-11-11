@@ -7,7 +7,7 @@ the delete-then-insert replace and the "normal is absence of a row" invariant
 are exercised against the real `selected_tags` table.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi_users.password import PasswordHelper
 from sqlalchemy import select
@@ -16,6 +16,7 @@ from api.crud.tags import select_tag_category_by_name
 from api.crud.users import (
     delete_tag_preferences_for_tags,
     replace_user_tag_preferences,
+    select_active_user_ids,
     select_all_user_ids,
     select_muted_tag_ids,
     select_tag_preferences_for_tags,
@@ -24,7 +25,7 @@ from api.crud.users import (
     upsert_tag_preference,
 )
 from api.services.tags import register_tag, register_tag_category
-from infrastructure.models.user import TagPreference, User, selected_tags
+from infrastructure.models.user import AccessToken, TagPreference, User, selected_tags
 
 
 async def create_tag(db_session, title="Football", category_name="Sports"):
@@ -287,3 +288,49 @@ async def test_delete_tag_preferences_for_tags_is_a_noop_on_empty_list(
     await delete_tag_preferences_for_tags([], db_session)
 
     assert await fetch_rows(db_session, test_user.id) == {football.id: "muted"}
+
+
+async def test_select_active_user_ids_returns_users_with_a_recent_login(
+    db_session, test_user
+):
+    now = datetime.now(UTC)
+    dormant = User(
+        email="dormant@example.com",
+        hashed_password=PasswordHelper().hash("s3cr3t-password"),
+        is_active=True,
+        is_superuser=False,
+        is_verified=True,
+    )
+    never_logged_in = User(
+        email="never@example.com",
+        hashed_password=PasswordHelper().hash("s3cr3t-password"),
+        is_active=True,
+        is_superuser=False,
+        is_verified=True,
+    )
+    db_session.add_all([dormant, never_logged_in])
+    await db_session.commit()
+    db_session.add_all(
+        [
+            AccessToken(
+                token="recent-token-1",
+                user_id=test_user.id,
+                created_at=now - timedelta(days=1),
+            ),
+            AccessToken(
+                token="recent-token-2",
+                user_id=test_user.id,
+                created_at=now - timedelta(days=3),
+            ),
+            AccessToken(
+                token="old-token",
+                user_id=dormant.id,
+                created_at=now - timedelta(days=20),
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    user_ids = await select_active_user_ids(now - timedelta(days=14), db_session)
+
+    assert user_ids == [test_user.id]

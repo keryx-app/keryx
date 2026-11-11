@@ -67,7 +67,7 @@ def mock_inngest_client():
     them attempt a real network call to Inngest."""
     mock_client = Mock()
     mock_client.send = AsyncMock(return_value=["event-id"])
-    with patch("api.services.votes.get_inngest_client", return_value=mock_client):
+    with patch("api.services.news.get_inngest_client", return_value=mock_client):
         yield mock_client
 
 
