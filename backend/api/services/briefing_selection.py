@@ -31,6 +31,18 @@ Tiers are filled in this order, and a candidate lands in at most one:
   only land in also or none.
 - Ties break on the newest article first, then on `candidate_id`.
 - Positions are 1-based across lead, topics, world and also. none has none.
+
+Why lines (shown when a reader expands an item; also and none have none):
+
+- lead / topics with matches: "Matched: <parts>." with parts
+  "<tag> (Priority)", "<region> (a region you follow)", "you follow
+  <entity>", in that order, ", and " before the last; plus
+  " Only one source so far." for a single-source story.
+- lead with no matches (the fallback): "Shown because it is one of the
+  biggest stories today, covered by <n> sources. It is outside your topics."
+- topics with no matches: "Picked by what you follow."
+- world: the same big-story sentence, or, when something matched,
+  "Matched: <parts>. It also ranks among the biggest stories today."
 """
 
 import enum
@@ -103,6 +115,50 @@ class SelectedItem:
     affinity: float
     importance: float
     why: str | None
+
+
+def _source_count(n: int) -> str:
+    return f"{n} source" if n == 1 else f"{n} sources"
+
+
+def _matched_sentence(matched: Matched) -> str | None:
+    parts = (
+        [f"{tag} (Priority)" for tag in matched.tags]
+        + [f"{region} (a region you follow)" for region in matched.regions]
+        + [f"you follow {entity}" for entity in matched.entities]
+    )
+    if not parts:
+        return None
+    if len(parts) == 1:
+        return f"Matched: {parts[0]}."
+    return f"Matched: {', '.join(parts[:-1])}, and {parts[-1]}."
+
+
+def _big_story_sentence(candidate: CandidateScore) -> str:
+    return (
+        "Shown because it is one of the biggest stories today, covered by "
+        f"{_source_count(candidate.publisher_count)}. It is outside your topics."
+    )
+
+
+def explain_selection(candidate: CandidateScore, tier: BriefingTier) -> str | None:
+    """The "why" line shown when a reader expands a briefing item. See the
+    module docstring. Also and none items aren't expandable, so they get
+    None."""
+    if tier in (BriefingTier.ALSO, BriefingTier.NONE):
+        return None
+    matched = _matched_sentence(candidate.matched)
+    if tier == BriefingTier.WORLD:
+        if matched is None:
+            return _big_story_sentence(candidate)
+        return f"{matched} It also ranks among the biggest stories today."
+    if matched is None:
+        if tier == BriefingTier.LEAD:
+            return _big_story_sentence(candidate)
+        return "Picked by what you follow."
+    if candidate.publisher_count == 1:
+        return f"{matched} Only one source so far."
+    return matched
 
 
 def _ranked(
@@ -218,7 +274,7 @@ def select_briefing(
                     position=position,
                     affinity=c.affinity,
                     importance=c.importance,
-                    why=None,
+                    why=explain_selection(c, tier),
                 )
             )
     items.extend(
@@ -228,7 +284,7 @@ def select_briefing(
             position=None,
             affinity=c.affinity,
             importance=c.importance,
-            why=None,
+            why=explain_selection(c, BriefingTier.NONE),
         )
         for c in unpicked
     )

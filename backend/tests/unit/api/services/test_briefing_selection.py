@@ -9,6 +9,7 @@ from api.services.briefing_selection import (
     BriefingTier,
     CandidateScore,
     Matched,
+    explain_selection,
     select_briefing,
 )
 
@@ -200,3 +201,89 @@ def test_items_carry_their_scores():
 
     assert item.affinity == 1.25
     assert item.importance == 0.3
+
+
+def test_why_lists_tags_then_regions_then_entities():
+    candidate = cand(
+        "c",
+        matched=Matched(
+            tags=("Motorsport",), regions=("Europe",), entities=("Formula 1",)
+        ),
+    )
+
+    assert explain_selection(candidate, BriefingTier.TOPICS) == (
+        "Matched: Motorsport (Priority), Europe (a region you follow), "
+        "and you follow Formula 1."
+    )
+
+
+def test_why_with_two_parts_uses_comma_and():
+    candidate = cand(
+        "c", matched=Matched(tags=("Motorsport",), entities=("Formula 1",))
+    )
+
+    assert explain_selection(candidate, BriefingTier.LEAD) == (
+        "Matched: Motorsport (Priority), and you follow Formula 1."
+    )
+
+
+def test_why_flags_a_single_source_in_lead_and_topics():
+    candidate = cand("c", publishers=1, matched=Matched(regions=("Denmark",)))
+
+    assert explain_selection(candidate, BriefingTier.TOPICS) == (
+        "Matched: Denmark (a region you follow). Only one source so far."
+    )
+
+
+def test_why_for_a_big_story_outside_the_readers_settings():
+    candidate = cand("c", publishers=14)
+
+    expected = (
+        "Shown because it is one of the biggest stories today, "
+        "covered by 14 sources. It is outside your topics."
+    )
+    assert explain_selection(candidate, BriefingTier.WORLD) == expected
+    assert explain_selection(candidate, BriefingTier.LEAD) == expected
+
+
+def test_why_for_a_big_story_says_source_in_the_singular():
+    candidate = cand("c", publishers=1)
+
+    assert explain_selection(candidate, BriefingTier.WORLD) == (
+        "Shown because it is one of the biggest stories today, "
+        "covered by 1 source. It is outside your topics."
+    )
+
+
+def test_why_for_a_world_story_that_also_matched():
+    candidate = cand("c", publishers=6, matched=Matched(regions=("Europe",)))
+
+    assert explain_selection(candidate, BriefingTier.WORLD) == (
+        "Matched: Europe (a region you follow). "
+        "It also ranks among the biggest stories today."
+    )
+
+
+def test_why_for_a_topic_with_nothing_matched():
+    assert explain_selection(cand("c"), BriefingTier.TOPICS) == (
+        "Picked by what you follow."
+    )
+
+
+def test_also_and_none_have_no_why():
+    candidate = cand("c", matched=Matched(tags=("Politics",)))
+
+    assert explain_selection(candidate, BriefingTier.ALSO) is None
+    assert explain_selection(candidate, BriefingTier.NONE) is None
+
+
+def test_select_briefing_fills_in_the_why_line():
+    result = select_briefing(
+        [
+            cand("lead", affinity=1.0, importance=0.5, matched=Matched(tags=("AI",))),
+            cand("extra", affinity=0.2),
+        ]
+    )
+
+    whys = {item.candidate_id: item.why for item in result}
+    assert whys == {"lead": "Matched: AI (Priority).", "extra": None}
