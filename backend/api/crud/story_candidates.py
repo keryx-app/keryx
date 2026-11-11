@@ -175,3 +175,12 @@ async def replace_story_candidates(
             [{**row.model_dump(), "computed_at": computed_at} for row in rows],
         )
     await db.commit()
+
+
+async def select_story_candidates(db: AsyncSession) -> list[StoryCandidateRow]:
+    """Every row of the shared `story_candidates` table, by `item_id`."""
+    result = await db.execute(select(StoryCandidate).order_by(StoryCandidate.item_id))
+    return [
+        StoryCandidateRow.model_validate(row, from_attributes=True)
+        for row in result.scalars().all()
+    ]
