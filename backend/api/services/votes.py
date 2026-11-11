@@ -12,7 +12,6 @@ this layer adds the rules the endpoints need:
   or a silent no-op.
 """
 
-import logging
 import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,8 +20,6 @@ from api.crud.news import news_entry_exists
 from api.crud.votes import VoteItem, delete_vote, select_vote, upsert_vote
 from api.services.news import request_feed_cache_refresh
 from infrastructure.models.user import VoteType
-
-logger = logging.getLogger(__name__)
 
 
 class NewsEntryNotFoundError(ValueError):

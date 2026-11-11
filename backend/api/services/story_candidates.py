@@ -19,6 +19,11 @@ Importance:
   `MIN_IMPORTANCE_REFERENCE`, so a quiet fortnight can't make every
   2-source story "big".
 
+`Pq` comes from per-story publisher counts of entries in the
+`IMPORTANCE_WINDOW_DAYS` window, while a candidate's `publisher_count`
+covers all entries of its stories, merged across tags -- so a big merged
+candidate can exceed `Pq`, and is capped at importance 1.
+
 Cross-tag merge: grouping only compares entries that share a tag, so one
 event can become several groups (Politics, Economy, ...). Stories with
 *different* tags whose embedding centroids have cosine similarity
@@ -33,6 +38,7 @@ A candidate is `also_only` when every entry is from a paywalled source, or
 no entry has readable text. The Briefing can then only show its headline.
 """
 
+import asyncio
 import math
 from collections import defaultdict
 from dataclasses import dataclass
@@ -54,9 +60,13 @@ IMPORTANCE_WINDOW_DAYS = 14
 IMPORTANCE_PERCENTILE = 99
 MIN_IMPORTANCE_REFERENCE = 3.0
 MERGE_SIMILARITY_THRESHOLD = 0.85
+# Rows of the similarity matrix computed at once, so the merge never holds
+# the full n x n matrix in memory.
+_MERGE_BLOCK_ROWS = 1024
 
 
-@dataclass(frozen=True)
+# eq=False: numpy arrays break the generated __eq__.
+@dataclass(frozen=True, eq=False)
 class Story:
     item_id: str
     tag_id: str
@@ -65,7 +75,7 @@ class Story:
     any_content: bool
     earliest_entry_at: datetime
     latest_entry_at: datetime
-    centroid: tuple[float, ...] | None
+    centroid: np.ndarray | None  # float32, 1-D
 
 
 def build_stories(rows: list[StoryEntryRow]) -> list[Story]:
@@ -80,7 +90,7 @@ def build_stories(rows: list[StoryEntryRow]) -> list[Story]:
     for item_id, entries in sorted(by_item.items()):
         embeddings = [e.embedding for e in entries if e.embedding]
         centroid = (
-            tuple(np.mean(np.array(embeddings, dtype=float), axis=0).tolist())
+            np.mean(np.asarray(embeddings, dtype=np.float32), axis=0)
             if embeddings
             else None
         )
@@ -125,18 +135,28 @@ def merge_across_tags(stories: list[Story]) -> dict[str, str]:
 
     indexed = [i for i, s in enumerate(stories) if s.centroid is not None]
     if len(indexed) > 1:
-        matrix = np.array([stories[i].centroid for i in indexed], dtype=float)
+        matrix = np.asarray([stories[i].centroid for i in indexed], dtype=np.float32)
         norms = np.linalg.norm(matrix, axis=1, keepdims=True)
         norms[norms == 0.0] = 1.0
         unit = matrix / norms
-        similar = (unit @ unit.T) >= MERGE_SIMILARITY_THRESHOLD
-        tags = np.array([stories[i].tag_id for i in indexed])
-        different_tag = tags[:, None] != tags[None, :]
-        pairs_a, pairs_b = np.nonzero(np.triu(similar & different_tag, k=1))
-        for a, b in zip(pairs_a.tolist(), pairs_b.tolist(), strict=True):
-            root_a, root_b = find(indexed[a]), find(indexed[b])
-            if root_a != root_b:
-                parent[root_b] = root_a
+        _, tag_codes = np.unique(
+            [stories[i].tag_id for i in indexed], return_inverse=True
+        )
+        columns = np.arange(len(indexed))
+        # Row blocks keep memory at block x n instead of n x n.
+        for start in range(0, len(indexed), _MERGE_BLOCK_ROWS):
+            stop = min(start + _MERGE_BLOCK_ROWS, len(indexed))
+            sims = unit[start:stop] @ unit.T
+            mergeable = (
+                (sims >= MERGE_SIMILARITY_THRESHOLD)
+                & (tag_codes[start:stop, None] != tag_codes[None, :])
+                & (columns[None, :] > np.arange(start, stop)[:, None])
+            )
+            rows, cols = np.nonzero(mergeable)
+            for a, b in zip((rows + start).tolist(), cols.tolist(), strict=True):
+                root_a, root_b = find(indexed[a]), find(indexed[b])
+                if root_a != root_b:
+                    parent[root_b] = root_a
 
     components: dict[int, list[Story]] = defaultdict(list)
     for i, s in enumerate(stories):
@@ -185,6 +205,12 @@ def build_story_candidates(
     return sorted(rows, key=lambda row: row.item_id)
 
 
+def _build_candidates(
+    entries: list[StoryEntryRow], reference: float
+) -> list[StoryCandidateRow]:
+    return build_story_candidates(build_stories(entries), reference)
+
+
 async def compute_story_candidates(now: datetime, db: AsyncSession) -> int:
     """Recomputes the shared `story_candidates` table as of `now`. Returns
     the number of rows written."""
@@ -195,6 +221,7 @@ async def compute_story_candidates(now: datetime, db: AsyncSession) -> int:
     entries = await select_story_entries(
         now - timedelta(hours=CANDIDATE_WINDOW_HOURS), db
     )
-    candidates = build_story_candidates(build_stories(entries), reference)
+    # CPU-bound (numpy over every active story): keep it off the event loop.
+    candidates = await asyncio.to_thread(_build_candidates, entries, reference)
     await replace_story_candidates(candidates, now, db)
     return len(candidates)

@@ -207,6 +207,35 @@ def test_representative_ties_break_on_item_id():
     assert merge_across_tags(stories) == {"zz": "aa", "aa": "aa"}
 
 
+def test_pairs_across_row_blocks_still_merge(monkeypatch):
+    monkeypatch.setattr("api.services.story_candidates._MERGE_BLOCK_ROWS", 2)
+    stories = [
+        story("s0", tag_id="politics", centroid=(1.0, 0.0, 0.0, 0.0)),
+        story("s1", tag_id="economy", centroid=(0.0, 1.0, 0.0, 0.0)),
+        story("s2", tag_id="world", centroid=(0.0, 0.0, 1.0, 0.0)),
+        story("s3", tag_id="science", centroid=(0.0, 1.0, 0.0, 0.0)),
+        story("s4", tag_id="economy", centroid=(1.0, 0.0, 0.0, 0.0)),
+    ]
+
+    assert merge_across_tags(stories) == {
+        "s0": "s0",  # merged with s4 (block 0 x block 2)
+        "s1": "s1",  # merged with s3 (block 0 x block 1)
+        "s2": "s2",
+        "s3": "s1",
+        "s4": "s0",
+    }
+
+
+def test_a_zero_vector_story_never_merges():
+    stories = [
+        story("z", tag_id="politics", centroid=(0.0, 0.0)),
+        story("e", tag_id="economy", centroid=(1.0, 0.0)),
+        story("w", tag_id="world", centroid=(0.0, 0.0)),
+    ]
+
+    assert merge_across_tags(stories) == {"z": "z", "e": "e", "w": "w"}
+
+
 # --- build_story_candidates -------------------------------------------------------
 
 

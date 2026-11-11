@@ -40,10 +40,23 @@ def upgrade() -> None:
         ["candidate_id"],
         unique=False,
     )
+    op.create_index(
+        op.f("ix_news_entries_date"), "news_entries", ["date"], unique=False
+    )
+    op.create_index(
+        op.f("ix_news_group_entries_news_entry_id"),
+        "news_group_entries",
+        ["news_entry_id"],
+        unique=False,
+    )
 
 
 def downgrade() -> None:
     """Downgrade schema."""
+    op.drop_index(
+        op.f("ix_news_group_entries_news_entry_id"), table_name="news_group_entries"
+    )
+    op.drop_index(op.f("ix_news_entries_date"), table_name="news_entries")
     op.drop_index(
         op.f("ix_story_candidates_candidate_id"), table_name="story_candidates"
     )

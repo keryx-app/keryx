@@ -65,7 +65,11 @@ news_group_entries = Table(
     Base.metadata,
     Column("news_group_id", String(36), ForeignKey("news_groups.id"), primary_key=True),
     Column(
-        "news_entry_id", String(36), ForeignKey("news_entries.id"), primary_key=True
+        "news_entry_id",
+        String(36),
+        ForeignKey("news_entries.id"),
+        primary_key=True,
+        index=True,
     ),
 )
 
@@ -272,7 +276,7 @@ class NewsEntryModel(Base):
     # inserting a duplicate. Deduped verbatim -- no normalisation.
     url = mapped_column(String, nullable=False, unique=True)
     date = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
+        DateTime(timezone=True), nullable=False, server_default=func.now(), index=True
     )
     # timestamp this row was inserted into the database -- distinct from
     # `date`, which is the article's *published* date as reported by the

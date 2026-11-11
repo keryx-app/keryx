@@ -191,8 +191,17 @@ async def _group(ctx: inngest.Context, entry_ids: list[str]) -> None:
 
 async def _compute_story_candidates(ctx: inngest.Context) -> None:
     async def compute() -> int:
-        async with SessionLocal() as db:
-            return await compute_story_candidates(datetime.now(UTC), db)
+        # Nothing reads the candidates yet, and a failed run leaves the
+        # previous set in place, so a failure here must not stop the feed
+        # rebuilds that follow.
+        try:
+            async with SessionLocal() as db:
+                return await compute_story_candidates(datetime.now(UTC), db)
+        except Exception:
+            logger.exception(
+                "Failed to compute story candidates; keeping the previous set"
+            )
+            return 0
 
     await ctx.step.run("compute-story-candidates", compute)
 

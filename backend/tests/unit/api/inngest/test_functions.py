@@ -404,6 +404,23 @@ async def test_process_ingested_entries_fails_the_step_when_every_entry_fails():
     mocks["classify_and_tag_news_entries"].assert_not_awaited()
 
 
+async def test_process_ingested_entries_refreshes_feeds_when_candidates_fail():
+    ctx = _StubContext({"entry_ids": ["entry-0"]})
+    mocks = _pipeline_patches(["entry-0"])
+    mocks["compute_story_candidates"] = AsyncMock(side_effect=RuntimeError("boom"))
+
+    await _run_pipeline(ctx, mocks)
+
+    mocks["compute_story_candidates"].assert_awaited_once()
+    assert ctx.step.ran[-4:] == [
+        "compute-story-candidates",
+        "load-active-user-ids",
+        "refresh-user-1",
+        "refresh-user-2",
+    ]
+    assert mocks["refresh_feed_cache_for_user"].await_count == 2
+
+
 async def test_process_ingested_entries_rebuilds_only_recently_active_users():
     from datetime import UTC, datetime, timedelta
 

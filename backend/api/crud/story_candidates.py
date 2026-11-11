@@ -10,7 +10,7 @@ same rule the feed applies.
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import delete, func, insert, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -59,20 +59,30 @@ async def select_story_entries(
     long-running group keeps all its publishers and embeddings. A grouped
     entry's tag is its group's tag. `has_content` is true when the extracted
     text is non-blank; the text itself isn't loaded."""
-    # The "which stories are active" subquery uses its own aliases: it sits
-    # in the outer query's WHERE, and SQLAlchemy would otherwise
+    # The "which stories are active" subqueries use their own aliases: they
+    # sit in the outer query's WHERE, and SQLAlchemy would otherwise
     # auto-correlate its tables to the outer ones and silently break it.
     active_entry = aliased(NewsEntryModel)
     active_tags = news_entry_tags.alias("active_tags")
     active_groups = news_group_entries.alias("active_groups")
-    active_key = func.coalesce(active_groups.c.news_group_id, active_entry.id)
-    active_items = (
-        select(active_key)
+    # A story is active when it has a tagged entry dated >= since: a group
+    # holding such an entry, or such an entry in no group. Matching on these
+    # two id sets keeps the outer query off the full entry history.
+    active_group_ids = (
+        select(active_groups.c.news_group_id)
+        .select_from(active_entry)
+        .join(active_tags, active_tags.c.news_entry_id == active_entry.id)
+        .join(active_groups, active_groups.c.news_entry_id == active_entry.id)
+        .where(active_entry.date >= since)
+        .distinct()
+    )
+    active_entry_ids = (
+        select(active_entry.id)
         .select_from(active_entry)
         .join(active_tags, active_tags.c.news_entry_id == active_entry.id)
         .outerjoin(active_groups, active_groups.c.news_entry_id == active_entry.id)
-        .group_by(active_key)
-        .having(func.max(active_entry.date) >= since)
+        .where(active_entry.date >= since, active_groups.c.news_group_id.is_(None))
+        .distinct()
     )
     item_key = _item_key()
     has_content = func.length(func.btrim(func.coalesce(NewsEntryModel.content, ""))) > 0
@@ -96,7 +106,12 @@ async def select_story_entries(
         .outerjoin(NewsGroup, NewsGroup.id == news_group_entries.c.news_group_id)
         .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
         .join(NewsSource, NewsSource.id == NewsFeed.news_source_id)
-        .where(item_key.in_(active_items))
+        .where(
+            or_(
+                news_group_entries.c.news_group_id.in_(active_group_ids),
+                NewsEntryModel.id.in_(active_entry_ids),
+            )
+        )
         .order_by(NewsEntryModel.id)
     )
     result = await db.execute(stmt)
@@ -151,6 +166,8 @@ async def replace_story_candidates(
     """Replaces the whole `story_candidates` table with `rows`, in one
     transaction -- readers see either the complete old set or the complete
     new one, never a mix."""
+    # Serialises overlapping ingest runs (plain reads still go through).
+    await db.execute(text("LOCK TABLE story_candidates IN EXCLUSIVE MODE"))
     await db.execute(delete(StoryCandidate))
     if rows:
         await db.execute(
