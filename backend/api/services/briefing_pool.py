@@ -53,8 +53,9 @@ def group_candidates(rows: list[StoryCandidateRow]) -> dict[str, CandidateGroup]
     """One group per `candidate_id`. Candidate-level fields are the same on
     every row of a candidate; they are read from the representative's row
     (`item_id == candidate_id`), or the first row if it's missing. Repeated
-    rows for the same story (an entry in several groups) collapse to one
-    `item_id`."""
+    rows for the same story collapse to one
+    `item_id`. Defensive only: `story_candidates` has `item_id` as its
+    primary key, so rows don't repeat in practice."""
     members: dict[str, list[StoryCandidateRow]] = defaultdict(list)
     for row in rows:
         members[row.candidate_id].append(row)

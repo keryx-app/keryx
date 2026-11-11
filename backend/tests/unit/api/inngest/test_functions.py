@@ -450,3 +450,28 @@ async def test_refresh_user_feed_cache_refreshes_feed_and_draft():
         await refresh_user_feed_cache._handler(ctx)
 
     refresh.assert_awaited_once_with("user-1", "db")
+
+
+def test_refresh_user_feed_cache_is_debounced_per_user_for_60_seconds():
+    from datetime import timedelta
+
+    from api.inngest.functions import refresh_user_feed_cache
+
+    debounce = refresh_user_feed_cache._opts.debounce
+    assert debounce is not None
+    assert debounce.key == "event.data.user_id"
+    assert debounce.period == timedelta(seconds=60)
+
+
+async def test_refresh_user_feed_cache_on_login_refreshes_without_debounce():
+    from api.inngest.functions import refresh_user_feed_cache_on_login
+
+    assert refresh_user_feed_cache_on_login._opts.debounce is None
+    ctx = _StubContext({"user_id": "user-1"})
+    with (
+        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
+        patch("api.inngest.functions.refresh_reader_rankings", AsyncMock()) as refresh,
+    ):
+        await refresh_user_feed_cache_on_login._handler(ctx)
+
+    refresh.assert_awaited_once_with("user-1", "db")

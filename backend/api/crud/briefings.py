@@ -53,7 +53,12 @@ async def lock_or_create_draft(
 ) -> BriefingRow:
     """The user's draft, created empty (window and `computed_at` = `now`) if
     they have none, and row-locked until the caller commits. Safe under
-    concurrency: the partial unique index makes a second insert a no-op."""
+    concurrency: the partial unique index makes a second insert a no-op.
+
+    Note for KER-177: if the open endpoint commits (turning this draft into
+    an opened briefing) while the select below waits on the lock, the select
+    no longer matches a draft and returns no row, so `scalar_one()` raises.
+    KER-177 should retry insert + select once."""
     await db.execute(
         pg_insert(UserBriefing)
         .values(

@@ -10,7 +10,11 @@ from sqlalchemy.exc import DBAPIError
 from api.crud.briefings import lock_or_create_draft
 from api.crud.users import replace_user_tag_preferences
 from api.database import SessionLocal
-from api.services.briefings import rebuild_briefing_draft, rebuild_current_briefing
+from api.services.briefings import (
+    rebuild_briefing_draft,
+    rebuild_current_briefing,
+    refresh_rankings_after_settings_change,
+)
 from infrastructure.models.briefing import (
     BriefingTier,
     UserBriefing,
@@ -259,3 +263,88 @@ async def test_the_draft_stays_locked_while_a_rebuild_holds_it(
                 )
     finally:
         await db_session.rollback()
+
+
+async def test_an_earlier_opened_briefing_still_excludes_its_stories_from_the_current(
+    db_session, test_user, news
+):
+    # Briefing A shows both stories; B is opened later (after a doubling it
+    # shows Politics again); rebuilding B must still leave out Weather, which
+    # A showed and which hasn't doubled.
+    await rebuild_briefing_draft(test_user.id, db_session)
+    [first] = await briefings_of(db_session, test_user.id)
+    first_opened = datetime.now(UTC) - timedelta(hours=2)
+    await open_briefing(db_session, first.id, first_opened)
+    await news["world"].candidates(
+        [
+            candidate_row(
+                news["pol"],
+                news["politics"],
+                publishers=6,
+                importance=1.0,
+                latest_hours=0,
+            ),
+            candidate_row(
+                news["storm"],
+                news["weather"],
+                publishers=3,
+                importance=0.8,
+                latest_hours=0,
+            ),
+        ]
+    )
+    await rebuild_briefing_draft(test_user.id, db_session)
+    second = next(
+        b for b in await briefings_of(db_session, test_user.id) if b.opened_at is None
+    )
+    second_id = second.id
+    await open_briefing(db_session, second_id, datetime.now(UTC) - timedelta(hours=1))
+    assert set(await tiers_of(db_session, second_id)) == {news["pol"]}
+
+    await rebuild_current_briefing(test_user.id, db_session)
+
+    assert set(await tiers_of(db_session, second_id)) == {news["pol"]}
+    assert news["storm"] not in await tiers_of(db_session, second_id)
+
+
+async def test_a_story_the_settings_change_puts_in_the_current_stays_out_of_the_draft(
+    db_session, test_user, news
+):
+    await rebuild_briefing_draft(test_user.id, db_session)
+    [opened] = await briefings_of(db_session, test_user.id)
+    opened_id = opened.id
+    await open_briefing(db_session, opened_id, datetime.now(UTC) - timedelta(minutes=5))
+    # Weather was muted, so the opened briefing's story set had it out; lifting
+    # the mute makes the rebuilt current show it.
+    await replace_user_tag_preferences(
+        test_user.id, {news["weather"]: TagPreference.MUTED}, db_session
+    )
+    await rebuild_current_briefing(test_user.id, db_session)
+    assert news["storm"] not in await tiers_of(db_session, opened_id)
+    await replace_user_tag_preferences(test_user.id, {}, db_session)
+    # Keep both stories active inside the draft window too.
+    await news["world"].candidates(
+        [
+            candidate_row(
+                news["pol"],
+                news["politics"],
+                publishers=3,
+                importance=1.0,
+                latest_hours=0,
+            ),
+            candidate_row(
+                news["storm"],
+                news["weather"],
+                publishers=3,
+                importance=0.8,
+                latest_hours=0,
+            ),
+        ]
+    )
+
+    await refresh_rankings_after_settings_change(test_user.id, db_session)
+
+    briefings = await briefings_of(db_session, test_user.id)
+    draft = next(b for b in briefings if b.opened_at is None)
+    assert news["storm"] in await tiers_of(db_session, opened_id)
+    assert news["storm"] not in await tiers_of(db_session, draft.id)

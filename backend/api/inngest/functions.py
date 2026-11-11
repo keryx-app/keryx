@@ -228,7 +228,8 @@ async def _refresh_active_feed_caches(ctx: inngest.Context) -> None:
 
 _VOTE_DEBOUNCE = timedelta(seconds=60)
 """Votes come in bursts. Rebuild a reader's feed and briefing draft once,
-60 s after their last vote (or login), instead of once per event."""
+60 s after their last vote, instead of once per event. Logins aren't debounced (see
+`refresh_user_feed_cache_on_login`)."""
 
 
 @get_inngest_client().create_function(
@@ -237,6 +238,22 @@ _VOTE_DEBOUNCE = timedelta(seconds=60)
     debounce=inngest.Debounce(key="event.data.user_id", period=_VOTE_DEBOUNCE),
 )
 async def refresh_user_feed_cache(ctx: inngest.Context) -> None:
+    user_id = ctx.event.data["user_id"]
+
+    async def refresh() -> None:
+        async with SessionLocal() as db:
+            await refresh_reader_rankings(user_id, db)
+
+    await ctx.step.run("refresh", refresh)
+
+
+@get_inngest_client().create_function(
+    fn_id="refresh-user-feed-cache-on-login",
+    trigger=inngest.TriggerEvent(event="news/user.logged-in"),
+)
+async def refresh_user_feed_cache_on_login(ctx: inngest.Context) -> None:
+    """Not debounced: a login is a single event, and a debounce would delay
+    the returning reader's refresh by 60 s."""
     user_id = ctx.event.data["user_id"]
 
     async def refresh() -> None:

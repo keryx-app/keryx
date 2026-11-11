@@ -137,9 +137,16 @@ async def refresh_rankings_after_settings_change(
     the feed, the draft and the current briefing, so the new settings show
     straight away. A briefing failure is logged and never fails the request."""
     await refresh_feed_cache_for_user(user_id, db)
+    # Current first, so the draft's "already shown" exclusion sees what the
+    # settings change just put in the current briefing. Each in its own try so
+    # one failing doesn't skip the other.
     try:
-        await rebuild_briefing_draft(user_id, db)
         await rebuild_current_briefing(user_id, db)
     except Exception:
         await db.rollback()
-        logger.exception("Failed to rebuild the briefing for user %s", user_id)
+        logger.exception("Failed to rebuild the current briefing for user %s", user_id)
+    try:
+        await rebuild_briefing_draft(user_id, db)
+    except Exception:
+        await db.rollback()
+        logger.exception("Failed to rebuild the briefing draft for user %s", user_id)
