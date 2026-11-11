@@ -1,9 +1,15 @@
-"""SQL expression for the personalized news-entry score.
+"""SQL expressions for the personalized news-entry score and its affinity part.
 
-    score = tag_weight
-          + region_weight
-          + clamp(sum(entity_weights), -1, 1)
-          + RECENCY_WEIGHT * (0.5 ** (hours_old / HALF_LIFE_HOURS))
+    affinity = tag_weight
+             + region_weight
+             + clamp(sum(entity_weights), -1, 1)
+    score    = affinity
+             + RECENCY_WEIGHT * (0.5 ** (hours_old / HALF_LIFE_HOURS))
+
+`build_affinity_expression` returns `affinity`: how well an entry matches the
+user, with no recency term, for rankings that must not favour fresh entries
+(the Briefing). `build_news_score_expression` returns `score`, which the feed
+ranks by.
 
 - `tag_weight`: `1.0` when the user's stored preference for the entry's tag
   is `priority` (`infrastructure.models.user.TagPreference`, via the
@@ -66,7 +72,8 @@
   `date` (a negative `hours_old`, driving `POWER` the other way) can't
   trigger the mirror-image overflow error either.
 
-`build_news_score_expression` returns a *correlated* scalar SQL expression:
+Both `build_affinity_expression` and `build_news_score_expression` return a
+*correlated* scalar SQL expression:
 each inner subquery has a `WHERE ... = NewsEntryModel.id` correlated to
 whichever `NewsEntryModel` row the enclosing query is iterating over. That
 makes it a drop-in for `.order_by(...)` on a query that already selects from
@@ -213,10 +220,10 @@ def _build_region_weight_expression(user_id: uuid.UUID) -> ColumnElement:
     )
 
 
-def build_news_score_expression(user_id: uuid.UUID) -> ColumnElement:
-    """See module docstring for the formula. `user_id` is whose tag/region
-    preferences and vote history the score is personalized against."""
-    tag_weight = (
+def _build_tag_weight_expression(user_id: uuid.UUID) -> ColumnElement:
+    """The `tag_weight` term: `1.0` for a `priority` tag, else `0.0`. See
+    the module docstring."""
+    return (
         select(
             case(
                 (selected_tags.c.preference == TagPreference.PRIORITY, 1.0),
@@ -234,8 +241,10 @@ def build_news_score_expression(user_id: uuid.UUID) -> ColumnElement:
         .scalar_subquery()
     )
 
-    region_weight = _build_region_weight_expression(user_id)
 
+def _build_entity_weight_expression(user_id: uuid.UUID) -> ColumnElement:
+    """The `clamp(sum(entity_weights), -1, 1)` term. See the module
+    docstring."""
     nee_this = news_entry_entities.alias("nee_score_this")
     nee_other = news_entry_entities.alias("nee_score_other")
     vote_sign = case(
@@ -256,17 +265,37 @@ def build_news_score_expression(user_id: uuid.UUID) -> ColumnElement:
         .correlate(NewsEntryModel)
         .scalar_subquery()
     )
-    clamped_entity_weight = func.greatest(
+    return func.greatest(
         cast(-1.0, Float), func.least(cast(1.0, Float), entity_weight_sum)
     )
 
+
+def _build_recency_expression() -> ColumnElement:
+    """The recency term, `RECENCY_WEIGHT * 0.5 ** (hours_old / HALF_LIFE)`,
+    with the decay exponent clamped. Not personalised. See the module
+    docstring."""
     hours_old = extract("epoch", func.now() - NewsEntryModel.date) / 3600.0
     decay_exponent = func.greatest(
         cast(-_MAX_DECAY_EXPONENT, Float),
         func.least(cast(_MAX_DECAY_EXPONENT, Float), hours_old / _HALF_LIFE_HOURS),
     )
-    recency = cast(_RECENCY_WEIGHT, Float) * func.power(
-        cast(0.5, Float), decay_exponent
+    return cast(_RECENCY_WEIGHT, Float) * func.power(cast(0.5, Float), decay_exponent)
+
+
+def build_affinity_expression(user_id: uuid.UUID) -> ColumnElement:
+    """How well an entry matches `user_id`, with no recency term:
+    `tag_weight + region_weight + clamp(sum(entity_weights), -1, 1)`. Use it
+    for rankings that must not favour fresh entries (the Briefing). See the
+    module docstring for each term."""
+    return (
+        _build_tag_weight_expression(user_id)
+        + _build_region_weight_expression(user_id)
+        + _build_entity_weight_expression(user_id)
     )
 
-    return tag_weight + region_weight + clamped_entity_weight + recency
+
+def build_news_score_expression(user_id: uuid.UUID) -> ColumnElement:
+    """The feed's score: `build_affinity_expression(user_id)` plus recency.
+    See the module docstring for the formula. `user_id` is whose tag/region
+    preferences and vote history the score is personalized against."""
+    return build_affinity_expression(user_id) + _build_recency_expression()

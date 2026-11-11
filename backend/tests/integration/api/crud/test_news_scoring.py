@@ -1,10 +1,12 @@
-"""Integration tests for `build_news_score_expression` (api/crud/news_scoring.py).
+"""Integration tests for `build_news_score_expression` and
+`build_affinity_expression` (api/crud/news_scoring.py).
 
 Each test isolates one term of the formula
 
-    score = tag_weight
-          + clamp(sum(entity_weights), -1, 1)
-          + 2.0 * (0.5 ** (hours_old / 12))
+    affinity = tag_weight
+             + region_weight
+             + clamp(sum(entity_weights), -1, 1)
+    score    = affinity + 2.0 * (0.5 ** (hours_old / 12))
 
 by holding the other terms equal (or zero) between the entries under
 comparison, so a failing test points at exactly one term. Runs against a
@@ -44,7 +46,10 @@ from api.crud.news import (
     insert_news_feed,
     insert_news_source,
 )
-from api.crud.news_scoring import build_news_score_expression
+from api.crud.news_scoring import (
+    build_affinity_expression,
+    build_news_score_expression,
+)
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.users import replace_user_tag_preferences
 from api.crud.votes import upsert_vote
@@ -160,6 +165,19 @@ async def score_for(user_id, external_id: str, db_session) -> float:
     score = build_news_score_expression(user_id)
     stmt = (
         select(score)
+        .select_from(NewsEntryModel)
+        .where(NewsEntryModel.external_id == external_id)
+    )
+    result = await db_session.execute(stmt)
+    return result.scalar_one()
+
+
+async def affinity_for(user_id, external_id: str, db_session) -> float:
+    """The raw affinity (the score without its recency term) for one entry,
+    by `external_id`. Mirrors `score_for` above."""
+    affinity = build_affinity_expression(user_id)
+    stmt = (
+        select(affinity)
         .select_from(NewsEntryModel)
         .where(NewsEntryModel.external_id == external_id)
     )
@@ -1087,3 +1105,62 @@ async def test_nato_preference_applies_to_article_tagged_nato_in_seeded_catalog(
     assert await score_for(test_user.id, "ext-nato-summit", db_session) == (
         pytest.approx(1.0, abs=1e-6)
     )
+
+
+async def test_affinity_of_a_fresh_neutral_entry_is_exactly_zero(
+    db_session, test_user, make_entry
+):
+    """A brand-new article with no preferences, regions or entity votes
+    scores ~2.0 (all recency), but its affinity has no recency term at all."""
+    await make_entry("ext-affinity-fresh", hours_old=0)
+
+    assert await affinity_for(test_user.id, "ext-affinity-fresh", db_session) == 0.0
+
+
+async def test_affinity_is_the_same_for_a_fresh_and_an_old_entry(
+    db_session, test_user, other_tag_id, make_entry
+):
+    """Two articles that match the reader equally get equal affinity,
+    however far apart in age they are."""
+    fresh_id = await make_entry("ext-affinity-new", hours_old=1)
+    old_id = await make_entry("ext-affinity-old", hours_old=72)
+    await set_news_entry_tag(fresh_id, other_tag_id, db_session)
+    await set_news_entry_tag(old_id, other_tag_id, db_session)
+    await replace_user_tag_preferences(
+        test_user.id, {other_tag_id: TagPreference.PRIORITY}, db_session
+    )
+
+    assert await affinity_for(test_user.id, "ext-affinity-new", db_session) == 1.0
+    assert await affinity_for(test_user.id, "ext-affinity-old", db_session) == 1.0
+
+
+async def test_score_is_affinity_plus_recency(
+    db_session,
+    test_user,
+    other_tag_id,
+    region_tree,
+    make_entry,
+    link_region,
+    set_region_preference,
+    link_entity,
+    vote_on_entry_with_entity,
+):
+    """Every affinity term set to +1.0 (priority tag, priority subject
+    region, an upvoted entity), at 12 h old so recency is exactly 1.0:
+    affinity is 3.0 and the score adds recency on top of it. The 1e-3
+    tolerance absorbs the seconds between inserting the row and scoring it."""
+    entry_id = await make_entry("ext-affinity-sum", hours_old=12)
+    await set_news_entry_tag(entry_id, other_tag_id, db_session)
+    await replace_user_tag_preferences(
+        test_user.id, {other_tag_id: TagPreference.PRIORITY}, db_session
+    )
+    await link_region(entry_id, region_tree["france"], RegionRole.SUBJECT)
+    await set_region_preference(region_tree["france"], RegionPreference.PRIORITY)
+    await link_entity(entry_id, "NATO")
+    await vote_on_entry_with_entity(test_user.id, "NATO", VoteType.UPVOTE)
+
+    affinity = await affinity_for(test_user.id, "ext-affinity-sum", db_session)
+    score = await score_for(test_user.id, "ext-affinity-sum", db_session)
+
+    assert affinity == pytest.approx(3.0, abs=1e-6)
+    assert score - affinity == pytest.approx(expected_recency(12), abs=1e-3)
