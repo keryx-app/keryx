@@ -50,11 +50,12 @@ Why lines (shown when a reader expands an item; also and none have none):
   "Matched: <parts>. It also ranks among the biggest stories today."
 """
 
-import enum
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+
+from infrastructure.models.briefing import BriefingTier
 
 W_IMPORTANCE = 2.0
 LEAD_SIZE = 2
@@ -65,14 +66,6 @@ WORLD_SIZE = 4
 WORLD_MIN_IMPORTANCE = 0.7
 ALSO_MAX = 5
 NONE_MAX = 50
-
-
-class BriefingTier(enum.StrEnum):
-    LEAD = "lead"
-    TOPICS = "topics"
-    WORLD = "world"
-    ALSO = "also"
-    NONE = "none"
 
 
 @dataclass(frozen=True)

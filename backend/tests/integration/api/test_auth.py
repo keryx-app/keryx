@@ -50,9 +50,9 @@ async def test_register_puts_the_new_user_on_the_free_plan(monkeypatch, db_sessi
     assert subscription.plan == Plan.FREE
 
 
-async def test_login_requests_a_feed_cache_refresh(monkeypatch, db_session):
+async def test_login_requests_a_login_refresh(monkeypatch, db_session):
     refresh = AsyncMock()
-    monkeypatch.setattr("api.auth.request_feed_cache_refresh", refresh)
+    monkeypatch.setattr("api.auth.request_login_refresh", refresh)
     manager = UserManager(SQLAlchemyUserDatabase(db_session, User))
     user = SimpleNamespace(id=uuid.uuid4())
 

@@ -79,11 +79,17 @@ whichever `NewsEntryModel` row the enclosing query is iterating over. That
 makes it a drop-in for `.order_by(...)` on a query that already selects from
 `NewsEntryModel` -- it is not a standalone filter and does not belong in a
 bare `.where(...)`.
+
+`select_positive_region_ids` and `select_positive_entity_ids` list the
+regions and entities that currently push a user's affinity up (`w[r] > 0`,
+and a positive net vote count). The Briefing uses them to show *why* an item
+matched (api.services.briefing_pool).
 """
 
 import uuid
 
 from sqlalchemy import Float, case, cast, extract, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from infrastructure.models.news import (
@@ -299,3 +305,75 @@ def build_news_score_expression(user_id: uuid.UUID) -> ColumnElement:
     See the module docstring for the formula. `user_id` is whose tag/region
     preferences and vote history the score is personalized against."""
     return build_affinity_expression(user_id) + _build_recency_expression()
+
+
+def _vote_sign():
+    return case(
+        (Vote.vote_type == VoteType.UPVOTE, 1.0),
+        (Vote.vote_type == VoteType.DOWNVOTE, -1.0),
+        else_=0.0,
+    )
+
+
+async def select_positive_region_ids(user_id: uuid.UUID, db: AsyncSession) -> set[str]:
+    """Regions whose personal weight `w[r]` (see the module docstring) is
+    positive for `user_id`. `w[r]`'s denominator is always positive, so
+    `w[r] > 0` exactly when `weighted_vote_sum[r] + k * prior(r) > 0`. Areas
+    are always 0. Used to explain a briefing item's affinity ("matched")."""
+    weighted_votes = (
+        select(
+            news_entry_regions.c.region_id.label("region_id"),
+            func.sum(_vote_sign() * _role_weight(news_entry_regions.c.role)).label(
+                "weighted"
+            ),
+        )
+        .select_from(news_entry_regions)
+        .join(
+            Vote,
+            (Vote.news_entry_id == news_entry_regions.c.news_entry_id)
+            & (Vote.user_id == user_id),
+        )
+        .group_by(news_entry_regions.c.region_id)
+        .subquery("weighted_region_votes")
+    )
+    prior = case(
+        (selected_regions.c.preference == RegionPreference.PRIORITY, 1.0),
+        (selected_regions.c.preference == RegionPreference.FEWER, -0.5),
+        else_=0.0,
+    )
+    stmt = (
+        select(Region.id)
+        .select_from(Region)
+        .outerjoin(weighted_votes, weighted_votes.c.region_id == Region.id)
+        .outerjoin(
+            selected_regions,
+            (selected_regions.c.region_id == Region.id)
+            & (selected_regions.c.user_id == user_id),
+        )
+        .where(
+            Region.kind != RegionKind.AREA,
+            func.coalesce(weighted_votes.c.weighted, 0.0)
+            + cast(_SHRINKAGE_K, Float) * prior
+            > 0,
+        )
+    )
+    result = await db.execute(stmt)
+    return {row[0] for row in result.all()}
+
+
+async def select_positive_entity_ids(user_id: uuid.UUID, db: AsyncSession) -> set[str]:
+    """Entities with a positive net vote count for `user_id` across every
+    article carrying them -- the entities that add to `entity_weights`. Used
+    to explain a briefing item's affinity ("matched")."""
+    stmt = (
+        select(news_entry_entities.c.entity_id)
+        .join(
+            Vote,
+            (Vote.news_entry_id == news_entry_entities.c.news_entry_id)
+            & (Vote.user_id == user_id),
+        )
+        .group_by(news_entry_entities.c.entity_id)
+        .having(func.sum(_vote_sign()) > 0)
+    )
+    result = await db.execute(stmt)
+    return {row[0] for row in result.all()}

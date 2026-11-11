@@ -19,7 +19,7 @@ from api.services.email_templates import (
     render_password_reset_email,
     render_verification_email,
 )
-from api.services.news import request_feed_cache_refresh
+from api.services.news import request_login_refresh
 from api.services.subscriptions import register_free_subscription
 from api.settings import get_auth_settings, get_email_settings
 
@@ -53,7 +53,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         # The ingest-time feed rebuild skips users who haven't logged in
         # recently (`select_active_user_ids`), so a returning user's feed is
         # refreshed here instead. Best-effort: never blocks the login.
-        await request_feed_cache_refresh(user.id)
+        await request_login_refresh(user.id)
 
     async def on_after_forgot_password(
         self, user: User, token: str, request: Request | None = None

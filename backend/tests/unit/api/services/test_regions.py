@@ -135,7 +135,9 @@ async def test_set_region_preferences_persists_and_returns_full_list():
             "api.services.regions.select_region_preferences",
             AsyncMock(return_value={"r-1": RegionPreference.FEWER}),
         ),
-        patch("api.services.regions.refresh_feed_cache_for_user", AsyncMock()),
+        patch(
+            "api.services.regions.refresh_rankings_after_settings_change", AsyncMock()
+        ),
     ):
         result = await set_region_preferences(
             "user-id",
@@ -217,7 +219,9 @@ async def test_set_region_preferences_empty_request_clears_everything():
             "api.services.regions.select_region_preferences",
             AsyncMock(return_value={}),
         ),
-        patch("api.services.regions.refresh_feed_cache_for_user", AsyncMock()),
+        patch(
+            "api.services.regions.refresh_rankings_after_settings_change", AsyncMock()
+        ),
     ):
         result = await set_region_preferences("user-id", [], "db")
 
@@ -235,7 +239,7 @@ async def test_set_region_preferences_refreshes_the_feed_cache():
             AsyncMock(return_value={"r-1": RegionPreference.FEWER}),
         ),
         patch(
-            "api.services.regions.refresh_feed_cache_for_user", AsyncMock()
+            "api.services.regions.refresh_rankings_after_settings_change", AsyncMock()
         ) as refresh_mock,
     ):
         await set_region_preferences("user-id", [("r-1", RegionPreference.FEWER)], "db")

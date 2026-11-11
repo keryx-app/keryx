@@ -17,6 +17,7 @@ from api.inngest.functions import (
     generate_summary,
     process_ingested_entries,
     refresh_user_feed_cache,
+    refresh_user_feed_cache_on_login,
     schedule_newsletters,
 )
 
@@ -39,6 +40,7 @@ def mount_inngest(app: fastapi.FastAPI) -> None:
         [
             process_ingested_entries,
             refresh_user_feed_cache,
+            refresh_user_feed_cache_on_login,
             generate_summary,
             schedule_newsletters,
             deliver_newsletter,

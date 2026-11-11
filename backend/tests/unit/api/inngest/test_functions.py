@@ -324,7 +324,7 @@ def _pipeline_patches(
         "group_news_entry": group or AsyncMock(),
         "compute_story_candidates": AsyncMock(return_value=0),
         "select_active_user_ids": AsyncMock(return_value=list(user_ids)),
-        "refresh_feed_cache_for_user": AsyncMock(),
+        "refresh_reader_rankings": AsyncMock(),
         "asyncio.sleep": AsyncMock(),
     }
 
@@ -418,7 +418,7 @@ async def test_process_ingested_entries_refreshes_feeds_when_candidates_fail():
         "refresh-user-1",
         "refresh-user-2",
     ]
-    assert mocks["refresh_feed_cache_for_user"].await_count == 2
+    assert mocks["refresh_reader_rankings"].await_count == 2
 
 
 async def test_process_ingested_entries_rebuilds_only_recently_active_users():
@@ -434,6 +434,44 @@ async def test_process_ingested_entries_rebuilds_only_recently_active_users():
     since = mocks["select_active_user_ids"].await_args.args[0]
     assert before - timedelta(days=14) <= since <= after - timedelta(days=14)
     mocks["compute_story_candidates"].assert_awaited_once()
-    assert [
-        c.args[0] for c in mocks["refresh_feed_cache_for_user"].await_args_list
-    ] == ["user-1"]
+    assert [c.args[0] for c in mocks["refresh_reader_rankings"].await_args_list] == [
+        "user-1"
+    ]
+
+
+async def test_refresh_user_feed_cache_refreshes_feed_and_draft():
+    from api.inngest.functions import refresh_user_feed_cache
+
+    ctx = _StubContext({"user_id": "user-1"})
+    with (
+        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
+        patch("api.inngest.functions.refresh_reader_rankings", AsyncMock()) as refresh,
+    ):
+        await refresh_user_feed_cache._handler(ctx)
+
+    refresh.assert_awaited_once_with("user-1", "db")
+
+
+def test_refresh_user_feed_cache_is_debounced_per_user_for_60_seconds():
+    from datetime import timedelta
+
+    from api.inngest.functions import refresh_user_feed_cache
+
+    debounce = refresh_user_feed_cache._opts.debounce
+    assert debounce is not None
+    assert debounce.key == "event.data.user_id"
+    assert debounce.period == timedelta(seconds=60)
+
+
+async def test_refresh_user_feed_cache_on_login_refreshes_without_debounce():
+    from api.inngest.functions import refresh_user_feed_cache_on_login
+
+    assert refresh_user_feed_cache_on_login._opts.debounce is None
+    ctx = _StubContext({"user_id": "user-1"})
+    with (
+        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
+        patch("api.inngest.functions.refresh_reader_rankings", AsyncMock()) as refresh,
+    ):
+        await refresh_user_feed_cache_on_login._handler(ctx)
+
+    refresh.assert_awaited_once_with("user-1", "db")

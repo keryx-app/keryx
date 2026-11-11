@@ -1,0 +1,170 @@
+"""Data access for per-reader briefings (`user_briefings`,
+`user_briefing_items`). `api.services.briefings` owns the lifecycle rules.
+
+Locking: `lock_or_create_draft` and `lock_briefing` take a row lock
+(`SELECT ... FOR UPDATE`) that lasts until the caller commits, which
+`replace_briefing_items` does. KER-177's open endpoint takes the same lock,
+so a background rebuild and an open never interleave.
+
+Every read of `user_briefings` uses `populate_existing`, so a session that
+already holds a briefing object always gets the row as it is now.
+"""
+
+import uuid
+from datetime import datetime
+from uuid import uuid4
+
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import delete, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from infrastructure.models.briefing import BriefingTier, UserBriefing, UserBriefingItem
+
+
+class BriefingRow(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    user_id: uuid.UUID
+    window_start: datetime
+    window_end: datetime
+    computed_at: datetime
+    opened_at: datetime | None
+
+
+class BriefingItemRow(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    candidate_id: str
+    merged_item_ids: list[str]
+    tier: BriefingTier
+    position: int | None
+    affinity: float
+    importance: float
+    publisher_count: int
+    matched: dict[str, list[str]]
+    why: str | None
+    is_new: bool
+
+
+async def lock_or_create_draft(
+    user_id: uuid.UUID, now: datetime, db: AsyncSession
+) -> BriefingRow:
+    """The user's draft, created empty (window and `computed_at` = `now`) if
+    they have none, and row-locked until the caller commits. Safe under
+    concurrency: the partial unique index makes a second insert a no-op.
+
+    Note for KER-177: if the open endpoint commits (turning this draft into
+    an opened briefing) while the select below waits on the lock, the select
+    no longer matches a draft and returns no row, so `scalar_one()` raises.
+    KER-177 should retry insert + select once."""
+    await db.execute(
+        pg_insert(UserBriefing)
+        .values(
+            id=str(uuid4()),
+            user_id=user_id,
+            window_start=now,
+            window_end=now,
+            computed_at=now,
+        )
+        .on_conflict_do_nothing(
+            index_elements=[UserBriefing.user_id],
+            index_where=UserBriefing.opened_at.is_(None),
+        )
+    )
+    result = await db.execute(
+        select(UserBriefing)
+        .where(UserBriefing.user_id == user_id, UserBriefing.opened_at.is_(None))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return BriefingRow.model_validate(result.scalar_one())
+
+
+async def lock_briefing(briefing_id: str, db: AsyncSession) -> BriefingRow | None:
+    result = await db.execute(
+        select(UserBriefing)
+        .where(UserBriefing.id == briefing_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    row = result.scalar_one_or_none()
+    return BriefingRow.model_validate(row) if row is not None else None
+
+
+async def select_latest_opened_briefing(
+    user_id: uuid.UUID, db: AsyncSession
+) -> BriefingRow | None:
+    result = await db.execute(
+        select(UserBriefing)
+        .where(UserBriefing.user_id == user_id, UserBriefing.opened_at.is_not(None))
+        .order_by(UserBriefing.opened_at.desc())
+        .limit(1)
+        .execution_options(populate_existing=True)
+    )
+    row = result.scalar_one_or_none()
+    return BriefingRow.model_validate(row) if row is not None else None
+
+
+async def select_opened_briefing_before(
+    user_id: uuid.UUID, opened_at: datetime, db: AsyncSession
+) -> BriefingRow | None:
+    result = await db.execute(
+        select(UserBriefing)
+        .where(
+            UserBriefing.user_id == user_id,
+            UserBriefing.opened_at.is_not(None),
+            UserBriefing.opened_at < opened_at,
+        )
+        .order_by(UserBriefing.opened_at.desc())
+        .limit(1)
+        .execution_options(populate_existing=True)
+    )
+    row = result.scalar_one_or_none()
+    return BriefingRow.model_validate(row) if row is not None else None
+
+
+async def select_shown_briefing_items(
+    briefing_id: str, db: AsyncSession
+) -> list[BriefingItemRow]:
+    """The items a reader actually sees (every tier but `none`), by position."""
+    result = await db.execute(
+        select(UserBriefingItem)
+        .where(
+            UserBriefingItem.briefing_id == briefing_id,
+            UserBriefingItem.tier != BriefingTier.NONE,
+        )
+        .order_by(UserBriefingItem.position)
+    )
+    return [BriefingItemRow.model_validate(row) for row in result.scalars().all()]
+
+
+async def replace_briefing_items(
+    briefing_id: str,
+    window_start: datetime,
+    window_end: datetime,
+    computed_at: datetime,
+    items: list[BriefingItemRow],
+    db: AsyncSession,
+) -> None:
+    """Sets the briefing's window and `computed_at` and replaces all its
+    items, in one transaction, then commits (releasing any row lock)."""
+    await db.execute(
+        update(UserBriefing)
+        .where(UserBriefing.id == briefing_id)
+        .values(
+            window_start=window_start,
+            window_end=window_end,
+            computed_at=computed_at,
+        )
+    )
+    await db.execute(
+        delete(UserBriefingItem).where(UserBriefingItem.briefing_id == briefing_id)
+    )
+    if items:
+        await db.execute(
+            insert(UserBriefingItem),
+            [{"briefing_id": briefing_id, **item.model_dump()} for item in items],
+        )
+    await db.commit()
