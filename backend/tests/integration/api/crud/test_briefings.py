@@ -1,10 +1,11 @@
 """Integration tests for api/crud/briefings.py. `user_briefings` cascades on
 user delete, so `test_user`'s teardown clears both briefing tables."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import text, update
 from sqlalchemy.exc import IntegrityError
 
 from api.crud.briefings import (
@@ -12,10 +13,13 @@ from api.crud.briefings import (
     lock_briefing,
     lock_or_create_draft,
     replace_briefing_items,
+    select_draft_briefing,
     select_latest_opened_briefing,
     select_opened_briefing_before,
     select_shown_briefing_items,
+    update_briefing_opened_at,
 )
+from api.database import SessionLocal
 from infrastructure.models.briefing import BriefingTier, UserBriefing
 
 NOW = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
@@ -177,3 +181,69 @@ async def test_latest_opened_is_none_for_a_user_who_never_opened_one(
     await db_session.commit()
 
     assert await select_latest_opened_briefing(test_user.id, db_session) is None
+
+
+async def test_select_draft_briefing_returns_the_draft_only(db_session, test_user):
+    assert await select_draft_briefing(test_user.id, db_session) is None
+    draft = await lock_or_create_draft(test_user.id, NOW, db_session)
+    await db_session.commit()
+
+    assert (await select_draft_briefing(test_user.id, db_session)).id == draft.id
+
+    await update_briefing_opened_at(draft.id, NOW, db_session)
+    assert await select_draft_briefing(test_user.id, db_session) is None
+
+
+async def test_update_briefing_opened_at_sets_and_returns_it(db_session, test_user):
+    draft = await lock_or_create_draft(test_user.id, NOW, db_session)
+    await db_session.commit()
+
+    opened = await update_briefing_opened_at(draft.id, NOW, db_session)
+
+    assert opened.id == draft.id
+    assert opened.opened_at == NOW
+
+
+async def _wait_until_a_session_waits_on_a_lock(timeout: float = 5.0) -> None:
+    # A fresh session per poll: pg_stat_activity is snapshotted per transaction.
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while loop.time() < deadline:
+        async with SessionLocal() as probe:
+            waiting = (
+                await probe.execute(
+                    text(
+                        "SELECT count(*) FROM pg_stat_activity "
+                        "WHERE wait_event_type = 'Lock' "
+                        "AND datname = current_database()"
+                    )
+                )
+            ).scalar_one()
+        if waiting:
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError("no session ever waited on the draft lock")
+
+
+async def test_lock_or_create_draft_makes_a_new_draft_if_opened_meanwhile(
+    db_session, test_user
+):
+    first = await lock_or_create_draft(test_user.id, NOW, db_session)
+    await db_session.commit()
+    # db_session now holds the row lock on the draft until it commits.
+    await lock_or_create_draft(test_user.id, NOW, db_session)
+
+    async def lock_in_another_session():
+        async with SessionLocal() as other:
+            draft = await lock_or_create_draft(test_user.id, NOW, other)
+            await other.commit()
+            return draft
+
+    waiter = asyncio.create_task(lock_in_another_session())
+    await _wait_until_a_session_waits_on_a_lock()
+    # Opening commits, which releases the lock the other session waits on.
+    await update_briefing_opened_at(first.id, NOW, db_session)
+
+    second = await asyncio.wait_for(waiter, timeout=5)
+    assert second.id != first.id
+    assert second.opened_at is None

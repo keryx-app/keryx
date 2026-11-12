@@ -1,0 +1,179 @@
+"""What the reader sees for each briefing item (KER-177). Pure functions, no
+I/O. `api.services.briefings` loads the stored items and the live article
+rows, and this module combines them.
+
+Stored on the item and returned as is: tier, position, the new dot, `why`
+and `matched`. Read live:
+
+- headline: the representative story's group title, or the article title
+  for a standalone story. KER-179 replaces this with generated text.
+- tags: one chip per distinct tag, the representative's first, then by title.
+- regions: `subject` regions across the item's articles, most articles
+  first, then by name, at most MAX_REGION_CHIPS.
+- publishers: up to MAX_PUBLISHER_NAMES distinct names, newest article
+  first. `publisher_count` counts every distinct publisher.
+- articles: all of them, newest first (ties by `entry_id`).
+- new_article_count: articles dated after `since` (the previous open), or
+  `None` when there was no previous open.
+- is_paywalled: every article is paywalled.
+- representative article: the newest non-paywalled article of the
+  representative story (`item_id == candidate_id`), or its newest article
+  if they are all paywalled. Its bookmark state is the item's.
+- An item none of whose stories has articles any more is left out.
+"""
+
+from collections import Counter
+from datetime import datetime
+
+from pydantic import BaseModel
+
+from api.crud.briefing_articles import RegionChipRow, StoryArticleRow
+from api.crud.briefings import BriefingItemRow
+from infrastructure.models.briefing import BriefingTier
+
+MAX_PUBLISHER_NAMES = 3
+MAX_REGION_CHIPS = 3
+
+
+class TagChip(BaseModel):
+    id: str
+    title: str
+
+
+class RegionChip(BaseModel):
+    id: str
+    name: str
+
+
+class MatchedView(BaseModel):
+    tags: list[str]
+    regions: list[str]
+    entities: list[str]
+
+
+class BriefingArticle(BaseModel):
+    entry_id: str
+    title: str
+    url: str
+    date: datetime
+    publisher: str
+    is_paywalled: bool
+
+
+class BriefingItemView(BaseModel):
+    candidate_id: str
+    tier: BriefingTier
+    position: int
+    headline: str
+    tags: list[TagChip]
+    regions: list[RegionChip]
+    is_new: bool
+    why: str | None
+    matched: MatchedView
+    publishers: list[str]
+    publisher_count: int
+    articles: list[BriefingArticle]
+    new_article_count: int | None
+    is_paywalled: bool
+    bookmarked: bool
+    representative_entry_id: str
+
+
+def _representative(
+    candidate_id: str, articles: list[StoryArticleRow]
+) -> StoryArticleRow:
+    story = [a for a in articles if a.item_id == candidate_id] or articles
+    free = [a for a in story if not a.is_paywalled]
+    return (free or story)[0]
+
+
+def _tags(rep: StoryArticleRow, articles: list[StoryArticleRow]) -> list[TagChip]:
+    others = {
+        a.tag_id: TagChip(id=a.tag_id, title=a.tag_title)
+        for a in articles
+        if a.tag_id != rep.tag_id
+    }
+    return [
+        TagChip(id=rep.tag_id, title=rep.tag_title),
+        *sorted(others.values(), key=lambda tag: tag.title),
+    ]
+
+
+def _regions(
+    articles: list[StoryArticleRow], subject_regions: dict[str, list[RegionChipRow]]
+) -> list[RegionChip]:
+    counts: Counter[str] = Counter()
+    names: dict[str, str] = {}
+    for a in articles:
+        for region in subject_regions.get(a.entry_id, []):
+            counts[region.id] += 1
+            names[region.id] = region.name
+    ranked = sorted(
+        counts, key=lambda region_id: (-counts[region_id], names[region_id])
+    )
+    return [
+        RegionChip(id=region_id, name=names[region_id])
+        for region_id in ranked[:MAX_REGION_CHIPS]
+    ]
+
+
+def _publishers(articles: list[StoryArticleRow]) -> tuple[list[str], int]:
+    names: dict[str, str] = {}
+    for a in articles:
+        names.setdefault(a.source_id, a.source_name)
+    return list(names.values())[:MAX_PUBLISHER_NAMES], len(names)
+
+
+def assemble_briefing_items(
+    items: list[BriefingItemRow],
+    articles: list[StoryArticleRow],
+    subject_regions: dict[str, list[RegionChipRow]],
+    bookmarked_entry_ids: set[str],
+    since: datetime | None,
+) -> list[BriefingItemView]:
+    """See the module docstring. Keeps the order of `items`."""
+    by_story: dict[str, list[StoryArticleRow]] = {}
+    for a in articles:
+        by_story.setdefault(a.item_id, []).append(a)
+
+    views = []
+    for item in items:
+        own = [a for item_id in item.merged_item_ids for a in by_story.get(item_id, [])]
+        if not own:
+            continue
+        own.sort(key=lambda a: (-a.date.timestamp(), a.entry_id))
+        rep = _representative(item.candidate_id, own)
+        publishers, publisher_count = _publishers(own)
+        views.append(
+            BriefingItemView(
+                candidate_id=item.candidate_id,
+                tier=item.tier,
+                position=item.position,
+                headline=rep.group_title or rep.title,
+                tags=_tags(rep, own),
+                regions=_regions(own, subject_regions),
+                is_new=item.is_new,
+                why=item.why,
+                matched=MatchedView.model_validate(item.matched),
+                publishers=publishers,
+                publisher_count=publisher_count,
+                articles=[
+                    BriefingArticle(
+                        entry_id=a.entry_id,
+                        title=a.title,
+                        url=a.url,
+                        date=a.date,
+                        publisher=a.source_name,
+                        is_paywalled=a.is_paywalled,
+                    )
+                    for a in own
+                ],
+                new_article_count=(
+                    sum(1 for a in own if a.date > since) if since is not None else None
+                ),
+                is_paywalled=all(a.is_paywalled for a in own),
+                bookmarked=rep.entry_id in bookmarked_entry_ids,
+                representative_entry_id=rep.entry_id,
+            )
+        )
+    return views

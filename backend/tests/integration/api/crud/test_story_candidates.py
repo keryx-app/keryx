@@ -21,6 +21,7 @@ from api.crud.news_groups import create_news_group, set_news_entry_embedding
 from api.crud.story_candidates import (
     StoryCandidateRow,
     replace_story_candidates,
+    select_latest_candidates_computed_at,
     select_story_entries,
     select_story_publisher_counts,
 )
@@ -229,3 +230,23 @@ async def test_replace_story_candidates_with_no_rows_empties_the_table(
 
     result = await db_session.execute(select(StoryCandidate.item_id))
     assert result.all() == []
+
+
+async def test_select_latest_candidates_computed_at(db_session, tag_ids):
+    await replace_story_candidates([], datetime.now(UTC), db_session)
+    assert await select_latest_candidates_computed_at(db_session) is None
+
+    computed_at = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
+    row = StoryCandidateRow(
+        item_id="story-1",
+        candidate_id="story-1",
+        tag_id=tag_ids[0],
+        publisher_count=1,
+        importance=0.5,
+        also_only=False,
+        earliest_entry_at=computed_at,
+        latest_entry_at=computed_at,
+    )
+    await replace_story_candidates([row], computed_at, db_session)
+
+    assert await select_latest_candidates_computed_at(db_session) == computed_at

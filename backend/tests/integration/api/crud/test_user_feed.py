@@ -22,6 +22,7 @@ from api.crud.news_groups import create_news_group
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.user_feed import (
     count_user_feed_cache,
+    count_user_feed_items_excluding,
     replace_user_feed_cache,
     select_user_feed_cache_page,
 )
@@ -451,3 +452,12 @@ async def test_select_user_feed_cache_page_keeps_a_mixed_group(db_session, test_
     )
 
     assert page == [group_id]
+
+
+async def test_count_user_feed_items_excluding(db_session, test_user):
+    await replace_user_feed_cache(test_user.id, ["a", "b", "c"], db_session)
+
+    assert await count_user_feed_items_excluding(test_user.id, [], db_session) == 3
+    assert (
+        await count_user_feed_items_excluding(test_user.id, ["a", "z"], db_session) == 2
+    )

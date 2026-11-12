@@ -1,26 +1,34 @@
 """Integration tests for api/services/briefings.py: drafts and current
 briefings rebuilt from real candidates, preferences and votes."""
 
+import asyncio
+import logging
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.exc import DBAPIError
 
+from api.crud.bookmarks import insert_bookmark
 from api.crud.briefings import lock_or_create_draft
+from api.crud.user_feed import count_user_feed_items_excluding
 from api.crud.users import replace_user_tag_preferences
 from api.database import SessionLocal
 from api.services.briefings import (
+    BriefingNotFoundError,
+    get_current_briefing,
+    open_briefing,
     rebuild_briefing_draft,
     rebuild_current_briefing,
     refresh_rankings_after_settings_change,
 )
+from api.services.news import refresh_feed_cache_for_user
 from infrastructure.models.briefing import (
     BriefingTier,
     UserBriefing,
     UserBriefingItem,
 )
-from infrastructure.models.user import TagPreference
+from infrastructure.models.user import TagPreference, User
 from tests.integration.api.briefing_helpers import BriefingWorld, candidate_row
 
 
@@ -45,7 +53,7 @@ async def tiers_of(db, briefing_id) -> dict[str, BriefingTier]:
     return dict(result.all())
 
 
-async def open_briefing(db, briefing_id, opened_at) -> None:
+async def mark_opened(db, briefing_id, opened_at) -> None:
     await db.execute(
         update(UserBriefing)
         .where(UserBriefing.id == briefing_id)
@@ -134,7 +142,7 @@ async def test_a_rebuild_never_touches_an_opened_briefing(db_session, test_user,
     await rebuild_briefing_draft(test_user.id, db_session)
     [opened] = await briefings_of(db_session, test_user.id)
     opened_at = datetime.now(UTC) - timedelta(minutes=5)
-    await open_briefing(db_session, opened.id, opened_at)
+    await mark_opened(db_session, opened.id, opened_at)
     before = await tiers_of(db_session, opened.id)
     # Same stories, still active after the open (inside the new window),
     # with unchanged publisher counts.
@@ -173,7 +181,7 @@ async def test_a_shown_story_returns_once_its_publishers_double(
 ):
     await rebuild_briefing_draft(test_user.id, db_session)
     [opened] = await briefings_of(db_session, test_user.id)
-    await open_briefing(db_session, opened.id, datetime.now(UTC) - timedelta(minutes=5))
+    await mark_opened(db_session, opened.id, datetime.now(UTC) - timedelta(minutes=5))
     await news["world"].candidates(
         [
             candidate_row(
@@ -221,7 +229,7 @@ async def test_rebuild_current_keeps_its_window_and_applies_new_settings(
     window = (current.window_start, current.window_end)
     computed_before = current.computed_at
     opened_at = datetime.now(UTC) - timedelta(minutes=5)
-    await open_briefing(db_session, current_id, opened_at)
+    await mark_opened(db_session, current_id, opened_at)
     await replace_user_tag_preferences(
         test_user.id, {news["politics"]: TagPreference.MUTED}, db_session
     )
@@ -274,7 +282,7 @@ async def test_an_earlier_opened_briefing_still_excludes_its_stories_from_the_cu
     await rebuild_briefing_draft(test_user.id, db_session)
     [first] = await briefings_of(db_session, test_user.id)
     first_opened = datetime.now(UTC) - timedelta(hours=2)
-    await open_briefing(db_session, first.id, first_opened)
+    await mark_opened(db_session, first.id, first_opened)
     await news["world"].candidates(
         [
             candidate_row(
@@ -298,7 +306,7 @@ async def test_an_earlier_opened_briefing_still_excludes_its_stories_from_the_cu
         b for b in await briefings_of(db_session, test_user.id) if b.opened_at is None
     )
     second_id = second.id
-    await open_briefing(db_session, second_id, datetime.now(UTC) - timedelta(hours=1))
+    await mark_opened(db_session, second_id, datetime.now(UTC) - timedelta(hours=1))
     assert set(await tiers_of(db_session, second_id)) == {news["pol"]}
 
     await rebuild_current_briefing(test_user.id, db_session)
@@ -313,7 +321,7 @@ async def test_a_story_the_settings_change_puts_in_the_current_stays_out_of_the_
     await rebuild_briefing_draft(test_user.id, db_session)
     [opened] = await briefings_of(db_session, test_user.id)
     opened_id = opened.id
-    await open_briefing(db_session, opened_id, datetime.now(UTC) - timedelta(minutes=5))
+    await mark_opened(db_session, opened_id, datetime.now(UTC) - timedelta(minutes=5))
     # Weather was muted, so the opened briefing's story set had it out; lifting
     # the mute makes the rebuilt current show it.
     await replace_user_tag_preferences(
@@ -348,3 +356,276 @@ async def test_a_story_the_settings_change_puts_in_the_current_stays_out_of_the_
     draft = next(b for b in briefings if b.opened_at is None)
     assert news["storm"] in await tiers_of(db_session, opened_id)
     assert news["storm"] not in await tiers_of(db_session, draft.id)
+
+
+async def test_a_new_reader_gets_a_draft_built_in_the_request(
+    db_session, test_user, news
+):
+    current = await get_current_briefing(test_user.id, db_session)
+
+    assert current is not None
+    assert current.briefing.opened_at is None
+    # Only 2 items, but there is no current briefing to fall back to.
+    assert [item.candidate_id for item in current.items] == [news["pol"], news["storm"]]
+    assert current.new_count == 0
+    lead = current.items[0]
+    assert lead.headline == "A headline"
+    assert lead.publishers == ["Source A"]
+    assert lead.publisher_count == 1
+    assert lead.representative_entry_id == news["pol"]
+    assert lead.new_article_count is None
+
+
+async def test_a_fresh_draft_is_not_rebuilt(db_session, test_user, news):
+    first = await get_current_briefing(test_user.id, db_session)
+
+    again = await get_current_briefing(test_user.id, db_session)
+
+    assert again.briefing.id == first.briefing.id
+    assert again.briefing.computed_at == first.briefing.computed_at
+
+
+async def test_a_stale_draft_is_rebuilt_after_a_new_ingest_run(
+    db_session, test_user, news
+):
+    first = await get_current_briefing(test_user.id, db_session)
+    world = news["world"]
+    extra = await world.entry(news["politics"], source="Source C")
+    await world.candidates(
+        [
+            candidate_row(news["pol"], news["politics"], publishers=3, importance=1.0),
+            candidate_row(news["storm"], news["weather"], publishers=3, importance=0.8),
+            candidate_row(extra, news["politics"], publishers=1, importance=0.5),
+        ]
+    )
+
+    again = await get_current_briefing(test_user.id, db_session)
+
+    assert again.briefing.id == first.briefing.id
+    assert extra in {item.candidate_id for item in again.items}
+
+
+async def test_after_opening_the_current_briefing_comes_back_with_new_count(
+    db_session, test_user, news
+):
+    three_hours_ago = datetime.now(UTC) - timedelta(hours=3)
+    draft = await get_current_briefing(test_user.id, db_session)
+    await open_briefing(test_user.id, draft.briefing.id, db_session, three_hours_ago)
+
+    nothing_new = await get_current_briefing(test_user.id, db_session)
+
+    assert nothing_new.briefing.id == draft.briefing.id
+    assert nothing_new.new_count == 0
+
+    world = news["world"]
+    extra = await world.entry(news["politics"], source="Source C")
+    await world.candidates(
+        [
+            candidate_row(news["pol"], news["politics"], publishers=3, importance=1.0),
+            candidate_row(news["storm"], news["weather"], publishers=3, importance=0.8),
+            candidate_row(extra, news["politics"], publishers=1, importance=0.5),
+        ]
+    )
+
+    one_new = await get_current_briefing(test_user.id, db_session)
+
+    assert one_new.briefing.id == draft.briefing.id
+    assert one_new.new_count == 1
+
+
+async def test_a_draft_with_three_items_replaces_the_current_one(
+    db_session, test_user, news
+):
+    three_hours_ago = datetime.now(UTC) - timedelta(hours=3)
+    first = await get_current_briefing(test_user.id, db_session)
+    await open_briefing(test_user.id, first.briefing.id, db_session, three_hours_ago)
+    world = news["world"]
+    extras = [
+        await world.entry(news["politics"], source=f"Source {name}")
+        for name in ("C", "D", "E")
+    ]
+    await world.candidates(
+        [
+            candidate_row(news["pol"], news["politics"], publishers=3, importance=1.0),
+            *[
+                candidate_row(extra, news["politics"], publishers=1, importance=0.5)
+                for extra in extras
+            ],
+        ]
+    )
+
+    current = await get_current_briefing(test_user.id, db_session)
+
+    assert current.briefing.id != first.briefing.id
+    assert current.briefing.opened_at is None
+    assert current.new_count == 0
+    assert {item.candidate_id for item in current.items} == set(extras)
+    # The previous open is the reference for "N new articles".
+    assert all(item.new_article_count == 1 for item in current.items)
+
+
+async def test_the_item_bookmark_state_follows_the_representative_article(
+    db_session, test_user, news
+):
+    await insert_bookmark(test_user.id, news["pol"], db_session)
+
+    current = await get_current_briefing(test_user.id, db_session)
+
+    by_id = {item.candidate_id: item for item in current.items}
+    assert by_id[news["pol"]].bookmarked is True
+    assert by_id[news["storm"]].bookmarked is False
+
+
+async def test_remaining_count_is_feed_items_outside_the_briefing(
+    db_session, test_user, news
+):
+    # A story that isn't a candidate is in All news but not in the briefing.
+    await news["world"].entry(news["politics"], source="Source C")
+    await refresh_feed_cache_for_user(test_user.id, db_session)
+
+    current = await get_current_briefing(test_user.id, db_session)
+
+    # Three stories in the feed; the briefing shows two, so one is left.
+    assert await count_user_feed_items_excluding(test_user.id, [], db_session) == 3
+    assert current.remaining_count == 1
+
+
+async def test_open_sets_opened_at_once(db_session, test_user, news):
+    draft = await get_current_briefing(test_user.id, db_session)
+    first_open = datetime.now(UTC) - timedelta(minutes=5)
+
+    opened = await open_briefing(
+        test_user.id, draft.briefing.id, db_session, first_open
+    )
+    again = await open_briefing(test_user.id, draft.briefing.id, db_session)
+
+    assert opened.opened_at == first_open
+    assert again.opened_at == first_open
+
+
+async def test_open_rejects_an_unknown_or_someone_elses_briefing(
+    db_session, test_user, news
+):
+    user_id = test_user.id
+    draft = await get_current_briefing(user_id, db_session)
+    other = User(email="other@example.com", hashed_password="x", is_active=True)
+    db_session.add(other)
+    await db_session.commit()
+    # The service rolls back on rejection, which expires ORM objects.
+    other_id = other.id
+
+    with pytest.raises(BriefingNotFoundError):
+        await open_briefing(other_id, draft.briefing.id, db_session)
+    with pytest.raises(BriefingNotFoundError):
+        await open_briefing(user_id, "no-such-briefing", db_session)
+
+    [still_draft] = await briefings_of(db_session, user_id)
+    assert still_draft.opened_at is None
+
+
+async def _fail_rebuild(*args, **kwargs):
+    raise RuntimeError("boom")
+
+
+async def test_a_failed_rebuild_falls_back_to_the_current_briefing(
+    db_session, test_user, news, monkeypatch, caplog
+):
+    user_id = test_user.id
+    draft = await get_current_briefing(user_id, db_session)
+    await open_briefing(user_id, draft.briefing.id, db_session)
+    monkeypatch.setattr("api.services.briefings.rebuild_briefing_draft", _fail_rebuild)
+
+    with caplog.at_level(logging.ERROR):
+        current = await get_current_briefing(user_id, db_session)
+
+    assert current is not None
+    assert current.briefing.id == draft.briefing.id
+    assert "Failed to rebuild the briefing draft" in caplog.text
+
+
+async def test_a_new_reader_whose_rebuild_fails_gets_no_briefing(
+    db_session, test_user, news, monkeypatch
+):
+    monkeypatch.setattr("api.services.briefings.rebuild_briefing_draft", _fail_rebuild)
+
+    assert await get_current_briefing(test_user.id, db_session) is None
+
+
+async def test_open_waits_for_the_draft_row_lock(db_session, test_user, news):
+    user_id = test_user.id
+    now = datetime.now(UTC)
+    await lock_or_create_draft(user_id, now, db_session)
+    await db_session.commit()
+    draft = await lock_or_create_draft(user_id, now, db_session)  # holds the lock
+    draft_id = draft.id
+
+    async def open_in_other_session():
+        async with SessionLocal() as other:
+            return await open_briefing(user_id, draft_id, other)
+
+    task = asyncio.create_task(open_in_other_session())
+    try:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 5
+        waiting = 0
+        while not waiting and loop.time() < deadline:
+            async with SessionLocal() as probe:
+                waiting = (
+                    await probe.execute(
+                        text(
+                            "SELECT count(*) FROM pg_stat_activity "
+                            "WHERE wait_event_type = 'Lock' "
+                            "AND datname = current_database()"
+                        )
+                    )
+                ).scalar_one()
+            await asyncio.sleep(0.05)
+        assert waiting, "open_briefing never waited on the draft lock"
+        assert not task.done()
+    finally:
+        await db_session.rollback()
+
+    opened = await asyncio.wait_for(task, timeout=5)
+    assert opened.opened_at is not None
+
+
+async def test_new_article_count_is_measured_from_the_previous_open(
+    db_session, test_user, news
+):
+    first = await get_current_briefing(test_user.id, db_session)
+    await open_briefing(
+        test_user.id,
+        first.briefing.id,
+        db_session,
+        datetime.now(UTC) - timedelta(hours=5),
+    )
+    world = news["world"]
+    extras = [
+        await world.entry(news["politics"], source=f"Source {name}", hours_old=4)
+        for name in ("C", "D", "E")
+    ]
+    await world.candidates(
+        [
+            candidate_row(news["pol"], news["politics"], publishers=3, importance=1.0),
+            *[
+                candidate_row(extra, news["politics"], publishers=1, importance=0.5)
+                for extra in extras
+            ],
+        ]
+    )
+    second = await get_current_briefing(test_user.id, db_session)
+    assert second.briefing.id != first.briefing.id
+    await open_briefing(
+        test_user.id,
+        second.briefing.id,
+        db_session,
+        datetime.now(UTC) - timedelta(hours=2),
+    )
+
+    current = await get_current_briefing(test_user.id, db_session)
+
+    assert current.briefing.id == second.briefing.id
+    assert {item.candidate_id for item in current.items} == set(extras)
+    # Articles are 4 h old: after the previous open (5 h ago), before this
+    # briefing's own open (2 h ago). Only the previous open counts.
+    assert all(item.new_article_count == 1 for item in current.items)
