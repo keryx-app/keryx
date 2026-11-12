@@ -10,7 +10,7 @@ same rule `story_candidates` uses.
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import exists, func, null, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infrastructure.models.news import (
@@ -53,45 +53,64 @@ async def select_story_articles(
     article's tag is its group's tag. One row per article."""
     if not item_ids:
         return []
-    item_key = func.coalesce(news_group_entries.c.news_group_id, NewsEntryModel.id)
-    tag_id = func.coalesce(NewsGroup.tag_id, news_entry_tags.c.tag_id)
-    stmt = (
+    # Two branches, each starting from an id lookup (group id on
+    # news_group_entries, entry id on news_entries) so neither scans history.
+    grouped = (
         select(
-            NewsEntryModel.id,
-            item_key,
-            NewsEntryModel.title,
-            NewsEntryModel.url,
-            NewsEntryModel.date,
-            NewsSource.id,
-            NewsSource.name,
-            NewsSource.is_paywalled,
-            NewsGroup.title,
-            Tag.id,
-            Tag.title,
+            NewsEntryModel.id.label("entry_id"),
+            news_group_entries.c.news_group_id.label("item_id"),
+            NewsEntryModel.title.label("title"),
+            NewsEntryModel.url.label("url"),
+            NewsEntryModel.date.label("date"),
+            NewsSource.id.label("source_id"),
+            NewsSource.name.label("source_name"),
+            NewsSource.is_paywalled.label("is_paywalled"),
+            NewsGroup.title.label("group_title"),
+            Tag.id.label("tag_id"),
+            Tag.title.label("tag_title"),
         )
-        .select_from(NewsEntryModel)
-        .join(news_entry_tags, news_entry_tags.c.news_entry_id == NewsEntryModel.id)
-        .outerjoin(
-            news_group_entries,
-            news_group_entries.c.news_entry_id == NewsEntryModel.id,
-        )
-        .outerjoin(NewsGroup, NewsGroup.id == news_group_entries.c.news_group_id)
-        .join(Tag, Tag.id == tag_id)
+        .select_from(news_group_entries)
+        .join(NewsGroup, NewsGroup.id == news_group_entries.c.news_group_id)
+        .join(NewsEntryModel, NewsEntryModel.id == news_group_entries.c.news_entry_id)
+        .join(Tag, Tag.id == NewsGroup.tag_id)
         .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
         .join(NewsSource, NewsSource.id == NewsFeed.news_source_id)
         .where(
-            or_(
-                news_group_entries.c.news_group_id.in_(item_ids),
-                and_(
-                    news_group_entries.c.news_group_id.is_(None),
-                    NewsEntryModel.id.in_(item_ids),
-                ),
-            )
+            news_group_entries.c.news_group_id.in_(item_ids),
+            exists().where(news_entry_tags.c.news_entry_id == NewsEntryModel.id),
         )
-        # DISTINCT ON: an article with several tag rows still appears once.
-        .distinct(NewsEntryModel.id)
-        .order_by(NewsEntryModel.id, Tag.id)
     )
+    # An entry with several tag rows appears once, under its lowest tag id.
+    lowest_tag_id = (
+        select(func.min(news_entry_tags.c.tag_id))
+        .where(news_entry_tags.c.news_entry_id == NewsEntryModel.id)
+        .correlate(NewsEntryModel)
+        .scalar_subquery()
+    )
+    standalone = (
+        select(
+            NewsEntryModel.id.label("entry_id"),
+            NewsEntryModel.id.label("item_id"),
+            NewsEntryModel.title.label("title"),
+            NewsEntryModel.url.label("url"),
+            NewsEntryModel.date.label("date"),
+            NewsSource.id.label("source_id"),
+            NewsSource.name.label("source_name"),
+            NewsSource.is_paywalled.label("is_paywalled"),
+            null().label("group_title"),
+            Tag.id.label("tag_id"),
+            Tag.title.label("tag_title"),
+        )
+        .select_from(NewsEntryModel)
+        .join(Tag, Tag.id == lowest_tag_id)
+        .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
+        .join(NewsSource, NewsSource.id == NewsFeed.news_source_id)
+        .where(
+            NewsEntryModel.id.in_(item_ids),
+            ~exists().where(news_group_entries.c.news_entry_id == NewsEntryModel.id),
+        )
+    )
+    stmt = union_all(grouped, standalone)
     result = await db.execute(stmt)
     return [
         StoryArticleRow(
