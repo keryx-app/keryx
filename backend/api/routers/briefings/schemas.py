@@ -1,8 +1,7 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
-
-from infrastructure.models.briefing import BriefingTier
 
 
 class BriefingTagOut(BaseModel):
@@ -42,7 +41,7 @@ class BriefingItemOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     candidate_id: str
-    tier: BriefingTier
+    tier: Literal["lead", "topics", "world", "also"]
     position: int
     headline: str
     tags: list[BriefingTagOut]
