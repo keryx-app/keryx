@@ -49,6 +49,19 @@ async def test_get_current_returns_401_when_unauthenticated():
     assert response.status_code == 401
 
 
+async def test_get_current_returns_404_when_there_is_no_briefing_and_the_rebuild_fails(
+    authenticated_user, monkeypatch
+):
+    async def boom(*args, **kwargs):
+        raise RuntimeError("rebuild failed")
+
+    monkeypatch.setattr("api.services.briefings.rebuild_briefing_draft", boom)
+
+    response = await get_current()
+
+    assert response.status_code == 404
+
+
 async def test_open_returns_401_when_unauthenticated():
     response = await post_open("anything")
     assert response.status_code == 401
