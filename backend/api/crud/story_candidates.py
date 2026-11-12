@@ -184,3 +184,10 @@ async def select_story_candidates(db: AsyncSession) -> list[StoryCandidateRow]:
         StoryCandidateRow.model_validate(row, from_attributes=True)
         for row in result.scalars().all()
     ]
+
+
+async def select_latest_candidates_computed_at(db: AsyncSession) -> datetime | None:
+    """When the last ingest run replaced `story_candidates`, or `None` if the
+    table is empty. A draft computed before this is stale."""
+    result = await db.execute(select(func.max(StoryCandidate.computed_at)))
+    return result.scalar_one()

@@ -3,8 +3,9 @@
 
 Locking: `lock_or_create_draft` and `lock_briefing` take a row lock
 (`SELECT ... FOR UPDATE`) that lasts until the caller commits, which
-`replace_briefing_items` does. KER-177's open endpoint takes the same lock,
-so a background rebuild and an open never interleave.
+`replace_briefing_items` does. `api.services.briefings.open_briefing` takes
+the same lock (via `lock_briefing`), so a background rebuild and an open never
+interleave.
 
 Every read of `user_briefings` uses `populate_existing`, so a session that
 already holds a briefing object always gets the row as it is now.
@@ -48,17 +49,9 @@ class BriefingItemRow(BaseModel):
     is_new: bool
 
 
-async def lock_or_create_draft(
+async def _insert_draft_if_missing(
     user_id: uuid.UUID, now: datetime, db: AsyncSession
-) -> BriefingRow:
-    """The user's draft, created empty (window and `computed_at` = `now`) if
-    they have none, and row-locked until the caller commits. Safe under
-    concurrency: the partial unique index makes a second insert a no-op.
-
-    Note for KER-177: if the open endpoint commits (turning this draft into
-    an opened briefing) while the select below waits on the lock, the select
-    no longer matches a draft and returns no row, so `scalar_one()` raises.
-    KER-177 should retry insert + select once."""
+) -> None:
     await db.execute(
         pg_insert(UserBriefing)
         .values(
@@ -73,13 +66,30 @@ async def lock_or_create_draft(
             index_where=UserBriefing.opened_at.is_(None),
         )
     )
-    result = await db.execute(
-        select(UserBriefing)
-        .where(UserBriefing.user_id == user_id, UserBriefing.opened_at.is_(None))
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    return BriefingRow.model_validate(result.scalar_one())
+
+
+async def lock_or_create_draft(
+    user_id: uuid.UUID, now: datetime, db: AsyncSession
+) -> BriefingRow:
+    """The user's draft, created empty (window and `computed_at` = `now`) if
+    they have none, and row-locked until the caller commits. Safe under
+    concurrency: the partial unique index makes a second insert a no-op.
+
+    If an open commits while the select waits on the lock, the row stops
+    being a draft and the select finds nothing. Inserting again then
+    creates a fresh draft, so this tries twice."""
+    for _ in range(2):
+        await _insert_draft_if_missing(user_id, now, db)
+        result = await db.execute(
+            select(UserBriefing)
+            .where(UserBriefing.user_id == user_id, UserBriefing.opened_at.is_(None))
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        row = result.scalar_one_or_none()
+        if row is not None:
+            return BriefingRow.model_validate(row)
+    raise RuntimeError(f"Could not lock a draft briefing for user {user_id}")
 
 
 async def lock_briefing(briefing_id: str, db: AsyncSession) -> BriefingRow | None:
@@ -91,6 +101,35 @@ async def lock_briefing(briefing_id: str, db: AsyncSession) -> BriefingRow | Non
     )
     row = result.scalar_one_or_none()
     return BriefingRow.model_validate(row) if row is not None else None
+
+
+async def select_draft_briefing(
+    user_id: uuid.UUID, db: AsyncSession
+) -> BriefingRow | None:
+    """The user's draft, without a lock."""
+    result = await db.execute(
+        select(UserBriefing)
+        .where(UserBriefing.user_id == user_id, UserBriefing.opened_at.is_(None))
+        .execution_options(populate_existing=True)
+    )
+    row = result.scalar_one_or_none()
+    return BriefingRow.model_validate(row) if row is not None else None
+
+
+async def update_briefing_opened_at(
+    briefing_id: str, opened_at: datetime, db: AsyncSession
+) -> BriefingRow:
+    """Sets `opened_at` and commits, releasing any row lock."""
+    result = await db.execute(
+        update(UserBriefing)
+        .where(UserBriefing.id == briefing_id)
+        .values(opened_at=opened_at)
+        .returning(UserBriefing)
+        .execution_options(populate_existing=True)
+    )
+    row = result.scalar_one()
+    await db.commit()
+    return BriefingRow.model_validate(row)
 
 
 async def select_latest_opened_briefing(
