@@ -14,6 +14,7 @@ import inngest.fast_api
 from api.inngest.client import get_inngest_client
 from api.inngest.functions import (
     deliver_newsletter,
+    generate_story_texts,
     generate_summary,
     process_ingested_entries,
     refresh_user_feed_cache,
@@ -41,6 +42,7 @@ def mount_inngest(app: fastapi.FastAPI) -> None:
             process_ingested_entries,
             refresh_user_feed_cache,
             refresh_user_feed_cache_on_login,
+            generate_story_texts,
             generate_summary,
             schedule_newsletters,
             deliver_newsletter,

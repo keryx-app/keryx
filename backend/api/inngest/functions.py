@@ -12,6 +12,11 @@ retried on its own inside the step, so a single blocked site or failed
 embedding never affects the rest of the batch. Each per-user refresh rebuilds
 the reader's feed and their briefing draft (`api.services.briefings`), and
 `refresh-user-feed-cache` is debounced by 60 s per user.
+After the per-user refreshes, the ingest stage asks once for headline and
+summary text for every active reader's new briefing stories
+(`briefing/stories.selected`). The vote and login refreshes ask for their
+one reader. `generate_story_texts` writes the texts
+(`api.services.story_texts`).
 
 Kept intentionally thin -- the real logic lives in
 `api.services.content_extraction`, `api.services.tagging`,
@@ -52,6 +57,11 @@ from api.services.newsletters import (
 )
 from api.services.pubsub import publish_summary_event
 from api.services.story_candidates import compute_story_candidates
+from api.services.story_texts import (
+    STORIES_SELECTED_EVENT,
+    request_story_texts,
+    write_story_texts,
+)
 from api.services.summaries import generate_summary_content
 from api.services.tagging import classify_and_tag_news_entries
 from infrastructure.models.summary import SummaryStatus
@@ -131,7 +141,8 @@ async def process_ingested_entries(ctx: inngest.Context) -> None:
     await _tag(ctx, entry_ids)
     await _group(ctx, entry_ids)
     await _compute_story_candidates(ctx)
-    await _refresh_active_feed_caches(ctx)
+    user_ids = await _refresh_active_feed_caches(ctx)
+    await _request_story_texts(ctx, user_ids)
 
 
 async def _extract_content(ctx: inngest.Context, entry_ids: list[str]) -> None:
@@ -208,7 +219,7 @@ async def _compute_story_candidates(ctx: inngest.Context) -> None:
     await ctx.step.run("compute-story-candidates", compute)
 
 
-async def _refresh_active_feed_caches(ctx: inngest.Context) -> None:
+async def _refresh_active_feed_caches(ctx: inngest.Context) -> list[str]:
     async def load_user_ids() -> list[str]:
         since = datetime.now(UTC) - timedelta(days=_ACTIVE_USER_WINDOW_DAYS)
         async with SessionLocal() as db:
@@ -224,6 +235,16 @@ async def _refresh_active_feed_caches(ctx: inngest.Context) -> None:
                 await refresh_reader_rankings(user_id, db)
 
         await ctx.step.run(f"refresh-{user_id}", refresh)
+
+    return user_ids
+
+
+async def _request_story_texts(ctx: inngest.Context, user_ids: list[str]) -> None:
+    async def request() -> None:
+        async with SessionLocal() as db:
+            await request_story_texts(user_ids, db)
+
+    await ctx.step.run("request-story-texts", request)
 
 
 _VOTE_DEBOUNCE = timedelta(seconds=60)
@@ -243,6 +264,7 @@ async def refresh_user_feed_cache(ctx: inngest.Context) -> None:
     async def refresh() -> None:
         async with SessionLocal() as db:
             await refresh_reader_rankings(user_id, db)
+            await request_story_texts([user_id], db)
 
     await ctx.step.run("refresh", refresh)
 
@@ -259,8 +281,35 @@ async def refresh_user_feed_cache_on_login(ctx: inngest.Context) -> None:
     async def refresh() -> None:
         async with SessionLocal() as db:
             await refresh_reader_rankings(user_id, db)
+            await request_story_texts([user_id], db)
 
     await ctx.step.run("refresh", refresh)
+
+
+_STORY_TEXTS_PER_STEP = 10
+"""Stories written per step. Their LLM calls run concurrently inside it."""
+
+
+@get_inngest_client().create_function(
+    fn_id="generate-story-texts",
+    trigger=inngest.TriggerEvent(event=STORIES_SELECTED_EVENT),
+    # The key is the sorted ids plus the UTC hour
+    # (api.services.story_texts.story_texts_event), so the same set is
+    # handled at most once an hour.
+    idempotency="event.data.key",
+    # One run at a time, so two overlapping requests never write the same
+    # story twice: `write_story_texts` re-checks each story first.
+    concurrency=[inngest.Concurrency(limit=1)],
+)
+async def generate_story_texts(ctx: inngest.Context) -> None:
+    item_ids = ctx.event.data["item_ids"]
+    for index, chunk in enumerate(batched(item_ids, _STORY_TEXTS_PER_STEP)):
+        # Returns the ids that got text. KER-184 uses it to notify readers.
+        async def write(chunk: tuple[str, ...] = chunk) -> list[str]:
+            async with SessionLocal() as db:
+                return await write_story_texts(list(chunk), db)
+
+        await ctx.step.run(f"write-chunk-{index}", write)
 
 
 @get_inngest_client().create_function(
