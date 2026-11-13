@@ -1,17 +1,23 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import type { InfiniteData } from '@tanstack/react-query'
+import type { InfiniteData, QueryKey } from '@tanstack/react-query'
 
 import { newsApi } from '@/api/news'
-import type { NewsEntryOut, PaginatedNewsOut } from '@/api/openapi'
+import type { BriefingOut, NewsEntryOut, PaginatedNewsOut } from '@/api/openapi'
 import { QueryKeys } from '@/lib/query-keys'
 import {
   addEntryToBookmarksCache,
+  patchBookmarkInBriefing,
   patchBookmarkInNewsCache,
   removeEntryFromBookmarksCache,
 } from '@/utils/bookmarkCache'
 
 type UseBookmarkArgs = {
-  entry: NewsEntryOut
+  entryId: string
+  bookmarked: boolean
+  /** The full entry, when the caller has one (the feed does): a new bookmark
+   * is then appended to the Bookmarked list in place. Without it (a
+   * briefing item), that list is refetched instead. */
+  entry?: NewsEntryOut
 }
 
 type NewsCache = InfiniteData<PaginatedNewsOut>
@@ -23,38 +29,44 @@ type NewsCache = InfiniteData<PaginatedNewsOut>
 // [QueryKeys.Bookmarks] (useBookmarkedNews).
 const NEWS_FILTERS = { queryKey: [QueryKeys.News] }
 const BOOKMARKS_FILTERS = { queryKey: [QueryKeys.Bookmarks] }
+const BRIEFING_FILTERS = { queryKey: [QueryKeys.Briefing] }
 
 /**
- * Toggles a news entry's bookmark, updating the feed ([QueryKeys.News]) and
- * the Bookmarked tab ([QueryKeys.Bookmarks]) caches optimistically. Shared
- * so the Briefing (KER-180) can bookmark too; a feature can't import another
- * feature's hooks.
+ * Toggles a news entry's bookmark, updating the feed ([QueryKeys.News]), the
+ * Bookmarked tab ([QueryKeys.Bookmarks]) and the Briefing
+ * ([QueryKeys.Briefing]) caches optimistically, so the icon flips everywhere
+ * the entry shows. Shared because the feed and the Briefing both bookmark.
  */
-export const useBookmark = ({ entry }: UseBookmarkArgs) => {
+export const useBookmark = ({
+  entryId,
+  bookmarked,
+  entry,
+}: UseBookmarkArgs) => {
   const queryClient = useQueryClient()
-  const bookmarked = entry.bookmarked ?? false
 
   const { mutate } = useMutation({
     mutationFn: async (nextBookmarked: boolean): Promise<void> => {
       if (nextBookmarked) {
-        await newsApi.createBookmark(entry.id)
+        await newsApi.createBookmark(entryId)
       } else {
-        await newsApi.deleteBookmark(entry.id)
+        await newsApi.deleteBookmark(entryId)
       }
     },
     onMutate: async (nextBookmarked: boolean) => {
       await Promise.all([
         queryClient.cancelQueries(NEWS_FILTERS),
         queryClient.cancelQueries(BOOKMARKS_FILTERS),
+        queryClient.cancelQueries(BRIEFING_FILTERS),
       ])
-      const previous = [
-        ...queryClient.getQueriesData<NewsCache>(NEWS_FILTERS),
-        ...queryClient.getQueriesData<NewsCache>(BOOKMARKS_FILTERS),
+      const previous: [QueryKey, unknown][] = [
+        ...queryClient.getQueriesData(NEWS_FILTERS),
+        ...queryClient.getQueriesData(BOOKMARKS_FILTERS),
+        ...queryClient.getQueriesData(BRIEFING_FILTERS),
       ]
       queryClient.setQueriesData<NewsCache>(
         NEWS_FILTERS,
         (data) =>
-          data && patchBookmarkInNewsCache(data, entry.id, nextBookmarked),
+          data && patchBookmarkInNewsCache(data, entryId, nextBookmarked),
       )
       // KER-124: the Bookmarked tab is patched in place rather than
       // invalidated, so a removed row disappears (and the tab count moves)
@@ -64,8 +76,15 @@ export const useBookmark = ({ entry }: UseBookmarkArgs) => {
         (data) =>
           data &&
           (nextBookmarked
-            ? addEntryToBookmarksCache(data, entry)
-            : removeEntryFromBookmarksCache(data, entry.id)),
+            ? entry
+              ? addEntryToBookmarksCache(data, entry)
+              : data
+            : removeEntryFromBookmarksCache(data, entryId)),
+      )
+      queryClient.setQueriesData<BriefingOut | null>(
+        BRIEFING_FILTERS,
+        (data) =>
+          data && patchBookmarkInBriefing(data, entryId, nextBookmarked),
       )
       return { previous }
     },
@@ -74,15 +93,16 @@ export const useBookmark = ({ entry }: UseBookmarkArgs) => {
         queryClient.setQueryData(queryKey, data)
       })
     },
-    // Deliberately no unconditional onSettled invalidate: both lists are
-    // assumed to match the server after the optimistic patch, and a refetch
-    // here is exactly the extra request KER-124 removes. Any drift heals on
-    // useBookmarkedNews's next stale refetch. The one exception: if the
-    // Bookmarked list has no data at all, onMutate's cancelQueries aborted
-    // its first fetch (an early click) and nothing would ever refetch it, so
-    // invalidate to load it.
-    onSettled: () => {
-      if (queryClient.getQueryData([QueryKeys.Bookmarks]) === undefined) {
+    // Deliberately no unconditional invalidate (KER-124): the lists are
+    // assumed to match the server after the optimistic patch. Two
+    // exceptions refetch the Bookmarked list: it has no data at all (an
+    // early click aborted its first fetch), or a bookmark was added without
+    // a full entry to append (a briefing item).
+    onSettled: (_data, _error, nextBookmarked) => {
+      if (
+        queryClient.getQueryData([QueryKeys.Bookmarks]) === undefined ||
+        (nextBookmarked && entry === undefined)
+      ) {
         void queryClient.invalidateQueries(BOOKMARKS_FILTERS)
       }
     },

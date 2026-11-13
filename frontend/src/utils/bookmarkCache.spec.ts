@@ -1,10 +1,15 @@
 import type { InfiniteData } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 
-import type { NewsEntryFeedItemOut, PaginatedNewsOut } from '@/api/openapi'
+import type {
+  BriefingOut,
+  NewsEntryFeedItemOut,
+  PaginatedNewsOut,
+} from '@/api/openapi'
 
 import {
   addEntryToBookmarksCache,
+  patchBookmarkInBriefing,
   patchBookmarkInNewsCache,
   removeEntryFromBookmarksCache,
 } from './bookmarkCache'
@@ -265,5 +270,32 @@ describe('addEntryToBookmarksCache', () => {
 
     expect(ids(input)).toEqual([['a']])
     expect(totals(input)).toEqual([1])
+  })
+})
+
+describe('patchBookmarkInBriefing', () => {
+  const briefing = {
+    id: 'b1',
+    window_start: '2026-11-12T18:20:00Z',
+    window_end: '2026-11-13T09:00:00Z',
+    opened_at: null,
+    new_count: 0,
+    remaining_count: 0,
+    items: [
+      { representative_entry_id: 'e1', bookmarked: false },
+      { representative_entry_id: 'e2', bookmarked: false },
+    ],
+  } as unknown as BriefingOut
+
+  it('sets bookmarked on the item whose representative entry matches', () => {
+    const next = patchBookmarkInBriefing(briefing, 'e2', true)
+
+    expect(next.items.map((item) => item.bookmarked)).toEqual([false, true])
+  })
+
+  it('does not mutate the input', () => {
+    patchBookmarkInBriefing(briefing, 'e1', true)
+
+    expect(briefing.items[0].bookmarked).toBe(false)
   })
 })

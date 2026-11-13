@@ -5,7 +5,7 @@ import type { InfiniteData } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { newsApi } from '@/api/news'
-import type { NewsEntryOut, PaginatedNewsOut } from '@/api/openapi'
+import type { BriefingOut, NewsEntryOut, PaginatedNewsOut } from '@/api/openapi'
 import { QueryKeys } from '@/lib/query-keys'
 
 import { useBookmark } from './useBookmark'
@@ -28,6 +28,18 @@ const entry = (id: string, bookmarked: boolean): NewsEntryOut => ({
   tag: null,
   bookmarked,
 })
+
+// A minimal cached briefing: only the fields the bookmark hook touches.
+const briefingWith = (entryId: string, bookmarked: boolean) =>
+  ({
+    id: 'b1',
+    window_start: '2026-11-12T18:20:00Z',
+    window_end: '2026-11-13T09:00:00Z',
+    opened_at: null,
+    new_count: 0,
+    remaining_count: 0,
+    items: [{ representative_entry_id: entryId, bookmarked }],
+  }) as unknown as BriefingOut
 
 const page = (
   entries: NewsEntryOut[],
@@ -64,9 +76,15 @@ const setup = ({
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
-  const { result } = renderHook(() => useBookmark({ entry: target }), {
-    wrapper,
-  })
+  const { result } = renderHook(
+    () =>
+      useBookmark({
+        entryId: target.id,
+        bookmarked: target.bookmarked ?? false,
+        entry: target,
+      }),
+    { wrapper },
+  )
   return { result, queryClient }
 }
 
@@ -114,13 +132,21 @@ describe('useBookmark', () => {
   it('treats an entry without a bookmarked field as not bookmarked', () => {
     const queryClient = new QueryClient()
     const withoutField = { ...entry('e1', false), bookmarked: undefined }
-    const { result } = renderHook(() => useBookmark({ entry: withoutField }), {
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <QueryClientProvider client={queryClient}>
-          {children}
-        </QueryClientProvider>
-      ),
-    })
+    const { result } = renderHook(
+      () =>
+        useBookmark({
+          entryId: withoutField.id,
+          bookmarked: false,
+          entry: withoutField,
+        }),
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={queryClient}>
+            {children}
+          </QueryClientProvider>
+        ),
+      },
+    )
 
     expect(result.current.isBookmarked).toBe(false)
   })
@@ -201,5 +227,95 @@ describe('useBookmark', () => {
     })
     expect(newsBookmarked(queryClient)).toBe(true)
     expect(newsBookmarked(queryClient, 'tag-1')).toBe(true)
+  })
+
+  describe('without a full entry (a briefing item)', () => {
+    const briefingSetup = ({
+      bookmarked,
+      bookmarks,
+    }: {
+      bookmarked: boolean
+      bookmarks?: InfiniteData<PaginatedNewsOut>
+    }) => {
+      const queryClient = new QueryClient({
+        defaultOptions: {
+          queries: { retry: false },
+          mutations: { retry: false },
+        },
+      })
+      queryClient.setQueryData(
+        [QueryKeys.Briefing],
+        briefingWith('e1', bookmarked),
+      )
+      if (bookmarks) queryClient.setQueryData([QueryKeys.Bookmarks], bookmarks)
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>
+          {children}
+        </QueryClientProvider>
+      )
+      const { result } = renderHook(
+        () => useBookmark({ entryId: 'e1', bookmarked }),
+        { wrapper },
+      )
+      return { result, queryClient, invalidate }
+    }
+
+    const briefingBookmarked = (queryClient: QueryClient) =>
+      queryClient.getQueryData<BriefingOut>([QueryKeys.Briefing])?.items[0]
+        .bookmarked
+
+    it('bookmarks by id and flips the briefing item at once', async () => {
+      createBookmarkMock.mockResolvedValue({} as never)
+      const { result, queryClient } = briefingSetup({ bookmarked: false })
+
+      act(() => result.current.toggleBookmark())
+
+      await waitFor(() => expect(briefingBookmarked(queryClient)).toBe(true))
+      expect(createBookmarkMock).toHaveBeenCalledWith('e1')
+    })
+
+    it('refetches the Bookmarked list instead of appending', async () => {
+      createBookmarkMock.mockResolvedValue({} as never)
+      const bookmarks = page([])
+      const { result, queryClient, invalidate } = briefingSetup({
+        bookmarked: false,
+        bookmarks,
+      })
+
+      act(() => result.current.toggleBookmark())
+
+      await waitFor(() =>
+        expect(invalidate).toHaveBeenCalledWith({
+          queryKey: [QueryKeys.Bookmarks],
+        }),
+      )
+      expect(queryClient.getQueryData([QueryKeys.Bookmarks])).toEqual(bookmarks)
+    })
+
+    it('rolls the briefing item back when the request fails', async () => {
+      deleteBookmarkMock.mockRejectedValue(new Error('boom'))
+      const { result, queryClient } = briefingSetup({ bookmarked: true })
+
+      act(() => result.current.toggleBookmark())
+
+      await waitFor(() => expect(deleteBookmarkMock).toHaveBeenCalled())
+      await waitFor(() => expect(briefingBookmarked(queryClient)).toBe(true))
+    })
+  })
+
+  it('also flips a briefing item that shows the same entry', async () => {
+    createBookmarkMock.mockResolvedValue({} as never)
+    const { result, queryClient } = setup({ bookmarked: false })
+    queryClient.setQueryData([QueryKeys.Briefing], briefingWith('e1', false))
+
+    act(() => result.current.toggleBookmark())
+
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryData<BriefingOut>([QueryKeys.Briefing])?.items[0]
+          .bookmarked,
+      ).toBe(true),
+    )
   })
 })

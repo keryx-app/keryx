@@ -71,6 +71,10 @@ describe('BookmarkButton', () => {
 
     render(<BookmarkButton entry={entry} />)
 
-    expect(useBookmarkMock).toHaveBeenCalledWith({ entry })
+    expect(useBookmarkMock).toHaveBeenCalledWith({
+      entryId: entry.id,
+      bookmarked: true,
+      entry,
+    })
   })
 })
