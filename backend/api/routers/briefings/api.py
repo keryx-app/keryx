@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.database import get_db
@@ -13,6 +14,7 @@ from api.services.briefings import (
     get_current_briefing,
     open_briefing,
 )
+from api.services.pubsub import stream_user_events
 from infrastructure.models.user import User
 
 router = APIRouter()
@@ -59,3 +61,13 @@ async def open_current(
     except BriefingNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return BriefingOpenedOut(id=briefing.id, opened_at=briefing.opened_at)
+
+
+@router.get("/subscribe", operation_id="subscribeToBriefingEvents")
+async def subscribe(user: User = Depends(get_current_user)):
+    """SSE on the reader's `user:{id}:events` channel. Emits
+    `briefing.updated` with `{"item_ids": [...]}` when stories in their
+    draft or current briefing get new text."""
+    return StreamingResponse(
+        stream_user_events(user.id), media_type="text/event-stream"
+    )

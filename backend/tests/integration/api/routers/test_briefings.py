@@ -2,16 +2,21 @@
 `POST /briefings/{id}/open` (routers/briefings). Real ASGI app and real
 Postgres."""
 
+import asyncio
+import json
+import socket
 from datetime import UTC, datetime
 
 import httpx
 import pytest
+import uvicorn
 from httpx import ASGITransport, AsyncClient
 
 from api.crud.story_texts import upsert_story_text
 from api.crud.users import replace_user_tag_preferences
 from api.dependencies import get_current_user
 from api.main import app
+from api.services.pubsub import publish_user_event
 from infrastructure.models.user import TagPreference, User
 from tests.integration.api.briefing_helpers import BriefingWorld, candidate_row
 
@@ -165,3 +170,57 @@ async def test_get_current_asks_for_text_for_the_rebuilt_draft(
     [event] = story_texts_inngest_client.send.await_args.args
     assert event.name == "briefing/stories.selected"
     assert event.data["item_ids"] == [stories["group"]]
+
+
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+async def test_subscribe_returns_401_when_unauthenticated():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/briefings/subscribe")
+
+    assert response.status_code == 401
+
+
+async def test_subscribe_streams_briefing_updated(authenticated_user):
+    # A real server, because httpx's ASGITransport waits for the whole
+    # (infinite) response. Same approach as test_summaries.py.
+    port = _free_port()
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    )
+    server_task = asyncio.create_task(server.serve())
+    while not server.started:
+        await asyncio.sleep(0.01)
+
+    async def publish_soon() -> None:
+        # Give the endpoint time to subscribe first.
+        await asyncio.sleep(0.3)
+        await publish_user_event(
+            authenticated_user.id, "briefing.updated", {"item_ids": ["story-1"]}
+        )
+
+    try:
+        async with AsyncClient(base_url=f"http://127.0.0.1:{port}") as client:
+            asyncio.create_task(publish_soon())
+            async with client.stream(
+                "GET", "/briefings/subscribe", timeout=5
+            ) as response:
+                assert response.status_code == 200
+                event = None
+                async for line in response.aiter_lines():
+                    if line.startswith("event:"):
+                        event = line.removeprefix("event:").strip()
+                    if line.startswith("data:"):
+                        assert event == "briefing.updated"
+                        assert json.loads(line.removeprefix("data:")) == {
+                            "item_ids": ["story-1"]
+                        }
+                        break
+    finally:
+        server.should_exit = True
+        await server_task
