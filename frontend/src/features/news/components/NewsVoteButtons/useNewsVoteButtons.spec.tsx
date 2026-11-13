@@ -3,12 +3,12 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { newsApi } from '@/api/news'
 import { QueryKeys } from '@/lib/query-keys'
 
-import { newsApi } from '../../api/newsApi'
 import { useNewsVoteButtons } from './useNewsVoteButtons'
 
-vi.mock('../../api/newsApi', () => ({
+vi.mock('@/api/news', () => ({
   newsApi: { castVote: vi.fn(), deleteVote: vi.fn() },
 }))
 

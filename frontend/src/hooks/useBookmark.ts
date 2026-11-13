@@ -1,17 +1,16 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InfiniteData } from '@tanstack/react-query'
 
+import { newsApi } from '@/api/news'
 import type { NewsEntryOut, PaginatedNewsOut } from '@/api/openapi'
 import { QueryKeys } from '@/lib/query-keys'
-
-import { newsApi } from '../../api/newsApi'
 import {
   addEntryToBookmarksCache,
   patchBookmarkInNewsCache,
   removeEntryFromBookmarksCache,
-} from './utils'
+} from '@/utils/bookmarkCache'
 
-type UseBookmarkButtonArgs = {
+type UseBookmarkArgs = {
   entry: NewsEntryOut
 }
 
@@ -25,7 +24,13 @@ type NewsCache = InfiniteData<PaginatedNewsOut>
 const NEWS_FILTERS = { queryKey: [QueryKeys.News] }
 const BOOKMARKS_FILTERS = { queryKey: [QueryKeys.Bookmarks] }
 
-export const useBookmarkButton = ({ entry }: UseBookmarkButtonArgs) => {
+/**
+ * Toggles a news entry's bookmark, updating the feed ([QueryKeys.News]) and
+ * the Bookmarked tab ([QueryKeys.Bookmarks]) caches optimistically. Shared
+ * so the Briefing (KER-180) can bookmark too; a feature can't import another
+ * feature's hooks.
+ */
+export const useBookmark = ({ entry }: UseBookmarkArgs) => {
   const queryClient = useQueryClient()
   const bookmarked = entry.bookmarked ?? false
 

@@ -1,9 +1,9 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useSearch } from '@tanstack/react-router'
 
+import { newsApi } from '@/api/news'
 import { QueryKeys } from '@/lib/query-keys'
 
-import { newsApi } from '../api/newsApi'
 import { findTagBySlug } from '../utils/tagSlug'
 import { useFeedTags } from './useFeedTags'
 

@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InfiniteData } from '@tanstack/react-query'
 
+import { newsApi } from '@/api/news'
 import type { PaginatedNewsOut } from '@/api/openapi'
 import { VoteType } from '@/api/openapi'
 import { QueryKeys } from '@/lib/query-keys'
 
-import { newsApi } from '../../api/newsApi'
 import { patchVoteInNewsCache } from './utils'
 
 type UseNewsVoteButtonsArgs = {

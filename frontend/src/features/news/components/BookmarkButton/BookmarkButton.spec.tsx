@@ -3,15 +3,15 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { NewsEntryOut } from '@/api/openapi'
+import { useBookmark } from '@/hooks/useBookmark'
 
-import { useBookmarkButton } from './useBookmarkButton'
 import { BookmarkButton } from '.'
 
-vi.mock('./useBookmarkButton', () => ({
-  useBookmarkButton: vi.fn(),
+vi.mock('@/hooks/useBookmark', () => ({
+  useBookmark: vi.fn(),
 }))
 
-const useBookmarkButtonMock = vi.mocked(useBookmarkButton)
+const useBookmarkMock = vi.mocked(useBookmark)
 
 const hookState = (overrides = {}) => ({
   isBookmarked: false,
@@ -33,11 +33,11 @@ const entry: NewsEntryOut = {
 
 describe('BookmarkButton', () => {
   beforeEach(() => {
-    useBookmarkButtonMock.mockReset()
+    useBookmarkMock.mockReset()
   })
 
   it('renders an "Add bookmark" button when not bookmarked', () => {
-    useBookmarkButtonMock.mockReturnValue(hookState())
+    useBookmarkMock.mockReturnValue(hookState())
 
     render(<BookmarkButton entry={entry} />)
 
@@ -47,7 +47,7 @@ describe('BookmarkButton', () => {
   })
 
   it('renders a "Remove bookmark" button, gold and filled, when bookmarked', () => {
-    useBookmarkButtonMock.mockReturnValue(hookState({ isBookmarked: true }))
+    useBookmarkMock.mockReturnValue(hookState({ isBookmarked: true }))
 
     render(<BookmarkButton entry={entry} />)
 
@@ -58,7 +58,7 @@ describe('BookmarkButton', () => {
 
   it('calls toggleBookmark() when clicked', async () => {
     const state = hookState()
-    useBookmarkButtonMock.mockReturnValue(state)
+    useBookmarkMock.mockReturnValue(state)
 
     render(<BookmarkButton entry={entry} />)
     await userEvent.click(screen.getByRole('button'))
@@ -67,10 +67,10 @@ describe('BookmarkButton', () => {
   })
 
   it('passes its props through to the hook', () => {
-    useBookmarkButtonMock.mockReturnValue(hookState())
+    useBookmarkMock.mockReturnValue(hookState())
 
     render(<BookmarkButton entry={entry} />)
 
-    expect(useBookmarkButtonMock).toHaveBeenCalledWith({ entry })
+    expect(useBookmarkMock).toHaveBeenCalledWith({ entry })
   })
 })

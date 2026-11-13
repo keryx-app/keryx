@@ -3,10 +3,11 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { newsApi } from '../api/newsApi'
+import { newsApi } from '@/api/news'
+
 import { useBookmarkedNews } from './useBookmarkedNews'
 
-vi.mock('../api/newsApi', () => ({
+vi.mock('@/api/news', () => ({
   newsApi: { listBookmarks: vi.fn() },
 }))
 
