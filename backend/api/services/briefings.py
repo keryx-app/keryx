@@ -19,6 +19,11 @@ with `new_count` = the draft's shown items. A reader who never opened one
 gets the draft regardless. `open_briefing` takes the same row lock as a
 rebuild and sets `opened_at` once.
 
+Story text (KER-179): rebuilds don't ask for text themselves. The ingest
+stage asks once for every active reader, and the vote, login, settings and
+GET paths ask for their one reader, via
+`api.services.story_texts.request_story_texts`.
+
 Known limitation: `story_candidates` covers only the last 72 h, so rebuilding
 a current briefing whose window is older only sees what's still in it.
 """
@@ -66,6 +71,7 @@ from api.services.briefing_pool import (
 from api.services.briefing_selection import select_briefing
 from api.services.briefing_view import BriefingItemView, assemble_briefing_items
 from api.services.news import refresh_feed_cache_for_user
+from api.services.story_texts import request_story_texts
 
 logger = logging.getLogger(__name__)
 
@@ -153,7 +159,8 @@ async def refresh_rankings_after_settings_change(
 ) -> None:
     """After a tag, region or mute change (and onboarding), synchronously:
     the feed, the draft and the current briefing, so the new settings show
-    straight away. A briefing failure is logged and never fails the request."""
+    straight away. A briefing failure is logged and never fails the request.
+    Then asks for text for any new stories (`api.services.story_texts`)."""
     await refresh_feed_cache_for_user(user_id, db)
     # Current first, so the draft's "already shown" exclusion sees what the
     # settings change just put in the current briefing. Each in its own try so
@@ -168,6 +175,7 @@ async def refresh_rankings_after_settings_change(
     except Exception:
         await db.rollback()
         logger.exception("Failed to rebuild the briefing draft for user %s", user_id)
+    await request_story_texts([user_id], db)
 
 
 MIN_DRAFT_ITEMS = 3
@@ -200,6 +208,8 @@ async def _ensure_fresh_draft(
     except Exception:
         await db.rollback()
         logger.exception("Failed to rebuild the briefing draft for user %s", user_id)
+        return
+    await request_story_texts([user_id], db, now)
 
 
 async def _hydrate(

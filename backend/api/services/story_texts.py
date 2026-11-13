@@ -10,13 +10,24 @@ it already), builds the prompt from the story's articles (its own and those
 merged into it, newest first) and stores the result. A failed call is
 recorded with `failed_at`. It is retried on a later request after
 `RETRY_AFTER`.
+
+Requesting: after any rebuild, `request_story_texts` looks at the given
+readers' draft and current briefings, keeps the lead/topics/world stories
+that `needs_story_text`, and sends one `briefing/stories.selected` event.
+The ingest stage sends one event for every active reader at once. Its
+`key` (the sorted ids plus the UTC hour) is the function's idempotency
+key, so the same set is generated at most once an hour.
 """
 
 import asyncio
+import hashlib
 import logging
+import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from functools import lru_cache
 
+import inngest
 from pydantic import BaseModel, field_validator
 from pydantic_ai import Agent
 from pydantic_ai.models.anthropic import AnthropicModel
@@ -24,6 +35,7 @@ from pydantic_ai.providers.anthropic import AnthropicProvider
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.briefing_articles import StoryArticleRow, select_story_articles
+from api.crud.briefings import select_visible_items_in_tiers
 from api.crud.story_candidates import select_merged_item_ids
 from api.crud.story_texts import (
     mark_story_text_failed,
@@ -31,7 +43,8 @@ from api.crud.story_texts import (
     select_story_texts,
     upsert_story_text,
 )
-from api.services.story_text_rules import needs_story_text
+from api.inngest.client import get_inngest_client
+from api.services.story_text_rules import TEXT_TIERS, needs_story_text
 from api.settings import get_anthropic_settings
 
 logger = logging.getLogger(__name__)
@@ -155,3 +168,42 @@ async def write_story_texts(
         )
         ready.append(item_id)
     return ready
+
+
+STORIES_SELECTED_EVENT = "briefing/stories.selected"
+
+
+def story_texts_event(item_ids: list[str], now: datetime) -> inngest.Event:
+    ids = sorted(set(item_ids))
+    digest = hashlib.sha256(",".join(ids).encode()).hexdigest()[:32]
+    return inngest.Event(
+        name=STORIES_SELECTED_EVENT,
+        data={"item_ids": ids, "key": f"{digest}-{now:%Y%m%d%H}"},
+    )
+
+
+async def find_story_ids_needing_text(
+    user_ids: Sequence[uuid.UUID | str], db: AsyncSession, now: datetime
+) -> list[str]:
+    rows = await select_visible_items_in_tiers(user_ids, sorted(TEXT_TIERS), db)
+    texts = await select_story_texts([row.candidate_id for row in rows], db)
+    return sorted(
+        row.candidate_id
+        for row in rows
+        if needs_story_text(row.publisher_count, texts.get(row.candidate_id), now)
+    )
+
+
+async def request_story_texts(
+    user_ids: Sequence[uuid.UUID | str], db: AsyncSession, now: datetime | None = None
+) -> None:
+    """Asks for text for the stories these readers will see. Best effort:
+    a failure is logged and rolled back, and the next rebuild asks again."""
+    now = now or datetime.now(UTC)
+    try:
+        item_ids = await find_story_ids_needing_text(user_ids, db, now)
+        if item_ids:
+            await get_inngest_client().send(story_texts_event(item_ids, now))
+    except Exception:
+        await db.rollback()
+        logger.exception("Failed to request story texts for %d users", len(user_ids))

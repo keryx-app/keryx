@@ -12,11 +12,12 @@ already holds a briefing object always gets the row as it is now.
 """
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, select, union_all, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -207,3 +208,52 @@ async def replace_briefing_items(
             [{"briefing_id": briefing_id, **item.model_dump()} for item in items],
         )
     await db.commit()
+
+
+class TierItemRow(BaseModel):
+    candidate_id: str
+    publisher_count: int
+
+
+def _visible_briefings(user_ids: Sequence[uuid.UUID | str] | None = None):
+    """Each reader's draft and current (latest opened) briefing: the ones
+    `GET /briefings/current` can return. Columns `id`, `user_id`."""
+    filters = [UserBriefing.user_id.in_(user_ids)] if user_ids is not None else []
+    latest_opened = (
+        select(UserBriefing.id, UserBriefing.user_id)
+        .where(UserBriefing.opened_at.is_not(None), *filters)
+        .distinct(UserBriefing.user_id)
+        .order_by(UserBriefing.user_id, UserBriefing.opened_at.desc())
+        .subquery()
+    )
+    drafts = select(UserBriefing.id, UserBriefing.user_id).where(
+        UserBriefing.opened_at.is_(None), *filters
+    )
+    return union_all(
+        drafts, select(latest_opened.c.id, latest_opened.c.user_id)
+    ).subquery()
+
+
+async def select_visible_items_in_tiers(
+    user_ids: Sequence[uuid.UUID | str], tiers: list[BriefingTier], db: AsyncSession
+) -> list[TierItemRow]:
+    """Candidates in `tiers` across these users' draft and current
+    briefings, once each, with the highest stored publisher count."""
+    if not user_ids:
+        return []
+    visible = _visible_briefings(user_ids)
+    result = await db.execute(
+        select(
+            UserBriefingItem.candidate_id,
+            func.max(UserBriefingItem.publisher_count).label("publisher_count"),
+        )
+        .select_from(UserBriefingItem)
+        .join(visible, visible.c.id == UserBriefingItem.briefing_id)
+        .where(UserBriefingItem.tier.in_(tiers))
+        .group_by(UserBriefingItem.candidate_id)
+        .order_by(UserBriefingItem.candidate_id)
+    )
+    return [
+        TierItemRow(candidate_id=row.candidate_id, publisher_count=row.publisher_count)
+        for row in result.all()
+    ]

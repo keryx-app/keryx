@@ -185,3 +185,97 @@ async def test_a_failed_generation_is_recorded_and_the_others_still_run():
     assert ready == ["story-2"]
     mocks["mark_story_text_failed"].assert_awaited_once_with("story-1", NOW, "db")
     mocks["upsert_story_text"].assert_awaited_once()
+
+
+from api.crud.briefings import TierItemRow  # noqa: E402
+from api.services.story_texts import (  # noqa: E402
+    find_story_ids_needing_text,
+    request_story_texts,
+    story_texts_event,
+)
+
+
+def test_the_event_key_is_stable_for_the_same_ids_in_the_same_hour():
+    first = story_texts_event(["b", "a", "a"], NOW)
+    second = story_texts_event(["a", "b"], NOW + timedelta(minutes=30))
+
+    assert first.name == "briefing/stories.selected"
+    assert first.data["item_ids"] == ["a", "b"]
+    assert first.data["key"] == second.data["key"]
+
+
+def test_the_event_key_changes_with_the_hour_and_the_ids():
+    key = story_texts_event(["a"], NOW).data["key"]
+
+    assert story_texts_event(["a"], NOW + timedelta(hours=1)).data["key"] != key
+    assert story_texts_event(["a", "b"], NOW).data["key"] != key
+
+
+async def test_find_keeps_only_stories_that_need_text():
+    rows = [
+        TierItemRow(candidate_id="new", publisher_count=1),
+        TierItemRow(candidate_id="fresh", publisher_count=3),
+        TierItemRow(candidate_id="doubled", publisher_count=4),
+    ]
+    texts = {
+        "fresh": existing(publisher_count=2).model_copy(update={"item_id": "fresh"}),
+        "doubled": existing(publisher_count=2).model_copy(
+            update={"item_id": "doubled"}
+        ),
+    }
+    with (
+        patch(
+            "api.services.story_texts.select_visible_items_in_tiers",
+            AsyncMock(return_value=rows),
+        ) as visible,
+        patch(
+            "api.services.story_texts.select_story_texts",
+            AsyncMock(return_value=texts),
+        ),
+    ):
+        ids = await find_story_ids_needing_text(["user-1"], "db", NOW)
+
+    assert ids == ["doubled", "new"]
+    tiers = visible.await_args.args[1]
+    assert set(tiers) == {"lead", "topics", "world"}
+
+
+async def test_request_sends_one_event_when_stories_need_text():
+    client = AsyncMock()
+    with (
+        patch(
+            "api.services.story_texts.find_story_ids_needing_text",
+            AsyncMock(return_value=["a"]),
+        ),
+        patch("api.services.story_texts.get_inngest_client", return_value=client),
+    ):
+        await request_story_texts(["user-1"], AsyncMock(), NOW)
+
+    [event] = client.send.await_args.args
+    assert event.data["item_ids"] == ["a"]
+
+
+async def test_request_sends_nothing_when_no_story_needs_text():
+    client = AsyncMock()
+    with (
+        patch(
+            "api.services.story_texts.find_story_ids_needing_text",
+            AsyncMock(return_value=[]),
+        ),
+        patch("api.services.story_texts.get_inngest_client", return_value=client),
+    ):
+        await request_story_texts(["user-1"], AsyncMock(), NOW)
+
+    client.send.assert_not_awaited()
+
+
+async def test_request_never_raises_and_rolls_back(caplog):
+    db = AsyncMock()
+    with patch(
+        "api.services.story_texts.find_story_ids_needing_text",
+        AsyncMock(side_effect=RuntimeError("db down")),
+    ):
+        await request_story_texts(["user-1"], db, NOW)
+
+    db.rollback.assert_awaited_once()
+    assert "Failed to request story texts" in caplog.text

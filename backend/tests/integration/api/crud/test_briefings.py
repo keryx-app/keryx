@@ -2,6 +2,7 @@
 user delete, so `test_user`'s teardown clears both briefing tables."""
 
 import asyncio
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -17,6 +18,7 @@ from api.crud.briefings import (
     select_latest_opened_briefing,
     select_opened_briefing_before,
     select_shown_briefing_items,
+    select_visible_items_in_tiers,
     update_briefing_opened_at,
 )
 from api.database import SessionLocal
@@ -247,3 +249,67 @@ async def test_lock_or_create_draft_makes_a_new_draft_if_opened_meanwhile(
     second = await asyncio.wait_for(waiter, timeout=5)
     assert second.id != first.id
     assert second.opened_at is None
+
+
+async def _briefing_with(db_session, user_id, items, opened_at=None) -> str:
+    draft = await lock_or_create_draft(user_id, NOW, db_session)
+    await replace_briefing_items(draft.id, NOW, NOW, NOW, items, db_session)
+    if opened_at is not None:
+        await open_briefing(db_session, draft.id, opened_at)
+    return draft.id
+
+
+def tiered(candidate_id: str, tier: BriefingTier, publisher_count: int = 3):
+    row = item(candidate_id, tier, None if tier == BriefingTier.NONE else 1)
+    return row.model_copy(update={"publisher_count": publisher_count})
+
+
+async def test_visible_items_cover_the_draft_and_the_latest_opened_only(
+    db_session, test_user
+):
+    await _briefing_with(
+        db_session,
+        test_user.id,
+        [tiered("old", BriefingTier.LEAD)],
+        opened_at=NOW - timedelta(days=2),
+    )
+    await _briefing_with(
+        db_session,
+        test_user.id,
+        [tiered("shared", BriefingTier.LEAD, 2), tiered("current", BriefingTier.WORLD)],
+        opened_at=NOW - timedelta(days=1),
+    )
+    await _briefing_with(
+        db_session,
+        test_user.id,
+        [
+            tiered("shared", BriefingTier.TOPICS, 5),
+            tiered("also", BriefingTier.ALSO),
+            tiered("unpicked", BriefingTier.NONE),
+        ],
+    )
+
+    rows = await select_visible_items_in_tiers(
+        [test_user.id],
+        [BriefingTier.LEAD, BriefingTier.TOPICS, BriefingTier.WORLD],
+        db_session,
+    )
+
+    assert [(r.candidate_id, r.publisher_count) for r in rows] == [
+        ("current", 3),
+        ("shared", 5),
+    ]
+
+
+async def test_visible_items_only_cover_the_given_users(db_session, test_user):
+    await _briefing_with(db_session, test_user.id, [tiered("a", BriefingTier.LEAD)])
+
+    assert (
+        await select_visible_items_in_tiers([], [BriefingTier.LEAD], db_session) == []
+    )
+    assert (
+        await select_visible_items_in_tiers(
+            [uuid.uuid4()], [BriefingTier.LEAD], db_session
+        )
+        == []
+    )

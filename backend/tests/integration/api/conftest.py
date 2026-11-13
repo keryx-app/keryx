@@ -29,6 +29,8 @@ tears fixtures down in the reverse of their setup order and both depend on
 `db_session`.
 """
 
+from unittest.mock import AsyncMock, patch
+
 import pytest
 from fastapi_users.password import PasswordHelper
 from sqlalchemy import delete
@@ -139,3 +141,13 @@ def authenticated_non_superuser(test_user: User) -> User:
         yield test_user
     finally:
         del app.dependency_overrides[get_current_user_optional]
+
+
+@pytest.fixture(autouse=True)
+def story_texts_inngest_client():
+    """Rebuilds now ask for story texts (KER-179). Integration tests must not
+    send real Inngest events, so the client is a mock. Tests can assert on
+    `story_texts_inngest_client.send`."""
+    client = AsyncMock()
+    with patch("api.services.story_texts.get_inngest_client", return_value=client):
+        yield client
