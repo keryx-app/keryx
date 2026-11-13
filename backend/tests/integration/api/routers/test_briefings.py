@@ -154,3 +154,14 @@ async def test_get_current_returns_the_generated_text(
     assert item["headline"] == "Snap election called for March"
     assert item["summary"] == "The prime minister called an early vote."
     assert item["summary_pending"] is False
+
+
+async def test_get_current_asks_for_text_for_the_rebuilt_draft(
+    authenticated_user, stories, story_texts_inngest_client
+):
+    response = await get_current()
+
+    assert response.status_code == 200
+    [event] = story_texts_inngest_client.send.await_args.args
+    assert event.name == "briefing/stories.selected"
+    assert event.data["item_ids"] == [stories["group"]]

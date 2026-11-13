@@ -2,10 +2,18 @@
 
 from unittest.mock import AsyncMock, patch
 
+import pytest
+
 from api.services.briefings import (
     refresh_rankings_after_settings_change,
     refresh_reader_rankings,
 )
+
+
+@pytest.fixture(autouse=True)
+def request_texts():
+    with patch("api.services.briefings.request_story_texts", AsyncMock()) as mock:
+        yield mock
 
 
 async def test_refresh_reader_rankings_refreshes_the_feed_then_the_draft():
@@ -96,3 +104,37 @@ async def test_a_failing_draft_does_not_fail_a_settings_change(caplog):
     current.assert_awaited_once_with("user-id", db)
     db.rollback.assert_awaited_once()
     assert "Failed to rebuild the briefing draft" in caplog.text
+
+
+async def test_settings_change_requests_story_texts_last(request_texts):
+    calls = []
+    request_texts.side_effect = lambda *_: calls.append("texts")
+    with (
+        patch(
+            "api.services.briefings.refresh_feed_cache_for_user",
+            AsyncMock(side_effect=lambda *_: calls.append("feed")),
+        ),
+        patch(
+            "api.services.briefings.rebuild_current_briefing",
+            AsyncMock(side_effect=lambda *_: calls.append("current")),
+        ),
+        patch(
+            "api.services.briefings.rebuild_briefing_draft",
+            AsyncMock(side_effect=lambda *_: calls.append("draft")),
+        ),
+    ):
+        await refresh_rankings_after_settings_change("user-id", "db")
+
+    assert calls == ["feed", "current", "draft", "texts"]
+    request_texts.assert_awaited_once_with(["user-id"], "db")
+
+
+async def test_refresh_reader_rankings_does_not_request_texts(request_texts):
+    # Callers do: the ingest stage asks once for every reader.
+    with (
+        patch("api.services.briefings.refresh_feed_cache_for_user", AsyncMock()),
+        patch("api.services.briefings.rebuild_briefing_draft", AsyncMock()),
+    ):
+        await refresh_reader_rankings("user-id", "db")
+
+    request_texts.assert_not_awaited()

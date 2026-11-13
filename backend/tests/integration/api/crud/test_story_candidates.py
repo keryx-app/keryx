@@ -22,11 +22,13 @@ from api.crud.story_candidates import (
     StoryCandidateRow,
     replace_story_candidates,
     select_latest_candidates_computed_at,
+    select_merged_item_ids,
     select_story_entries,
     select_story_publisher_counts,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from infrastructure.models.news import FeedType, StoryCandidate
+from tests.integration.api.briefing_helpers import BriefingWorld, candidate_row
 
 
 @pytest.fixture
@@ -250,3 +252,20 @@ async def test_select_latest_candidates_computed_at(db_session, tag_ids):
     await replace_story_candidates([row], computed_at, db_session)
 
     assert await select_latest_candidates_computed_at(db_session) == computed_at
+
+
+async def test_select_merged_item_ids_groups_items_by_candidate(db_session):
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Merged Tag")
+    other = await world.tag("Merged Other Tag")
+    await world.candidates(
+        [
+            candidate_row("rep", tag),
+            candidate_row("merged", other, candidate_id="rep"),
+            candidate_row("alone", tag),
+        ]
+    )
+
+    merged = await select_merged_item_ids(["rep", "alone", "unknown"], db_session)
+
+    assert merged == {"rep": ["merged", "rep"], "alone": ["alone"]}

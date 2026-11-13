@@ -191,3 +191,22 @@ async def select_latest_candidates_computed_at(db: AsyncSession) -> datetime | N
     table is empty. A draft computed before this is stale."""
     result = await db.execute(select(func.max(StoryCandidate.computed_at)))
     return result.scalar_one()
+
+
+async def select_merged_item_ids(
+    candidate_ids: list[str], db: AsyncSession
+) -> dict[str, list[str]]:
+    """Each candidate's stories (itself and anything merged into it), by
+    item id. A candidate that has left `story_candidates` is missing from
+    the result."""
+    if not candidate_ids:
+        return {}
+    result = await db.execute(
+        select(StoryCandidate.candidate_id, StoryCandidate.item_id)
+        .where(StoryCandidate.candidate_id.in_(candidate_ids))
+        .order_by(StoryCandidate.item_id)
+    )
+    merged: dict[str, list[str]] = {}
+    for candidate_id, item_id in result.all():
+        merged.setdefault(candidate_id, []).append(item_id)
+    return merged

@@ -325,6 +325,7 @@ def _pipeline_patches(
         "compute_story_candidates": AsyncMock(return_value=0),
         "select_active_user_ids": AsyncMock(return_value=list(user_ids)),
         "refresh_reader_rankings": AsyncMock(),
+        "request_story_texts": AsyncMock(),
         "asyncio.sleep": AsyncMock(),
     }
 
@@ -360,6 +361,7 @@ async def test_process_ingested_entries_runs_every_stage_in_one_run():
         "load-active-user-ids",
         "refresh-user-1",
         "refresh-user-2",
+        "request-story-texts",
     ]
     extracted = [
         call.args[0] for call in mocks["extract_content_for_entry"].await_args_list
@@ -368,6 +370,7 @@ async def test_process_ingested_entries_runs_every_stage_in_one_run():
     assert mocks["classify_and_tag_news_entries"].await_args.args[0] == ids
     grouped = [call.args[0] for call in mocks["group_news_entry"].await_args_list]
     assert grouped == ids
+    assert mocks["request_story_texts"].await_args.args[0] == ["user-1", "user-2"]
 
 
 async def test_process_ingested_entries_retries_a_failing_entry_in_its_step():
@@ -385,7 +388,7 @@ async def test_process_ingested_entries_retries_a_failing_entry_in_its_step():
     calls = [call.args[0] for call in mocks["group_news_entry"].await_args_list]
     assert calls.count("entry-0") == 3
     assert calls.count("entry-1") == 1
-    assert ctx.step.ran[-1] == "refresh-user-2"
+    assert ctx.step.ran[-2:] == ["refresh-user-2", "request-story-texts"]
 
 
 async def test_process_ingested_entries_fails_the_step_when_every_entry_fails():
@@ -412,11 +415,12 @@ async def test_process_ingested_entries_refreshes_feeds_when_candidates_fail():
     await _run_pipeline(ctx, mocks)
 
     mocks["compute_story_candidates"].assert_awaited_once()
-    assert ctx.step.ran[-4:] == [
+    assert ctx.step.ran[-5:] == [
         "compute-story-candidates",
         "load-active-user-ids",
         "refresh-user-1",
         "refresh-user-2",
+        "request-story-texts",
     ]
     assert mocks["refresh_reader_rankings"].await_count == 2
 
@@ -446,10 +450,12 @@ async def test_refresh_user_feed_cache_refreshes_feed_and_draft():
     with (
         patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
         patch("api.inngest.functions.refresh_reader_rankings", AsyncMock()) as refresh,
+        patch("api.inngest.functions.request_story_texts", AsyncMock()) as request,
     ):
         await refresh_user_feed_cache._handler(ctx)
 
     refresh.assert_awaited_once_with("user-1", "db")
+    request.assert_awaited_once_with(["user-1"], "db")
 
 
 def test_refresh_user_feed_cache_is_debounced_per_user_for_60_seconds():
@@ -471,7 +477,37 @@ async def test_refresh_user_feed_cache_on_login_refreshes_without_debounce():
     with (
         patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
         patch("api.inngest.functions.refresh_reader_rankings", AsyncMock()) as refresh,
+        patch("api.inngest.functions.request_story_texts", AsyncMock()) as request,
     ):
         await refresh_user_feed_cache_on_login._handler(ctx)
 
     refresh.assert_awaited_once_with("user-1", "db")
+    request.assert_awaited_once_with(["user-1"], "db")
+
+
+async def test_generate_story_texts_writes_in_chunks_of_ten():
+    from api.inngest.functions import generate_story_texts
+
+    ids = [f"story-{i}" for i in range(23)]
+    ctx = _StubContext({"item_ids": ids, "key": "k"})
+    write = AsyncMock(side_effect=lambda chunk, db: chunk)
+    with (
+        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
+        patch("api.inngest.functions.write_story_texts", write),
+    ):
+        await generate_story_texts._handler(ctx)
+
+    assert ctx.step.ran == ["write-chunk-0", "write-chunk-1", "write-chunk-2"]
+    assert [call.args[0] for call in write.await_args_list] == [
+        ids[0:10],
+        ids[10:20],
+        ids[20:23],
+    ]
+
+
+def test_generate_story_texts_is_idempotent_on_the_event_key_and_runs_one_at_a_time():
+    from api.inngest.functions import generate_story_texts
+
+    opts = generate_story_texts._opts
+    assert opts.idempotency == "event.data.key"
+    assert [c.limit for c in opts.concurrency] == [1]
