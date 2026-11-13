@@ -2,10 +2,10 @@
 (api/routers/inngest.py). This only checks that all seven functions
 (`process_ingested_entries`, `refresh_user_feed_cache`,
 `refresh_user_feed_cache_on_login`, `generate_summary`,
-`schedule_newsletters`, `deliver_newsletter`) are registered and reachable --
-actually running them requires a live Inngest Dev Server, which isn't
-exercised by the automated test suite. See `api/inngest/functions.py`'s
-module docstring."""
+`schedule_newsletters`, `deliver_newsletter`, `generate_story_texts`) are
+registered and reachable -- actually running them requires a live Inngest
+Dev Server, which isn't exercised by the automated test suite. See
+`api/inngest/functions.py`'s module docstring."""
 
 from httpx import ASGITransport, AsyncClient
 

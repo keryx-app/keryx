@@ -80,10 +80,20 @@ class GeneratedStoryText(BaseModel):
     def _short_headline(cls, value: str) -> str:
         # A ValueError here makes pydantic-ai ask the model to try again.
         value = value.strip()
+        if not value:
+            raise ValueError("The headline must not be empty")
         if len(value.split()) > _MAX_HEADLINE_WORDS:
             raise ValueError(
                 f"The headline must be {_MAX_HEADLINE_WORDS} words or fewer"
             )
+        return value
+
+    @field_validator("summary")
+    @classmethod
+    def _non_empty_summary(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("The summary must not be empty")
         return value
 
 

@@ -85,6 +85,22 @@ def test_a_headline_over_twelve_words_is_rejected():
         GeneratedStoryText(headline=" ".join(["word"] * 13), summary="Fine.")
 
 
+@pytest.mark.parametrize("headline", ["", "   "])
+def test_an_empty_headline_is_rejected(headline):
+    with pytest.raises(ValidationError):
+        GeneratedStoryText(headline=headline, summary="Fine.")
+
+
+@pytest.mark.parametrize("summary", ["", "   "])
+def test_an_empty_summary_is_rejected(summary):
+    with pytest.raises(ValidationError):
+        GeneratedStoryText(headline="Fine", summary=summary)
+
+
+def test_a_summary_is_trimmed():
+    assert GeneratedStoryText(headline="Fine", summary="  Ok.  ").summary == "Ok."
+
+
 def test_a_twelve_word_headline_is_kept_and_trimmed():
     headline = " ".join(["word"] * 12)
     assert GeneratedStoryText(headline=f" {headline} ", summary="Ok.").headline == (
