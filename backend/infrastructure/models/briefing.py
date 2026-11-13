@@ -86,3 +86,21 @@ class UserBriefingItem(Base):
     matched = mapped_column(JSONB, nullable=False)
     why = mapped_column(Text, nullable=True)
     is_new = mapped_column(Boolean, nullable=False)
+
+
+class StoryText(Base):
+    """Generated headline and summary for one story (KER-185), shared by
+    every reader. Keyed by the representative item id
+    (`story_candidates.candidate_id`), which is a group id or an entry id,
+    so it has no foreign key. A row without a headline is a first attempt
+    that failed. `publisher_count` is the count when the text was written,
+    used by the doubling rule in `api.services.story_text_rules`."""
+
+    __tablename__ = "story_texts"
+
+    item_id = mapped_column(String(36), primary_key=True)
+    headline = mapped_column(Text, nullable=True)
+    summary = mapped_column(Text, nullable=True)
+    publisher_count = mapped_column(Integer, nullable=True)
+    generated_at = mapped_column(DateTime(timezone=True), nullable=True)
+    failed_at = mapped_column(DateTime(timezone=True), nullable=True)
