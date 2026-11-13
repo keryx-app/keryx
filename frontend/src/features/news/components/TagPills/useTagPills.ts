@@ -1,7 +1,7 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 
-import { useFeedTags } from '../../hooks/useFeedTags'
-import { findTagBySlug, slugify } from '../../utils/tagSlug'
+import { useFeedTags } from '@/hooks/useFeedTags'
+import { findTagBySlug, slugify } from '@/utils/tagSlug'
 
 // The backend already returns tags most-frequent first (see
 // api.crud.user_feed.select_tag_counts_for_user_feed), so the pill row is

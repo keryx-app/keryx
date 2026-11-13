@@ -2,10 +2,9 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { useSearch } from '@tanstack/react-router'
 
 import { newsApi } from '@/api/news'
+import { useFeedTags } from '@/hooks/useFeedTags'
 import { QueryKeys } from '@/lib/query-keys'
-
-import { findTagBySlug } from '../utils/tagSlug'
-import { useFeedTags } from './useFeedTags'
+import { findTagBySlug } from '@/utils/tagSlug'
 
 const PAGE_SIZE = 10
 
