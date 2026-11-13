@@ -4,11 +4,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useSearch } from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { newsApi } from '../api/newsApi'
+import { newsApi } from '@/api/news'
+
 import { useFeedTags } from './useFeedTags'
 import { useUserNews } from './useUserNews'
 
-vi.mock('../api/newsApi', () => ({
+vi.mock('@/api/news', () => ({
   newsApi: { listNews: vi.fn() },
 }))
 

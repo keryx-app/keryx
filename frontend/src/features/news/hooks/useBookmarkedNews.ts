@@ -1,9 +1,8 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 
+import { newsApi } from '@/api/news'
 import { SortDirection } from '@/api/openapi'
 import { QueryKeys } from '@/lib/query-keys'
-
-import { newsApi } from '../api/newsApi'
 
 const PAGE_SIZE = 10
 

@@ -4,13 +4,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { InfiniteData } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { newsApi } from '@/api/news'
 import type { NewsEntryOut, PaginatedNewsOut } from '@/api/openapi'
 import { QueryKeys } from '@/lib/query-keys'
 
-import { newsApi } from '../../api/newsApi'
 import { useBookmarkButton } from './useBookmarkButton'
 
-vi.mock('../../api/newsApi', () => ({
+vi.mock('@/api/news', () => ({
   newsApi: { createBookmark: vi.fn(), deleteBookmark: vi.fn() },
 }))
 

@@ -1,8 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 
+import { newsApi } from '@/api/news'
 import { QueryKeys } from '@/lib/query-keys'
-
-import { newsApi } from '../api/newsApi'
 
 export const useFeedTags = () => {
   const { data, isLoading } = useQuery({
