@@ -3,6 +3,7 @@
 Postgres."""
 
 import asyncio
+import contextlib
 import json
 import socket
 from datetime import UTC, datetime
@@ -14,6 +15,7 @@ from httpx import ASGITransport, AsyncClient
 
 from api.crud.story_texts import upsert_story_text
 from api.crud.users import replace_user_tag_preferences
+from api.database import engine
 from api.dependencies import get_current_user
 from api.main import app
 from api.services.pubsub import publish_user_event
@@ -204,9 +206,10 @@ async def test_subscribe_streams_briefing_updated(authenticated_user):
             authenticated_user.id, "briefing.updated", {"item_ids": ["story-1"]}
         )
 
+    publish_task = None
     try:
         async with AsyncClient(base_url=f"http://127.0.0.1:{port}") as client:
-            asyncio.create_task(publish_soon())
+            publish_task = asyncio.create_task(publish_soon())
             async with client.stream(
                 "GET", "/briefings/subscribe", timeout=5
             ) as response:
@@ -221,6 +224,41 @@ async def test_subscribe_streams_briefing_updated(authenticated_user):
                             "item_ids": ["story-1"]
                         }
                         break
+    finally:
+        if publish_task is not None:
+            publish_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await publish_task
+        server.should_exit = True
+        await server_task
+
+
+async def test_subscribe_returns_db_connection_to_the_pool_while_streaming(
+    session_cookie,
+):
+    # Real cookie auth, no override: fastapi-users looks the token up in
+    # Postgres. That connection must be back in the pool before the
+    # (long-lived) stream starts, or every open stream holds one.
+    port = _free_port()
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    )
+    server_task = asyncio.create_task(server.serve())
+    while not server.started:
+        await asyncio.sleep(0.01)
+
+    checked_out_before = engine.pool.checkedout()
+    try:
+        async with (
+            AsyncClient(
+                base_url=f"http://127.0.0.1:{port}", cookies=session_cookie
+            ) as client,
+            client.stream("GET", "/briefings/subscribe", timeout=5) as response,
+        ):
+            assert response.status_code == 200
+            assert engine.pool.checkedout() == checked_out_before
+            assert response.headers["cache-control"] == "no-cache"
+            assert response.headers["x-accel-buffering"] == "no"
     finally:
         server.should_exit = True
         await server_task

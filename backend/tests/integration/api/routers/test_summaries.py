@@ -23,6 +23,7 @@ from api.crud.news import (
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.users import replace_user_tag_preferences
+from api.database import engine
 from api.main import app
 from api.services.pubsub import get_redis_client
 from infrastructure.models.news import FeedType
@@ -358,6 +359,37 @@ async def test_subscribe_streams_a_published_message(authenticated_user):
                             "status": "completed",
                         }
                         break
+    finally:
+        server.should_exit = True
+        await server_task
+
+
+async def test_subscribe_returns_db_connection_to_the_pool_while_streaming(
+    session_cookie,
+):
+    # Real cookie auth, no override: fastapi-users looks the token up in
+    # Postgres. That connection must be back in the pool before the
+    # (long-lived) stream starts, or every open stream holds one.
+    port = _free_port()
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    )
+    server_task = asyncio.create_task(server.serve())
+    while not server.started:
+        await asyncio.sleep(0.01)
+
+    checked_out_before = engine.pool.checkedout()
+    try:
+        async with (
+            AsyncClient(
+                base_url=f"http://127.0.0.1:{port}", cookies=session_cookie
+            ) as client,
+            client.stream("GET", "/summaries/subscribe", timeout=5) as response,
+        ):
+            assert response.status_code == 200
+            assert engine.pool.checkedout() == checked_out_before
+            assert response.headers["cache-control"] == "no-cache"
+            assert response.headers["x-accel-buffering"] == "no"
     finally:
         server.should_exit = True
         await server_task

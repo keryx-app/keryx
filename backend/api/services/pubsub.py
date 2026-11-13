@@ -17,6 +17,7 @@ import uuid
 from collections.abc import AsyncIterator
 from functools import lru_cache
 
+import anyio
 import redis.asyncio as redis
 
 from api.settings import get_pubsub_settings
@@ -28,6 +29,11 @@ _GET_MESSAGE_TIMEOUT_SECONDS = 30
 """How long a single get_message() call blocks before the stream yields a
 keep-alive. Bounds how quickly the server notices a dropped connection; the
 client's EventSource reconnects by itself either way."""
+
+SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+"""Response headers for the SSE routes: no caching, and no proxy buffering
+(nginx and friends honour `X-Accel-Buffering`), so each event goes out as
+soon as it's written."""
 
 
 @lru_cache
@@ -74,7 +80,7 @@ async def publish_user_event(
 async def stream_channel(channel: str) -> AsyncIterator[str | None]:
     """Yields each message's data on `channel`, or `None` whenever
     `_GET_MESSAGE_TIMEOUT_SECONDS` pass without one. Unsubscribes when the
-    consumer stops."""
+    consumer stops, even when it stops by cancellation."""
     pubsub = get_redis_client().pubsub()
     await pubsub.subscribe(channel)
     try:
@@ -84,16 +90,27 @@ async def stream_channel(channel: str) -> AsyncIterator[str | None]:
             )
             yield message["data"] if message is not None else None
     finally:
-        await pubsub.unsubscribe(channel)
-        await pubsub.aclose()
+        # On client disconnect Starlette cancels an anyio cancel scope, which
+        # cancels every await inside it, these included. Shield them so the
+        # Redis connection is always released.
+        with anyio.CancelScope(shield=True):
+            await pubsub.unsubscribe(channel)
+            await pubsub.aclose()
 
 
 async def stream_user_events(user_id: uuid.UUID | str) -> AsyncIterator[str]:
     """SSE text for the reader's events channel: one named event per
-    message, and a keep-alive comment when it's quiet."""
+    message, and a keep-alive comment when it's quiet. A malformed message
+    is logged and skipped rather than ending the stream."""
     async for data in stream_channel(user_events_channel(user_id)):
         if data is None:
             yield ": keep-alive\n\n"
             continue
-        message = json.loads(data)
-        yield f"event: {message['type']}\ndata: {json.dumps(message['payload'])}\n\n"
+        try:
+            message = json.loads(data)
+            event_type = message["type"]
+            payload = json.dumps(message["payload"])
+        except (ValueError, KeyError, TypeError):
+            logger.warning("Skipping malformed user event for %s: %r", user_id, data)
+            continue
+        yield f"event: {event_type}\ndata: {payload}\n\n"

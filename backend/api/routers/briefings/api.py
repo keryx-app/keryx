@@ -1,9 +1,11 @@
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.database import get_db
-from api.dependencies import get_current_user
+from api.dependencies import get_current_user, get_current_user_id_for_stream
 from api.routers.briefings.schemas import (
     BriefingItemOut,
     BriefingOpenedOut,
@@ -14,7 +16,7 @@ from api.services.briefings import (
     get_current_briefing,
     open_briefing,
 )
-from api.services.pubsub import stream_user_events
+from api.services.pubsub import SSE_HEADERS, stream_user_events
 from infrastructure.models.user import User
 
 router = APIRouter()
@@ -64,10 +66,12 @@ async def open_current(
 
 
 @router.get("/subscribe", operation_id="subscribeToBriefingEvents")
-async def subscribe(user: User = Depends(get_current_user)):
+async def subscribe(user_id: uuid.UUID = Depends(get_current_user_id_for_stream)):
     """SSE on the reader's `user:{id}:events` channel. Emits
     `briefing.updated` with `{"item_ids": [...]}` when stories in their
     draft or current briefing get new text."""
     return StreamingResponse(
-        stream_user_events(user.id), media_type="text/event-stream"
+        stream_user_events(user_id),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
     )

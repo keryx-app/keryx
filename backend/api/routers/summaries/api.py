@@ -1,4 +1,5 @@
 import logging
+import uuid
 from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -7,14 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.summaries import SummaryItem
 from api.database import get_db
-from api.dependencies import get_current_user
+from api.dependencies import get_current_user, get_current_user_id_for_stream
 from api.routers.summaries.schemas import (
     LatestSummaryOut,
     SummaryOut,
     SummaryQuotaOut,
     SummaryTopicOut,
 )
-from api.services.pubsub import stream_channel
+from api.services.pubsub import SSE_HEADERS, stream_channel
 from api.services.summaries import (
     get_latest_summary_with_staleness,
     trigger_summary_generation,
@@ -96,6 +97,10 @@ async def _event_stream(channel: str) -> AsyncIterator[str]:
 
 
 @router.get("/subscribe", operation_id="subscribeToSummaryEvents")
-async def subscribe(user: User = Depends(get_current_user)):
-    channel = f"user:{user.id}:summaries"
-    return StreamingResponse(_event_stream(channel), media_type="text/event-stream")
+async def subscribe(user_id: uuid.UUID = Depends(get_current_user_id_for_stream)):
+    channel = f"user:{user_id}:summaries"
+    return StreamingResponse(
+        _event_stream(channel),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
+    )
