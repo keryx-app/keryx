@@ -52,6 +52,7 @@ from api.crud.story_candidates import (
     select_latest_candidates_computed_at,
     select_story_candidates,
 )
+from api.crud.story_texts import select_story_texts
 from api.crud.user_feed import count_user_feed_items_excluding
 from api.crud.users import select_muted_tag_ids
 from api.services.briefing_pool import (
@@ -214,9 +215,12 @@ async def _hydrate(
     entry_ids = [article.entry_id for article in articles]
     regions = await select_subject_regions(entry_ids, db)
     bookmarked = await select_bookmarked_entry_ids_for_entries(user_id, entry_ids, db)
+    texts = await select_story_texts([item.candidate_id for item in items], db)
     return CurrentBriefing(
         briefing=briefing,
-        items=assemble_briefing_items(items, articles, regions, bookmarked, since),
+        items=assemble_briefing_items(
+            items, articles, regions, bookmarked, since, texts
+        ),
         new_count=new_count,
         remaining_count=await count_user_feed_items_excluding(user_id, item_ids, db),
     )

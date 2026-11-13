@@ -5,8 +5,10 @@ rows, and this module combines them.
 Stored on the item and returned as is: tier, position, the new dot, `why`
 and `matched`. Read live:
 
-- headline: the representative story's group title, or the article title
-  for a standalone story. KER-179 replaces this with generated text.
+- headline and summary: the story's generated text (KER-185) when it has
+  some. Otherwise the representative story's group title, or the article
+  title for a standalone story, with no summary. `summary_pending` follows
+  `api.services.story_text_rules.is_summary_pending`.
 - tags: one chip per distinct tag, the representative's first, then by title.
 - regions: `subject` regions across the item's articles, most articles
   first, then by name, at most MAX_REGION_CHIPS.
@@ -29,6 +31,8 @@ from pydantic import BaseModel
 
 from api.crud.briefing_articles import RegionChipRow, StoryArticleRow
 from api.crud.briefings import BriefingItemRow
+from api.crud.story_texts import StoryTextRow
+from api.services.story_text_rules import is_summary_pending
 from infrastructure.models.briefing import BriefingTier
 
 MAX_PUBLISHER_NAMES = 3
@@ -65,6 +69,8 @@ class BriefingItemView(BaseModel):
     tier: BriefingTier
     position: int
     headline: str
+    summary: str | None
+    summary_pending: bool
     tags: list[TagChip]
     regions: list[RegionChip]
     is_new: bool
@@ -130,6 +136,7 @@ def assemble_briefing_items(
     subject_regions: dict[str, list[RegionChipRow]],
     bookmarked_entry_ids: set[str],
     since: datetime | None,
+    texts: dict[str, StoryTextRow],
 ) -> list[BriefingItemView]:
     """See the module docstring. Keeps the order of `items`."""
     by_story: dict[str, list[StoryArticleRow]] = {}
@@ -144,12 +151,18 @@ def assemble_briefing_items(
         own.sort(key=lambda a: (-a.date.timestamp(), a.entry_id))
         rep = _representative(item.candidate_id, own)
         publishers, publisher_count = _publishers(own)
+        text = texts.get(item.candidate_id)
+        generated = text if text is not None and text.headline is not None else None
         views.append(
             BriefingItemView(
                 candidate_id=item.candidate_id,
                 tier=item.tier,
                 position=item.position,
-                headline=rep.group_title or rep.title,
+                headline=(
+                    generated.headline if generated else rep.group_title or rep.title
+                ),
+                summary=generated.summary if generated else None,
+                summary_pending=is_summary_pending(item.tier, text),
                 tags=_tags(rep, own),
                 regions=_regions(own, subject_regions),
                 is_new=item.is_new,

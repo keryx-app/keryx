@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 from api.crud.briefing_articles import RegionChipRow, StoryArticleRow
 from api.crud.briefings import BriefingItemRow
+from api.crud.story_texts import StoryTextRow
 from api.services.briefing_view import assemble_briefing_items
 from infrastructure.models.briefing import BriefingTier
 
@@ -58,9 +59,24 @@ def article(
     )
 
 
-def assemble(items, articles, regions=None, bookmarked=None, since=None):
+def assemble(items, articles, regions=None, bookmarked=None, since=None, texts=None):
     return assemble_briefing_items(
-        items, articles, regions or {}, bookmarked or set(), since
+        items, articles, regions or {}, bookmarked or set(), since, texts or {}
+    )
+
+
+def story_text(
+    item_id: str = "story-1",
+    headline: str | None = "Generated headline",
+    failed: bool = False,
+) -> StoryTextRow:
+    return StoryTextRow(
+        item_id=item_id,
+        headline=headline,
+        summary="Generated summary." if headline else None,
+        publisher_count=2 if headline else None,
+        generated_at=NOW if headline else None,
+        failed_at=NOW if failed else None,
     )
 
 
@@ -204,3 +220,35 @@ def test_an_item_without_articles_is_left_out_and_order_is_kept():
     )
 
     assert [v.candidate_id for v in views] == ["story-2", "story-1"]
+
+
+def test_generated_text_replaces_the_title_and_is_not_pending():
+    [view] = assemble([item()], [article("e1")], texts={"story-1": story_text()})
+
+    assert view.headline == "Generated headline"
+    assert view.summary == "Generated summary."
+    assert view.summary_pending is False
+
+
+def test_a_lead_item_without_text_shows_the_title_and_is_pending():
+    [view] = assemble([item()], [article("e1")])
+
+    assert view.headline == "Group title"
+    assert view.summary is None
+    assert view.summary_pending is True
+
+
+def test_a_failed_first_attempt_shows_the_title_and_is_not_pending():
+    texts = {"story-1": story_text(headline=None, failed=True)}
+
+    [view] = assemble([item()], [article("e1")], texts=texts)
+
+    assert view.headline == "Group title"
+    assert view.summary is None
+    assert view.summary_pending is False
+
+
+def test_an_also_item_without_text_is_not_pending():
+    [view] = assemble([item(tier=BriefingTier.ALSO)], [article("e1")])
+
+    assert view.summary_pending is False

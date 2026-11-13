@@ -2,10 +2,13 @@
 `POST /briefings/{id}/open` (routers/briefings). Real ASGI app and real
 Postgres."""
 
+from datetime import UTC, datetime
+
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from api.crud.story_texts import upsert_story_text
 from api.crud.users import replace_user_tag_preferences
 from api.dependencies import get_current_user
 from api.main import app
@@ -78,6 +81,9 @@ async def test_get_current_returns_the_hydrated_briefing(authenticated_user, sto
     [item] = body["items"]
     assert item["candidate_id"] == stories["group"]
     assert item["tier"] == "lead"
+    assert item["headline"] == "Election called"
+    assert item["summary"] is None
+    assert item["summary_pending"] is True
     assert item["position"] == 1
     assert item["headline"] == "Election called"
     assert item["tags"] == [{"id": item["tags"][0]["id"], "title": "Briefing Politics"}]
@@ -129,3 +135,23 @@ async def test_open_returns_404_for_someone_elses_briefing(
 async def test_open_returns_404_for_an_unknown_briefing(authenticated_user):
     response = await post_open("no-such-briefing")
     assert response.status_code == 404
+
+
+async def test_get_current_returns_the_generated_text(
+    authenticated_user, stories, db_session
+):
+    await upsert_story_text(
+        stories["group"],
+        "Snap election called for March",
+        "The prime minister called an early vote.",
+        2,
+        datetime.now(UTC),
+        db_session,
+    )
+
+    response = await get_current()
+
+    [item] = response.json()["items"]
+    assert item["headline"] == "Snap election called for March"
+    assert item["summary"] == "The prime minister called an early vote."
+    assert item["summary_pending"] is False

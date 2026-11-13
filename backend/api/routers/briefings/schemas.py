@@ -44,6 +44,8 @@ class BriefingItemOut(BaseModel):
     tier: Literal["lead", "topics", "world", "also"]
     position: int
     headline: str
+    summary: str | None
+    summary_pending: bool
     tags: list[BriefingTagOut]
     regions: list[BriefingRegionOut]
     is_new: bool
