@@ -118,7 +118,8 @@ test.describe('news summary digest', () => {
     ).toBeVisible({ timeout: 15_000 });
 
     await page.reload();
-    // The active tab isn't kept across a reload -- it's back on Recent news.
+    // The tab is kept in the URL (?tab=summary) across a reload; clicking
+    // the already-active tab is a harmless no-op that keeps this robust.
     await page.getByRole('tab', { name: /^Summary/ }).click();
 
     // See setTopicPreference in news-topics.spec.ts for why this needs a
