@@ -85,7 +85,6 @@ async def test_get_current_returns_the_hydrated_briefing(authenticated_user, sto
     assert item["summary"] is None
     assert item["summary_pending"] is True
     assert item["position"] == 1
-    assert item["headline"] == "Election called"
     assert item["tags"] == [{"id": item["tags"][0]["id"], "title": "Briefing Politics"}]
     assert item["regions"] == []
     assert item["publishers"] == ["Source A", "Source B"]

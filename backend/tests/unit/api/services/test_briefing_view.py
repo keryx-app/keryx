@@ -252,3 +252,12 @@ def test_an_also_item_without_text_is_not_pending():
     [view] = assemble([item(tier=BriefingTier.ALSO)], [article("e1")])
 
     assert view.summary_pending is False
+
+
+def test_an_also_item_with_existing_text_shows_it_and_is_not_pending():
+    [view] = assemble(
+        [item(tier=BriefingTier.ALSO)], [article("e1")], texts={"story-1": story_text()}
+    )
+
+    assert view.headline == "Generated headline"
+    assert view.summary_pending is False

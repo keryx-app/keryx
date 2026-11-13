@@ -19,6 +19,7 @@ NOW = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
 async def test_select_story_texts_is_empty_for_unknown_ids(db_session):
     assert await select_story_texts(["missing"], db_session) == {}
     assert await select_story_texts([], db_session) == {}
+    assert await select_entry_contents([], db_session) == {}
 
 
 async def test_upsert_inserts_then_replaces_and_clears_the_failure(db_session):

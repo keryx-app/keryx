@@ -1,6 +1,6 @@
-"""Data access for generated story text (`story_texts`, KER-179) and the
-article bodies the prompt is built from. `api.services.story_texts` owns the
-rules."""
+"""Data access for generated story text (`story_texts`, KER-185) and the
+article bodies the prompt is built from. `api.services.story_text_rules` owns
+the rules."""
 
 from datetime import datetime
 

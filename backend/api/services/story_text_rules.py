@@ -23,6 +23,13 @@ RETRY_AFTER = timedelta(hours=1)
 def needs_story_text(
     publisher_count: int, text: StoryTextRow | None, now: datetime
 ) -> bool:
+    """Whether the story's text should be (re)generated.
+
+    `publisher_count` is the number of distinct publishers across the story and
+    everything merged into it, the same measure stored with the text, so the
+    doubling rule compares like with like. `now` must be timezone-aware (UTC),
+    like the stored timestamps.
+    """
     if text is None:
         return True
     if text.failed_at is not None and now - text.failed_at < RETRY_AFTER:
