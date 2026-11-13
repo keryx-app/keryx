@@ -2,6 +2,7 @@ export enum QueryKeys {
   News = 'news',
   NewsTags = 'news-tags',
   Bookmarks = 'bookmarks',
+  Briefing = 'briefing',
   Summary = 'summary',
   Tags = 'tags',
   UserTags = 'user-tags',
