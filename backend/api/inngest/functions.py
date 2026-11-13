@@ -16,7 +16,8 @@ After the per-user refreshes, the ingest stage asks once for headline and
 summary text for every active reader's new briefing stories
 (`briefing/stories.selected`). The vote and login refreshes ask for their
 one reader. `generate_story_texts` writes the texts
-(`api.services.story_texts`).
+(`api.services.story_texts`) and tells the affected readers over SSE
+(`briefing.updated`).
 
 Kept intentionally thin -- the real logic lives in
 `api.services.content_extraction`, `api.services.tagging`,
@@ -59,6 +60,7 @@ from api.services.pubsub import publish_summary_event
 from api.services.story_candidates import compute_story_candidates
 from api.services.story_texts import (
     STORIES_SELECTED_EVENT,
+    notify_story_texts_ready,
     request_story_texts,
     write_story_texts,
 )
@@ -303,13 +305,24 @@ _STORY_TEXTS_PER_STEP = 10
 )
 async def generate_story_texts(ctx: inngest.Context) -> None:
     item_ids = ctx.event.data["item_ids"]
+    ready: list[str] = []
     for index, chunk in enumerate(batched(item_ids, _STORY_TEXTS_PER_STEP)):
-        # Returns the ids that got text. KER-184 uses it to notify readers.
+
         async def write(chunk: tuple[str, ...] = chunk) -> list[str]:
             async with SessionLocal() as db:
                 return await write_story_texts(list(chunk), db)
 
-        await ctx.step.run(f"write-chunk-{index}", write)
+        ready += await ctx.step.run(f"write-chunk-{index}", write)
+
+    if not ready:
+        return
+
+    # Its own step, so a retried publish never writes texts again.
+    async def notify() -> None:
+        async with SessionLocal() as db:
+            await notify_story_texts_ready(ready, db)
+
+    await ctx.step.run("notify-readers", notify)
 
 
 @get_inngest_client().create_function(

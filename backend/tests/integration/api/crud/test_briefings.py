@@ -17,6 +17,7 @@ from api.crud.briefings import (
     select_draft_briefing,
     select_latest_opened_briefing,
     select_opened_briefing_before,
+    select_readers_showing_candidates,
     select_shown_briefing_items,
     select_visible_items_in_tiers,
     update_briefing_opened_at,
@@ -313,3 +314,34 @@ async def test_visible_items_only_cover_the_given_users(db_session, test_user):
         )
         == []
     )
+
+
+async def test_readers_showing_candidates(db_session, test_user):
+    await _briefing_with(
+        db_session,
+        test_user.id,
+        [tiered("old", BriefingTier.LEAD)],
+        opened_at=NOW - timedelta(days=2),
+    )
+    await _briefing_with(
+        db_session,
+        test_user.id,
+        [tiered("current", BriefingTier.ALSO)],
+        opened_at=NOW - timedelta(days=1),
+    )
+    await _briefing_with(
+        db_session,
+        test_user.id,
+        [tiered("draft", BriefingTier.LEAD), tiered("unpicked", BriefingTier.NONE)],
+    )
+
+    readers = await select_readers_showing_candidates(
+        ["old", "current", "draft", "unpicked", "elsewhere"], db_session
+    )
+
+    # "old" is in an earlier opened briefing, "unpicked" has tier none.
+    assert readers == {test_user.id: ["current", "draft"]}
+
+
+async def test_readers_showing_no_candidates(db_session):
+    assert await select_readers_showing_candidates([], db_session) == {}

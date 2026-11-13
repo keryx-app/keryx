@@ -485,24 +485,42 @@ async def test_refresh_user_feed_cache_on_login_refreshes_without_debounce():
     request.assert_awaited_once_with(["user-1"], "db")
 
 
-async def test_generate_story_texts_writes_in_chunks_of_ten():
+async def test_generate_story_texts_writes_in_chunks_of_ten_then_notifies():
     from api.inngest.functions import generate_story_texts
 
     ids = [f"story-{i}" for i in range(23)]
     ctx = _StubContext({"item_ids": ids, "key": "k"})
-    write = AsyncMock(side_effect=lambda chunk, db: chunk)
+    write = AsyncMock(side_effect=lambda chunk, db: chunk[:1])
     with (
         patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
         patch("api.inngest.functions.write_story_texts", write),
+        patch("api.inngest.functions.notify_story_texts_ready", AsyncMock()) as notify,
     ):
         await generate_story_texts._handler(ctx)
 
-    assert ctx.step.ran == ["write-chunk-0", "write-chunk-1", "write-chunk-2"]
-    assert [call.args[0] for call in write.await_args_list] == [
-        ids[0:10],
-        ids[10:20],
-        ids[20:23],
+    assert ctx.step.ran == [
+        "write-chunk-0",
+        "write-chunk-1",
+        "write-chunk-2",
+        "notify-readers",
     ]
+    assert [len(call.args[0]) for call in write.await_args_list] == [10, 10, 3]
+    notify.assert_awaited_once_with(["story-0", "story-10", "story-20"], "db")
+
+
+async def test_generate_story_texts_skips_notify_when_nothing_was_written():
+    from api.inngest.functions import generate_story_texts
+
+    ctx = _StubContext({"item_ids": ["a"], "key": "k"})
+    with (
+        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
+        patch("api.inngest.functions.write_story_texts", AsyncMock(return_value=[])),
+        patch("api.inngest.functions.notify_story_texts_ready", AsyncMock()) as notify,
+    ):
+        await generate_story_texts._handler(ctx)
+
+    assert ctx.step.ran == ["write-chunk-0"]
+    notify.assert_not_awaited()
 
 
 def test_generate_story_texts_is_idempotent_on_the_event_key_and_runs_one_at_a_time():

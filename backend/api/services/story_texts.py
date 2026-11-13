@@ -17,6 +17,11 @@ that `needs_story_text`, and sends one `briefing/stories.selected` event.
 The ingest stage sends one event for every active reader at once. Its
 `key` (the sorted ids plus the UTC hour) is the function's idempotency
 key, so the same set is generated at most once an hour.
+
+Notifying (KER-184): once texts are written, `notify_story_texts_ready`
+publishes `briefing.updated` with the reader's own updated ids on
+`user:{id}:events`, for each reader whose draft or current briefing shows
+one of them.
 """
 
 import asyncio
@@ -35,7 +40,10 @@ from pydantic_ai.providers.anthropic import AnthropicProvider
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.briefing_articles import StoryArticleRow, select_story_articles
-from api.crud.briefings import select_visible_items_in_tiers
+from api.crud.briefings import (
+    select_readers_showing_candidates,
+    select_visible_items_in_tiers,
+)
 from api.crud.story_candidates import select_merged_item_ids
 from api.crud.story_texts import (
     mark_story_text_failed,
@@ -44,6 +52,7 @@ from api.crud.story_texts import (
     upsert_story_text,
 )
 from api.inngest.client import get_inngest_client
+from api.services.pubsub import publish_user_event
 from api.services.story_text_rules import TEXT_TIERS, needs_story_text
 from api.settings import get_anthropic_settings
 
@@ -181,6 +190,7 @@ async def write_story_texts(
 
 
 STORIES_SELECTED_EVENT = "briefing/stories.selected"
+BRIEFING_UPDATED = "briefing.updated"
 
 
 def story_texts_event(item_ids: list[str], now: datetime) -> inngest.Event:
@@ -217,3 +227,9 @@ async def request_story_texts(
     except Exception:
         await db.rollback()
         logger.exception("Failed to request story texts for %d users", len(user_ids))
+
+
+async def notify_story_texts_ready(item_ids: list[str], db: AsyncSession) -> None:
+    readers = await select_readers_showing_candidates(item_ids, db)
+    for user_id, ids in readers.items():
+        await publish_user_event(user_id, BRIEFING_UPDATED, {"item_ids": ids})

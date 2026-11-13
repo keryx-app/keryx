@@ -12,6 +12,7 @@ from api.crud.story_texts import StoryTextRow
 from api.services.story_texts import (
     GeneratedStoryText,
     build_story_prompt,
+    notify_story_texts_ready,
     write_story_texts,
 )
 
@@ -295,3 +296,32 @@ async def test_request_never_raises_and_rolls_back(caplog):
 
     db.rollback.assert_awaited_once()
     assert "Failed to request story texts" in caplog.text
+
+
+async def test_notify_publishes_each_reader_their_updated_stories():
+    with (
+        patch(
+            "api.services.story_texts.select_readers_showing_candidates",
+            AsyncMock(return_value={"user-1": ["a", "b"], "user-2": ["b"]}),
+        ),
+        patch("api.services.story_texts.publish_user_event", AsyncMock()) as publish,
+    ):
+        await notify_story_texts_ready(["a", "b"], "db")
+
+    assert [call.args for call in publish.await_args_list] == [
+        ("user-1", "briefing.updated", {"item_ids": ["a", "b"]}),
+        ("user-2", "briefing.updated", {"item_ids": ["b"]}),
+    ]
+
+
+async def test_notify_publishes_nothing_when_no_reader_shows_the_stories():
+    with (
+        patch(
+            "api.services.story_texts.select_readers_showing_candidates",
+            AsyncMock(return_value={}),
+        ),
+        patch("api.services.story_texts.publish_user_event", AsyncMock()) as publish,
+    ):
+        await notify_story_texts_ready(["a"], "db")
+
+    publish.assert_not_awaited()
