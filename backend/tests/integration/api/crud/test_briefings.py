@@ -316,7 +316,7 @@ async def test_visible_items_only_cover_the_given_users(db_session, test_user):
     )
 
 
-async def test_readers_showing_candidates(db_session, test_user):
+async def test_readers_showing_candidates(db_session, test_user, superuser):
     await _briefing_with(
         db_session,
         test_user.id,
@@ -335,12 +335,22 @@ async def test_readers_showing_candidates(db_session, test_user):
         [tiered("draft", BriefingTier.LEAD), tiered("unpicked", BriefingTier.NONE)],
     )
 
+    # A second reader whose draft shares "draft" and has its own "theirs".
+    await _briefing_with(
+        db_session,
+        superuser.id,
+        [tiered("draft", BriefingTier.TOPICS), tiered("theirs", BriefingTier.LEAD)],
+    )
+
     readers = await select_readers_showing_candidates(
-        ["old", "current", "draft", "unpicked", "elsewhere"], db_session
+        ["old", "current", "draft", "unpicked", "theirs", "elsewhere"], db_session
     )
 
     # "old" is in an earlier opened briefing, "unpicked" has tier none.
-    assert readers == {test_user.id: ["current", "draft"]}
+    assert readers == {
+        test_user.id: ["current", "draft"],
+        superuser.id: ["draft", "theirs"],
+    }
 
 
 async def test_readers_showing_no_candidates(db_session):
