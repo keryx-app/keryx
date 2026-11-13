@@ -1,0 +1,187 @@
+"""Unit tests for the generation part of api/services/story_texts.py. The
+LLM call (`generate_story_text`) and every CRUD function are mocked."""
+
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from pydantic import ValidationError
+
+from api.crud.briefing_articles import StoryArticleRow
+from api.crud.story_texts import StoryTextRow
+from api.services.story_texts import (
+    GeneratedStoryText,
+    build_story_prompt,
+    write_story_texts,
+)
+
+NOW = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
+
+
+def article(
+    entry_id: str,
+    item_id: str = "story-1",
+    source: str = "BBC",
+    hours_old: float = 1,
+) -> StoryArticleRow:
+    return StoryArticleRow(
+        entry_id=entry_id,
+        item_id=item_id,
+        title=f"Title {entry_id}",
+        url=f"https://example.com/{entry_id}",
+        date=NOW - timedelta(hours=hours_old),
+        source_id=f"src-{source}",
+        source_name=source,
+        is_paywalled=False,
+        group_title="Group title",
+        tag_id="politics",
+        tag_title="Politics",
+    )
+
+
+def existing(
+    publisher_count: int | None = 2, failed_minutes_ago: float | None = None
+) -> StoryTextRow:
+    return StoryTextRow(
+        item_id="story-1",
+        headline="Old" if publisher_count else None,
+        summary="Old." if publisher_count else None,
+        publisher_count=publisher_count,
+        generated_at=NOW - timedelta(hours=5) if publisher_count else None,
+        failed_at=(
+            NOW - timedelta(minutes=failed_minutes_ago)
+            if failed_minutes_ago is not None
+            else None
+        ),
+    )
+
+
+GENERATED = GeneratedStoryText(headline="New headline", summary="New summary.")
+
+
+def patches(articles, texts=None, merged=None, contents=None, generate=None):
+    return {
+        "select_story_texts": AsyncMock(return_value=texts or {}),
+        "select_merged_item_ids": AsyncMock(return_value=merged or {}),
+        "select_story_articles": AsyncMock(return_value=articles),
+        "select_entry_contents": AsyncMock(return_value=contents or {}),
+        "generate_story_text": generate or AsyncMock(return_value=GENERATED),
+        "upsert_story_text": AsyncMock(),
+        "mark_story_text_failed": AsyncMock(),
+    }
+
+
+async def run(item_ids, mocks):
+    from contextlib import ExitStack
+
+    with ExitStack() as stack:
+        for name, mock in mocks.items():
+            stack.enter_context(patch(f"api.services.story_texts.{name}", mock))
+        return await write_story_texts(item_ids, "db", NOW)
+
+
+def test_a_headline_over_twelve_words_is_rejected():
+    with pytest.raises(ValidationError):
+        GeneratedStoryText(headline=" ".join(["word"] * 13), summary="Fine.")
+
+
+def test_a_twelve_word_headline_is_kept_and_trimmed():
+    headline = " ".join(["word"] * 12)
+    assert GeneratedStoryText(headline=f" {headline} ", summary="Ok.").headline == (
+        headline
+    )
+
+
+def test_the_prompt_lists_titles_with_publishers_and_truncated_content():
+    articles = [article("e1", source="BBC"), article("e2", source="Reuters")]
+    prompt = build_story_prompt(articles, {"e1": "x" * 2000})
+
+    assert "- BBC: Title e1" in prompt
+    assert "- Reuters: Title e2" in prompt
+    assert "x" * 1500 in prompt
+    assert "x" * 1501 not in prompt
+
+
+def test_the_prompt_is_capped_at_eight_articles():
+    articles = [article(f"e{i}") for i in range(10)]
+    prompt = build_story_prompt(articles, {})
+
+    assert "Title e7" in prompt
+    assert "Title e8" not in prompt
+
+
+async def test_a_story_without_text_is_written_with_its_publisher_count():
+    mocks = patches([article("e1", source="BBC"), article("e2", source="AP")])
+
+    ready = await run(["story-1"], mocks)
+
+    assert ready == ["story-1"]
+    mocks["upsert_story_text"].assert_awaited_once_with(
+        "story-1", "New headline", "New summary.", 2, NOW, "db"
+    )
+
+
+async def test_articles_of_merged_stories_go_into_the_prompt():
+    mocks = patches(
+        [article("e1"), article("e2", item_id="story-2", source="AP")],
+        merged={"story-1": ["story-1", "story-2"]},
+    )
+
+    await run(["story-1"], mocks)
+
+    mocks["select_story_articles"].assert_awaited_once_with(
+        ["story-1", "story-2"], "db"
+    )
+    prompt = mocks["generate_story_text"].await_args.args[0]
+    assert "Title e1" in prompt and "Title e2" in prompt
+
+
+async def test_a_story_whose_text_is_fresh_is_skipped():
+    mocks = patches([article("e1")], texts={"story-1": existing(publisher_count=1)})
+
+    assert await run(["story-1"], mocks) == []
+    mocks["generate_story_text"].assert_not_awaited()
+
+
+async def test_a_story_whose_publishers_doubled_is_rewritten():
+    mocks = patches(
+        [article("e1", source="A"), article("e2", source="B")],
+        texts={"story-1": existing(publisher_count=1)},
+    )
+    # Fresh at 1 publisher; 2 publishers is double.
+    assert await run(["story-1"], mocks) == ["story-1"]
+
+
+async def test_a_story_that_failed_recently_is_skipped():
+    mocks = patches(
+        [article("e1")],
+        texts={"story-1": existing(publisher_count=None, failed_minutes_ago=30)},
+    )
+
+    assert await run(["story-1"], mocks) == []
+    mocks["generate_story_text"].assert_not_awaited()
+
+
+async def test_a_story_with_no_articles_is_skipped_without_a_failure():
+    mocks = patches([])
+
+    assert await run(["story-1"], mocks) == []
+    mocks["mark_story_text_failed"].assert_not_awaited()
+
+
+async def test_a_failed_generation_is_recorded_and_the_others_still_run():
+    async def generate(prompt):
+        if "Title e1" in prompt:
+            raise RuntimeError("LLM down")
+        return GENERATED
+
+    mocks = patches(
+        [article("e1"), article("e2", item_id="story-2")],
+        generate=AsyncMock(side_effect=generate),
+    )
+
+    ready = await run(["story-1", "story-2"], mocks)
+
+    assert ready == ["story-2"]
+    mocks["mark_story_text_failed"].assert_awaited_once_with("story-1", NOW, "db")
+    mocks["upsert_story_text"].assert_awaited_once()
