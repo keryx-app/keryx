@@ -1,4 +1,5 @@
 import logging
+import uuid
 from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -7,14 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.summaries import SummaryItem
 from api.database import get_db
-from api.dependencies import get_current_user
+from api.dependencies import get_current_user, get_current_user_id_for_stream
 from api.routers.summaries.schemas import (
     LatestSummaryOut,
     SummaryOut,
     SummaryQuotaOut,
     SummaryTopicOut,
 )
-from api.services.pubsub import get_redis_client
+from api.services.pubsub import SSE_HEADERS, stream_channel
 from api.services.summaries import (
     get_latest_summary_with_staleness,
     trigger_summary_generation,
@@ -25,12 +26,6 @@ from infrastructure.models.user import User
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-_GET_MESSAGE_TIMEOUT_SECONDS = 30
-"""How long a single get_message() call blocks before yielding an SSE
-keep-alive comment. Bounds how quickly a dropped connection is noticed by
-the server side; the client's own EventSource handles reconnection either
-way."""
 
 
 def _to_summary_out(
@@ -97,24 +92,15 @@ async def get_latest(
 
 
 async def _event_stream(channel: str) -> AsyncIterator[str]:
-    client = get_redis_client()
-    pubsub = client.pubsub()
-    await pubsub.subscribe(channel)
-    try:
-        while True:
-            message = await pubsub.get_message(
-                ignore_subscribe_messages=True, timeout=_GET_MESSAGE_TIMEOUT_SECONDS
-            )
-            if message is not None:
-                yield f"data: {message['data']}\n\n"
-            else:
-                yield ": keep-alive\n\n"
-    finally:
-        await pubsub.unsubscribe(channel)
-        await pubsub.aclose()
+    async for data in stream_channel(channel):
+        yield f"data: {data}\n\n" if data is not None else ": keep-alive\n\n"
 
 
 @router.get("/subscribe", operation_id="subscribeToSummaryEvents")
-async def subscribe(user: User = Depends(get_current_user)):
-    channel = f"user:{user.id}:summaries"
-    return StreamingResponse(_event_stream(channel), media_type="text/event-stream")
+async def subscribe(user_id: uuid.UUID = Depends(get_current_user_id_for_stream)):
+    channel = f"user:{user_id}:summaries"
+    return StreamingResponse(
+        _event_stream(channel),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
+    )

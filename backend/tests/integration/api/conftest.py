@@ -29,6 +29,7 @@ tears fixtures down in the reverse of their setup order and both depend on
 `db_session`.
 """
 
+import secrets
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -41,6 +42,7 @@ from api.dependencies import get_current_user, get_current_user_optional
 from api.main import app
 from infrastructure.models.subscription import Plan
 from infrastructure.models.user import (
+    AccessToken,
     Bookmark,
     User,
     Vote,
@@ -92,6 +94,19 @@ def authenticated_user(test_user: User) -> User:
         yield test_user
     finally:
         del app.dependency_overrides[get_current_user]
+
+
+@pytest.fixture
+async def session_cookie(test_user: User, db_session: AsyncSession) -> dict[str, str]:
+    """A real login session for `test_user`: an `access_tokens` row and the
+    auth cookie that carries it. For tests that need fastapi-users' real
+    `get_current_user` (and its DB lookups) rather than the override in
+    `authenticated_user`. The row goes when `test_user` is deleted
+    (`ondelete="cascade"`)."""
+    token = secrets.token_urlsafe()
+    db_session.add(AccessToken(token=token, user_id=test_user.id))
+    await db_session.commit()
+    return {"fastapiusersauth": token}
 
 
 @pytest.fixture

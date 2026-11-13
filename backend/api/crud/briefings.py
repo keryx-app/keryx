@@ -257,3 +257,28 @@ async def select_visible_items_in_tiers(
         TierItemRow(candidate_id=row.candidate_id, publisher_count=row.publisher_count)
         for row in result.all()
     ]
+
+
+async def select_readers_showing_candidates(
+    candidate_ids: list[str], db: AsyncSession
+) -> dict[uuid.UUID, list[str]]:
+    """Which of `candidate_ids` each reader sees (tier other than `none`) in
+    their draft or current briefing."""
+    if not candidate_ids:
+        return {}
+    visible = _visible_briefings()
+    result = await db.execute(
+        select(visible.c.user_id, UserBriefingItem.candidate_id)
+        .select_from(UserBriefingItem)
+        .join(visible, visible.c.id == UserBriefingItem.briefing_id)
+        .where(
+            UserBriefingItem.candidate_id.in_(candidate_ids),
+            UserBriefingItem.tier != BriefingTier.NONE,
+        )
+        .distinct()
+        .order_by(visible.c.user_id, UserBriefingItem.candidate_id)
+    )
+    readers: dict[uuid.UUID, list[str]] = {}
+    for user_id, candidate_id in result.all():
+        readers.setdefault(user_id, []).append(candidate_id)
+    return readers

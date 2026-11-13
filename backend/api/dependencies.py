@@ -1,10 +1,13 @@
 import secrets
+import uuid
 from dataclasses import dataclass
 
 from fastapi import Depends, HTTPException, Query
 from fastapi.security import APIKeyHeader
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import fastapi_users
+from api.database import get_async_session
 from api.settings import get_admin_settings
 from infrastructure.models.user import User
 
@@ -15,6 +18,27 @@ get_current_user = fastapi_users.current_user(active=True)
 # `optional=True` suppresses every exception _authenticate() would otherwise
 # raise, so the caller can fall back to checking the API key.
 get_current_user_optional = fastapi_users.current_user(active=True, optional=True)
+
+
+async def get_current_user_id_for_stream(
+    user: User = Depends(get_current_user),
+    auth_session: AsyncSession = Depends(get_async_session),
+) -> uuid.UUID:
+    """`get_current_user` for long-lived streaming (SSE) routes: same 401s,
+    but returns only the user's id and hands the DB connection back first.
+
+    fastapi-users looks the cookie's token up through `get_async_session`.
+    That generator is request-scoped, so it would only close after the
+    stream ends, keeping a pooled connection idle in a transaction for as
+    long as the client listens. `Depends(..., scope="function")` doesn't help:
+    the scope isn't inherited by sub-dependencies. FastAPI caches
+    `get_async_session` per request, so `auth_session` is the very session
+    the auth lookup used, and closing it here returns its connection to the
+    pool before the response starts streaming."""
+    user_id = user.id
+    await auth_session.close()
+    return user_id
+
 
 _admin_api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
