@@ -8,7 +8,7 @@ import { newsApi } from '@/api/news'
 import type { NewsEntryOut, PaginatedNewsOut } from '@/api/openapi'
 import { QueryKeys } from '@/lib/query-keys'
 
-import { useBookmarkButton } from './useBookmarkButton'
+import { useBookmark } from './useBookmark'
 
 vi.mock('@/api/news', () => ({
   newsApi: { createBookmark: vi.fn(), deleteBookmark: vi.fn() },
@@ -64,7 +64,7 @@ const setup = ({
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
-  const { result } = renderHook(() => useBookmarkButton({ entry: target }), {
+  const { result } = renderHook(() => useBookmark({ entry: target }), {
     wrapper,
   })
   return { result, queryClient }
@@ -92,7 +92,7 @@ const bookmarkTotal = (queryClient: QueryClient) =>
     QueryKeys.Bookmarks,
   ])!.pages[0].pagination.total
 
-describe('useBookmarkButton', () => {
+describe('useBookmark', () => {
   beforeEach(() => {
     createBookmarkMock.mockReset()
     deleteBookmarkMock.mockReset()
@@ -114,16 +114,13 @@ describe('useBookmarkButton', () => {
   it('treats an entry without a bookmarked field as not bookmarked', () => {
     const queryClient = new QueryClient()
     const withoutField = { ...entry('e1', false), bookmarked: undefined }
-    const { result } = renderHook(
-      () => useBookmarkButton({ entry: withoutField }),
-      {
-        wrapper: ({ children }: { children: ReactNode }) => (
-          <QueryClientProvider client={queryClient}>
-            {children}
-          </QueryClientProvider>
-        ),
-      },
-    )
+    const { result } = renderHook(() => useBookmark({ entry: withoutField }), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>
+          {children}
+        </QueryClientProvider>
+      ),
+    })
 
     expect(result.current.isBookmarked).toBe(false)
   })

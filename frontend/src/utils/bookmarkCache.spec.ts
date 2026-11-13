@@ -7,7 +7,7 @@ import {
   addEntryToBookmarksCache,
   patchBookmarkInNewsCache,
   removeEntryFromBookmarksCache,
-} from './utils'
+} from './bookmarkCache'
 
 const asEntry = (item: PaginatedNewsOut['items'][number]) =>
   item as NewsEntryFeedItemOut
