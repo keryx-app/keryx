@@ -1,4 +1,5 @@
 import { ClockIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 
@@ -9,15 +10,27 @@ import { NewsList } from '../NewsList'
 import { SummaryCard } from '../SummaryCard'
 import { TagPills } from '../TagPills'
 
-export const NewsTabs = () => {
+export type NewsTabsProps = {
+  /** The Briefing panel, composed by the route so this feature never imports
+   * `features/briefing`. When given, it becomes the first, default tab. */
+  briefingPanel?: ReactNode
+}
+
+export const NewsTabs = ({ briefingPanel }: NewsTabsProps) => {
   const { total } = useBookmarkedNews()
   const { summary } = useLatestSummary()
   const isSummaryStale = summary?.status === 'completed' && summary.is_stale
+  const hasBriefing = briefingPanel !== undefined
 
   return (
-    <Tabs defaultValue="recent">
+    <Tabs defaultValue={hasBriefing ? 'briefing' : 'recent'}>
       {/* Three tabs only just fit at phone width with the default gap-6. */}
       <TabsList className="gap-4 sm:gap-6">
+        {hasBriefing && (
+          <TabsTab value="briefing" className="whitespace-nowrap">
+            Briefing
+          </TabsTab>
+        )}
         <TabsTab value="recent" className="whitespace-nowrap">
           Recent news
         </TabsTab>
@@ -39,6 +52,7 @@ export const NewsTabs = () => {
           )}
         </TabsTab>
       </TabsList>
+      {hasBriefing && <TabsPanel value="briefing">{briefingPanel}</TabsPanel>}
       {/* Top gap the summary card's margin used to give the tag pills. */}
       <TabsPanel value="recent" className="pt-4 sm:pt-6">
         <TagPills />

@@ -176,4 +176,30 @@ describe('NewsTabs', () => {
 
     expect(screen.getByRole('tab', { name: 'Summary' })).toBeInTheDocument()
   })
+
+  it('has no Briefing tab when no briefing panel is given', () => {
+    render(<NewsTabs />)
+
+    expect(
+      screen.queryByRole('tab', { name: 'Briefing' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('puts a Briefing tab first and shows its panel by default when given', () => {
+    render(<NewsTabs briefingPanel={<div>Briefing panel</div>} />)
+
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs[0]).toHaveAccessibleName('Briefing')
+    expect(screen.getByText('Briefing panel')).toBeInTheDocument()
+    expect(screen.queryByText('Recent list')).not.toBeInTheDocument()
+  })
+
+  it('switches from the Briefing panel to Recent news', async () => {
+    render(<NewsTabs briefingPanel={<div>Briefing panel</div>} />)
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Recent news' }))
+
+    expect(screen.getByText('Recent list')).toBeInTheDocument()
+    expect(screen.queryByText('Briefing panel')).not.toBeInTheDocument()
+  })
 })
