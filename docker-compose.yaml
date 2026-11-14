@@ -191,7 +191,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    command: sh -c "uv run python -m scripts.seed_news_feeds && uv run python -m scripts.seed_tags && uv run python -m scripts.seed_regions && uv run python -m scripts.seed_news && uv run python -m scripts.seed_news_groups && uv run python -m scripts.seed_user && uv run python -m scripts.backfill_feed_cache"
+    command: sh -c "uv run python -m scripts.seed_news_feeds && uv run python -m scripts.seed_tags && uv run python -m scripts.seed_regions && uv run python -m scripts.seed_news && uv run python -m scripts.seed_news_groups && uv run python -m scripts.seed_briefing && uv run python -m scripts.seed_user && uv run python -m scripts.backfill_feed_cache"
     profiles:
       - seed
     environment:
