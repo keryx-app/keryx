@@ -120,6 +120,71 @@ export interface BodyVerifyUser {
 export interface BookmarkOut {
   news_entry_id: string
 }
+export interface BriefingArticleOut {
+  id: string
+  title: string
+  url: string
+  date: string
+  publisher: string
+  is_paywalled: boolean
+}
+export interface BriefingItemOut {
+  candidate_id: string
+  tier: BriefingItemOutTierEnum
+  position: number
+  headline: string
+  summary: string | null
+  summary_pending: boolean
+  tags: Array<BriefingTagOut>
+  regions: Array<BriefingRegionOut>
+  is_new: boolean
+  why: string | null
+  matched: BriefingMatchedOut
+  publishers: Array<string>
+  publisher_count: number
+  articles: Array<BriefingArticleOut>
+  new_article_count: number | null
+  is_paywalled: boolean
+  bookmarked: boolean
+  representative_entry_id: string
+}
+
+export const BriefingItemOutTierEnum = {
+  Lead: 'lead',
+  Topics: 'topics',
+  World: 'world',
+  Also: 'also',
+} as const
+
+export type BriefingItemOutTierEnum =
+  (typeof BriefingItemOutTierEnum)[keyof typeof BriefingItemOutTierEnum]
+
+export interface BriefingMatchedOut {
+  tags: Array<string>
+  regions: Array<string>
+  entities: Array<string>
+}
+export interface BriefingOpenedOut {
+  id: string
+  opened_at: string
+}
+export interface BriefingOut {
+  id: string
+  window_start: string
+  window_end: string
+  opened_at: string | null
+  new_count: number
+  remaining_count: number
+  items: Array<BriefingItemOut>
+}
+export interface BriefingRegionOut {
+  id: string
+  name: string
+}
+export interface BriefingTagOut {
+  id: string
+  title: string
+}
 /**
  * Outcome of the most recent LLM classification attempt for a news entry (see api.services.tagging.classify_and_tag_news_entries).
  */
@@ -458,12 +523,6 @@ export interface ValidationError {
   type: string
   input?: any
   ctx?: object
-}
-export interface VerificationTokenIn {
-  email: string
-}
-export interface VerificationTokenOut {
-  token: string
 }
 export interface VoteIn {
   vote_type: VoteType
@@ -3362,6 +3421,342 @@ export class AuthenticationApi extends BaseAPI {
 }
 
 /**
+ * BriefingsApi - axios parameter creator
+ */
+export const BriefingsApiAxiosParamCreator = function (
+  configuration?: Configuration,
+) {
+  return {
+    /**
+     *
+     * @summary Get Current
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getCurrentBriefing: async (
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/briefings/current`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
+     * @summary Open Current
+     * @param {string} briefingId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    openBriefing: async (
+      briefingId: string,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'briefingId' is not null or undefined
+      assertParamExists('openBriefing', 'briefingId', briefingId)
+      const localVarPath = `/briefings/{briefing_id}/open`.replace(
+        '{briefing_id}',
+        encodeURIComponent(String(briefingId)),
+      )
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     * SSE on the reader\'s `user:{id}:events` channel. Emits `briefing.updated` with `{\"item_ids\": [...]}` when stories in their draft or current briefing get new text.
+     * @summary Subscribe
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    subscribeToBriefingEvents: async (
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/briefings/subscribe`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+  }
+}
+
+/**
+ * BriefingsApi - functional programming interface
+ */
+export const BriefingsApiFp = function (configuration?: Configuration) {
+  const localVarAxiosParamCreator = BriefingsApiAxiosParamCreator(configuration)
+  return {
+    /**
+     *
+     * @summary Get Current
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async getCurrentBriefing(
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<BriefingOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.getCurrentBriefing(options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['BriefingsApi.getCurrentBriefing']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
+     * @summary Open Current
+     * @param {string} briefingId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async openBriefing(
+      briefingId: string,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<BriefingOpenedOut>
+    > {
+      const localVarAxiosArgs = await localVarAxiosParamCreator.openBriefing(
+        briefingId,
+        options,
+      )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['BriefingsApi.openBriefing']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     * SSE on the reader\'s `user:{id}:events` channel. Emits `briefing.updated` with `{\"item_ids\": [...]}` when stories in their draft or current briefing get new text.
+     * @summary Subscribe
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async subscribeToBriefingEvents(
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<any>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.subscribeToBriefingEvents(options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['BriefingsApi.subscribeToBriefingEvents']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+  }
+}
+
+/**
+ * BriefingsApi - factory interface
+ */
+export const BriefingsApiFactory = function (
+  configuration?: Configuration,
+  basePath?: string,
+  axios?: AxiosInstance,
+) {
+  const localVarFp = BriefingsApiFp(configuration)
+  return {
+    /**
+     *
+     * @summary Get Current
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getCurrentBriefing(
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<BriefingOut> {
+      return localVarFp
+        .getCurrentBriefing(options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
+     * @summary Open Current
+     * @param {string} briefingId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    openBriefing(
+      briefingId: string,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<BriefingOpenedOut> {
+      return localVarFp
+        .openBriefing(briefingId, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     * SSE on the reader\'s `user:{id}:events` channel. Emits `briefing.updated` with `{\"item_ids\": [...]}` when stories in their draft or current briefing get new text.
+     * @summary Subscribe
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    subscribeToBriefingEvents(
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<any> {
+      return localVarFp
+        .subscribeToBriefingEvents(options)
+        .then((request) => request(axios, basePath))
+    },
+  }
+}
+
+/**
+ * BriefingsApi - object-oriented interface
+ */
+export class BriefingsApi extends BaseAPI {
+  /**
+   *
+   * @summary Get Current
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public getCurrentBriefing(options?: RawAxiosRequestConfig) {
+    return BriefingsApiFp(this.configuration)
+      .getCurrentBriefing(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
+   * @summary Open Current
+   * @param {string} briefingId
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public openBriefing(briefingId: string, options?: RawAxiosRequestConfig) {
+    return BriefingsApiFp(this.configuration)
+      .openBriefing(briefingId, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   * SSE on the reader\'s `user:{id}:events` channel. Emits `briefing.updated` with `{\"item_ids\": [...]}` when stories in their draft or current briefing get new text.
+   * @summary Subscribe
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public subscribeToBriefingEvents(options?: RawAxiosRequestConfig) {
+    return BriefingsApiFp(this.configuration)
+      .subscribeToBriefingEvents(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+}
+
+/**
  * DefaultApi - axios parameter creator
  */
 export const DefaultApiAxiosParamCreator = function (
@@ -5353,170 +5748,6 @@ export class TagsApi extends BaseAPI {
   public listTags(options?: RawAxiosRequestConfig) {
     return TagsApiFp(this.configuration)
       .listTags(options)
-      .then((request) => request(this.axios, this.basePath))
-  }
-}
-
-/**
- * TestingApi - axios parameter creator
- */
-export const TestingApiAxiosParamCreator = function (
-  configuration?: Configuration,
-) {
-  return {
-    /**
-     * Builds the same JWT `UserManager.request_verify` would email to the user, without sending an email -- mirrors `BaseUserManager.request_verify` exactly (see fastapi_users.manager).
-     * @summary Generate Verification Token
-     * @param {VerificationTokenIn} verificationTokenIn
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    testingGenerateVerificationToken: async (
-      verificationTokenIn: VerificationTokenIn,
-      options: RawAxiosRequestConfig = {},
-    ): Promise<RequestArgs> => {
-      // verify required parameter 'verificationTokenIn' is not null or undefined
-      assertParamExists(
-        'testingGenerateVerificationToken',
-        'verificationTokenIn',
-        verificationTokenIn,
-      )
-      const localVarPath = `/testing/users/verification-token`
-      // use dummy base URL string because the URL constructor only accepts absolute URLs.
-      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
-      let baseOptions
-      if (configuration) {
-        baseOptions = configuration.baseOptions
-      }
-
-      const localVarRequestOptions = {
-        method: 'POST',
-        ...baseOptions,
-        ...options,
-      }
-      const localVarHeaderParameter = {} as any
-      const localVarQueryParameter = {} as any
-
-      // authentication APIKeyHeader required
-      await setApiKeyToObject(
-        localVarHeaderParameter,
-        'X-API-Key',
-        configuration,
-      )
-
-      localVarHeaderParameter['Content-Type'] = 'application/json'
-      localVarHeaderParameter['Accept'] = 'application/json'
-
-      setSearchParams(localVarUrlObj, localVarQueryParameter)
-      let headersFromBaseOptions =
-        baseOptions && baseOptions.headers ? baseOptions.headers : {}
-      localVarRequestOptions.headers = {
-        ...localVarHeaderParameter,
-        ...headersFromBaseOptions,
-        ...options.headers,
-      }
-      localVarRequestOptions.data = serializeDataIfNeeded(
-        verificationTokenIn,
-        localVarRequestOptions,
-        configuration,
-      )
-
-      return {
-        url: toPathString(localVarUrlObj),
-        options: localVarRequestOptions,
-      }
-    },
-  }
-}
-
-/**
- * TestingApi - functional programming interface
- */
-export const TestingApiFp = function (configuration?: Configuration) {
-  const localVarAxiosParamCreator = TestingApiAxiosParamCreator(configuration)
-  return {
-    /**
-     * Builds the same JWT `UserManager.request_verify` would email to the user, without sending an email -- mirrors `BaseUserManager.request_verify` exactly (see fastapi_users.manager).
-     * @summary Generate Verification Token
-     * @param {VerificationTokenIn} verificationTokenIn
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    async testingGenerateVerificationToken(
-      verificationTokenIn: VerificationTokenIn,
-      options?: RawAxiosRequestConfig,
-    ): Promise<
-      (
-        axios?: AxiosInstance,
-        basePath?: string,
-      ) => AxiosPromise<VerificationTokenOut>
-    > {
-      const localVarAxiosArgs =
-        await localVarAxiosParamCreator.testingGenerateVerificationToken(
-          verificationTokenIn,
-          options,
-        )
-      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
-      const localVarOperationServerBasePath =
-        operationServerMap['TestingApi.testingGenerateVerificationToken']?.[
-          localVarOperationServerIndex
-        ]?.url
-      return (axios, basePath) =>
-        createRequestFunction(
-          localVarAxiosArgs,
-          globalAxios,
-          BASE_PATH,
-          configuration,
-        )(axios, localVarOperationServerBasePath || basePath)
-    },
-  }
-}
-
-/**
- * TestingApi - factory interface
- */
-export const TestingApiFactory = function (
-  configuration?: Configuration,
-  basePath?: string,
-  axios?: AxiosInstance,
-) {
-  const localVarFp = TestingApiFp(configuration)
-  return {
-    /**
-     * Builds the same JWT `UserManager.request_verify` would email to the user, without sending an email -- mirrors `BaseUserManager.request_verify` exactly (see fastapi_users.manager).
-     * @summary Generate Verification Token
-     * @param {VerificationTokenIn} verificationTokenIn
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    testingGenerateVerificationToken(
-      verificationTokenIn: VerificationTokenIn,
-      options?: RawAxiosRequestConfig,
-    ): AxiosPromise<VerificationTokenOut> {
-      return localVarFp
-        .testingGenerateVerificationToken(verificationTokenIn, options)
-        .then((request) => request(axios, basePath))
-    },
-  }
-}
-
-/**
- * TestingApi - object-oriented interface
- */
-export class TestingApi extends BaseAPI {
-  /**
-   * Builds the same JWT `UserManager.request_verify` would email to the user, without sending an email -- mirrors `BaseUserManager.request_verify` exactly (see fastapi_users.manager).
-   * @summary Generate Verification Token
-   * @param {VerificationTokenIn} verificationTokenIn
-   * @param {*} [options] Override http request option.
-   * @throws {RequiredError}
-   */
-  public testingGenerateVerificationToken(
-    verificationTokenIn: VerificationTokenIn,
-    options?: RawAxiosRequestConfig,
-  ) {
-    return TestingApiFp(this.configuration)
-      .testingGenerateVerificationToken(verificationTokenIn, options)
       .then((request) => request(this.axios, this.basePath))
   }
 }

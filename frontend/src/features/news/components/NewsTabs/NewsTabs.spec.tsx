@@ -10,6 +10,19 @@ import { SummaryCard } from '../SummaryCard'
 import { TagPills } from '../TagPills'
 import { NewsTabs } from '.'
 
+vi.mock('./useNewsTabs', async () => {
+  const { useState } = await import('react')
+  return {
+    useNewsTabs: ({ hasBriefing }: { hasBriefing: boolean }) => {
+      const [tab, setTab] = useState<string | undefined>()
+      return {
+        activeTab: tab ?? (hasBriefing ? 'briefing' : 'recent'),
+        selectTab: setTab,
+      }
+    },
+  }
+})
+
 vi.mock('../../hooks/useBookmarkedNews', () => ({
   useBookmarkedNews: vi.fn(),
 }))

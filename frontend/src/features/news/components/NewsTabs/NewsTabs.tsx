@@ -9,6 +9,7 @@ import { BookmarkedNewsList } from '../BookmarkedNewsList'
 import { NewsList } from '../NewsList'
 import { SummaryCard } from '../SummaryCard'
 import { TagPills } from '../TagPills'
+import { useNewsTabs } from './useNewsTabs'
 
 export type NewsTabsProps = {
   /** The Briefing panel, composed by the route so this feature never imports
@@ -21,9 +22,10 @@ export const NewsTabs = ({ briefingPanel }: NewsTabsProps) => {
   const { summary } = useLatestSummary()
   const isSummaryStale = summary?.status === 'completed' && summary.is_stale
   const hasBriefing = briefingPanel !== undefined
+  const { activeTab, selectTab } = useNewsTabs({ hasBriefing })
 
   return (
-    <Tabs defaultValue={hasBriefing ? 'briefing' : 'recent'}>
+    <Tabs value={activeTab} onValueChange={(value) => selectTab(String(value))}>
       {/* Three tabs only just fit at phone width with the default gap-6. */}
       <TabsList className="gap-4 sm:gap-6">
         {hasBriefing && (

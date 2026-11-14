@@ -9,12 +9,15 @@ import { NewsTabs } from '@/features/news/components/NewsTabs'
 export const Route = createFileRoute('/news')({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { tag?: string; hidePaywalled?: boolean } => ({
+  ): { tag?: string; hidePaywalled?: boolean; tab?: string } => ({
     tag: typeof search.tag === 'string' ? search.tag : undefined,
     hidePaywalled:
       typeof search.hidePaywalled === 'boolean'
         ? search.hidePaywalled
         : undefined,
+    // Which tab is open (useNewsTabs). Any string passes here; NewsTabs
+    // falls back to its default for a value it doesn't know.
+    tab: typeof search.tab === 'string' ? search.tab : undefined,
   }),
   component: NewsPage,
 })
