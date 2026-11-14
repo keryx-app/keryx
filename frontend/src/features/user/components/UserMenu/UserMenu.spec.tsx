@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import type * as ReactRouter from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -45,6 +46,11 @@ const currentUserMock = vi.mocked(useCurrentUser)
 const logoutMock = vi.mocked(authApi.logout)
 const refreshCurrentUserMock = vi.mocked(refreshCurrentUser)
 
+const renderWithClient = (ui: ReactNode) =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>,
+  )
+
 const openMenu = async (triggerName: string) => {
   const trigger = screen.getByRole('button', { name: triggerName })
   await userEvent.click(trigger)
@@ -70,7 +76,7 @@ describe('UserMenu', () => {
       isAuthenticated: false,
     })
 
-    render(<UserMenu />)
+    renderWithClient(<UserMenu />)
 
     expect(screen.getByRole('button', { name: 'Sign In' })).toHaveAttribute(
       'href',
@@ -94,7 +100,7 @@ describe('UserMenu', () => {
       isAuthenticated: true,
     })
 
-    render(<UserMenu />)
+    renderWithClient(<UserMenu />)
     await openMenu('Account')
 
     expect(screen.getByRole('menuitem', { name: 'My Feed' })).toHaveAttribute(
@@ -118,7 +124,7 @@ describe('UserMenu', () => {
       isAuthenticated: true,
     })
 
-    render(<UserMenu />)
+    renderWithClient(<UserMenu />)
     await openMenu('Account')
 
     expect(
@@ -137,7 +143,7 @@ describe('UserMenu', () => {
       isAuthenticated: true,
     })
 
-    render(
+    renderWithClient(
       <UserMenu menuItems={<DropdownMenuItem>Extra item</DropdownMenuItem>} />,
     )
     await openMenu('Account')
@@ -154,7 +160,7 @@ describe('UserMenu', () => {
       isAuthenticated: false,
     })
 
-    render(<UserMenu />)
+    renderWithClient(<UserMenu />)
 
     expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Register' })).toBeInTheDocument()
@@ -167,7 +173,7 @@ describe('UserMenu', () => {
       isAuthenticated: true,
     })
 
-    render(<UserMenu />)
+    renderWithClient(<UserMenu />)
     await openMenu('Account')
 
     expect(
@@ -191,13 +197,43 @@ describe('UserMenu', () => {
       { data: {} },
     )
 
-    render(<UserMenu />)
+    renderWithClient(<UserMenu />)
     await openMenu('Account')
     await userEvent.click(screen.getByRole('menuitem', { name: 'Logout' }))
 
     expect(logoutMock).toHaveBeenCalled()
     expect(refreshCurrentUserMock).toHaveBeenCalled()
     expect(navigateMock).toHaveBeenCalledWith({ to: '/' })
+  })
+
+  it('clears the cached query data on logout', async () => {
+    currentUserMock.mockReturnValue({
+      user: {
+        id: '1',
+        email: 'jane@example.com',
+        has_completed_onboarding: true,
+      },
+      isLoading: false,
+      isAuthenticated: true,
+    })
+    logoutMock.mockResolvedValueOnce(
+      // @ts-expect-error only the resolution matters here
+      { data: {} },
+    )
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['briefing'], { items: [] })
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <UserMenu />
+      </QueryClientProvider>,
+    )
+    await openMenu('Account')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Logout' }))
+
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['briefing'])).toBeUndefined(),
+    )
   })
 
   it('clears the auth hint before refreshing the current user on logout', async () => {
@@ -216,7 +252,7 @@ describe('UserMenu', () => {
       { data: {} },
     )
 
-    render(<UserMenu />)
+    renderWithClient(<UserMenu />)
     await openMenu('Account')
     await userEvent.click(screen.getByRole('menuitem', { name: 'Logout' }))
 

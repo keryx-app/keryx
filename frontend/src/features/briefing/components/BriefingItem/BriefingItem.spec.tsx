@@ -1,0 +1,120 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+
+import { makeBriefingItem } from '../../testFixtures'
+import { BriefingItem } from '.'
+
+const renderItem = (
+  overrides: Parameters<typeof makeBriefingItem>[0] = {},
+  isOpen = false,
+) => {
+  const onToggle = vi.fn()
+  render(
+    <BriefingItem
+      item={makeBriefingItem(overrides)}
+      number={3}
+      isOpen={isOpen}
+      onToggle={onToggle}
+    />,
+  )
+  return { onToggle }
+}
+
+describe('BriefingItem', () => {
+  it('shows the number, headline, chips, publishers and source count', () => {
+    renderItem({
+      regions: [{ id: 'r', name: 'France' }],
+      publisher_count: 5,
+    })
+
+    expect(screen.getByText('3')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Election called for March' }),
+    ).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('Politics')).toBeInTheDocument()
+    expect(screen.getByText('France')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'BBC' })).toHaveAttribute(
+      'href',
+      'https://example.com/entry-1',
+    )
+    expect(screen.getByText(/5 sources/)).toBeInTheDocument()
+  })
+
+  it('marks new items with a labelled dot', () => {
+    renderItem({ is_new: true })
+    expect(screen.getByRole('img', { name: 'New' })).toBeInTheDocument()
+  })
+
+  it('shows a Paywall chip on paywalled items', () => {
+    renderItem({ is_paywalled: true })
+    expect(screen.getByText('Paywall')).toBeInTheDocument()
+  })
+
+  it('has no vote or bookmark buttons', () => {
+    renderItem()
+
+    expect(
+      screen.queryByRole('button', { name: /upvote|downvote|bookmark/i }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('calls onToggle when the headline is clicked', async () => {
+    const { onToggle } = renderItem()
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Election called for March' }),
+    )
+    expect(onToggle).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses the singular for a single source', () => {
+    renderItem({ publisher_count: 1 }, true)
+    expect(
+      screen.getByRole('button', { name: 'See all 1 source' }),
+    ).toBeInTheDocument()
+  })
+
+  it('hides the details while collapsed', () => {
+    renderItem({}, false)
+    expect(
+      screen.queryByText('The prime minister called an early vote.'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows summary, new-article line, why line and sources when open', async () => {
+    renderItem({ new_article_count: 2, publisher_count: 2 }, true)
+
+    expect(
+      screen.getByText('The prime minister called an early vote.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('2 new articles since you last looked'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Matched: Politics (Priority).'),
+    ).toBeInTheDocument()
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'See all 2 sources' }),
+    )
+    expect(
+      screen.getByRole('link', { name: 'Snap vote in March' }),
+    ).toHaveAttribute('href', 'https://example.com/entry-2')
+  })
+
+  it('shows a pending note while the summary is being written', () => {
+    renderItem({ summary: null, summary_pending: true }, true)
+    expect(screen.getByText('Writing a summary…')).toBeInTheDocument()
+  })
+
+  it('links an Also headline straight to its article and never expands', () => {
+    renderItem({ tier: 'also' }, true)
+
+    const link = screen.getByRole('link', { name: 'Election called for March' })
+    expect(link).toHaveAttribute('href', 'https://example.com/entry-1')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(
+      screen.queryByText('The prime minister called an early vote.'),
+    ).not.toBeInTheDocument()
+  })
+})

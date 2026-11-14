@@ -58,6 +58,8 @@ test.describe('news', () => {
 
     await expect(page).toHaveURL(/\/news$/);
     await expect(page.getByRole('heading', { name: 'News' })).toBeVisible();
+    // The Briefing is the landing tab; the feed only loads once All news opens.
+    await page.getByRole('tab', { name: 'All news' }).click();
     await expect(page.getByText('Failed to load news.')).not.toBeVisible();
   });
 

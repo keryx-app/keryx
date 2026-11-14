@@ -54,7 +54,7 @@ test.describe('news voting', () => {
 
   test.beforeEach(async ({ page }, testInfo) => {
     await login(page, emailFor(testInfo));
-    await page.goto('/news');
+    await page.goto('/news?tab=recent');
   });
 
   test('an upvote colours the arrow, survives a reload, and can flip to a downvote', async ({

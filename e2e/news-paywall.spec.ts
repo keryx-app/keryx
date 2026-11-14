@@ -79,7 +79,7 @@ test.describe('news paywall', () => {
 
   test.beforeEach(async ({ page }, testInfo) => {
     await login(page, emailFor(testInfo));
-    await page.goto('/news');
+    await page.goto('/news?tab=recent');
   });
 
   test('shows a Hide paywalled toggle, unchecked by default, next to Topics', async ({

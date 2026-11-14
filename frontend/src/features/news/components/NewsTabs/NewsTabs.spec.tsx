@@ -99,15 +99,14 @@ describe('NewsTabs', () => {
     useLatestSummaryMock.mockReturnValue(latestSummaryState())
   })
 
-  it('renders all three tab triggers', () => {
+  it('renders the Bookmarked and Summary tab triggers', () => {
     render(<NewsTabs />)
 
-    expect(screen.getByRole('tab', { name: 'Recent news' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: /^Bookmarked/ })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Summary' })).toBeInTheDocument()
   })
 
-  it('shows the Recent news panel by default, without the summary card', () => {
+  it('shows the All news panel by default, without the summary card', () => {
     render(<NewsTabs />)
 
     expect(screen.getByText('Tag pills')).toBeInTheDocument()
@@ -207,12 +206,32 @@ describe('NewsTabs', () => {
     expect(screen.queryByText('Recent list')).not.toBeInTheDocument()
   })
 
-  it('switches from the Briefing panel to Recent news', async () => {
+  it('switches from the Briefing panel to All news', async () => {
     render(<NewsTabs briefingPanel={<div>Briefing panel</div>} />)
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Recent news' }))
+    await userEvent.click(screen.getByRole('tab', { name: 'All news' }))
 
     expect(screen.getByText('Recent list')).toBeInTheDocument()
     expect(screen.queryByText('Briefing panel')).not.toBeInTheDocument()
+  })
+
+  it('labels the feed tab All news', () => {
+    render(<NewsTabs />)
+    expect(screen.getByRole('tab', { name: 'All news' })).toBeInTheDocument()
+  })
+
+  it('shows the new-stories badge on the Briefing tab', () => {
+    render(<NewsTabs briefingPanel={<p>Briefing</p>} briefingBadge={3} />)
+    expect(screen.getByRole('tab', { name: 'Briefing 3' })).toBeInTheDocument()
+  })
+
+  it('shows no badge when nothing new is waiting', () => {
+    render(<NewsTabs briefingPanel={<p>Briefing</p>} briefingBadge={0} />)
+    expect(screen.getByRole('tab', { name: 'Briefing' })).toBeInTheDocument()
+  })
+
+  it('lets the tab row scroll sideways at phone width', () => {
+    render(<NewsTabs briefingPanel={<p>Briefing</p>} />)
+    expect(screen.getByRole('tablist')).toHaveClass('overflow-x-auto')
   })
 })

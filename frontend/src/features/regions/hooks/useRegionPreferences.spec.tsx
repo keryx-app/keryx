@@ -162,6 +162,9 @@ describe('useRegionPreferences', () => {
       expect(invalidateSpy).toHaveBeenCalledWith({
         queryKey: [QueryKeys.UserRegions],
       })
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: [QueryKeys.Briefing],
+      })
       expect(onSaved).toHaveBeenCalled()
     })
   })
