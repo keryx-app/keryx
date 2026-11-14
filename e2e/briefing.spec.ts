@@ -26,14 +26,20 @@ const login = async (page: Page, email: string) => {
 // "Your topics". Changing it rebuilds the briefing straight away.
 const prioritisePolitics = async (page: Page) => {
   const response = await page.request.get('/api/users/me/tags');
+  if (!response.ok()) {
+    throw new Error(`GET /api/users/me/tags failed: ${response.status()}`);
+  }
   const { tags } = (await response.json()) as {
     tags: { id: string; title: string }[];
   };
   const politics = tags.find((tag) => tag.title === 'Politics');
   if (!politics) throw new Error('Seeded Politics tag not found');
-  await page.request.put('/api/users/me/tags', {
+  const update = await page.request.put('/api/users/me/tags', {
     data: { preferences: [{ tag_id: politics.id, preference: 'priority' }] },
   });
+  if (!update.ok()) {
+    throw new Error(`PUT /api/users/me/tags failed: ${update.status()}`);
+  }
 };
 
 const briefingPanel = (page: Page) =>
@@ -89,15 +95,20 @@ test.describe('briefing', () => {
   });
 
   test('the feed filters leave the briefing alone', async ({ page }) => {
-    await page.goto('/news?tag=cricket&hidePaywalled=true');
     const panel = briefingPanel(page);
+    const topics = panel.getByRole('region', { name: 'Your topics' });
+
+    await expect(topics).toBeVisible({ timeout: 15_000 });
+    const unfiltered = await panel.getByRole('article').count();
+    expect(unfiltered).toBeGreaterThan(0);
+
+    await page.goto('/news?tag=cricket&hidePaywalled=true');
+    await expect(topics).toBeVisible({ timeout: 15_000 });
 
     await expect(panel.getByRole('radiogroup', { name: /Filter/ })).toHaveCount(
       0,
     );
-    await expect(
-      panel.getByRole('region', { name: 'Your topics' }),
-    ).toBeVisible({ timeout: 15_000 });
+    await expect(panel.getByRole('article')).toHaveCount(unfiltered);
   });
 
   test('"Open All news" switches to the feed', async ({ page }) => {
