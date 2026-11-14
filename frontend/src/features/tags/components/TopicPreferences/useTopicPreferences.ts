@@ -70,6 +70,7 @@ export const useTopicPreferences = ({
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [QueryKeys.News] })
       queryClient.invalidateQueries({ queryKey: [QueryKeys.UserTags] })
+      queryClient.invalidateQueries({ queryKey: [QueryKeys.Briefing] })
       onSaved?.()
     },
   })

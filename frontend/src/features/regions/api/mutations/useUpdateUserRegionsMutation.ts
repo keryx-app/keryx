@@ -23,6 +23,7 @@ export const useUpdateUserRegionsMutation = ({
     onSuccess: (_, preferences) => {
       queryClient.invalidateQueries({ queryKey: [QueryKeys.News] })
       queryClient.invalidateQueries({ queryKey: [QueryKeys.UserRegions] })
+      queryClient.invalidateQueries({ queryKey: [QueryKeys.Briefing] })
       onSuccess?.(preferences)
     },
   })

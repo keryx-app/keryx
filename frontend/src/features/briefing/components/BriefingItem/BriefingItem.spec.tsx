@@ -67,6 +67,13 @@ describe('BriefingItem', () => {
     expect(onToggle).toHaveBeenCalledTimes(1)
   })
 
+  it('uses the singular for a single source', () => {
+    renderItem({ publisher_count: 1 }, true)
+    expect(
+      screen.getByRole('button', { name: 'See all 1 source' }),
+    ).toBeInTheDocument()
+  })
+
   it('hides the details while collapsed', () => {
     renderItem({}, false)
     expect(

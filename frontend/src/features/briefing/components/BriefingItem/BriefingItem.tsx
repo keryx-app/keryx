@@ -150,7 +150,7 @@ export const BriefingItem = ({
                 onClick={toggleSources}
                 className="mt-3.5 inline-flex items-center gap-1 text-sm font-medium text-foreground hover:underline"
               >
-                {`See all ${item.publisher_count} sources`}
+                {`See all ${sourcesLabel}`}
                 <ChevronRight aria-hidden="true" className="size-4" />
               </button>
               {showSources && (
