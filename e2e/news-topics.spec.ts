@@ -251,6 +251,10 @@ test.describe('news topics', () => {
   test('muting a topic hides its entries and the choice survives a reload', async ({
     page,
   }) => {
+    // Each Save rebuilds the reader's briefing in the request, which takes a
+    // few seconds now that the e2e seed computes story candidates (KER-180).
+    // Two saves, a login and several /news loads don't fit in the default 30s.
+    test.slow();
     await setTopicPreference(page, 'Football', 'Muted');
 
     // See setTopicPreference above for why these need a longer-than-default
@@ -283,6 +287,10 @@ test.describe('news topics', () => {
   test('setting a topic to Priority persists across a reload', async ({
     page,
   }) => {
+    // Each Save rebuilds the reader's briefing in the request, which takes a
+    // few seconds now that the e2e seed computes story candidates (KER-180).
+    // Two saves, a login and several /news loads don't fit in the default 30s.
+    test.slow();
     await setTopicPreference(page, 'Cricket', 'Priority');
 
     await page.reload();
