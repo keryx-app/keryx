@@ -1,6 +1,6 @@
 import type { InfiniteData } from '@tanstack/react-query'
 
-import type { BriefingOut, NewsEntryOut, PaginatedNewsOut } from '@/api/openapi'
+import type { NewsEntryOut, PaginatedNewsOut } from '@/api/openapi'
 
 /**
  * Returns a copy of the cached infinite-query data with `newsEntryId`'s
@@ -96,19 +96,3 @@ export const addEntryToBookmarksCache = (
     })),
   }
 }
-
-/**
- * Returns a copy of the cached briefing with `bookmarked` set on every item
- * whose representative entry is `entryId` -- the entry a briefing item's
- * bookmark button toggles. Pure, like the helpers above.
- */
-export const patchBookmarkInBriefing = (
-  data: BriefingOut,
-  entryId: string,
-  bookmarked: boolean,
-): BriefingOut => ({
-  ...data,
-  items: data.items.map((item) =>
-    item.representative_entry_id === entryId ? { ...item, bookmarked } : item,
-  ),
-})

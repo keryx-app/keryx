@@ -10,11 +10,7 @@ export type BookmarkButtonProps = {
 }
 
 export const BookmarkButton = ({ entry }: BookmarkButtonProps) => {
-  const { isBookmarked, toggleBookmark } = useBookmark({
-    entryId: entry.id,
-    bookmarked: entry.bookmarked ?? false,
-    entry,
-  })
+  const { isBookmarked, toggleBookmark } = useBookmark({ entry })
 
   return (
     <Button
