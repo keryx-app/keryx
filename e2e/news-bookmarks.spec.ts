@@ -66,7 +66,7 @@ test.describe('news bookmarks', () => {
 
   test.beforeEach(async ({ page }, testInfo) => {
     await login(page, emailFor(testInfo));
-    await page.goto('/news');
+    await page.goto('/news?tab=recent');
   });
 
   // The inactive tab's panel can briefly remain mounted (and thus
@@ -76,7 +76,7 @@ test.describe('news bookmarks', () => {
   // via aria-labelledby) keeps every lookup unambiguous regardless of
   // that unmount timing.
   const recentPanel = (page: Page) =>
-    page.getByRole('tabpanel', { name: 'Recent news' });
+    page.getByRole('tabpanel', { name: 'All news' });
   const bookmarkedPanel = (page: Page) =>
     page.getByRole('tabpanel', { name: /^Bookmarked/ });
 
@@ -124,7 +124,7 @@ test.describe('news bookmarks', () => {
     ).toBeVisible({ timeout: 15_000 });
   });
 
-  test('removing a bookmark from Recent news clears the icon and removes it from the Bookmarked tab', async ({
+  test('removing a bookmark from All news clears the icon and removes it from the Bookmarked tab', async ({
     page,
   }) => {
     // A different row than the test above, so each test's assertions stay
@@ -236,7 +236,7 @@ test.describe('news bookmarks', () => {
     await expect(upvote).toHaveAttribute('aria-pressed', 'true');
 
     // The feed shows the same state without a refetch either.
-    await page.getByRole('tab', { name: 'Recent news' }).click();
+    await page.getByRole('tab', { name: 'All news' }).click();
     await expect(
       recentPanel(page)
         .getByRole('listitem')
@@ -248,7 +248,7 @@ test.describe('news bookmarks', () => {
     expect(bookmarkListRequests).toBe(0);
   });
 
-  test('voting from the Bookmarked tab colours the arrow, shows in Recent news, and survives a reload', async ({
+  test('voting from the Bookmarked tab colours the arrow, shows in All news, and survives a reload', async ({
     page,
   }) => {
     // Rows 0-4 are used by the other tests in this file.
@@ -274,14 +274,14 @@ test.describe('news bookmarks', () => {
     await expect(upvote).toHaveAttribute('aria-pressed', 'false');
     await upvote.click();
     // KER-125: the request succeeded but the arrow stayed uncoloured,
-    // because only the Recent news cache was patched.
+    // because only the All news cache was patched.
     await expect(upvote).toHaveAttribute('aria-pressed', 'true', {
       timeout: 15_000,
     });
 
-    // Same vote, other list: the Recent news cache must agree without a
+    // Same vote, other list: the All news cache must agree without a
     // refetch.
-    await page.getByRole('tab', { name: 'Recent news' }).click();
+    await page.getByRole('tab', { name: 'All news' }).click();
     await expect(
       recentPanel(page)
         .getByRole('listitem')

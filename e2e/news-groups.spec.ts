@@ -66,7 +66,7 @@ test.describe('news groups', () => {
 
   test.beforeEach(async ({ page }, testInfo) => {
     await login(page, emailFor(testInfo));
-    await page.goto('/news');
+    await page.goto('/news?tab=recent');
   });
 
   test('shows the group title and source count', async ({ page }) => {

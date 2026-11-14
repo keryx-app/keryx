@@ -15,9 +15,12 @@ export type NewsTabsProps = {
   /** The Briefing panel, composed by the route so this feature never imports
    * `features/briefing`. When given, it becomes the first, default tab. */
   briefingPanel?: ReactNode
+  /** Stories waiting in the next briefing (`new_count`), shown as a count on
+   * the Briefing tab. */
+  briefingBadge?: number
 }
 
-export const NewsTabs = ({ briefingPanel }: NewsTabsProps) => {
+export const NewsTabs = ({ briefingPanel, briefingBadge }: NewsTabsProps) => {
   const { total } = useBookmarkedNews()
   const { summary } = useLatestSummary()
   const isSummaryStale = summary?.status === 'completed' && summary.is_stale
@@ -26,15 +29,20 @@ export const NewsTabs = ({ briefingPanel }: NewsTabsProps) => {
 
   return (
     <Tabs value={activeTab} onValueChange={(value) => selectTab(String(value))}>
-      {/* Three tabs only just fit at phone width with the default gap-6. */}
-      <TabsList className="gap-4 sm:gap-6">
+      {/* Four tabs until KER-183 drops Summary; a tighter gap keeps them on one line at phone width. */}
+      <TabsList className="gap-3 sm:gap-6">
         {hasBriefing && (
           <TabsTab value="briefing" className="whitespace-nowrap">
-            Briefing
+            {'Briefing '}
+            {briefingBadge !== undefined && briefingBadge > 0 && (
+              <span className="flex size-5 items-center justify-center rounded-full bg-gold/15 text-xs text-gold">
+                {briefingBadge}
+              </span>
+            )}
           </TabsTab>
         )}
         <TabsTab value="recent" className="whitespace-nowrap">
-          Recent news
+          All news
         </TabsTab>
         <TabsTab value="bookmarked" className="whitespace-nowrap">
           {'Bookmarked '}

@@ -70,7 +70,7 @@ const setTopicPreference = async (
   await expect(
     page.getByRole('button', { name: 'Saving…' }),
   ).not.toBeVisible({ timeout: 15_000 });
-  await page.goto('/news');
+  await page.goto('/news?tab=recent');
   // Let /news finish settling before the caller navigates again (see the
   // comment at the top of this function).
   await expect(page.getByRole('heading', { name: 'News' })).toBeVisible({
@@ -102,7 +102,7 @@ test.describe('news topics', () => {
 
   test.beforeEach(async ({ page }, testInfo) => {
     await login(page, emailFor(testInfo));
-    await page.goto('/news');
+    await page.goto('/news?tab=recent');
   });
 
   test('shows a Topics link above the news table', async ({ page }) => {
