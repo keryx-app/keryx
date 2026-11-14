@@ -29,8 +29,8 @@ export const NewsTabs = ({ briefingPanel, briefingBadge }: NewsTabsProps) => {
 
   return (
     <Tabs value={activeTab} onValueChange={(value) => selectTab(String(value))}>
-      {/* Four tabs until KER-183 drops Summary; a tighter gap keeps them on one line at phone width. */}
-      <TabsList className="gap-3 sm:gap-6">
+      {/* Four tabs until KER-183 drops Summary: the row scrolls sideways at phone width. */}
+      <TabsList className="gap-3 overflow-x-auto [scrollbar-width:none] sm:gap-6 [&::-webkit-scrollbar]:hidden">
         {hasBriefing && (
           <TabsTab value="briefing" className="whitespace-nowrap">
             {'Briefing '}

@@ -99,10 +99,9 @@ describe('NewsTabs', () => {
     useLatestSummaryMock.mockReturnValue(latestSummaryState())
   })
 
-  it('renders all three tab triggers', () => {
+  it('renders the Bookmarked and Summary tab triggers', () => {
     render(<NewsTabs />)
 
-    expect(screen.getByRole('tab', { name: 'All news' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: /^Bookmarked/ })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Summary' })).toBeInTheDocument()
   })
@@ -229,5 +228,10 @@ describe('NewsTabs', () => {
   it('shows no badge when nothing new is waiting', () => {
     render(<NewsTabs briefingPanel={<p>Briefing</p>} briefingBadge={0} />)
     expect(screen.getByRole('tab', { name: 'Briefing' })).toBeInTheDocument()
+  })
+
+  it('lets the tab row scroll sideways at phone width', () => {
+    render(<NewsTabs briefingPanel={<p>Briefing</p>} />)
+    expect(screen.getByRole('tablist')).toHaveClass('overflow-x-auto')
   })
 })
