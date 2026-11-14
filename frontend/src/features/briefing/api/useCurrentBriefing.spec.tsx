@@ -5,6 +5,8 @@ import { AxiosError, AxiosHeaders } from 'axios'
 import type { AxiosResponse } from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { QueryKeys } from '@/lib/query-keys'
+
 import { makeBriefing } from '../testFixtures'
 import { briefingsApi } from './briefingsApi'
 import { useCurrentBriefing } from './useCurrentBriefing'
@@ -79,7 +81,14 @@ describe('useCurrentBriefing', () => {
     const { queryClient, result } = setup()
 
     await waitFor(() => expect(result.current.isLoading).toBe(false))
-    const query = queryClient.getQueryCache().find({ queryKey: ['briefing'] })
+    const query = queryClient
+      .getQueryCache()
+      .find({ queryKey: [QueryKeys.Briefing] })
     expect(query?.isStale()).toBe(false)
+    // The refetch flags are observer options, so read them from the hook's
+    // observer on the cached query.
+    const options = query?.observers[0]?.options
+    expect(options?.refetchOnWindowFocus).toBe(false)
+    expect(options?.refetchOnReconnect).toBe(false)
   })
 })

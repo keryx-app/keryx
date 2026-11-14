@@ -53,6 +53,10 @@ export const useBookmark = ({
       }
     },
     onMutate: async (nextBookmarked: boolean) => {
+      // The Briefing never refetches on its own (staleTime Infinity, no
+      // focus/reconnect refetch), so a fetch cancelled here would be lost:
+      // remember it to restart it once the bookmark settles.
+      const briefingWasFetching = queryClient.isFetching(BRIEFING_FILTERS) > 0
       await Promise.all([
         queryClient.cancelQueries(NEWS_FILTERS),
         queryClient.cancelQueries(BOOKMARKS_FILTERS),
@@ -86,7 +90,7 @@ export const useBookmark = ({
         (data) =>
           data && patchBookmarkInBriefing(data, entryId, nextBookmarked),
       )
-      return { previous }
+      return { previous, briefingWasFetching }
     },
     onError: (_error, _nextBookmarked, context) => {
       context?.previous.forEach(([queryKey, data]) => {
@@ -97,13 +101,21 @@ export const useBookmark = ({
     // assumed to match the server after the optimistic patch. Two
     // exceptions refetch the Bookmarked list: it has no data at all (an
     // early click aborted its first fetch), or a bookmark was added without
-    // a full entry to append (a briefing item).
-    onSettled: (_data, _error, nextBookmarked) => {
+    // a full entry to append (a briefing item). The Briefing is refetched
+    // when this mutation cancelled its fetch, or it is cached with no data.
+    onSettled: (_data, _error, nextBookmarked, context) => {
       if (
         queryClient.getQueryData([QueryKeys.Bookmarks]) === undefined ||
         (nextBookmarked && entry === undefined)
       ) {
         void queryClient.invalidateQueries(BOOKMARKS_FILTERS)
+      }
+      const briefing = queryClient.getQueryState([QueryKeys.Briefing])
+      if (
+        context?.briefingWasFetching ||
+        (briefing !== undefined && briefing.data === undefined)
+      ) {
+        void queryClient.invalidateQueries(BRIEFING_FILTERS)
       }
     },
   })

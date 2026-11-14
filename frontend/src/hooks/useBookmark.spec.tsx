@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from '@tanstack/react-query'
 import type { InfiniteData } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -301,6 +305,99 @@ describe('useBookmark', () => {
 
       await waitFor(() => expect(deleteBookmarkMock).toHaveBeenCalled())
       await waitFor(() => expect(briefingBookmarked(queryClient)).toBe(true))
+    })
+  })
+
+  describe('when the Briefing is cached alongside the feed', () => {
+    // Mounts a Briefing observer configured like useCurrentBriefing (never
+    // stale, no focus/reconnect refetch), so a cancelled fetch has nothing
+    // to restart it but the bookmark hook itself.
+    const briefingObserverSetup = (
+      briefingFn: () => Promise<BriefingOut | null>,
+    ) => {
+      const queryClient = new QueryClient({
+        defaultOptions: {
+          queries: { retry: false },
+          mutations: { retry: false },
+        },
+      })
+      const target = entry('e1', false)
+      queryClient.setQueryData([QueryKeys.News, undefined], page([target]))
+      queryClient.setQueryData([QueryKeys.Bookmarks], page([]))
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>
+          {children}
+        </QueryClientProvider>
+      )
+      const { result } = renderHook(
+        () => ({
+          briefing: useQuery({
+            queryKey: [QueryKeys.Briefing],
+            queryFn: briefingFn,
+            staleTime: Infinity,
+            refetchOnWindowFocus: false,
+            refetchOnReconnect: false,
+          }),
+          bookmark: useBookmark({
+            entryId: target.id,
+            bookmarked: false,
+            entry: target,
+          }),
+        }),
+        { wrapper },
+      )
+      return { result, queryClient, invalidate }
+    }
+
+    it('refetches the Briefing when a bookmark cancels its fetch', async () => {
+      const briefing = briefingWith('e2', false)
+      let resolveFirst: (value: BriefingOut) => void = () => {}
+      const briefingFn = vi
+        .fn<() => Promise<BriefingOut | null>>()
+        .mockImplementationOnce(
+          () =>
+            new Promise<BriefingOut>((resolve) => {
+              resolveFirst = resolve
+            }),
+        )
+        .mockResolvedValue(briefing)
+      const { result, queryClient, invalidate } =
+        briefingObserverSetup(briefingFn)
+      await waitFor(() => expect(result.current.briefing.isFetching).toBe(true))
+
+      act(() => result.current.bookmark.toggleBookmark())
+
+      await waitFor(() => expect(createBookmarkMock).toHaveBeenCalled())
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+      // The cancelled first fetch resolving late must not count.
+      resolveFirst(briefingWith('stale', false))
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: [QueryKeys.Briefing],
+      })
+      await waitFor(() =>
+        expect(result.current.briefing.data).toEqual(briefing),
+      )
+      expect(briefingFn).toHaveBeenCalledTimes(2)
+    })
+
+    it('does not invalidate a settled Briefing that has data', async () => {
+      const briefingFn = vi
+        .fn<() => Promise<BriefingOut | null>>()
+        .mockResolvedValue(briefingWith('e1', false))
+      const { result, queryClient, invalidate } =
+        briefingObserverSetup(briefingFn)
+      await waitFor(() => expect(result.current.briefing.isSuccess).toBe(true))
+
+      act(() => result.current.bookmark.toggleBookmark())
+
+      await waitFor(() => expect(createBookmarkMock).toHaveBeenCalled())
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+      expect(invalidate).not.toHaveBeenCalledWith({
+        queryKey: [QueryKeys.Briefing],
+      })
+      expect(briefingFn).toHaveBeenCalledTimes(1)
+      expect(result.current.briefing.data?.items[0].bookmarked).toBe(true)
     })
   })
 
