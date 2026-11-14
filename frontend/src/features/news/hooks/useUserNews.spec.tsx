@@ -5,8 +5,8 @@ import { useSearch } from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { newsApi } from '@/api/news'
-import { useFeedTags } from '@/hooks/useFeedTags'
 
+import { useFeedTags } from './useFeedTags'
 import { useUserNews } from './useUserNews'
 
 vi.mock('@/api/news', () => ({
@@ -17,7 +17,7 @@ vi.mock('@tanstack/react-router', () => ({
   useSearch: vi.fn(),
 }))
 
-vi.mock('@/hooks/useFeedTags', () => ({
+vi.mock('./useFeedTags', () => ({
   useFeedTags: vi.fn(),
 }))
 

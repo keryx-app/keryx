@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useFeedTags } from '@/hooks/useFeedTags'
+import { useFeedTags } from '../../hooks/useFeedTags'
 import { useTagPills } from './useTagPills'
 
 vi.mock('@tanstack/react-router', () => ({
@@ -12,7 +12,7 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: vi.fn(),
 }))
 
-vi.mock('@/hooks/useFeedTags', () => ({
+vi.mock('../../hooks/useFeedTags', () => ({
   useFeedTags: vi.fn(),
 }))
 
