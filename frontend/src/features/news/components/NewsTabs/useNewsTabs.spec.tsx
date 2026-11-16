@@ -43,6 +43,10 @@ describe('useNewsTabs', () => {
     expect(render('nonsense', false).current.activeTab).toBe('recent')
   })
 
+  it('falls back to the default tab for the removed summary tab', () => {
+    expect(render('summary', true).current.activeTab).toBe('briefing')
+  })
+
   it('ignores ?tab=briefing when there is no briefing panel', () => {
     expect(render('briefing', false).current.activeTab).toBe('recent')
   })
