@@ -129,7 +129,7 @@ async def update_newsletter_preference(
     is next due. Callers validate `timezone`, `send_hour` and `weekday`
     (api/routers/users_me/schemas.py). Deliberately leaves
     `User.preferences_updated_at` alone: the newsletter doesn't change the
-    feed, so it must not mark the briefing stale."""
+    feed."""
     next_send_at = compute_next_send_at(
         frequency, send_hour, weekday, timezone, after=now or datetime.now(UTC)
     )

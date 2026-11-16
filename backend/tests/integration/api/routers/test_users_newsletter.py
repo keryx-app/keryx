@@ -120,7 +120,7 @@ async def test_put_again_replaces_the_preference(authenticated_user, db_session)
 
 
 async def test_put_does_not_mark_preferences_as_updated(authenticated_user, db_session):
-    """`preferences_updated_at` makes on-demand summaries stale; the
+    """`preferences_updated_at` records feed preference changes; the
     newsletter doesn't change the feed, so it must not bump it.
 
     Selects the column (not the entity) so the value is read fresh from the
