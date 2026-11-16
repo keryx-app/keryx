@@ -148,10 +148,10 @@ async def replace_region_preferences(
     means neutral and an explicit `normal` would carry no extra meaning.
 
     Also stamps `User.preferences_updated_at` to now, unconditionally --
-    same convention as `replace_user_tag_preferences`: region preferences
-    feed `region_weight` just like tag preferences feed `tag_weight`, so a
-    region-only change must still mark the user's summary digest stale
-    (api.services.summaries).
+    same convention as `replace_user_tag_preferences`: it records when the
+    reader last changed feed preferences, region-only changes included.
+    Nothing reads it since the on-demand summary's staleness check was
+    removed in KER-183.
     """
     await db.execute(
         delete(selected_regions).where(selected_regions.c.user_id == user_id)

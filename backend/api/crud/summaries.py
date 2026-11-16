@@ -1,6 +1,7 @@
-"""Data access for the news summary digest: topic candidate selection
-(api.services.summaries.select_ranked_topic_candidates), the `summaries` /
-`summary_topics` tables, and the cheap counts staleness detection needs.
+"""Data access for the `summaries` / `summary_topics` tables, which the
+newsletter uses for its topic paragraphs. The newsletter is the only live
+writer and reader; `on_demand` rows from before KER-183 remain but are
+never read.
 """
 
 import logging

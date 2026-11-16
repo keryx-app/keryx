@@ -56,13 +56,10 @@ summary_topic_entries = Table(
 
 
 class Summary(Base):
-    """A single generate/regenerate attempt of a user's "catch up" news
-    digest. Every trigger inserts a new row -- summaries are kept as
-    history, never overwritten (see
-    docs/superpowers/specs/2026-09-20-news-summary-digest-design.md) -- so
-    "the current summary" for a user is simply their most recent
-    `on_demand` row by `created_at`. `newsletter` rows are the content of
-    scheduled newsletter emails and never surface as the current summary.
+    """A generated news digest. Today only the newsletter writes and reads
+    these rows (`newsletter` kind: the content of scheduled newsletter
+    emails). `on_demand` rows from before KER-183 removed the on-demand
+    summary remain in the table but are never read.
     """
 
     __tablename__ = "summaries"
