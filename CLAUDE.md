@@ -1,7 +1,7 @@
 # Keryx
 
 News aggregator: ingests RSS feeds, uses LLMs to tag, geolocate and group articles into
-stories, and serves each reader a personalised feed plus on-demand AI summaries.
+stories, and serves each reader a personalised feed, a daily Briefing and newsletters.
 
 Start with [docs/architecture/c4.md](docs/architecture/c4.md) for the system, container and
 component views, the key flows and the news scoring model. [DEPLOY.md](DEPLOY.md) covers Railway.
@@ -106,7 +106,7 @@ Detailed rules live in `.claude/agents/frontend-engineer.md` and the `react-comp
 Update `docs/architecture/c4.md` in the same PR when a change:
 
 - adds, removes or renames a container, external service, or background job (Inngest function)
-- changes a key flow (ingestion, tagging, grouping, feed scoring, summaries, auth)
+- changes a key flow (ingestion, tagging, grouping, feed scoring, the Briefing, newsletters, auth)
 - changes how news scoring is calculated
 - adds a new backend router area or frontend feature folder
 
