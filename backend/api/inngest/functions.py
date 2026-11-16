@@ -42,7 +42,6 @@ from itertools import batched
 
 import inngest
 from api.crud.news import select_news_entries_by_ids
-from api.crud.summaries import select_summary_status
 from api.crud.users import select_active_user_ids
 from api.database import SessionLocal
 from api.inngest.client import get_inngest_client
@@ -56,7 +55,6 @@ from api.services.newsletters import (
     schedule_due_newsletters,
     send_newsletter,
 )
-from api.services.pubsub import publish_summary_event
 from api.services.story_candidates import compute_story_candidates
 from api.services.story_texts import (
     STORIES_SELECTED_EVENT,
@@ -64,9 +62,7 @@ from api.services.story_texts import (
     request_story_texts,
     write_story_texts,
 )
-from api.services.summaries import generate_summary_content
 from api.services.tagging import classify_and_tag_news_entries
-from infrastructure.models.summary import SummaryStatus
 
 logger = logging.getLogger(__name__)
 
@@ -323,30 +319,6 @@ async def generate_story_texts(ctx: inngest.Context) -> None:
             await notify_story_texts_ready(ready, db)
 
     await ctx.step.run("notify-readers", notify)
-
-
-@get_inngest_client().create_function(
-    fn_id="generate-summary",
-    trigger=inngest.TriggerEvent(event="summary/requested"),
-)
-async def generate_summary(ctx: inngest.Context) -> None:
-    summary_id = ctx.event.data["summary_id"]
-    user_id = ctx.event.data["user_id"]
-    topics = ctx.event.data["topics"]
-
-    async def generate() -> None:
-        async with SessionLocal() as db:
-            await generate_summary_content(summary_id, topics, db)
-
-    await ctx.step.run("generate-summary-content", generate)
-
-    async def get_status() -> SummaryStatus | None:
-        async with SessionLocal() as db:
-            return await select_summary_status(summary_id, db)
-
-    status = await ctx.step.run("select-summary-status", get_status)
-    if status is not None:
-        await publish_summary_event(user_id, summary_id, SummaryStatus(status))
 
 
 @get_inngest_client().create_function(

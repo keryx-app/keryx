@@ -1,6 +1,6 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 
-const NEWS_TABS = ['briefing', 'recent', 'bookmarked', 'summary'] as const
+const NEWS_TABS = ['briefing', 'recent', 'bookmarked'] as const
 
 export type NewsTab = (typeof NEWS_TABS)[number]
 

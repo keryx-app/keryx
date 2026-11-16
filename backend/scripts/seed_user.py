@@ -29,7 +29,7 @@ TEST_USER_EMAIL = "test@keryx.news"
 TEST_USER_PASSWORD = "123456"
 
 # e2e specs that mutate persistent per-user state (votes, bookmarks, tag
-# preferences, summaries) register their own account rather than sharing
+# preferences) register their own account rather than sharing
 # TEST_USER_EMAIL, so that chromium/firefox/webkit -- which `just e2e` runs
 # as concurrent Playwright projects against this same database -- don't
 # race each other's writes to the same rows. Seeding one already-verified,
@@ -43,8 +43,6 @@ E2E_FIXTURE_SLUGS = [
     "news-voting",
     "news-groups",
     "news-topics",
-    "news-summary",
-    "news-summary-limit",
     "news-paywall",
     "settings-regions",
     "newsletter",

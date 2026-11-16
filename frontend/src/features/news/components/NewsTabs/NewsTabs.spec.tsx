@@ -3,10 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useBookmarkedNews } from '../../hooks/useBookmarkedNews'
-import { useLatestSummary } from '../../hooks/useLatestSummary'
 import { BookmarkedNewsList } from '../BookmarkedNewsList'
 import { NewsList } from '../NewsList'
-import { SummaryCard } from '../SummaryCard'
 import { TagPills } from '../TagPills'
 import { NewsTabs } from '.'
 
@@ -27,20 +25,12 @@ vi.mock('../../hooks/useBookmarkedNews', () => ({
   useBookmarkedNews: vi.fn(),
 }))
 
-vi.mock('../../hooks/useLatestSummary', () => ({
-  useLatestSummary: vi.fn(),
-}))
-
 vi.mock('../NewsList', () => ({
   NewsList: vi.fn(() => <div>Recent list</div>),
 }))
 
 vi.mock('../BookmarkedNewsList', () => ({
   BookmarkedNewsList: vi.fn(() => <div>Bookmarked list</div>),
-}))
-
-vi.mock('../SummaryCard', () => ({
-  SummaryCard: vi.fn(() => <div>Summary card</div>),
 }))
 
 vi.mock('../TagPills', () => ({
@@ -50,9 +40,7 @@ vi.mock('../TagPills', () => ({
 const useBookmarkedNewsMock = vi.mocked(useBookmarkedNews)
 const NewsListMock = vi.mocked(NewsList)
 const BookmarkedNewsListMock = vi.mocked(BookmarkedNewsList)
-const SummaryCardMock = vi.mocked(SummaryCard)
 const TagPillsMock = vi.mocked(TagPills)
-const useLatestSummaryMock = vi.mocked(useLatestSummary)
 
 const bookmarkedNewsState = (overrides = {}) => ({
   news: [],
@@ -66,52 +54,29 @@ const bookmarkedNewsState = (overrides = {}) => ({
   ...overrides,
 })
 
-const latestSummaryState = (summaryOverrides?: Record<string, unknown>) => ({
-  summary: summaryOverrides
-    ? {
-        id: 's1',
-        status: 'completed' as const,
-        window_start: '2026-09-20T00:00:00Z',
-        window_end: '2026-09-20T12:00:00Z',
-        error: null,
-        created_at: '2026-09-20T12:00:00Z',
-        completed_at: '2026-09-20T12:00:00Z',
-        topics: [],
-        is_stale: false,
-        stale_reasons: [],
-        ...summaryOverrides,
-      }
-    : null,
-  quota: null,
-  isLoading: false,
-  isError: false,
-})
-
 describe('NewsTabs', () => {
   beforeEach(() => {
     useBookmarkedNewsMock.mockReset()
     NewsListMock.mockClear()
     BookmarkedNewsListMock.mockClear()
-    SummaryCardMock.mockClear()
     TagPillsMock.mockClear()
     useBookmarkedNewsMock.mockReturnValue(bookmarkedNewsState())
-    useLatestSummaryMock.mockReset()
-    useLatestSummaryMock.mockReturnValue(latestSummaryState())
   })
 
-  it('renders the Bookmarked and Summary tab triggers', () => {
+  it('renders the Bookmarked tab trigger and no Summary tab', () => {
     render(<NewsTabs />)
 
-    expect(screen.getByRole('tab', { name: /^Bookmarked/ })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Summary' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Bookmarked' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('tab', { name: /^Summary/ }),
+    ).not.toBeInTheDocument()
   })
 
-  it('shows the All news panel by default, without the summary card', () => {
+  it('shows the All news panel by default', () => {
     render(<NewsTabs />)
 
     expect(screen.getByText('Tag pills')).toBeInTheDocument()
     expect(screen.getByText('Recent list')).toBeInTheDocument()
-    expect(screen.queryByText('Summary card')).not.toBeInTheDocument()
     expect(screen.queryByText('Bookmarked list')).not.toBeInTheDocument()
   })
 
@@ -120,7 +85,6 @@ describe('NewsTabs', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: /^Bookmarked/ }))
 
-    expect(screen.queryByText('Summary card')).not.toBeInTheDocument()
     expect(screen.queryByText('Tag pills')).not.toBeInTheDocument()
   })
 
@@ -147,46 +111,6 @@ describe('NewsTabs', () => {
 
     expect(screen.getByText('Bookmarked list')).toBeInTheDocument()
     expect(screen.queryByText('Recent list')).not.toBeInTheDocument()
-  })
-
-  it('shows only the summary card on the Summary panel', async () => {
-    render(<NewsTabs />)
-
-    await userEvent.click(screen.getByRole('tab', { name: 'Summary' }))
-
-    expect(screen.getByText('Summary card')).toBeInTheDocument()
-    expect(screen.queryByText('Tag pills')).not.toBeInTheDocument()
-    expect(screen.queryByText('Recent list')).not.toBeInTheDocument()
-  })
-
-  it('marks the Summary tab as out of date when the summary is stale', () => {
-    useLatestSummaryMock.mockReturnValue(
-      latestSummaryState({ is_stale: true, stale_reasons: ['age'] }),
-    )
-
-    render(<NewsTabs />)
-
-    expect(
-      screen.getByRole('tab', { name: 'Summary (out of date)' }),
-    ).toBeInTheDocument()
-  })
-
-  it('does not mark the Summary tab when the summary is fresh', () => {
-    useLatestSummaryMock.mockReturnValue(latestSummaryState({}))
-
-    render(<NewsTabs />)
-
-    expect(screen.getByRole('tab', { name: 'Summary' })).toBeInTheDocument()
-  })
-
-  it('does not mark the Summary tab while a summary is pending', () => {
-    useLatestSummaryMock.mockReturnValue(
-      latestSummaryState({ status: 'pending', is_stale: true }),
-    )
-
-    render(<NewsTabs />)
-
-    expect(screen.getByRole('tab', { name: 'Summary' })).toBeInTheDocument()
   })
 
   it('has no Briefing tab when no briefing panel is given', () => {
@@ -228,10 +152,5 @@ describe('NewsTabs', () => {
   it('shows no badge when nothing new is waiting', () => {
     render(<NewsTabs briefingPanel={<p>Briefing</p>} briefingBadge={0} />)
     expect(screen.getByRole('tab', { name: 'Briefing' })).toBeInTheDocument()
-  })
-
-  it('lets the tab row scroll sideways at phone width', () => {
-    render(<NewsTabs briefingPanel={<p>Briefing</p>} />)
-    expect(screen.getByRole('tablist')).toHaveClass('overflow-x-auto')
   })
 })

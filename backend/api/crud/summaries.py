@@ -1,6 +1,7 @@
-"""Data access for the news summary digest: topic candidate selection
-(api.services.summaries.select_ranked_topic_candidates), the `summaries` /
-`summary_topics` tables, and the cheap counts staleness detection needs.
+"""Data access for the `summaries` / `summary_topics` tables, which the
+newsletter uses for its topic paragraphs. The newsletter is the only live
+writer and reader; `on_demand` rows from before KER-183 remain but are
+never read.
 """
 
 import logging
@@ -198,107 +199,6 @@ async def insert_summary(
     return _to_summary_item(result.fetchone()[0], topics=[])
 
 
-async def select_pending_summary(
-    user_id: uuid.UUID, db: AsyncSession
-) -> SummaryItem | None:
-    """The user's in-flight on-demand summary, if any. Newsletter summaries
-    are ignored so a scheduled send never blocks "Generate".
-
-    A summary can never have topics while PENDING (they're only inserted
-    once generation completes), so this skips eager-loading `topics`
-    entirely rather than joining tables that are guaranteed empty."""
-    stmt = (
-        select(Summary)
-        .where(
-            Summary.user_id == user_id,
-            Summary.kind == SummaryKind.ON_DEMAND,
-            Summary.status == SummaryStatus.PENDING,
-        )
-        .order_by(Summary.created_at.desc())
-        .limit(1)
-    )
-    result = await db.execute(stmt)
-    row = result.scalars().first()
-    return _to_summary_item(row, topics=[]) if row is not None else None
-
-
-async def select_latest_summary(
-    user_id: uuid.UUID, db: AsyncSession
-) -> SummaryItem | None:
-    """The user's most recent on-demand summary -- the one their summary
-    card shows. Newsletter summaries are never returned."""
-    stmt = (
-        select(Summary)
-        .options(
-            selectinload(Summary.topics)
-            .selectinload(SummaryTopic.tag)
-            .selectinload(Tag.category),
-            selectinload(Summary.topics).selectinload(SummaryTopic.entries),
-        )
-        .where(Summary.user_id == user_id, Summary.kind == SummaryKind.ON_DEMAND)
-        .order_by(Summary.created_at.desc())
-        .limit(1)
-    )
-    result = await db.execute(stmt)
-    row = result.scalars().first()
-    if row is None:
-        return None
-    topics = [
-        SummaryTopicItem(
-            id=topic.id,
-            position=topic.position,
-            tag=NewsEntryTagItem.model_validate(topic.tag),
-            text=topic.text,
-            sources_count=len(topic.entries),
-        )
-        for topic in row.topics
-    ]
-    return _to_summary_item(row, topics=topics)
-
-
-async def count_new_candidate_groups(
-    muted_tag_ids: list[str], since: datetime, db: AsyncSession
-) -> int:
-    """Number of distinct NewsGroups with at least one member entry
-    published strictly after `since` -- used by staleness detection's
-    NEW_CONTENT check (api.services.summaries)."""
-    stmt = (
-        select(func.count(func.distinct(NewsGroup.id)))
-        .select_from(NewsGroup)
-        .join(news_group_entries, news_group_entries.c.news_group_id == NewsGroup.id)
-        .join(NewsEntryModel, NewsEntryModel.id == news_group_entries.c.news_entry_id)
-        .where(NewsEntryModel.date > since)
-    )
-    if muted_tag_ids:
-        stmt = stmt.where(NewsGroup.tag_id.notin_(muted_tag_ids))
-    result = await db.execute(stmt)
-    return result.scalar_one()
-
-
-async def count_new_candidate_standalone_entries(
-    muted_tag_ids: list[str], since: datetime, db: AsyncSession
-) -> int:
-    """Number of tagged, ungrouped NewsEntryModel rows published strictly
-    after `since` -- used by staleness detection's NEW_CONTENT check."""
-    stmt = (
-        select(func.count(func.distinct(NewsEntryModel.id)))
-        .select_from(NewsEntryModel)
-        .join(news_entry_tags, news_entry_tags.c.news_entry_id == NewsEntryModel.id)
-        .outerjoin(
-            news_group_entries,
-            news_group_entries.c.news_entry_id == NewsEntryModel.id,
-        )
-        .where(
-            news_group_entries.c.news_entry_id.is_(None),
-            NewsEntryModel.date > since,
-        )
-    )
-    if muted_tag_ids:
-        stmt = stmt.where(news_entry_tags.c.tag_id.notin_(muted_tag_ids))
-    result = await db.execute(stmt)
-    return result.scalar_one()
-
-
 async def insert_summary_topics(
     summary_id: str, topics: list[dict], db: AsyncSession
 ) -> None:
@@ -397,35 +297,6 @@ async def delete_summary_topics_by_tag_id(tag_id: str, db: AsyncSession) -> int:
     await db.execute(delete(SummaryTopic).where(SummaryTopic.id.in_(topic_ids)))
     await db.commit()
     return len(topic_ids)
-
-
-async def count_summaries_since(
-    user_id: uuid.UUID, since: datetime, db: AsyncSession
-) -> int:
-    """Pending and completed on-demand summaries the user created at or
-    after `since`. Failed attempts and newsletter summaries are excluded --
-    newsletters don't count toward the plan quota."""
-    stmt = (
-        select(func.count())
-        .select_from(Summary)
-        .where(
-            Summary.user_id == user_id,
-            Summary.kind == SummaryKind.ON_DEMAND,
-            Summary.status.in_([SummaryStatus.PENDING, SummaryStatus.COMPLETED]),
-            Summary.created_at >= since,
-        )
-    )
-    result = await db.execute(stmt)
-    return result.scalar_one()
-
-
-async def lock_summary_generation(user_id: uuid.UUID, db: AsyncSession) -> None:
-    """Serializes summary generation per user: blocks until no other
-    transaction holds this user's lock. Transaction-scoped, so it is
-    released by the next commit or rollback on `db`."""
-    await db.execute(
-        select(func.pg_advisory_xact_lock(func.hashtext(f"summary:{user_id}")))
-    )
 
 
 async def select_summary_topics_with_sources(

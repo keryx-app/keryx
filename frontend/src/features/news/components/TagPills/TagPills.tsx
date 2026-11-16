@@ -56,6 +56,6 @@ export const TagPills = () => {
 // (e.g. TopicPreferencesFields) -- separated by the parent's `gap-2` instead of
 // sharing one background strip. Selected state uses Keryx's brand gold
 // (--color-gold, see styles.css), matching the same soft tint/border/text
-// treatment SummaryCard already uses for gold accents.
+// treatment the Briefing tab badge uses for gold accents.
 const PILL_CLASS_NAME =
   'rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground data-checked:border-gold data-checked:bg-gold/10 data-checked:text-gold data-checked:shadow-none'

@@ -1,11 +1,8 @@
 """Per-user notifications over Redis pub/sub, served back out as SSE.
 
-- `user:{id}:events` (KER-184) carries typed events, such as
-  `briefing.updated`, published with `publish_user_event` and streamed by
-  `GET /briefings/subscribe`.
-- `user:{id}:summaries` is the older on-demand summary channel, streamed by
-  `GET /summaries/subscribe`. It goes away with the on-demand summary
-  (KER-183).
+`user:{id}:events` (KER-184) carries typed events, such as
+`briefing.updated`, published with `publish_user_event` and streamed by
+`GET /briefings/subscribe`.
 
 Publishing is best effort: a missed message is covered by the client's
 refetch when its EventSource reconnects.
@@ -21,7 +18,6 @@ import anyio
 import redis.asyncio as redis
 
 from api.settings import get_pubsub_settings
-from infrastructure.models.summary import SummaryStatus
 
 logger = logging.getLogger(__name__)
 
@@ -42,25 +38,6 @@ def get_redis_client() -> redis.Redis:
     return redis.from_url(settings.redis_url, decode_responses=True)
 
 
-async def publish_summary_event(
-    user_id: str, summary_id: str, status: SummaryStatus
-) -> None:
-    """Best-effort: a publish failure must never fail the Inngest step this
-    runs in (see api.inngest.functions.generate_summary) -- a missed
-    message is caught by the frontend's reconnect-triggered refetch
-    instead."""
-    channel = f"user:{user_id}:summaries"
-    payload = json.dumps({"summary_id": summary_id, "status": status.value})
-    try:
-        await get_redis_client().publish(channel, payload)
-    except Exception:
-        logger.exception(
-            "Failed to publish summary event for summary %s on channel %s",
-            summary_id,
-            channel,
-        )
-
-
 def user_events_channel(user_id: uuid.UUID | str) -> str:
     return f"user:{user_id}:events"
 
@@ -68,7 +45,8 @@ def user_events_channel(user_id: uuid.UUID | str) -> str:
 async def publish_user_event(
     user_id: uuid.UUID | str, event_type: str, payload: dict
 ) -> None:
-    """Best effort, like `publish_summary_event`: never raises."""
+    """Best effort: never raises. A missed message is covered by the client's
+    refetch when its EventSource reconnects."""
     channel = user_events_channel(user_id)
     message = json.dumps({"type": event_type, "payload": payload})
     try:
