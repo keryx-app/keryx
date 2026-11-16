@@ -21,7 +21,6 @@ _FAKE_PROCESS_INGESTED_FUNCTION = Mock(name="process_ingested_entries")
 _FAKE_REFRESH_USER_FEED_FUNCTION = Mock(name="refresh_user_feed_cache")
 _FAKE_REFRESH_ON_LOGIN_FUNCTION = Mock(name="refresh_user_feed_cache_on_login")
 _FAKE_GENERATE_STORY_TEXTS_FUNCTION = Mock(name="generate_story_texts")
-_FAKE_GENERATE_SUMMARY_FUNCTION = Mock(name="generate_summary")
 _FAKE_SCHEDULE_NEWSLETTERS_FUNCTION = Mock(name="schedule_newsletters")
 _FAKE_DELIVER_NEWSLETTER_FUNCTION = Mock(name="deliver_newsletter")
 
@@ -50,7 +49,6 @@ def test_mount_inngest_sets_public_path_in_production_mode():
             "api.routers.inngest.generate_story_texts",
             _FAKE_GENERATE_STORY_TEXTS_FUNCTION,
         ),
-        patch("api.routers.inngest.generate_summary", _FAKE_GENERATE_SUMMARY_FUNCTION),
         patch(
             "api.routers.inngest.schedule_newsletters",
             _FAKE_SCHEDULE_NEWSLETTERS_FUNCTION,
@@ -71,7 +69,6 @@ def test_mount_inngest_sets_public_path_in_production_mode():
             _FAKE_REFRESH_USER_FEED_FUNCTION,
             _FAKE_REFRESH_ON_LOGIN_FUNCTION,
             _FAKE_GENERATE_STORY_TEXTS_FUNCTION,
-            _FAKE_GENERATE_SUMMARY_FUNCTION,
             _FAKE_SCHEDULE_NEWSLETTERS_FUNCTION,
             _FAKE_DELIVER_NEWSLETTER_FUNCTION,
         ],
@@ -103,7 +100,6 @@ def test_mount_inngest_omits_public_path_outside_production():
             "api.routers.inngest.generate_story_texts",
             _FAKE_GENERATE_STORY_TEXTS_FUNCTION,
         ),
-        patch("api.routers.inngest.generate_summary", _FAKE_GENERATE_SUMMARY_FUNCTION),
         patch(
             "api.routers.inngest.schedule_newsletters",
             _FAKE_SCHEDULE_NEWSLETTERS_FUNCTION,
@@ -124,7 +120,6 @@ def test_mount_inngest_omits_public_path_outside_production():
             _FAKE_REFRESH_USER_FEED_FUNCTION,
             _FAKE_REFRESH_ON_LOGIN_FUNCTION,
             _FAKE_GENERATE_STORY_TEXTS_FUNCTION,
-            _FAKE_GENERATE_SUMMARY_FUNCTION,
             _FAKE_SCHEDULE_NEWSLETTERS_FUNCTION,
             _FAKE_DELIVER_NEWSLETTER_FUNCTION,
         ],

@@ -129,7 +129,7 @@ async def update_newsletter_preference(
     is next due. Callers validate `timezone`, `send_hour` and `weekday`
     (api/routers/users_me/schemas.py). Deliberately leaves
     `User.preferences_updated_at` alone: the newsletter doesn't change the
-    feed, so it must not mark on-demand summaries stale."""
+    feed, so it must not mark the briefing stale."""
     next_send_at = compute_next_send_at(
         frequency, send_hour, weekday, timezone, after=now or datetime.now(UTC)
     )
@@ -254,8 +254,7 @@ async def prepare_newsletter(delivery_id: str, db: AsyncSession) -> dict | None:
     here, or already finished by an earlier run).
 
     Safe to retry: a summary linked by an earlier attempt is reused.
-    Never reads or writes `User.last_seen_at` -- that belongs to on-demand
-    summaries."""
+    Never reads or writes `User.last_seen_at`."""
     delivery = await select_newsletter_delivery(delivery_id, db)
     if delivery is None or delivery.status != NewsletterDeliveryStatus.PENDING:
         return None

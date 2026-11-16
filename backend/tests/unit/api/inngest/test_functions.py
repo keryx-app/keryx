@@ -1,17 +1,15 @@
-"""Unit tests for api.inngest.functions.generate_summary,
-schedule_newsletters and deliver_newsletter. For generate_summary, the two-step body
--- everything it delegates to (generate_summary_content, select_summary_status,
-publish_summary_event) is mocked, since this only tests that the function
-wires its two steps together correctly, not their individual behavior
-(covered by their own unit/integration tests in api.services.summaries /
-api.crud.summaries / api.services.pubsub).
+"""Unit tests for api.inngest.functions: schedule_newsletters,
+deliver_newsletter and the ingestion pipeline functions. Everything they
+delegate to is mocked, since these only test that each function wires its
+steps together correctly, not the individual behavior (covered by their own
+tests).
 
 Inngest's ctx.step.run(step_id, fn) executes `fn` immediately in the local
 dev/test harness (no real Inngest server involved) and returns its result.
 `@get_inngest_client().create_function(...)` wraps the handler in an
 `inngest._internal.function.Function` whose public `.call(...)` drives
 Inngest's full execution/middleware machinery -- too heavy for a unit test.
-`._handler` is the raw, undecorated `async def generate_summary(ctx)`
+`._handler` is the raw, undecorated `async def <function>(ctx)`
 function underneath, so calling it directly with a stubbed `ctx` exercises
 the same code path a real Inngest run would, without that machinery.
 
@@ -29,8 +27,6 @@ os.environ.setdefault("POSTGRES_PASSWORD", "test")
 os.environ.setdefault("REDIS_URL", "redis://localhost:6380/0")
 
 from unittest.mock import AsyncMock, patch  # noqa: E402
-
-from infrastructure.models.summary import SummaryStatus  # noqa: E402
 
 
 class _StubStep:
@@ -56,99 +52,6 @@ class _StubContext:
     def __init__(self, data=None):
         self.event = _StubEvent(data or {})
         self.step = _StubStep()
-
-
-async def test_generate_summary_generates_then_publishes():
-    from api.inngest.functions import generate_summary
-
-    ctx = _StubContext(
-        {
-            "summary_id": "summary-1",
-            "user_id": "user-1",
-            "topics": [{"tag_id": "tag-1", "entry_ids": ["entry-1"]}],
-        }
-    )
-
-    with (
-        patch(
-            "api.inngest.functions.generate_summary_content", AsyncMock()
-        ) as mock_generate,
-        patch(
-            "api.inngest.functions.select_summary_status",
-            AsyncMock(return_value=SummaryStatus.COMPLETED),
-        ) as mock_select_status,
-        patch(
-            "api.inngest.functions.publish_summary_event", AsyncMock()
-        ) as mock_publish,
-    ):
-        await generate_summary._handler(ctx)
-
-    mock_generate.assert_awaited_once()
-    generate_args = mock_generate.await_args.args
-    assert generate_args[0] == "summary-1"
-    assert generate_args[1] == [{"tag_id": "tag-1", "entry_ids": ["entry-1"]}]
-
-    mock_select_status.assert_awaited_once()
-    assert mock_select_status.await_args.args[0] == "summary-1"
-
-    mock_publish.assert_awaited_once_with(
-        "user-1", "summary-1", SummaryStatus.COMPLETED
-    )
-
-
-async def test_generate_summary_restores_the_enum_after_step_memoization():
-    """Inngest memoizes step output as JSON, so a SummaryStatus (a StrEnum)
-    comes back from ctx.step.run as a plain str, not the enum -- reproduced
-    here by having the mocked select_summary_status return a str, the way
-    the real memoized step would. publish_summary_event must still receive
-    a SummaryStatus, not that raw str (regression test for the
-    'str' object has no attribute 'value' crash this caused)."""
-    from api.inngest.functions import generate_summary
-
-    ctx = _StubContext(
-        {
-            "summary_id": "summary-1",
-            "user_id": "user-1",
-            "topics": [{"tag_id": "tag-1", "entry_ids": ["entry-1"]}],
-        }
-    )
-
-    with (
-        patch("api.inngest.functions.generate_summary_content", AsyncMock()),
-        patch(
-            "api.inngest.functions.select_summary_status",
-            AsyncMock(return_value="completed"),
-        ),
-        patch(
-            "api.inngest.functions.publish_summary_event", AsyncMock()
-        ) as mock_publish,
-    ):
-        await generate_summary._handler(ctx)
-
-    mock_publish.assert_awaited_once_with(
-        "user-1", "summary-1", SummaryStatus.COMPLETED
-    )
-
-
-async def test_generate_summary_skips_publish_when_summary_row_is_gone():
-    """An unknown summary_id (select_summary_status returns None) must not
-    crash the publish step -- it just has nothing to announce."""
-    from api.inngest.functions import generate_summary
-
-    ctx = _StubContext({"summary_id": "summary-1", "user_id": "user-1", "topics": []})
-
-    with (
-        patch("api.inngest.functions.generate_summary_content", AsyncMock()),
-        patch(
-            "api.inngest.functions.select_summary_status", AsyncMock(return_value=None)
-        ),
-        patch(
-            "api.inngest.functions.publish_summary_event", AsyncMock()
-        ) as mock_publish,
-    ):
-        await generate_summary._handler(ctx)
-
-    mock_publish.assert_not_awaited()
 
 
 async def test_schedule_newsletters_requests_one_delivery_per_new_delivery():

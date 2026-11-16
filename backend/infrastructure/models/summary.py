@@ -20,7 +20,7 @@ from infrastructure.base import Base
 
 class SummaryStatus(enum.StrEnum):
     """Outcome of a summary generation attempt (see
-    api.services.summaries.generate_summary)."""
+    api.services.summaries.generate_summary_content)."""
 
     PENDING = "pending"
     COMPLETED = "completed"
