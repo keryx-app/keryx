@@ -11,10 +11,6 @@ def test_every_plan_has_limits():
     assert set(PLAN_LIMITS) == set(Plan)
 
 
-def test_free_plan_allows_ten_summaries_a_month():
-    assert PLAN_LIMITS[Plan.FREE].monthly_summaries == 10
-
-
 async def test_register_free_subscription_inserts_a_free_plan():
     with patch(
         "api.services.subscriptions.insert_subscription", AsyncMock()

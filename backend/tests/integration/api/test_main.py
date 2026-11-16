@@ -38,3 +38,18 @@ async def test_preflight_rejects_any_origin(client):
 
     assert response.status_code == 400
     assert "access-control-allow-origin" not in response.headers
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("POST", "/summaries"),
+        ("GET", "/summaries/latest"),
+        ("GET", "/summaries/subscribe"),
+    ],
+)
+async def test_on_demand_summary_endpoints_are_gone(client, method, path):
+    # KER-183: the Briefing replaced the on-demand summary.
+    response = await client.request(method, path)
+
+    assert response.status_code == 404

@@ -9,13 +9,12 @@ from infrastructure.models.subscription import Plan
 
 @dataclass(frozen=True)
 class PlanLimits:
-    """What a plan allows. Add a field here when a new limit is introduced."""
-
-    monthly_summaries: int
+    """What a plan allows. Empty since the on-demand summary's monthly quota
+    went away (KER-183). Add a field here when a new limit is introduced."""
 
 
 PLAN_LIMITS: dict[Plan, PlanLimits] = {
-    Plan.FREE: PlanLimits(monthly_summaries=10),
+    Plan.FREE: PlanLimits(),
 }
 
 
