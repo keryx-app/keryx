@@ -1,7 +1,8 @@
 """Test-only endpoints that let e2e reach states it has no real inbox to
-obtain otherwise -- currently just a valid email-verification token, so e2e
-can exercise the real `POST /auth/verify` endpoint without clicking a real
-emailed link. Only mounted when `AppSettings.enable_test_endpoints` is true
+obtain otherwise -- a valid email-verification token, and a Briefing story
+text that fills in live (KER-182). The token lets e2e exercise the real
+`POST /auth/verify` endpoint without clicking a real emailed link. Only
+mounted when `AppSettings.enable_test_endpoints` is true
 (api/main.py), and gated by `verify_test_api_key` on top of that
 (api/dependencies.py) -- unreachable in any environment twice over unless
 both are explicitly set."""
@@ -10,9 +11,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi_users import exceptions
 from fastapi_users.jwt import generate_jwt
 from pydantic import BaseModel, EmailStr
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import UserManager, get_user_manager
+from api.database import get_db
 from api.dependencies import verify_test_api_key
+from api.services.story_texts import record_story_text
 
 router = APIRouter(dependencies=[Depends(verify_test_api_key)])
 
@@ -53,3 +57,26 @@ async def generate_verification_token(
         user_manager.verification_token_lifetime_seconds,
     )
     return VerificationTokenOut(token=token)
+
+
+class StoryTextIn(BaseModel):
+    item_id: str
+    headline: str
+    summary: str
+    publisher_count: int = 1
+
+
+@router.post(
+    "/briefings/story-text",
+    status_code=204,
+    operation_id="testingWriteStoryText",
+)
+async def write_story_text(
+    body: StoryTextIn, db: AsyncSession = Depends(get_db)
+) -> None:
+    """Writes a story's text and publishes `briefing.updated`, as
+    `generate-story-texts` would, so e2e can watch a pending summary fill in
+    without an LLM."""
+    await record_story_text(
+        body.item_id, body.headline, body.summary, body.publisher_count, db
+    )

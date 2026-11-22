@@ -17,7 +17,9 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.crud.story_texts import select_story_texts
 from api.main import app
+from infrastructure.models.briefing import StoryText
 from infrastructure.models.user import User
 
 ADMIN_API_KEY = "test-admin-api-key"
@@ -87,3 +89,44 @@ async def test_returns_404_for_an_unknown_email():
     response = await post_verification_token("no-such-user@example.com")
 
     assert response.status_code == 404
+
+
+@pytest.fixture
+async def _cleanup_story_texts(db_session: AsyncSession):
+    yield
+    await db_session.execute(delete(StoryText))
+    await db_session.commit()
+
+
+async def post_story_text(
+    body: dict, headers: dict[str, str] | None = None
+) -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.post(
+            "/testing/briefings/story-text",
+            json=body,
+            headers={"X-API-Key": ADMIN_API_KEY} if headers is None else headers,
+        )
+
+
+async def test_story_text_endpoint_stores_the_text(
+    db_session: AsyncSession, _cleanup_story_texts
+):
+    response = await post_story_text(
+        {"item_id": "story-e2e", "headline": "Headline", "summary": "Summary."}
+    )
+
+    assert response.status_code == 204
+    texts = await select_story_texts(["story-e2e"], db_session)
+    assert texts["story-e2e"].headline == "Headline"
+    assert texts["story-e2e"].summary == "Summary."
+    assert texts["story-e2e"].publisher_count == 1
+
+
+async def test_story_text_endpoint_rejects_a_missing_api_key():
+    response = await post_story_text(
+        {"item_id": "story-e2e", "headline": "H", "summary": "S."}, headers={}
+    )
+
+    assert response.status_code == 401
