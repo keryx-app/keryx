@@ -15,9 +15,16 @@ export type NewsTabsProps = {
   /** Stories waiting in the next briefing (`new_count`), shown as a count on
    * the Briefing tab. */
   briefingBadge?: number
+  /** Called on every click of the Briefing tab, even when it's already
+   * active, so the route can load the next briefing while the badge shows. */
+  onBriefingTabClick?: () => void
 }
 
-export const NewsTabs = ({ briefingPanel, briefingBadge }: NewsTabsProps) => {
+export const NewsTabs = ({
+  briefingPanel,
+  briefingBadge,
+  onBriefingTabClick,
+}: NewsTabsProps) => {
   const { total } = useBookmarkedNews()
   const hasBriefing = briefingPanel !== undefined
   const { activeTab, selectTab } = useNewsTabs({ hasBriefing })
@@ -26,7 +33,11 @@ export const NewsTabs = ({ briefingPanel, briefingBadge }: NewsTabsProps) => {
     <Tabs value={activeTab} onValueChange={(value) => selectTab(String(value))}>
       <TabsList>
         {hasBriefing && (
-          <TabsTab value="briefing" className="whitespace-nowrap">
+          <TabsTab
+            value="briefing"
+            className="whitespace-nowrap"
+            onClick={onBriefingTabClick}
+          >
             {'Briefing '}
             {briefingBadge !== undefined && briefingBadge > 0 && (
               <span className="flex size-5 items-center justify-center rounded-full bg-gold/15 text-xs text-gold">

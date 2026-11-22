@@ -3,9 +3,9 @@ import { render } from '@testing-library/react'
 import type * as ReactRouter from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useCurrentBriefing } from '@/features/briefing/api/useCurrentBriefing'
+import { useBriefingEvents } from '@/features/briefing/api/useBriefingEvents'
 import { BriefingPage } from '@/features/briefing/components/BriefingPage'
-import { makeBriefing } from '@/features/briefing/testFixtures'
+import { useBriefingTab } from '@/features/briefing/hooks/useBriefingTab'
 import { NewsTabs } from '@/features/news/components/NewsTabs'
 
 import { Route } from './news'
@@ -22,8 +22,11 @@ vi.mock('@/features/news/components/NewsTabs', () => ({
 vi.mock('@/features/briefing/components/BriefingPage', () => ({
   BriefingPage: vi.fn(() => null),
 }))
-vi.mock('@/features/briefing/api/useCurrentBriefing', () => ({
-  useCurrentBriefing: vi.fn(),
+vi.mock('@/features/briefing/api/useBriefingEvents', () => ({
+  useBriefingEvents: vi.fn(),
+}))
+vi.mock('@/features/briefing/hooks/useBriefingTab', () => ({
+  useBriefingTab: vi.fn(),
 }))
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
@@ -37,22 +40,27 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 })
 
 describe('/news route', () => {
+  const showNextBriefing = vi.fn()
+
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(useCurrentBriefing).mockReturnValue({
-      briefing: makeBriefing({ new_count: 3 }),
-      isLoading: false,
-      isError: false,
-    })
+    vi.mocked(useBriefingTab).mockReturnValue({ badge: 3, showNextBriefing })
   })
 
-  it('fills the Briefing slot and badges it with the new count', () => {
+  it('fills the Briefing slot, badges it and loads the next briefing on tap', () => {
     const News = Route.options.component!
     render(<News />)
 
     const props = vi.mocked(NewsTabs).mock.calls[0][0]
     expect(props.briefingBadge).toBe(3)
+    expect(props.onBriefingTabClick).toBe(showNextBriefing)
     render(<>{props.briefingPanel}</>)
     expect(vi.mocked(BriefingPage)).toHaveBeenCalled()
+  })
+
+  it('keeps the Briefing live while News is open', () => {
+    const News = Route.options.component!
+    render(<News />)
+    expect(vi.mocked(useBriefingEvents)).toHaveBeenCalled()
   })
 })
