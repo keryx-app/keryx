@@ -102,9 +102,48 @@ describe('BriefingItem', () => {
     ).toHaveAttribute('href', 'https://example.com/entry-2')
   })
 
-  it('shows a pending note while the summary is being written', () => {
-    renderItem({ summary: null, summary_pending: true }, true)
-    expect(screen.getByText('Writing a summary…')).toBeInTheDocument()
+  it('shows the group title and a pending status while the summary is written', () => {
+    renderItem(
+      { headline: 'Group title', summary: null, summary_pending: true },
+      true,
+    )
+    expect(
+      screen.getByRole('button', { name: 'Group title' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Writing a summary…')
+  })
+
+  it('replaces the pending status with the summary when it arrives', () => {
+    const props = { number: 1, isOpen: true, onToggle: vi.fn() }
+    const { rerender } = render(
+      <BriefingItem
+        {...props}
+        item={makeBriefingItem({ summary: null, summary_pending: true })}
+      />,
+    )
+    expect(screen.getByRole('status')).toBeInTheDocument()
+
+    rerender(
+      <BriefingItem
+        {...props}
+        item={makeBriefingItem({
+          headline: 'Snap election in March',
+          summary: 'Filled in.',
+          summary_pending: false,
+        })}
+      />,
+    )
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByText('Filled in.')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Snap election in March' }),
+    ).toBeInTheDocument()
+  })
+
+  it('shows no pending status after generation failed', () => {
+    renderItem({ summary: null, summary_pending: false }, true)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('links an Also headline straight to its article and never expands', () => {

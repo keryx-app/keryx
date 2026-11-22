@@ -129,7 +129,10 @@ export const BriefingItem = ({
                 </p>
               ) : (
                 item.summary_pending && (
-                  <p className="animate-pulse text-sm text-muted-foreground">
+                  <p
+                    role="status"
+                    className="animate-pulse text-sm text-muted-foreground"
+                  >
                     Writing a summary…
                   </p>
                 )
