@@ -62,4 +62,34 @@ describe('useOpenBriefing', () => {
       queryClient.getQueryData<BriefingOut>([QueryKeys.Briefing])?.opened_at,
     ).toBeNull()
   })
+
+  it('records opened_at while the request is still pending', async () => {
+    openBriefingMock.mockReturnValue(new Promise(() => {}))
+    const { queryClient, result } = setup(makeBriefing({ id: 'briefing-1' }))
+
+    act(() => result.current.openBriefing('briefing-1'))
+
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryData<BriefingOut>([QueryKeys.Briefing])?.opened_at,
+      ).not.toBeNull(),
+    )
+  })
+
+  it('keeps opened_at when the request fails', async () => {
+    openBriefingMock.mockRejectedValue(new Error('network'))
+    const { queryClient, result } = setup(makeBriefing({ id: 'briefing-1' }))
+
+    act(() => result.current.openBriefing('briefing-1'))
+
+    await waitFor(() => expect(openBriefingMock).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(queryClient.getMutationCache().getAll()[0]?.state.status).toBe(
+        'error',
+      ),
+    )
+    expect(
+      queryClient.getQueryData<BriefingOut>([QueryKeys.Briefing])?.opened_at,
+    ).not.toBeNull()
+  })
 })

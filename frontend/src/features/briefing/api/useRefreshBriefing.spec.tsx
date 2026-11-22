@@ -141,4 +141,22 @@ describe('useRefreshBriefing', () => {
     expect(displayed()).toEqual(draft)
     expect(next()).toBeNull()
   })
+
+  it('keeps the order of a briefing opened while the open is in flight', async () => {
+    const first = makeBriefingItem({ candidate_id: 'first' })
+    const second = makeBriefingItem({ candidate_id: 'second' })
+    fetchMock.mockResolvedValue(
+      makeBriefing({ opened_at: null, items: [second, first] }),
+    )
+    const { refresh, displayed } = setup(
+      makeBriefing({ opened_at: opened, items: [first, second] }),
+    )
+
+    await act(() => refresh())
+
+    expect(displayed()?.items.map((item) => item.candidate_id)).toEqual([
+      'first',
+      'second',
+    ])
+  })
 })
