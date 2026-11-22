@@ -1,0 +1,116 @@
+import type { ReactNode } from 'react'
+import { act, renderHook } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { BriefingOut } from '@/api/openapi'
+import { QueryKeys } from '@/lib/query-keys'
+
+import { makeBriefing, makeBriefingItem } from '../testFixtures'
+import { fetchCurrentBriefing } from './useCurrentBriefing'
+import { useRefreshBriefing } from './useRefreshBriefing'
+
+vi.mock('./useCurrentBriefing', () => ({ fetchCurrentBriefing: vi.fn() }))
+
+const fetchMock = vi.mocked(fetchCurrentBriefing)
+
+const opened = '2026-11-13T09:05:00Z'
+const pendingItem = makeBriefingItem({
+  summary: null,
+  summary_pending: true,
+})
+const filledItem = makeBriefingItem({
+  summary: 'Filled in.',
+  summary_pending: false,
+})
+
+const setup = (displayed: BriefingOut | null) => {
+  const queryClient = new QueryClient()
+  queryClient.setQueryData([QueryKeys.Briefing], displayed)
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  )
+  const { result } = renderHook(() => useRefreshBriefing(), { wrapper })
+  return {
+    refresh: result.current,
+    displayed: () =>
+      queryClient.getQueryData<BriefingOut>([QueryKeys.Briefing]),
+    next: () =>
+      queryClient.getQueryData<BriefingOut | null>([QueryKeys.NextBriefing]),
+  }
+}
+
+describe('useRefreshBriefing', () => {
+  beforeEach(() => {
+    fetchMock.mockReset()
+  })
+
+  it('fills pending text into the briefing on screen', async () => {
+    fetchMock.mockResolvedValue(
+      makeBriefing({ opened_at: opened, items: [filledItem] }),
+    )
+    const { refresh, displayed, next } = setup(
+      makeBriefing({ opened_at: opened, items: [pendingItem] }),
+    )
+
+    await act(() => refresh())
+
+    expect(displayed()?.items[0].summary).toBe('Filled in.')
+    expect(next()).toBeNull()
+  })
+
+  it('holds a different briefing as the next one', async () => {
+    const draft = makeBriefing({ id: 'draft' })
+    fetchMock.mockResolvedValue(draft)
+    const current = makeBriefing({ id: 'current', opened_at: opened })
+    const { refresh, displayed, next } = setup(current)
+
+    await act(() => refresh())
+
+    expect(displayed()).toEqual(current)
+    expect(next()).toEqual(draft)
+  })
+
+  it('shows the different briefing straight away with takeNext', async () => {
+    const draft = makeBriefing({ id: 'draft' })
+    fetchMock.mockResolvedValue(draft)
+    const { refresh, displayed, next } = setup(
+      makeBriefing({ id: 'current', opened_at: opened }),
+    )
+
+    await act(() => refresh({ takeNext: true }))
+
+    expect(displayed()).toEqual(draft)
+    expect(next()).toBeNull()
+  })
+
+  it('swallows a failed fetch and keeps what is shown', async () => {
+    fetchMock.mockRejectedValue(new Error('network'))
+    const current = makeBriefing({ opened_at: opened })
+    const { refresh, displayed } = setup(current)
+
+    await expect(act(() => refresh())).resolves.toBeUndefined()
+    expect(displayed()).toEqual(current)
+  })
+
+  it('drops a response that arrives after a newer refresh started', async () => {
+    let resolveOld: (value: BriefingOut) => void = () => {}
+    fetchMock
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (resolveOld = resolve)),
+      )
+      .mockResolvedValueOnce(
+        makeBriefing({ opened_at: opened, items: [filledItem] }),
+      )
+    const { refresh, displayed } = setup(
+      makeBriefing({ opened_at: opened, items: [pendingItem] }),
+    )
+
+    const older = refresh()
+    await act(() => refresh())
+    resolveOld(makeBriefing({ opened_at: opened, items: [pendingItem] }))
+    await act(() => older)
+
+    expect(displayed()?.items[0].summary).toBe('Filled in.')
+  })
+})
