@@ -32,6 +32,7 @@ const setup = (displayed: BriefingOut | null) => {
   )
   const { result } = renderHook(() => useRefreshBriefing(), { wrapper })
   return {
+    queryClient,
     refresh: result.current,
     displayed: () =>
       queryClient.getQueryData<BriefingOut>([QueryKeys.Briefing]),
@@ -158,5 +159,25 @@ describe('useRefreshBriefing', () => {
       'first',
       'second',
     ])
+  })
+
+  it('writes nothing once the cache is cleared mid-fetch (logout)', async () => {
+    let resolveFetch: (value: BriefingOut) => void = () => {}
+    fetchMock.mockImplementationOnce(
+      () => new Promise((resolve) => (resolveFetch = resolve)),
+    )
+    const { queryClient, refresh, displayed, next } = setup(
+      makeBriefing({ opened_at: opened, items: [pendingItem] }),
+    )
+
+    const pending = refresh()
+    queryClient.clear()
+    await act(async () => {
+      resolveFetch(makeBriefing({ id: 'other' }))
+      await pending
+    })
+
+    expect(displayed()).toBeUndefined()
+    expect(next()).toBeUndefined()
   })
 })

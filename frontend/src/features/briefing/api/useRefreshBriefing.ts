@@ -31,6 +31,15 @@ export const useRefreshBriefing = () => {
     async ({ takeNext = false }: RefreshOptions = {}): Promise<void> => {
       const refreshId = ++latestRefresh
       if (takeNext) takeNextPending = true
+      // The [Briefing] query this refresh belongs to. If it's gone after the
+      // fetch (logout's queryClient.clear()), the response belongs to the
+      // previous reader and is dropped. If there was none to begin with,
+      // nothing is written either: useCurrentBriefing always mounts first.
+      const findBriefingQuery = () =>
+        queryClient
+          .getQueryCache()
+          .find({ queryKey: [QueryKeys.Briefing], exact: true })
+      const query = findBriefingQuery()
       let latest: BriefingOut | null
       try {
         latest = await fetchCurrentBriefing()
@@ -39,6 +48,10 @@ export const useRefreshBriefing = () => {
         return
       }
       if (refreshId !== latestRefresh) return
+      if (!query || findBriefingQuery() !== query) {
+        takeNextPending = false
+        return
+      }
       const shouldTakeNext = takeNext || takeNextPending
       takeNextPending = false
 
