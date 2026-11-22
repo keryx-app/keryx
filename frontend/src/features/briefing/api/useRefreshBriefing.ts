@@ -8,8 +8,11 @@ import { reconcileBriefing } from '../utils/reconcileBriefing'
 import { fetchCurrentBriefing } from './useCurrentBriefing'
 
 // Shared by every caller (the SSE hook and the tab), so only the newest
-// refresh's response is applied, wherever it was started.
+// refresh's response is applied, wherever it was started. A dropped call's
+// `takeNext` intent is kept in `takeNextPending` for the newest call to honour,
+// and the newest call clears it when it finishes.
 let latestRefresh = 0
+let takeNextPending = false
 
 type RefreshOptions = {
   /** Show a different briefing at once instead of holding it as next. */
@@ -27,13 +30,17 @@ export const useRefreshBriefing = () => {
   return useCallback(
     async ({ takeNext = false }: RefreshOptions = {}): Promise<void> => {
       const refreshId = ++latestRefresh
+      if (takeNext) takeNextPending = true
       let latest: BriefingOut | null
       try {
         latest = await fetchCurrentBriefing()
       } catch {
+        if (refreshId === latestRefresh) takeNextPending = false
         return
       }
       if (refreshId !== latestRefresh) return
+      const shouldTakeNext = takeNext || takeNextPending
+      takeNextPending = false
 
       // Read after the fetch, so an open that landed meanwhile is kept.
       const shown =
@@ -41,7 +48,7 @@ export const useRefreshBriefing = () => {
         null
       const { displayed, next } = reconcileBriefing(shown, latest)
 
-      if (takeNext && next) {
+      if (shouldTakeNext && next) {
         queryClient.setQueryData([QueryKeys.Briefing], next)
         queryClient.setQueryData([QueryKeys.NextBriefing], null)
         return

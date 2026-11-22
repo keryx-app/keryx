@@ -108,9 +108,37 @@ describe('useRefreshBriefing', () => {
 
     const older = refresh()
     await act(() => refresh())
-    resolveOld(makeBriefing({ opened_at: opened, items: [pendingItem] }))
-    await act(() => older)
+    await act(async () => {
+      resolveOld(makeBriefing({ opened_at: opened, items: [pendingItem] }))
+      await older
+    })
 
     expect(displayed()?.items[0].summary).toBe('Filled in.')
+  })
+
+  it('keeps a dropped takeNext call intent for the newest refresh', async () => {
+    let resolveTap: (value: BriefingOut) => void = () => {}
+    const draft = makeBriefing({ id: 'draft' })
+    fetchMock
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (resolveTap = resolve)),
+      )
+      .mockResolvedValueOnce(draft)
+    const current = makeBriefing({ id: 'current', opened_at: opened })
+    const { refresh, displayed, next } = setup(current)
+
+    const tap = refresh({ takeNext: true })
+    await act(() => refresh())
+
+    expect(displayed()).toEqual(draft)
+    expect(next()).toBeNull()
+
+    await act(async () => {
+      resolveTap(makeBriefing({ id: 'other' }))
+      await tap
+    })
+
+    expect(displayed()).toEqual(draft)
+    expect(next()).toBeNull()
   })
 })
