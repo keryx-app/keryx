@@ -135,6 +135,9 @@ test.describe('briefing', () => {
     // Story texts are shared, and the browser projects run at once, so each
     // project fills its own story.
     const index = PROJECTS.indexOf(testInfo.project.name);
+    if (index === -1) {
+      throw new Error(`Unknown browser project ${testInfo.project.name}`);
+    }
     const response = await page.request.get('/api/briefings/current');
     const { items } = (await response.json()) as {
       items: { candidate_id: string; tier: string; position: number }[];
