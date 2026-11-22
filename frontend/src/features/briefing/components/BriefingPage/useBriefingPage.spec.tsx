@@ -136,4 +136,29 @@ describe('useBriefingPage', () => {
       ),
     ).toContain('also-1')
   })
+
+  it('starts a newly shown briefing with only its lead expanded', () => {
+    const { result, rerender } = renderHook(() => useBriefingPage())
+    act(() => result.current.toggleItem('topic-1'))
+    expect(result.current.isOpen('topic-1')).toBe(true)
+
+    useCurrentBriefingMock.mockReturnValue(loaded({ id: 'briefing-2' }))
+    rerender()
+
+    expect(result.current.isOpen('topic-1')).toBe(false)
+    expect(result.current.isOpen('lead-1')).toBe(true)
+  })
+
+  it('opens the next briefing when it replaces the current one', () => {
+    useCurrentBriefingMock.mockReturnValue(
+      loaded({ opened_at: '2026-11-13T09:00:00Z' }),
+    )
+    const { rerender } = renderHook(() => useBriefingPage())
+    expect(openBriefing).not.toHaveBeenCalled()
+
+    useCurrentBriefingMock.mockReturnValue(loaded({ id: 'briefing-2' }))
+    rerender()
+
+    expect(openBriefing).toHaveBeenCalledWith('briefing-2')
+  })
 })

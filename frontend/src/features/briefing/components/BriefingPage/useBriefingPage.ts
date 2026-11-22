@@ -15,9 +15,13 @@ export const useBriefingPage = () => {
   const { briefing, isLoading, isError } = useCurrentBriefing()
   const { openBriefing } = useOpenBriefing()
 
-  // null until the reader expands or collapses something: until then the
-  // lead tier is open (design variant C).
-  const [openIds, setOpenIds] = useState<Set<string> | null>(null)
+  // null until the reader expands or collapses something in this briefing:
+  // until then the lead tier is open (design variant C). Keyed by briefing
+  // id so a newly shown briefing (KER-182) starts fresh.
+  const [expansion, setExpansion] = useState<{
+    briefingId: string
+    ids: Set<string>
+  } | null>(null)
   const openedBriefingId = useRef<string | null>(null)
 
   useEffect(() => {
@@ -37,6 +41,11 @@ export const useBriefingPage = () => {
       .filter((item) => item.tier === 'lead')
       .map((item) => item.candidate_id),
   )
+  const briefingId = briefing?.id ?? null
+  const openIds =
+    expansion !== null && expansion.briefingId === briefingId
+      ? expansion.ids
+      : null
   const open = openIds ?? leadIds
   const expandableIds = items
     .filter(isExpandable)
@@ -45,16 +54,19 @@ export const useBriefingPage = () => {
     expandableIds.length > 0 && expandableIds.every((id) => open.has(id))
 
   const toggleItem = (candidateId: string) => {
-    setOpenIds((previous) => {
-      const next = new Set(previous ?? leadIds)
-      if (next.has(candidateId)) next.delete(candidateId)
-      else next.add(candidateId)
-      return next
-    })
+    if (briefingId === null) return
+    const next = new Set(open)
+    if (next.has(candidateId)) next.delete(candidateId)
+    else next.add(candidateId)
+    setExpansion({ briefingId, ids: next })
   }
 
   const toggleAll = () => {
-    setOpenIds(allExpanded ? new Set() : new Set([...open, ...expandableIds]))
+    if (briefingId === null) return
+    setExpansion({
+      briefingId,
+      ids: allExpanded ? new Set() : new Set([...open, ...expandableIds]),
+    })
   }
 
   const status = (): BriefingPageStatus => {
