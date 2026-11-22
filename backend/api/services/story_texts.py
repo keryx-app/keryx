@@ -233,3 +233,20 @@ async def notify_story_texts_ready(item_ids: list[str], db: AsyncSession) -> Non
     readers = await select_readers_showing_candidates(item_ids, db)
     for user_id, ids in readers.items():
         await publish_user_event(user_id, BRIEFING_UPDATED, {"item_ids": ids})
+
+
+async def record_story_text(
+    item_id: str,
+    headline: str,
+    summary: str,
+    publisher_count: int,
+    db: AsyncSession,
+    now: datetime | None = None,
+) -> None:
+    """Stores a story's text the way `write_story_texts` does, then tells the
+    readers showing it. Only e2e uses this (through `/testing`), to watch a
+    pending summary fill in without a real LLM call."""
+    await upsert_story_text(
+        item_id, headline, summary, publisher_count, now or datetime.now(UTC), db
+    )
+    await notify_story_texts_ready([item_id], db)

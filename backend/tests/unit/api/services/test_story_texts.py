@@ -13,6 +13,7 @@ from api.services.story_texts import (
     GeneratedStoryText,
     build_story_prompt,
     notify_story_texts_ready,
+    record_story_text,
     write_story_texts,
 )
 
@@ -325,3 +326,24 @@ async def test_notify_publishes_nothing_when_no_reader_shows_the_stories():
         await notify_story_texts_ready(["a"], "db")
 
     publish.assert_not_awaited()
+
+
+async def test_record_story_text_stores_the_text_then_notifies_readers():
+    calls = []
+
+    async def upsert(*args):
+        calls.append(("upsert", args))
+
+    async def notify(*args):
+        calls.append(("notify", args))
+
+    with (
+        patch("api.services.story_texts.upsert_story_text", upsert),
+        patch("api.services.story_texts.notify_story_texts_ready", notify),
+    ):
+        await record_story_text("story-1", "Headline", "Summary.", 1, "db", NOW)
+
+    assert calls == [
+        ("upsert", ("story-1", "Headline", "Summary.", 1, NOW, "db")),
+        ("notify", (["story-1"], "db")),
+    ]

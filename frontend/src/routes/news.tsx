@@ -2,8 +2,9 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { Tags } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { useCurrentBriefing } from '@/features/briefing/api/useCurrentBriefing'
+import { useBriefingEvents } from '@/features/briefing/api/useBriefingEvents'
 import { BriefingPage } from '@/features/briefing/components/BriefingPage'
+import { useBriefingTab } from '@/features/briefing/hooks/useBriefingTab'
 import { RequireAuth } from '@/features/user/components/RequireAuth'
 import { HidePaywalledToggle } from '@/features/news/components/HidePaywalledToggle'
 import { NewsTabs } from '@/features/news/components/NewsTabs'
@@ -32,9 +33,11 @@ function NewsPage() {
   )
 }
 
-// Split out so the briefing query only runs for signed-in readers.
+// Split out so the briefing query and its event stream only run for
+// signed-in readers.
 function NewsContent() {
-  const { briefing } = useCurrentBriefing()
+  useBriefingEvents()
+  const { badge, showNextBriefing } = useBriefingTab()
   return (
     <div className="p-8">
       <div className="mb-6 flex items-center justify-between">
@@ -55,7 +58,8 @@ function NewsContent() {
       </div>
       <NewsTabs
         briefingPanel={<BriefingPage />}
-        briefingBadge={briefing?.new_count}
+        briefingBadge={badge}
+        onBriefingTabClick={showNextBriefing}
       />
     </div>
   )

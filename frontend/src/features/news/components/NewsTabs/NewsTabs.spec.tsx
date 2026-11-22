@@ -153,4 +153,22 @@ describe('NewsTabs', () => {
     render(<NewsTabs briefingPanel={<p>Briefing</p>} briefingBadge={0} />)
     expect(screen.getByRole('tab', { name: 'Briefing' })).toBeInTheDocument()
   })
+
+  it('reports clicks on the Briefing tab, even when it is already active', async () => {
+    const onBriefingTabClick = vi.fn()
+    render(
+      <NewsTabs
+        briefingPanel={<p>Briefing</p>}
+        briefingBadge={3}
+        onBriefingTabClick={onBriefingTabClick}
+      />,
+    )
+
+    await userEvent.click(screen.getByRole('tab', { name: /^Briefing/ }))
+    expect(onBriefingTabClick).toHaveBeenCalledTimes(1)
+
+    await userEvent.click(screen.getByRole('tab', { name: 'All news' }))
+    await userEvent.click(screen.getByRole('tab', { name: /^Briefing/ }))
+    expect(onBriefingTabClick).toHaveBeenCalledTimes(2)
+  })
 })

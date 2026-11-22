@@ -6,6 +6,8 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 // backend/scripts/seed_user.py), like news-bookmarks.spec.ts. The shared
 // story candidates come from backend/scripts/seed_briefing.py.
 const TEST_PASSWORD = 'super-secret-1';
+const ADMIN_API_KEY = process.env.ADMIN_API_KEY as string;
+const PROJECTS = ['chromium', 'firefox', 'webkit'];
 
 const emailFor = (testInfo: TestInfo) =>
   `e2e-briefing-${testInfo.project.name}@keryx.news`;
@@ -120,5 +122,55 @@ test.describe('briefing', () => {
       'aria-selected',
       'true',
     );
+  });
+
+  test('a pending summary fills in without a reload', async ({
+    page,
+  }, testInfo) => {
+    const topics = briefingPanel(page).getByRole('region', {
+      name: 'Your topics',
+    });
+    await expect(topics).toBeVisible({ timeout: 15_000 });
+
+    // Story texts are shared, and the browser projects run at once, so each
+    // project fills its own story.
+    const index = PROJECTS.indexOf(testInfo.project.name);
+    if (index === -1) {
+      throw new Error(`Unknown browser project ${testInfo.project.name}`);
+    }
+    const response = await page.request.get('/api/briefings/current');
+    const { items } = (await response.json()) as {
+      items: { candidate_id: string; tier: string; position: number }[];
+    };
+    const story = items
+      .filter((item) => item.tier === 'topics')
+      .sort((a, b) => a.position - b.position)[index];
+    if (!story) {
+      throw new Error(`No "Your topics" story #${index + 1} to fill in`);
+    }
+
+    const item = topics.getByRole('article').nth(index);
+    await item.getByRole('button').first().click();
+    const summary = `Live summary for ${testInfo.project.name}, ${Date.now()}.`;
+    await expect(item.getByText(summary)).toHaveCount(0);
+
+    const write = await page.request.post('/api/testing/briefings/story-text', {
+      headers: { 'X-API-Key': ADMIN_API_KEY },
+      data: {
+        item_id: story.candidate_id,
+        headline: `Live headline for ${testInfo.project.name}`,
+        summary,
+      },
+    });
+    expect(write.status()).toBe(204);
+
+    // Arrives over SSE (briefing.updated -> refetch), with no reload.
+    await expect(item.getByText(summary)).toBeVisible({ timeout: 20_000 });
+    await expect(
+      item.getByRole('button', {
+        name: `Live headline for ${testInfo.project.name}`,
+      }),
+    ).toBeVisible();
+    await expect(item.getByRole('status')).toHaveCount(0);
   });
 });
