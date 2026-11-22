@@ -67,14 +67,15 @@ describe('useBriefingTab', () => {
     expect(result.current.badge).toBe(3)
   })
 
-  it('shows the held next briefing on tap, without a request', () => {
+  it('shows the held next briefing on tap, then refreshes it', () => {
     const { queryClient, result } = setup({ shown: current, next: draft })
 
     act(() => result.current.showNextBriefing())
 
     expect(queryClient.getQueryData([QueryKeys.Briefing])).toEqual(draft)
     expect(queryClient.getQueryData([QueryKeys.NextBriefing])).toBeNull()
-    expect(refresh).not.toHaveBeenCalled()
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(refresh).toHaveBeenCalledWith()
   })
 
   it('loads the next briefing on tap when only the count is known', () => {
