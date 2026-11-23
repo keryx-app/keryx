@@ -11,6 +11,7 @@ from api.routers.inngest import mount_inngest
 from api.routers.news import api as news
 from api.routers.news_feeds import api as news_feeds
 from api.routers.newsletter import api as newsletter
+from api.routers.stories import api as stories
 from api.routers.tags import api as tags
 from api.routers.testing import api as testing
 from api.routers.users_me import api as users_me
@@ -52,6 +53,7 @@ app.include_router(admin.router, prefix="/admin")
 app.include_router(news_feeds.router, prefix="/news-feeds", tags=["News Feeds"])
 app.include_router(news.router, prefix="/news", tags=["News"])
 app.include_router(briefings.router, prefix="/briefings", tags=["Briefings"])
+app.include_router(stories.router, prefix="/stories", tags=["Stories"])
 app.include_router(tags.router, prefix="/tags", tags=["Tags"])
 app.include_router(newsletter.router, prefix="/newsletter", tags=["Newsletter"])
 app.include_router(auth.router)

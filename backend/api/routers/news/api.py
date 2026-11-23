@@ -9,6 +9,7 @@ from api.database import get_db
 from api.dependencies import PaginationParams, get_current_user
 from api.routers.news.schemas import (
     BookmarkOut,
+    EntryOpenIn,
     FeedItemOut,
     FeedTagsOut,
     NewsEntryFeedItemOut,
@@ -32,6 +33,10 @@ from api.services.news import (
     list_feed_tags_for_user,
     list_news_for_user,
 )
+from api.services.reader_events import (
+    NewsEntryNotFoundError as EntryOpenNotFoundError,
+)
+from api.services.reader_events import record_entry_open
 from api.services.votes import (
     NewsEntryNotFoundError as VoteNotFoundError,
 )
@@ -183,4 +188,21 @@ async def delete_bookmark(
     try:
         await remove_bookmark(user.id, news_entry_id, db)
     except BookmarkNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{news_entry_id}/opens",
+    status_code=204,
+    operation_id="createEntryOpen",
+)
+async def create_entry_open(
+    news_entry_id: str,
+    body: EntryOpenIn,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        await record_entry_open(user.id, news_entry_id, body.source, db)
+    except EntryOpenNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

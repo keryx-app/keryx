@@ -27,6 +27,7 @@ from api.crud.news import (
     select_news_feed_stats,
     set_news_entries_classification_status,
     set_news_entry_content,
+    story_exists,
 )
 from api.crud.news_groups import create_news_group
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
@@ -619,3 +620,30 @@ async def test_select_news_entries_filtered_reports_is_paywalled_from_the_entrys
     is_paywalled_by_id = {item.id: item.is_paywalled for item in items}
     assert is_paywalled_by_id[paywalled_id] is True
     assert is_paywalled_by_id[free_id] is False
+
+
+async def test_story_exists_for_a_news_group_id(db_session, feed_id):
+    category = await insert_tag_category("Sports", db_session)
+    tag = await insert_tag("Football", category.id, db_session)
+    await insert_news_entries([make_news_item("ext-story-group")], feed_id, db_session)
+    [entry_id] = await select_news_entry_ids_by_external_ids(
+        ["ext-story-group"], db_session
+    )
+    group_id = await create_news_group("A story", tag.id, [entry_id], db_session)
+
+    assert await story_exists(group_id, db_session) is True
+
+
+async def test_story_exists_for_a_standalone_news_entry_id(db_session, feed_id):
+    await insert_news_entries([make_news_item("ext-story-entry")], feed_id, db_session)
+    [entry_id] = await select_news_entry_ids_by_external_ids(
+        ["ext-story-entry"], db_session
+    )
+
+    assert await story_exists(entry_id, db_session) is True
+
+
+async def test_story_exists_is_false_for_an_unknown_id(db_session):
+    assert (
+        await story_exists("00000000-0000-0000-0000-000000000000", db_session) is False
+    )

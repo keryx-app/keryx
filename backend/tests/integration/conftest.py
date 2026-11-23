@@ -83,7 +83,13 @@ from infrastructure.models.news import (
     news_entry_tags,
     news_group_entries,
 )
-from infrastructure.models.user import Bookmark, Vote, selected_regions, selected_tags
+from infrastructure.models.user import (
+    Bookmark,
+    ReaderEvent,
+    Vote,
+    selected_regions,
+    selected_tags,
+)
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -107,7 +113,8 @@ async def db_session() -> AsyncSession:
     """A real AsyncSession bound to the live test Postgres instance.
 
     Clears `story_texts`, `news_entry_tags`, `news_entry_entities`,
-    `news_entry_regions`, `votes`, `bookmarks`, `news_group_entries`, `news_entries`,
+    `news_entry_regions`, `votes`, `bookmarks`, `reader_events`,
+    `news_group_entries`, `news_entries`,
     `selected_tags`, `selected_regions`, `news_groups`, `tags`,
     `alliance_memberships`, `regions`,
     `entities`, `news_feeds`, `news_sources`, and `tag_categories` before
@@ -124,6 +131,7 @@ async def db_session() -> AsyncSession:
         await session.execute(delete(news_entry_regions))
         await session.execute(delete(Vote))
         await session.execute(delete(Bookmark))
+        await session.execute(delete(ReaderEvent))
         await session.execute(delete(news_group_entries))
         await session.execute(delete(NewsEntryModel))
         await session.execute(delete(selected_tags))
@@ -146,6 +154,7 @@ async def db_session() -> AsyncSession:
             await session.execute(delete(news_entry_entities))
             await session.execute(delete(news_entry_regions))
             await session.execute(delete(Bookmark))
+            await session.execute(delete(ReaderEvent))
             await session.execute(delete(news_group_entries))
             await session.execute(delete(NewsEntryModel))
             await session.execute(delete(selected_tags))

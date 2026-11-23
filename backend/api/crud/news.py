@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import case, func, literal_column, select, update
+from sqlalchemy import case, exists, func, literal_column, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -15,6 +15,7 @@ from infrastructure.models.news import (
     FeedType,
     NewsEntryModel,
     NewsFeed,
+    NewsGroup,
     NewsSource,
     Tag,
     news_group_entries,
@@ -278,6 +279,22 @@ async def news_entry_exists(news_entry_id: str, db: AsyncSession) -> bool:
     )
     result = await db.execute(stmt)
     return result.scalar_one() > 0
+
+
+async def story_exists(item_id: str, db: AsyncSession) -> bool:
+    """Whether `item_id` exists as a `news_groups` id or a `news_entries` id.
+    A standalone entry is its own story, but an id of an entry inside a group
+    also passes, so callers should send the group id for grouped stories.
+    Used by `api.services.reader_events.record_story_expand` for its 404.
+    """
+    stmt = select(
+        or_(
+            exists().where(NewsGroup.id == item_id),
+            exists().where(NewsEntryModel.id == item_id),
+        )
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one()
 
 
 async def select_news_entry_ids_by_external_ids(

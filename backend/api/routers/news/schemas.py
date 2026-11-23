@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from infrastructure.models.user import VoteType
+from infrastructure.models.user import ReaderEventSource, VoteType
 
 
 class NewsFeedOut(BaseModel):
@@ -99,3 +99,7 @@ class BookmarkOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class EntryOpenIn(BaseModel):
+    source: ReaderEventSource
