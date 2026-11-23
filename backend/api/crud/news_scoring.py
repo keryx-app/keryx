@@ -27,17 +27,8 @@ ranks by.
       "EU", never to an entry tagged only with a member country, and a
       country's area (`parent_id`) plays no part.
     - `w[r]`: an area (`RegionKind.AREA`) is hardcoded `0.0` -- areas only
-      group countries for display, so an area tag (none are created after
-      KER-149) never enters the shrinkage below, regardless of votes. Every
-      other region's `w[r]` is `prior(r)` shrunk toward this user's
-      voting history on *other* entries carrying region `r` (the same
-      `Vote` table `entity_weight` already uses, joined via
-      `news_entry_regions` instead of `news_entry_entities`), with each
-      contributing vote weighted by *that other entry's* `role_w` for
-      `r` -- a vote on an entry where `r` was only `mentioned`
-      contributes nothing:
-      `w[r] = (weighted_vote_sum[r] + k * prior(r)) / (effective_n[r] + k)`,
-      `k = _SHRINKAGE_K = 5.0`.
+      group countries for display (none are created after KER-149). Every
+      other region's `w[r]` is `prior(r)`. Votes play no part (KER-187).
     - `region_weight = clamp(pos + neg, -1, 1)`, where
       `pos = max(role_w[r] * max(w[r], 0))` and
       `neg = min(role_w[r] * min(w[r], 0))`, taken over the entry's own
@@ -113,14 +104,11 @@ from infrastructure.models.user import (
 _RECENCY_WEIGHT = 2.0
 _HALF_LIFE_HOURS = 12.0
 _MAX_DECAY_EXPONENT = 1000.0
-_SHRINKAGE_K = 5.0
 
 
 def _role_weight(role_column):
-    """`subject` -> 1.0, `involved` -> 0.5, `mentioned` (or anything else)
-    -> 0.0. Shared between a region's role on the entry being scored and a
-    region's role on whichever *other* entry a vote being credited toward
-    that region was cast on."""
+    """subject -> 1.0, involved -> 0.5, mentioned (or anything else) -> 0.0:
+    how much a region's preference counts on an entry."""
     return case(
         (role_column == RegionRole.SUBJECT, 1.0),
         (role_column == RegionRole.INVOLVED, 0.5),
@@ -137,48 +125,11 @@ def _build_region_weight_expression(user_id: uuid.UUID) -> ColumnElement:
     region_self = Region.__table__.alias("region_score_self")
     pref_self = selected_regions.alias("pref_score_self")
 
-    prior = case(
-        (pref_self.c.preference == RegionPreference.PRIORITY, 1.0),
-        (pref_self.c.preference == RegionPreference.FEWER, -0.5),
-        else_=0.0,
-    )
-
-    ner_other = news_entry_regions.alias("ner_score_other")
-    vote_sign = case(
-        (Vote.vote_type == VoteType.UPVOTE, 1.0),
-        (Vote.vote_type == VoteType.DOWNVOTE, -1.0),
-        else_=0.0,
-    )
-    other_role_weight = _role_weight(ner_other.c.role)
-    weighted_vote_sum = (
-        select(func.coalesce(func.sum(vote_sign * other_role_weight), 0.0))
-        .select_from(ner_other)
-        .join(
-            Vote,
-            (Vote.news_entry_id == ner_other.c.news_entry_id)
-            & (Vote.user_id == user_id),
-        )
-        .where(ner_other.c.region_id == ner_this.c.region_id)
-        .correlate(ner_this)
-        .scalar_subquery()
-    )
-    effective_n = (
-        select(func.coalesce(func.sum(other_role_weight), 0.0))
-        .select_from(ner_other)
-        .join(
-            Vote,
-            (Vote.news_entry_id == ner_other.c.news_entry_id)
-            & (Vote.user_id == user_id),
-        )
-        .where(ner_other.c.region_id == ner_this.c.region_id)
-        .correlate(ner_this)
-        .scalar_subquery()
-    )
-
     region_specific_weight = case(
         (region_self.c.kind == RegionKind.AREA, cast(0.0, Float)),
-        else_=(weighted_vote_sum + cast(_SHRINKAGE_K, Float) * prior)
-        / (effective_n + cast(_SHRINKAGE_K, Float)),
+        (pref_self.c.preference == RegionPreference.PRIORITY, cast(1.0, Float)),
+        (pref_self.c.preference == RegionPreference.FEWER, cast(-0.5, Float)),
+        else_=cast(0.0, Float),
     )
     this_role_weight = _role_weight(ner_this.c.role)
 
@@ -316,45 +267,19 @@ def _vote_sign():
 
 
 async def select_positive_region_ids(user_id: uuid.UUID, db: AsyncSession) -> set[str]:
-    """Regions whose personal weight `w[r]` (see the module docstring) is
-    positive for `user_id`. `w[r]`'s denominator is always positive, so
-    `w[r] > 0` exactly when `weighted_vote_sum[r] + k * prior(r) > 0`. Areas
-    are always 0. Used to explain a briefing item's affinity ("matched")."""
-    weighted_votes = (
-        select(
-            news_entry_regions.c.region_id.label("region_id"),
-            func.sum(_vote_sign() * _role_weight(news_entry_regions.c.role)).label(
-                "weighted"
-            ),
-        )
-        .select_from(news_entry_regions)
-        .join(
-            Vote,
-            (Vote.news_entry_id == news_entry_regions.c.news_entry_id)
-            & (Vote.user_id == user_id),
-        )
-        .group_by(news_entry_regions.c.region_id)
-        .subquery("weighted_region_votes")
-    )
-    prior = case(
-        (selected_regions.c.preference == RegionPreference.PRIORITY, 1.0),
-        (selected_regions.c.preference == RegionPreference.FEWER, -0.5),
-        else_=0.0,
-    )
+    """Regions whose weight `w[r]` (see the module docstring) is positive
+    for `user_id`: the non-area regions they set to priority. Used to
+    explain a briefing item's affinity ("matched")."""
     stmt = (
         select(Region.id)
-        .select_from(Region)
-        .outerjoin(weighted_votes, weighted_votes.c.region_id == Region.id)
-        .outerjoin(
+        .join(
             selected_regions,
             (selected_regions.c.region_id == Region.id)
             & (selected_regions.c.user_id == user_id),
         )
         .where(
             Region.kind != RegionKind.AREA,
-            func.coalesce(weighted_votes.c.weighted, 0.0)
-            + cast(_SHRINKAGE_K, Float) * prior
-            > 0,
+            selected_regions.c.preference == RegionPreference.PRIORITY,
         )
     )
     result = await db.execute(stmt)

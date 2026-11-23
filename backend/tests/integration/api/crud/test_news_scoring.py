@@ -332,10 +332,9 @@ def set_region_preference(db_session, test_user):
 
 @pytest.fixture
 def vote_on_region_entry(db_session, make_entry, link_region):
-    """Factory: creates a throwaway helper entry carrying `region_id` at
-    `role`, then casts `test_user`'s vote on it -- this is how vote-based
-    shrinkage signal for a region gets established, mirroring
-    `vote_on_entry_with_entity` above but for regions instead of entities."""
+    """Factory: creates a throwaway helper entry carrying region_id at role,
+    then casts the user's vote on it. Votes no longer affect scoring
+    (KER-187); tests use this to prove they are ignored."""
 
     _counter = iter(range(1_000_000))
 
@@ -930,24 +929,12 @@ async def test_involved_role_outranks_no_region_at_equal_recency(
     assert order == ["ext-region-involved", "ext-region-bland"]
 
 
-async def test_area_tag_is_hardcoded_zero_even_under_vote_pressure(
-    db_session,
-    test_user,
-    region_tree,
-    make_entry,
-    link_region,
-    set_region_preference,
-    vote_on_region_entry,
+async def test_area_tag_is_hardcoded_zero_even_with_a_priority_preference(
+    db_session, test_user, region_tree, make_entry, link_region, set_region_preference
 ):
     """Areas only group countries: an area tag (left over from before
-    KER-149) scores exactly 0.0 even with a preference row and 5 upvotes
-    on *other* entries carrying it, which would move any other region's
-    weight well away from 0."""
+    KER-149) scores exactly 0.0 even when the reader set it to priority."""
     await set_region_preference(region_tree["europe"], RegionPreference.PRIORITY)
-    for _ in range(5):
-        await vote_on_region_entry(
-            test_user.id, region_tree["europe"], RegionRole.SUBJECT, VoteType.UPVOTE
-        )
     entry_id = await make_entry("ext-region-area-immune", hours_old=100_000)
     await link_region(entry_id, region_tree["europe"], RegionRole.SUBJECT)
 
@@ -956,7 +943,7 @@ async def test_area_tag_is_hardcoded_zero_even_under_vote_pressure(
     ) == pytest.approx(0.0, abs=1e-6)
 
 
-async def test_vote_shrinkage_moves_weight_toward_observed_votes(
+async def test_region_votes_do_not_move_a_preferred_region_weight(
     db_session,
     test_user,
     region_tree,
@@ -965,46 +952,37 @@ async def test_vote_shrinkage_moves_weight_toward_observed_votes(
     set_region_preference,
     vote_on_region_entry,
 ):
-    """`France` explicitly `fewer` (prior -0.5), then 5 upvotes (role_w=1.0
-    each) on 5 *other* `France`/`subject` entries:
-    w = (5*1.0 + 5*(-0.5)) / (5+5) = 0.25 -- the exact shrinkage formula,
-    not just "moves in the right direction."""
+    """Votes no longer shrink a region's weight (KER-187). `France` is
+    `fewer`, and five upvotes on other France/subject entries leave its
+    weight at exactly -0.5."""
     await set_region_preference(region_tree["france"], RegionPreference.FEWER)
     for _ in range(5):
         await vote_on_region_entry(
             test_user.id, region_tree["france"], RegionRole.SUBJECT, VoteType.UPVOTE
         )
-    entry_id = await make_entry("ext-region-shrunk", hours_old=100_000)
+    entry_id = await make_entry("ext-region-votes-ignored", hours_old=100_000)
     await link_region(entry_id, region_tree["france"], RegionRole.SUBJECT)
 
     assert await score_for(
-        test_user.id, "ext-region-shrunk", db_session
-    ) == pytest.approx(0.25, abs=1e-6)
+        test_user.id, "ext-region-votes-ignored", db_session
+    ) == pytest.approx(-0.5, abs=1e-6)
 
 
-async def test_vote_on_mentioned_role_entry_contributes_nothing_to_shrinkage(
-    db_session,
-    test_user,
-    region_tree,
-    make_entry,
-    link_region,
-    set_region_preference,
-    vote_on_region_entry,
+async def test_region_votes_without_a_preference_leave_region_weight_zero(
+    db_session, test_user, region_tree, make_entry, link_region, vote_on_region_entry
 ):
-    """A vote cast on an *other* entry where the region's role was
-    `mentioned` has role_w=0 and so contributes 0 to both the weighted
-    sum and the effective count -- `w[r]` stays exactly at its prior,
-    as if that vote had never been cast."""
-    await set_region_preference(region_tree["eu"], RegionPreference.PRIORITY)
-    await vote_on_region_entry(
-        test_user.id, region_tree["eu"], RegionRole.MENTIONED, VoteType.UPVOTE
-    )
-    entry_id = await make_entry("ext-region-mentioned-vote-ignored", hours_old=100_000)
-    await link_region(entry_id, region_tree["eu"], RegionRole.SUBJECT)
+    """With no preference row, upvotes on other Turkey entries used to push
+    Turkey's weight above 0. Now the weight stays exactly 0."""
+    for _ in range(3):
+        await vote_on_region_entry(
+            test_user.id, region_tree["turkey"], RegionRole.SUBJECT, VoteType.UPVOTE
+        )
+    entry_id = await make_entry("ext-region-no-pref-votes", hours_old=100_000)
+    await link_region(entry_id, region_tree["turkey"], RegionRole.SUBJECT)
 
     assert await score_for(
-        test_user.id, "ext-region-mentioned-vote-ignored", db_session
-    ) == pytest.approx(1.0, abs=1e-6)
+        test_user.id, "ext-region-no-pref-votes", db_session
+    ) == pytest.approx(0.0, abs=1e-6)
 
 
 async def test_multiple_regions_combine_via_separate_pos_and_neg_not_average(
