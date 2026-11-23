@@ -21,6 +21,7 @@ from infrastructure.models.news import FeedType
 from infrastructure.models.user import User
 
 _DOWN_REVISION = "af38c76ca583"  # revision immediately before this migration
+_THIS_REVISION = "e1ae89d33414"  # this migration
 
 
 def _alembic_config() -> Config:
@@ -184,7 +185,7 @@ async def test_migration_merges_existing_duplicate_group(db_session):
         )
         await db_session.commit()
 
-        command.upgrade(config, "head")
+        command.upgrade(config, _THIS_REVISION)
 
         surviving = (
             await db_session.execute(text("SELECT id FROM news_entries"))
@@ -226,8 +227,8 @@ async def test_migration_merges_existing_duplicate_group(db_session):
         assert len(votes) == 1
         assert votes[0].news_entry_id == survivor_id
     finally:
-        command.upgrade(config, "head")
-        await db_session.execute(text("DELETE FROM votes"))
+        await db_session.rollback()  # release the read lock before DDL
+        command.upgrade(config, "head")  # drops `votes` along with its rows
         await db_session.execute(text("DELETE FROM users"))
         await db_session.commit()
 

@@ -2,10 +2,9 @@
 (api/services/bookmarks.py).
 
 These functions own the one rule the crud layer doesn't: 404 an unknown
-news entry. Unlike votes (api/services/votes.py), there is no
-"already-bookmarked" rejection -- a repeat POST just confirms the same end
-state, since a bookmark has no value to conflict over. The crud layer is
-mocked here; its real DB behaviour is covered by
+news entry. There is no "already-bookmarked" rejection -- a repeat POST
+just confirms the same end state, since a bookmark has no value to conflict
+over. The crud layer is mocked here; its real DB behaviour is covered by
 `tests/integration/api/crud/test_bookmarks.py`. `list_bookmarked_news_for_user`
 has no dedicated unit test here for the same reason `list_news_for_user`
 (api/services/news.py) doesn't: it's pure orchestration over the crud

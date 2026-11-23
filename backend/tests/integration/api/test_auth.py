@@ -17,7 +17,7 @@ from api.auth import UserManager
 from api.crud.subscriptions import select_subscription_by_user_id
 from api.main import app
 from infrastructure.models.subscription import Plan
-from infrastructure.models.user import Bookmark, User, Vote, selected_tags
+from infrastructure.models.user import Bookmark, User, selected_tags
 
 
 @pytest.fixture(autouse=True)
@@ -25,7 +25,6 @@ async def _cleanup_users(db_session: AsyncSession):
     """Registered users aren't covered by any shared fixture's teardown.
     Deleting them cascades to `subscriptions`."""
     yield
-    await db_session.execute(delete(Vote))
     await db_session.execute(delete(Bookmark))
     await db_session.execute(delete(selected_tags))
     await db_session.execute(delete(User))

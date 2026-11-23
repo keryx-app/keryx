@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from infrastructure.models.user import ReaderEventSource, VoteType
+from infrastructure.models.user import ReaderEventSource
 
 
 class NewsFeedOut(BaseModel):
@@ -44,7 +44,6 @@ class NewsEntryOut(BaseModel):
     news_feed: NewsFeedOut
     is_paywalled: bool
     tag: NewsEntryTagOut | None
-    vote: VoteType | None = None
     bookmarked: bool = False
 
     class Config:
@@ -80,18 +79,6 @@ class PaginationOut(BaseModel):
 class PaginatedNewsOut(BaseModel):
     items: list[FeedItemOut]
     pagination: PaginationOut
-
-
-class VoteIn(BaseModel):
-    vote_type: VoteType
-
-
-class VoteOut(BaseModel):
-    news_entry_id: str
-    vote_type: VoteType
-
-    class Config:
-        from_attributes = True
 
 
 class BookmarkOut(BaseModel):

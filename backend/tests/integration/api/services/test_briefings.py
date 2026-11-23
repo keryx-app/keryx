@@ -1,5 +1,5 @@
 """Integration tests for api/services/briefings.py: drafts and current
-briefings rebuilt from real candidates, preferences and votes."""
+briefings rebuilt from real candidates and preferences."""
 
 import asyncio
 import logging

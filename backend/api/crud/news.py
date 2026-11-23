@@ -20,7 +20,6 @@ from infrastructure.models.news import (
     Tag,
     news_group_entries,
 )
-from infrastructure.models.user import VoteType
 
 logger = logging.getLogger(__name__)
 
@@ -100,12 +99,6 @@ class NewsEntryItem(BaseModel):
     # the default never actually masks a real value here -- it only keeps
     # pre-existing hand-built test fixtures working.
     classification_status: ClassificationStatus = ClassificationStatus.PENDING
-    # The requesting user's vote on this entry, populated by
-    # `api.services.news.list_news_for_user`. `None` = not voted. Left off
-    # the crud select functions on purpose -- votes are per-user, so the
-    # service layer joins them in rather than every news query carrying a
-    # user_id.
-    vote: VoteType | None = None
     # Whether the requesting user has bookmarked this entry
     bookmarked: bool = False
     # Extracted article body text (api.services.content_extraction),
@@ -122,7 +115,7 @@ async def insert_news_entries(
     `title` refreshed on the existing row. Its `date` is kept as first
     ingested: feeds without a <pubDate> (formula1.com) get "now" on every
     fetch, and feeds that bump <pubDate> on edits (BBC) would otherwise
-    push old articles back to the top of the feed. The row's `id`, votes,
+    push old articles back to the top of the feed. The row's `id`,
     tags and entities are left untouched, and it is deliberately NOT
     re-classified.
 
@@ -268,9 +261,9 @@ async def select_news_entries_by_ids(
 async def news_entry_exists(news_entry_id: str, db: AsyncSession) -> bool:
     """Whether a `news_entries` row with this id exists.
 
-    Used by `api.services.votes.cast_vote` to return a clean 404 instead of
-    letting the `votes.news_entry_id` foreign key raise an IntegrityError on
-    an unknown id.
+    Used by the bookmark and reader-event services to return a clean 404
+    instead of letting a `news_entry_id` foreign key raise an
+    IntegrityError on an unknown id.
     """
     stmt = (
         select(func.count())

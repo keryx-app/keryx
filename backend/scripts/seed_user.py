@@ -28,7 +28,7 @@ SUPERUSER_PASSWORD = "123456"
 TEST_USER_EMAIL = "test@keryx.news"
 TEST_USER_PASSWORD = "123456"
 
-# e2e specs that mutate persistent per-user state (votes, bookmarks, tag
+# e2e specs that mutate persistent per-user state (bookmarks, tag
 # preferences) register their own account rather than sharing
 # TEST_USER_EMAIL, so that chromium/firefox/webkit -- which `just e2e` runs
 # as concurrent Playwright projects against this same database -- don't

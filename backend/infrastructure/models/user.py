@@ -118,53 +118,6 @@ class AccessToken(SQLAlchemyBaseAccessTokenTableUUID, Base):
     )
 
 
-class VoteType(enum.StrEnum):
-    """Whether a user liked (`upvote`) or disliked (`downvote`) a news entry."""
-
-    UPVOTE = "upvote"
-    DOWNVOTE = "downvote"
-
-
-class Vote(Base):
-    """A single user's up/down vote on one news entry.
-
-    At most one row per (user, news entry): the
-    `uq_votes_user_id_news_entry_id` unique constraint makes that a schema
-    invariant, so a user changing their mind updates `vote_type` on the
-    existing row rather than inserting a second one. Both foreign keys are
-    `ON DELETE CASCADE` -- deleting a user or a news entry removes their
-    votes. No ORM `relationship()` is declared here, matching the
-    `selected_tags` / `news_entry_entities` style elsewhere in this package.
-    """
-
-    __tablename__ = "votes"
-    __table_args__ = (
-        UniqueConstraint(
-            "user_id", "news_entry_id", name="uq_votes_user_id_news_entry_id"
-        ),
-    )
-
-    id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
-    user_id = mapped_column(
-        GUID, ForeignKey("users.id", ondelete="cascade"), nullable=False
-    )
-    news_entry_id = mapped_column(
-        String(36),
-        ForeignKey("news_entries.id", ondelete="cascade"),
-        nullable=False,
-    )
-    vote_type = mapped_column(
-        Enum(
-            VoteType,
-            values_callable=lambda enum_cls: [member.value for member in enum_cls],
-        ),
-        nullable=False,
-    )
-    created_at = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
-    )
-
-
 class Bookmark(Base):
     """A single user's saved-for-later marker on one news entry.
 
@@ -175,7 +128,7 @@ class Bookmark(Base):
     `api/crud/bookmarks.py`) rather than erroring or duplicating it. Both
     foreign keys are `ON DELETE CASCADE` -- deleting a user or a news entry
     removes their bookmarks. No ORM `relationship()` is declared here,
-    matching the `Vote` / `selected_tags` style elsewhere in this package.
+    matching the `selected_tags` style elsewhere in this package.
     """
 
     __tablename__ = "bookmarks"

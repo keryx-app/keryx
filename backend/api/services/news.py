@@ -33,7 +33,6 @@ from api.crud.user_feed import (
     select_user_feed_cache_page,
 )
 from api.crud.users import select_muted_tag_ids
-from api.crud.votes import select_votes_for_entries
 from api.inngest.client import get_inngest_client
 from api.readers.rss_reader import RssNewsReader
 from infrastructure.models.news import FeedType, Tag
@@ -145,16 +144,13 @@ async def list_news_for_user(
     all_entry_ids = [entry.id for entry in standalone_entries]
     for group in groups:
         all_entry_ids.extend(entry.id for entry in group.entries)
-    votes = await select_votes_for_entries(user_id, all_entry_ids, db)
     bookmarked_ids = await select_bookmarked_entry_ids_for_entries(
         user_id, all_entry_ids, db
     )
     for entry in standalone_entries:
-        entry.vote = votes.get(entry.id)
         entry.bookmarked = entry.id in bookmarked_ids
     for group in groups:
         for entry in group.entries:
-            entry.vote = votes.get(entry.id)
             entry.bookmarked = entry.id in bookmarked_ids
 
     items: list[NewsGroupItem | NewsEntryItem] = [
@@ -180,9 +176,9 @@ async def refresh_feed_cache_for_user(user_id: uuid.UUID, db: AsyncSession) -> N
     """Recomputes `user_id`'s complete ranked feed and replaces their
     `user_feed_items` cache rows with it. Called synchronously after an
     onboarding/tag-preference change (api.services.users) or a
-    region-preference change (api.services.regions), and asynchronously,
-    via Inngest, after a vote and after each ingestion batch finishes
-    tagging + grouping (api.inngest.functions).
+    region-preference change (api.services.regions), and asynchronously, via
+    Inngest, after each ingestion batch finishes tagging + grouping
+    (api.inngest.functions).
     """
     muted_tag_ids = await select_muted_tag_ids(user_id, db)
     item_ids = await select_all_news_feed_item_ids(muted_tag_ids, user_id, db)

@@ -14,12 +14,10 @@ from api.crud.news_scoring import (
 )
 from api.crud.story_candidates import select_story_candidates
 from api.crud.users import replace_user_tag_preferences
-from api.crud.votes import upsert_vote
 from infrastructure.models.news import RegionKind, RegionRole
 from infrastructure.models.user import (
     RegionPreference,
     TagPreference,
-    VoteType,
     selected_regions,
 )
 from tests.integration.api.briefing_helpers import BriefingWorld, candidate_row
@@ -52,13 +50,9 @@ async def test_positive_regions_are_the_priority_regions(db_session, test_user):
     await set_region_preference(
         db_session, test_user.id, europe, RegionPreference.PRIORITY
     )
-    # Votes no longer count (KER-187): upvotes on Italy (fewer) and Spain
-    # (no preference) used to make both positive.
-    for region in (italy, spain):
-        for _ in range(3):
-            entry = await world.entry(tag)
-            await world.link_region(entry, region, RegionRole.SUBJECT)
-            await upsert_vote(test_user.id, entry, VoteType.UPVOTE, db_session)
+    # A region with stories but no preference (Spain) is not positive.
+    entry = await world.entry(tag)
+    await world.link_region(entry, spain, RegionRole.SUBJECT)
 
     positive = await select_positive_region_ids(test_user.id, db_session)
 
@@ -105,10 +99,6 @@ async def test_entry_match_facts_list_what_made_an_entry_relevant(
     await set_region_preference(
         db_session, test_user.id, france, RegionPreference.PRIORITY
     )
-    voted = await world.entry(ai)
-    await world.link_entity(voted, "Match NATO")
-    await upsert_vote(test_user.id, voted, VoteType.UPVOTE, db_session)
-
     full = await world.entry(ai)
     await world.link_region(full, france, RegionRole.SUBJECT)
     await world.link_entity(full, "Match NATO")
@@ -119,7 +109,6 @@ async def test_entry_match_facts_list_what_made_an_entry_relevant(
 
     assert facts[full].tags == ["Match AI"]
     assert facts[full].regions == ["Match France"]
-    # An upvoted entity is no longer a match (KER-187).
     assert facts[full].entities == []
     assert facts[mentioned].regions == []
     assert await select_entry_match_facts([], test_user.id, db_session) == {}
