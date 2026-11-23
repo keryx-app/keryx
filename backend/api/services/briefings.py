@@ -20,7 +20,7 @@ gets the draft regardless. `open_briefing` takes the same row lock as a
 rebuild and sets `opened_at` once.
 
 Story text (KER-179): rebuilds don't ask for text themselves. The ingest
-stage asks once for every active reader, and the vote, login, settings and
+stage asks once for every active reader, and the login, settings and
 GET paths ask for their one reader, via
 `api.services.story_texts.request_story_texts`.
 
@@ -144,7 +144,7 @@ async def rebuild_current_briefing(
 
 
 async def refresh_reader_rankings(user_id: uuid.UUID, db: AsyncSession) -> None:
-    """After new news or a vote: the reader's feed, then their draft. A
+    """After new news or a login: the reader's feed, then their draft. A
     briefing failure is logged and never fails the feed refresh."""
     await refresh_feed_cache_for_user(user_id, db)
     try:

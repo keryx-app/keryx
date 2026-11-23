@@ -10,17 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.news_scoring import (
     build_affinity_expression,
-    select_positive_entity_ids,
     select_positive_region_ids,
 )
 from infrastructure.models.news import (
-    Entity,
     NewsEntryModel,
     Region,
     RegionRole,
     StoryCandidate,
     Tag,
-    news_entry_entities,
     news_entry_regions,
     news_entry_tags,
     news_group_entries,
@@ -71,9 +68,9 @@ async def select_entry_match_facts(
     entry_ids: list[str], user_id: uuid.UUID, db: AsyncSession
 ) -> dict[str, EntryMatchRow]:
     """For each article in `entry_ids`: its tag if `user_id` set it to
-    priority, its subject or involved regions with positive personal weight,
-    and its entities with a positive net vote. These are the positive
-    contributors to its affinity. Names are sorted."""
+    priority, and its subject or involved regions they set to priority.
+    These are the positive contributors to its affinity. `entities` stays
+    empty until entity preferences land (KER-194). Names are sorted."""
     if not entry_ids:
         return {}
     facts = {entry_id: EntryMatchRow() for entry_id in entry_ids}
@@ -110,21 +107,7 @@ async def select_entry_match_facts(
         for entry_id, name in regions.all():
             facts[entry_id].regions.append(name)
 
-    entity_ids = await select_positive_entity_ids(user_id, db)
-    if entity_ids:
-        entities = await db.execute(
-            select(news_entry_entities.c.news_entry_id, Entity.name)
-            .join(Entity, Entity.id == news_entry_entities.c.entity_id)
-            .where(
-                news_entry_entities.c.news_entry_id.in_(entry_ids),
-                news_entry_entities.c.entity_id.in_(entity_ids),
-            )
-        )
-        for entry_id, name in entities.all():
-            facts[entry_id].entities.append(name)
-
     for row in facts.values():
         row.tags.sort()
         row.regions.sort()
-        row.entities.sort()
     return facts
