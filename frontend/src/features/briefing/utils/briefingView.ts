@@ -68,10 +68,10 @@ export const representativeArticle = (
  * first from the API). */
 export const publisherLinks = (
   item: BriefingItemOut,
-): { name: string; url: string }[] =>
+): { name: string; url: string; entryId: string }[] =>
   item.publishers.flatMap((name) => {
     const article = item.articles.find((a) => a.publisher === name)
-    return article ? [{ name, url: article.url }] : []
+    return article ? [{ name, url: article.url, entryId: article.id }] : []
   })
 
 export const sourcesLabel = (count: number): string =>

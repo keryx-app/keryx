@@ -24,11 +24,13 @@ export const BriefingItem = ({
     isExpandable,
     headlineSize,
     articleUrl,
+    articleId,
     publisherLinks,
     sourcesLabel,
     newArticlesLabel,
     showSources,
     toggleSources,
+    openLinkProps,
   } = useBriefingItem({ item })
   const headlineClass = cn(
     'min-w-0 text-left font-semibold leading-snug tracking-tight text-foreground',
@@ -71,6 +73,7 @@ export const BriefingItem = ({
                 target="_blank"
                 rel="noreferrer"
                 className={cn(headlineClass, 'hover:underline')}
+                {...(articleId ? openLinkProps(articleId) : {})}
               >
                 {item.headline}
               </a>
@@ -113,6 +116,7 @@ export const BriefingItem = ({
                   target="_blank"
                   rel="noreferrer"
                   className="text-foreground/80 underline decoration-border underline-offset-[3px]"
+                  {...openLinkProps(publisher.entryId)}
                 >
                   {publisher.name}
                 </a>
@@ -165,6 +169,7 @@ export const BriefingItem = ({
                         target="_blank"
                         rel="noreferrer"
                         className="text-foreground hover:underline"
+                        {...openLinkProps(article.id)}
                       >
                         {article.title}
                       </a>

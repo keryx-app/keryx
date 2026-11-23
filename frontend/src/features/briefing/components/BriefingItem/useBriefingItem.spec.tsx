@@ -1,8 +1,12 @@
 import { act, renderHook } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { makeBriefingItem } from '../../testFixtures'
 import { useBriefingItem } from './useBriefingItem'
+
+vi.mock('@/api/readerEvents', () => ({
+  sendEntryOpen: vi.fn(() => Promise.resolve()),
+}))
 
 describe('useBriefingItem', () => {
   it('derives the labels and links for an item', () => {
@@ -18,8 +22,10 @@ describe('useBriefingItem', () => {
     expect(result.current.publisherLinks[0]).toEqual({
       name: 'BBC',
       url: 'https://example.com/entry-1',
+      entryId: 'entry-1',
     })
     expect(result.current.articleUrl).toBe('https://example.com/entry-1')
+    expect(result.current.articleId).toBe('entry-1')
   })
 
   it('toggles the inline source list', () => {
