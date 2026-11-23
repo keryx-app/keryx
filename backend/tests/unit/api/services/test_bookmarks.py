@@ -2,7 +2,7 @@
 (api/services/bookmarks.py).
 
 These functions own the one rule the crud layer doesn't: 404 an unknown
-news entry. Unlike votes (api/services/votes.py), there is no
+news entry. There is no
 "already-bookmarked" rejection -- a repeat POST just confirms the same end
 state, since a bookmark has no value to conflict over. The crud layer is
 mocked here; its real DB behaviour is covered by

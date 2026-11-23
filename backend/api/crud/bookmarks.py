@@ -1,11 +1,10 @@
 """Data-access layer for the `bookmarks` table.
 
 At most one row per `(user_id, news_entry_id)` (the
-`uq_bookmarks_user_id_news_entry_id` constraint). Unlike `votes`
-(api/crud/votes.py), a bookmark carries no mutable value -- it is either
-present or absent -- so `insert_bookmark` upserts by rewriting
-`news_entry_id` to its own value on conflict, purely so `RETURNING` still
-yields a row on a repeat call instead of nothing.
+`uq_bookmarks_user_id_news_entry_id` constraint). A bookmark carries no
+mutable value -- it is either present or absent -- so `insert_bookmark`
+upserts by rewriting `news_entry_id` to its own value on conflict, purely so
+`RETURNING` still yields a row on a repeat call instead of nothing.
 """
 
 import uuid
@@ -108,11 +107,10 @@ async def count_bookmarks_for_user(user_id: uuid.UUID, db: AsyncSession) -> int:
 async def select_bookmarked_entry_ids_for_entries(
     user_id: uuid.UUID, news_entry_ids: list[str], db: AsyncSession
 ) -> set[str]:
-    """The subset of `news_entry_ids` the user has bookmarked. Mirrors
-    `select_votes_for_entries` (api/crud/votes.py) -- a membership set
-    rather than a dict, since a bookmark carries no value beyond its own
-    existence. No-ops to `set()` on an empty id list, like the other
-    bulk-id functions in this package.
+    """The subset of `news_entry_ids` the user has bookmarked, as a membership
+    set since a bookmark carries no value beyond its own existence. No-ops to
+    `set()` on an empty id list, like the other bulk-id functions in this
+    package.
     """
     if not news_entry_ids:
         return set()

@@ -22,10 +22,8 @@ from api.crud.news import (
     insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
-from api.crud.votes import upsert_vote
 from api.main import app
 from infrastructure.models.news import FeedType
-from infrastructure.models.user import VoteType
 
 
 async def post_bookmark(entry_id: str) -> httpx.Response:
@@ -319,18 +317,6 @@ async def test_list_pages_through_results_with_limit_and_offset(
     body = response.json()
     assert len(body["items"]) == 1
     assert body["pagination"] == {"total": 3, "limit": 1, "offset": 1}
-
-
-async def test_list_includes_the_users_vote_on_a_bookmarked_entry(
-    authenticated_user, entry_id, db_session
-):
-    await post_bookmark(entry_id)
-    await upsert_vote(authenticated_user.id, entry_id, VoteType.UPVOTE, db_session)
-
-    response = await get_bookmarks()
-
-    [item] = response.json()["items"]
-    assert item["vote"] == "upvote"
 
 
 async def test_list_only_returns_the_callers_own_bookmarks(

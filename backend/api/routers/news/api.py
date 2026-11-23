@@ -17,8 +17,6 @@ from api.routers.news.schemas import (
     NewsGroupOut,
     PaginatedNewsOut,
     PaginationOut,
-    VoteIn,
-    VoteOut,
 )
 from api.services.bookmarks import (
     NewsEntryNotFoundError as BookmarkNotFoundError,
@@ -37,14 +35,6 @@ from api.services.reader_events import (
     NewsEntryNotFoundError as EntryOpenNotFoundError,
 )
 from api.services.reader_events import record_entry_open
-from api.services.votes import (
-    NewsEntryNotFoundError as VoteNotFoundError,
-)
-from api.services.votes import (
-    VoteAlreadyCastError,
-    cast_vote,
-    remove_vote,
-)
 from infrastructure.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -93,43 +83,6 @@ async def get_feed_tags(
 ):
     tags = await list_feed_tags_for_user(user.id, db)
     return FeedTagsOut(tags=[NewsEntryTagOut.model_validate(tag) for tag in tags])
-
-
-@router.post(
-    "/{news_entry_id}/vote",
-    status_code=201,
-    response_model=VoteOut,
-    operation_id="castVote",
-)
-async def cast_news_vote(
-    news_entry_id: str,
-    payload: VoteIn,
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    try:
-        vote = await cast_vote(user.id, news_entry_id, payload.vote_type, db)
-    except VoteNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except VoteAlreadyCastError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return VoteOut(news_entry_id=vote.news_entry_id, vote_type=vote.vote_type)
-
-
-@router.delete(
-    "/{news_entry_id}/vote",
-    status_code=204,
-    operation_id="deleteVote",
-)
-async def delete_news_vote(
-    news_entry_id: str,
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    try:
-        await remove_vote(user.id, news_entry_id, db)
-    except VoteNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.get(
