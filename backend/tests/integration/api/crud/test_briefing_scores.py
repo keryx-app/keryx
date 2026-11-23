@@ -10,7 +10,6 @@ from api.crud.briefing_scores import (
 )
 from api.crud.news_groups import create_news_group
 from api.crud.news_scoring import (
-    select_positive_entity_ids,
     select_positive_region_ids,
 )
 from api.crud.story_candidates import select_story_candidates
@@ -64,26 +63,6 @@ async def test_positive_regions_are_the_priority_regions(db_session, test_user):
     positive = await select_positive_region_ids(test_user.id, db_session)
 
     assert positive == {france}
-
-
-async def test_positive_entities_have_a_positive_net_vote(db_session, test_user):
-    world = BriefingWorld(db_session)
-    tag = await world.tag("Politics")
-    votes = {
-        "NATO": [VoteType.UPVOTE, VoteType.UPVOTE, VoteType.DOWNVOTE],
-        "EU": [VoteType.UPVOTE, VoteType.DOWNVOTE],
-        "UN": [VoteType.DOWNVOTE],
-    }
-    ids = {}
-    for name, vote_types in votes.items():
-        for vote_type in vote_types:
-            entry = await world.entry(tag)
-            ids[name] = await world.link_entity(entry, name)
-            await upsert_vote(test_user.id, entry, vote_type, db_session)
-
-    positive = await select_positive_entity_ids(test_user.id, db_session)
-
-    assert positive == {ids["NATO"]}
 
 
 async def test_entry_affinities_cover_only_candidate_stories(db_session, test_user):
@@ -140,7 +119,8 @@ async def test_entry_match_facts_list_what_made_an_entry_relevant(
 
     assert facts[full].tags == ["Match AI"]
     assert facts[full].regions == ["Match France"]
-    assert facts[full].entities == ["Match NATO"]
+    # An upvoted entity is no longer a match (KER-187).
+    assert facts[full].entities == []
     assert facts[mentioned].regions == []
     assert await select_entry_match_facts([], test_user.id, db_session) == {}
 

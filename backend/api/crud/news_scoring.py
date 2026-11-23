@@ -1,10 +1,11 @@
 """SQL expressions for the personalized news-entry score and its affinity part.
 
-    affinity = tag_weight
-             + region_weight
-             + clamp(sum(entity_weights), -1, 1)
+    affinity = tag_weight + region_weight
     score    = affinity
              + RECENCY_WEIGHT * (0.5 ** (hours_old / HALF_LIFE_HOURS))
+
+Votes play no part (KER-187). Entities add nothing until entity preferences
+land (KER-194).
 
 `build_affinity_expression` returns `affinity`: how well an entry matches the
 user, with no recency term, for rankings that must not favour fresh entries
@@ -38,16 +39,6 @@ ranks by.
       via `coalesce` -- unlike `tag_weight`, an entry with zero regions
       must not poison the rest of the `+` sum, since most entries won't
       carry any until KER-139 ships.
-- `entity_weights`, summed: for every entity linked to the entry, the user's
-  net vote count (+1 per upvote, -1 per downvote) across every article --
-  including this one -- that carries that same entity. Two matching entities
-  each contribute their own net count, so an entry mentioning two of a
-  user's favourites scores higher before the clamp -- deliberate, per the
-  "Formula 1" + "Verstappen" rationale in the feature's plan.
-- `clamp(..., -1, 1)`: keeps a headline stuffed with favourite entities from
-  drowning out `tag_weight` or permanently beating a fresher article. Wraps
-  the *sum*, not each entity's individual contribution. (`region_weight` has
-  its own separate clamp, described above -- the two never share one.)
 - `hours_old`: `(now() - NewsEntryModel.date) / 1 hour`. Exponential decay:
   `RECENCY_WEIGHT` at `hours_old` = 0, half that every `HALF_LIFE_HOURS`.
 - The decay exponent (`hours_old / HALF_LIFE_HOURS`) is clamped to
@@ -71,10 +62,9 @@ makes it a drop-in for `.order_by(...)` on a query that already selects from
 `NewsEntryModel` -- it is not a standalone filter and does not belong in a
 bare `.where(...)`.
 
-`select_positive_region_ids` and `select_positive_entity_ids` list the
-regions and entities that currently push a user's affinity up (`w[r] > 0`,
-and a positive net vote count). The Briefing uses them to show *why* an item
-matched (api.services.briefing_pool).
+`select_positive_region_ids` lists the regions that currently push a user's
+affinity up (`w[r] > 0`). The Briefing uses it to show *why* an item matched
+(api.services.briefing_pool).
 """
 
 import uuid
@@ -88,15 +78,12 @@ from infrastructure.models.news import (
     Region,
     RegionKind,
     RegionRole,
-    news_entry_entities,
     news_entry_regions,
     news_entry_tags,
 )
 from infrastructure.models.user import (
     RegionPreference,
     TagPreference,
-    Vote,
-    VoteType,
     selected_regions,
     selected_tags,
 )
@@ -199,34 +186,6 @@ def _build_tag_weight_expression(user_id: uuid.UUID) -> ColumnElement:
     )
 
 
-def _build_entity_weight_expression(user_id: uuid.UUID) -> ColumnElement:
-    """The `clamp(sum(entity_weights), -1, 1)` term. See the module
-    docstring."""
-    nee_this = news_entry_entities.alias("nee_score_this")
-    nee_other = news_entry_entities.alias("nee_score_other")
-    vote_sign = case(
-        (Vote.vote_type == VoteType.UPVOTE, 1.0),
-        (Vote.vote_type == VoteType.DOWNVOTE, -1.0),
-        else_=0.0,
-    )
-    entity_weight_sum = (
-        select(func.coalesce(func.sum(vote_sign), 0.0))
-        .select_from(nee_this)
-        .join(nee_other, nee_other.c.entity_id == nee_this.c.entity_id)
-        .join(
-            Vote,
-            (Vote.news_entry_id == nee_other.c.news_entry_id)
-            & (Vote.user_id == user_id),
-        )
-        .where(nee_this.c.news_entry_id == NewsEntryModel.id)
-        .correlate(NewsEntryModel)
-        .scalar_subquery()
-    )
-    return func.greatest(
-        cast(-1.0, Float), func.least(cast(1.0, Float), entity_weight_sum)
-    )
-
-
 def _build_recency_expression() -> ColumnElement:
     """The recency term, `RECENCY_WEIGHT * 0.5 ** (hours_old / HALF_LIFE)`,
     with the decay exponent clamped. Not personalised. See the module
@@ -241,29 +200,18 @@ def _build_recency_expression() -> ColumnElement:
 
 def build_affinity_expression(user_id: uuid.UUID) -> ColumnElement:
     """How well an entry matches `user_id`, with no recency term:
-    `tag_weight + region_weight + clamp(sum(entity_weights), -1, 1)`. Use it
-    for rankings that must not favour fresh entries (the Briefing). See the
-    module docstring for each term."""
-    return (
-        _build_tag_weight_expression(user_id)
-        + _build_region_weight_expression(user_id)
-        + _build_entity_weight_expression(user_id)
+    `tag_weight + region_weight`. Use it for rankings that must not favour
+    fresh entries (the Briefing). See the module docstring for each term."""
+    return _build_tag_weight_expression(user_id) + _build_region_weight_expression(
+        user_id
     )
 
 
 def build_news_score_expression(user_id: uuid.UUID) -> ColumnElement:
     """The feed's score: `build_affinity_expression(user_id)` plus recency.
-    See the module docstring for the formula. `user_id` is whose tag/region
-    preferences and vote history the score is personalized against."""
+    See the module docstring for the formula. `user_id` is whose tag and
+    region preferences the score is personalized against."""
     return build_affinity_expression(user_id) + _build_recency_expression()
-
-
-def _vote_sign():
-    return case(
-        (Vote.vote_type == VoteType.UPVOTE, 1.0),
-        (Vote.vote_type == VoteType.DOWNVOTE, -1.0),
-        else_=0.0,
-    )
 
 
 async def select_positive_region_ids(user_id: uuid.UUID, db: AsyncSession) -> set[str]:
@@ -281,24 +229,6 @@ async def select_positive_region_ids(user_id: uuid.UUID, db: AsyncSession) -> se
             Region.kind != RegionKind.AREA,
             selected_regions.c.preference == RegionPreference.PRIORITY,
         )
-    )
-    result = await db.execute(stmt)
-    return {row[0] for row in result.all()}
-
-
-async def select_positive_entity_ids(user_id: uuid.UUID, db: AsyncSession) -> set[str]:
-    """Entities with a positive net vote count for `user_id` across every
-    article carrying them -- the entities that add to `entity_weights`. Used
-    to explain a briefing item's affinity ("matched")."""
-    stmt = (
-        select(news_entry_entities.c.entity_id)
-        .join(
-            Vote,
-            (Vote.news_entry_id == news_entry_entities.c.news_entry_id)
-            & (Vote.user_id == user_id),
-        )
-        .group_by(news_entry_entities.c.entity_id)
-        .having(func.sum(_vote_sign()) > 0)
     )
     result = await db.execute(stmt)
     return {row[0] for row in result.all()}

@@ -3,9 +3,7 @@
 
 Each test isolates one term of the formula
 
-    affinity = tag_weight
-             + region_weight
-             + clamp(sum(entity_weights), -1, 1)
+    affinity = tag_weight + region_weight
     score    = affinity + 2.0 * (0.5 ** (hours_old / 12))
 
 by holding the other terms equal (or zero) between the entries under
@@ -187,10 +185,9 @@ async def affinity_for(user_id, external_id: str, db_session) -> float:
 
 @pytest.fixture
 def vote_on_entry_with_entity(db_session, make_entry):
-    """Factory: creates a throwaway helper entry carrying `entity_name`, then
-    casts `user_id`'s vote on it -- this is how a user's "affinity" for an
-    entity gets established, since there is no direct entity-preference
-    concept, only votes on articles that happen to carry the entity."""
+    """Factory: creates a throwaway helper entry carrying entity_name, then
+    casts the user's vote on it. Votes no longer affect scoring (KER-187);
+    tests use this to prove they are ignored."""
 
     _counter = iter(range(1_000_000))
 
@@ -365,57 +362,6 @@ async def test_priority_tag_outranks_normal_at_equal_recency_and_no_entities(
     assert order == ["ext-priority", "ext-normal"]
 
 
-async def test_upvoted_entity_outranks_no_entity_at_equal_recency(
-    db_session, test_user, make_entry, link_entity, vote_on_entry_with_entity
-):
-    with_entity_id = await make_entry("ext-with-entity", hours_old=5)
-    await make_entry("ext-no-entity", hours_old=5)
-    await link_entity(with_entity_id, "NATO")
-    await vote_on_entry_with_entity(test_user.id, "NATO", VoteType.UPVOTE)
-
-    order = await ids_ordered_by_score(
-        test_user.id, ["ext-with-entity", "ext-no-entity"], db_session
-    )
-
-    assert order == ["ext-with-entity", "ext-no-entity"]
-
-
-async def test_downvoted_entity_underranks_no_entity_at_equal_recency(
-    db_session, test_user, make_entry, link_entity, vote_on_entry_with_entity
-):
-    with_entity_id = await make_entry("ext-with-entity", hours_old=5)
-    await make_entry("ext-no-entity", hours_old=5)
-    await link_entity(with_entity_id, "Disliked Topic")
-    await vote_on_entry_with_entity(test_user.id, "Disliked Topic", VoteType.DOWNVOTE)
-
-    order = await ids_ordered_by_score(
-        test_user.id, ["ext-with-entity", "ext-no-entity"], db_session
-    )
-
-    assert order == ["ext-no-entity", "ext-with-entity"]
-
-
-async def test_entity_weight_sum_is_clamped_so_stacked_entities_dont_beat_fresher(
-    db_session, test_user, make_entry, link_entity, vote_on_entry_with_entity
-):
-    """Three upvoted entities on one old entry raise its raw entity-weight
-    sum to 3 -- but the clamp caps it at 1, so it must still lose to a much
-    fresher entry with none. Without the clamp this entry would score
-    0 + 3 + ~0.125 = ~3.125, comfortably beating the fresh entry's
-    0 + 0 + ~1.888; with the clamp it scores ~1.125 and loses."""
-    stacked_id = await make_entry("ext-stacked-old", hours_old=48)
-    await make_entry("ext-fresh-bland", hours_old=1)
-    for entity_name in ("Entity One", "Entity Two", "Entity Three"):
-        await link_entity(stacked_id, entity_name)
-        await vote_on_entry_with_entity(test_user.id, entity_name, VoteType.UPVOTE)
-
-    order = await ids_ordered_by_score(
-        test_user.id, ["ext-stacked-old", "ext-fresh-bland"], db_session
-    )
-
-    assert order == ["ext-fresh-bland", "ext-stacked-old"]
-
-
 async def test_recency_decay_orders_fresher_first_when_tag_and_entities_tie(
     db_session, test_user, make_entry
 ):
@@ -460,110 +406,6 @@ async def test_muted_tag_weight_equals_normal_since_exclusion_happens_upstream(
     assert muted_score == pytest.approx(normal_score, abs=1e-4)
 
 
-async def test_when_all_tags_are_priority_entity_weight_breaks_the_tie(
-    db_session,
-    test_user,
-    general_tag_id,
-    other_tag_id,
-    make_entry,
-    link_entity,
-    vote_on_entry_with_entity,
-):
-    """Two entries with different tags, both set to `priority` -- tag_weight
-    ties at 1.0 for both, and recency ties too (same `hours_old`), so only
-    entity affinity can separate them. It does."""
-    liked_id = await make_entry("ext-liked", hours_old=5)
-    await set_news_entry_tag(liked_id, other_tag_id, db_session)
-    await make_entry("ext-bland", hours_old=5)
-    await replace_user_tag_preferences(
-        test_user.id,
-        {
-            general_tag_id: TagPreference.PRIORITY,
-            other_tag_id: TagPreference.PRIORITY,
-        },
-        db_session,
-    )
-    await link_entity(liked_id, "Champions League")
-    await vote_on_entry_with_entity(test_user.id, "Champions League", VoteType.UPVOTE)
-
-    order = await ids_ordered_by_score(
-        test_user.id, ["ext-liked", "ext-bland"], db_session
-    )
-
-    assert order == ["ext-liked", "ext-bland"]
-
-
-async def test_entity_with_equal_upvotes_and_downvotes_nets_to_zero_weight(
-    db_session, test_user, make_entry, link_entity, vote_on_entry_with_entity
-):
-    """An entity the user has upvoted once and downvoted once (on two
-    different past articles) nets to a 0.0 entity_weight -- the same as an
-    entry the user has no opinion on at all, not a residual positive or
-    negative nudge just from "having voted on it somewhere.\""""
-    mixed_id = await make_entry("ext-mixed-signal", hours_old=5)
-    await link_entity(mixed_id, "Divisive Topic")
-    await vote_on_entry_with_entity(test_user.id, "Divisive Topic", VoteType.UPVOTE)
-    await vote_on_entry_with_entity(test_user.id, "Divisive Topic", VoteType.DOWNVOTE)
-    await make_entry("ext-no-opinion", hours_old=5)
-
-    mixed_score = await score_for(test_user.id, "ext-mixed-signal", db_session)
-    no_opinion_score = await score_for(test_user.id, "ext-no-opinion", db_session)
-
-    # See the abs=1e-4 comment in
-    # test_muted_tag_weight_equals_normal_since_exclusion_happens_upstream.
-    assert mixed_score == pytest.approx(no_opinion_score, abs=1e-4)
-
-
-async def test_entity_weights_are_summed_not_maxed(
-    db_session, test_user, make_entry, link_entity, vote_on_entry_with_entity
-):
-    """One entry carries a liked entity AND a disliked entity (raw sum
-    1 + -1 = 0); another carries only the liked entity (raw sum 1). If the
-    score took the *max* entity weight instead of summing them, both would
-    score identically (max = 1 either way). Summing correctly nets the
-    first one to 0, so it loses -- proving `sum`, not `max`."""
-    mixed_id = await make_entry("ext-liked-and-disliked", hours_old=5)
-    await link_entity(mixed_id, "Liked Topic")
-    await link_entity(mixed_id, "Disliked Topic")
-    liked_only_id = await make_entry("ext-liked-only", hours_old=5)
-    await link_entity(liked_only_id, "Liked Topic")
-    await vote_on_entry_with_entity(test_user.id, "Liked Topic", VoteType.UPVOTE)
-    await vote_on_entry_with_entity(test_user.id, "Disliked Topic", VoteType.DOWNVOTE)
-
-    order = await ids_ordered_by_score(
-        test_user.id, ["ext-liked-and-disliked", "ext-liked-only"], db_session
-    )
-
-    assert order == ["ext-liked-only", "ext-liked-and-disliked"]
-
-
-async def test_entity_weight_sum_is_floored_at_negative_one(
-    db_session, test_user, make_entry, link_entity, vote_on_entry_with_entity
-):
-    """Three downvoted entities (raw sum -3) and one downvoted entity (raw
-    sum -1) must score identically -- both floored at -1 by the clamp,
-    mirroring the ceiling proven by
-    `test_entity_weight_sum_is_clamped_so_stacked_entities_dont_beat_fresher`."""
-    heavily_disliked_id = await make_entry("ext-heavily-disliked", hours_old=5)
-    lightly_disliked_id = await make_entry("ext-lightly-disliked", hours_old=5)
-    for entity_name in ("Bad One", "Bad Two", "Bad Three"):
-        await link_entity(heavily_disliked_id, entity_name)
-        await vote_on_entry_with_entity(test_user.id, entity_name, VoteType.DOWNVOTE)
-    await link_entity(lightly_disliked_id, "Bad One Alone")
-    await vote_on_entry_with_entity(test_user.id, "Bad One Alone", VoteType.DOWNVOTE)
-
-    heavily_disliked_score = await score_for(
-        test_user.id, "ext-heavily-disliked", db_session
-    )
-    lightly_disliked_score = await score_for(
-        test_user.id, "ext-lightly-disliked", db_session
-    )
-
-    # See the abs=1e-4 comment in
-    # test_muted_tag_weight_equals_normal_since_exclusion_happens_upstream.
-    assert heavily_disliked_score == pytest.approx(lightly_disliked_score, abs=1e-4)
-
-
 async def test_entity_present_with_zero_votes_defaults_to_zero_weight(
     db_session, test_user, general_tag_id, make_entry, link_entity
 ):
@@ -583,6 +425,28 @@ async def test_entity_present_with_zero_votes_defaults_to_zero_weight(
     ) == pytest.approx(0.0, abs=1e-6)
 
 
+async def test_entity_votes_do_not_affect_the_score(
+    db_session, test_user, make_entry, link_entity, vote_on_entry_with_entity
+):
+    """Votes no longer feed an entity weight (KER-187): an entry carrying a
+    thrice-upvoted entity and one carrying a thrice-downvoted entity both
+    score exactly the (negligible) recency term."""
+    liked_id = await make_entry("ext-entity-upvoted", hours_old=100_000)
+    await link_entity(liked_id, "NATO")
+    disliked_id = await make_entry("ext-entity-downvoted", hours_old=100_000)
+    await link_entity(disliked_id, "UN")
+    for _ in range(3):
+        await vote_on_entry_with_entity(test_user.id, "NATO", VoteType.UPVOTE)
+        await vote_on_entry_with_entity(test_user.id, "UN", VoteType.DOWNVOTE)
+
+    assert await score_for(
+        test_user.id, "ext-entity-upvoted", db_session
+    ) == pytest.approx(0.0, abs=1e-6)
+    assert await score_for(
+        test_user.id, "ext-entity-downvoted", db_session
+    ) == pytest.approx(0.0, abs=1e-6)
+
+
 async def test_neutral_entry_scores_exactly_the_recency_term(
     db_session, test_user, make_entry
 ):
@@ -597,69 +461,14 @@ async def test_neutral_entry_scores_exactly_the_recency_term(
     assert score == pytest.approx(expected_recency(5), abs=1e-4)
 
 
-async def test_unanimous_upvotes_on_one_entity_clamp_to_positive_one(
-    db_session, test_user, make_entry, link_entity, vote_on_entry_with_entity
+async def test_score_reflects_a_preference_change_immediately(
+    db_session, test_user, other_tag_id, make_entry
 ):
-    """The same entity appears on three different past articles the user
-    all upvoted -- "unanimous" sustained positive signal on one recurring
-    topic, as opposed to three *different* liked entities (already covered
-    by the clamp-ceiling test above). Raw sum 3, clamped to 1."""
-    entry_id = await make_entry("ext-unanimous-liked", hours_old=100_000)
-    await link_entity(entry_id, "Recurring Topic")
-    for _ in range(3):
-        await vote_on_entry_with_entity(
-            test_user.id, "Recurring Topic", VoteType.UPVOTE
-        )
-
-    assert await score_for(test_user.id, "ext-unanimous-liked", db_session) == 1.0
-
-
-async def test_priority_tag_with_sustained_downvotes_can_net_to_exactly_zero(
-    db_session,
-    test_user,
-    other_tag_id,
-    make_entry,
-    link_entity,
-    vote_on_entry_with_entity,
-):
-    """A `priority` tag (tag_weight 1.0) combined with sustained downvotes
-    on one recurring entity (raw sum -3, clamped to -1) cancels out exactly:
-    1.0 + -1.0 + 0.0 (recency zeroed by hours_old=100_000) = 0.0. Also
-    demonstrates the formula landing on a precise zero without any NaN/NULL
-    surprises."""
-    entry_id = await make_entry("ext-priority-but-disliked", hours_old=100_000)
-    await set_news_entry_tag(entry_id, other_tag_id, db_session)
-    await replace_user_tag_preferences(
-        test_user.id, {other_tag_id: TagPreference.PRIORITY}, db_session
-    )
-    await link_entity(entry_id, "Recurring Sore Point")
-    for _ in range(3):
-        await vote_on_entry_with_entity(
-            test_user.id, "Recurring Sore Point", VoteType.DOWNVOTE
-        )
-
-    assert await score_for(
-        test_user.id, "ext-priority-but-disliked", db_session
-    ) == pytest.approx(0.0, abs=1e-6)
-
-
-async def test_score_reflects_preference_change_made_after_votes_accumulated(
-    db_session,
-    test_user,
-    other_tag_id,
-    make_entry,
-    link_entity,
-    vote_on_entry_with_entity,
-):
-    """Entity affinity accumulates first (a vote, while the tag is still
-    `normal`); the user then changes that tag's preference to `priority`.
-    The score on the very next query reflects the *new* preference --
-    it's recomputed live from current table state every time, never
-    cached or snapshotted at vote time."""
+    """The score is recomputed live from current table state on every
+    query, never snapshotted: setting the entry's tag to priority adds
+    1.0 on the very next read."""
     entry_id = await make_entry("ext-changed-preference", hours_old=5)
     await set_news_entry_tag(entry_id, other_tag_id, db_session)
-    await link_entity(entry_id, "Some Topic")
-    await vote_on_entry_with_entity(test_user.id, "Some Topic", VoteType.UPVOTE)
     score_before = await score_for(test_user.id, "ext-changed-preference", db_session)
 
     await replace_user_tag_preferences(
@@ -667,10 +476,7 @@ async def test_score_reflects_preference_change_made_after_votes_accumulated(
     )
     score_after = await score_for(test_user.id, "ext-changed-preference", db_session)
 
-    # abs=1e-4: see the timing-jitter comment on
-    # test_muted_tag_weight_equals_normal_since_exclusion_happens_upstream --
-    # here it additionally covers the (much larger) time actually spent
-    # making the `replace_user_tag_preferences` call between the two reads.
+    # abs=1e-3 absorbs the recency drift between the two reads.
     assert score_after == pytest.approx(score_before + 1.0, abs=1e-3)
 
 
@@ -692,37 +498,6 @@ async def test_untagged_article_scores_null(db_session, test_user, feed_id):
     await insert_news_entries([item], feed_id, db_session)
 
     assert await score_for(test_user.id, "ext-untagged", db_session) is None
-
-
-async def test_entity_weight_sum_exceeding_clamp_is_exactly_one(
-    db_session, test_user, make_entry, link_entity, vote_on_entry_with_entity
-):
-    """Five upvoted entities (raw sum 5) clamp to exactly 1.0 -- an exact
-    numeric complement to
-    `test_entity_weight_sum_is_clamped_so_stacked_entities_dont_beat_fresher`,
-    which only checks relative ordering."""
-    entry_id = await make_entry("ext-five-liked", hours_old=100_000)
-    for i in range(5):
-        entity_name = f"Liked {i}"
-        await link_entity(entry_id, entity_name)
-        await vote_on_entry_with_entity(test_user.id, entity_name, VoteType.UPVOTE)
-
-    assert await score_for(test_user.id, "ext-five-liked", db_session) == 1.0
-
-
-async def test_entity_weight_sum_below_negative_clamp_is_exactly_negative_one(
-    db_session, test_user, make_entry, link_entity, vote_on_entry_with_entity
-):
-    """Five downvoted entities (raw sum -5) floor to exactly -1.0 -- the
-    exact numeric complement to
-    `test_entity_weight_sum_is_floored_at_negative_one`."""
-    entry_id = await make_entry("ext-five-disliked", hours_old=100_000)
-    for i in range(5):
-        entity_name = f"Disliked {i}"
-        await link_entity(entry_id, entity_name)
-        await vote_on_entry_with_entity(test_user.id, entity_name, VoteType.DOWNVOTE)
-
-    assert await score_for(test_user.id, "ext-five-disliked", db_session) == -1.0
 
 
 async def test_future_dated_article_scores_higher_than_a_fresh_one(
@@ -1120,13 +895,11 @@ async def test_score_is_affinity_plus_recency(
     make_entry,
     link_region,
     set_region_preference,
-    link_entity,
-    vote_on_entry_with_entity,
 ):
-    """Every affinity term set to +1.0 (priority tag, priority subject
-    region, an upvoted entity), at 12 h old so recency is exactly 1.0:
-    affinity is 3.0 and the score adds recency on top of it. The 1e-3
-    tolerance absorbs the seconds between inserting the row and scoring it."""
+    """Both affinity terms set to +1.0 (priority tag, priority subject
+    region), at 12 h old so recency is exactly 1.0: affinity is 2.0 and
+    the score adds recency on top of it. The 1e-3 tolerance absorbs the
+    seconds between inserting the row and scoring it."""
     entry_id = await make_entry("ext-affinity-sum", hours_old=12)
     await set_news_entry_tag(entry_id, other_tag_id, db_session)
     await replace_user_tag_preferences(
@@ -1134,11 +907,9 @@ async def test_score_is_affinity_plus_recency(
     )
     await link_region(entry_id, region_tree["france"], RegionRole.SUBJECT)
     await set_region_preference(region_tree["france"], RegionPreference.PRIORITY)
-    await link_entity(entry_id, "NATO")
-    await vote_on_entry_with_entity(test_user.id, "NATO", VoteType.UPVOTE)
 
     affinity = await affinity_for(test_user.id, "ext-affinity-sum", db_session)
     score = await score_for(test_user.id, "ext-affinity-sum", db_session)
 
-    assert affinity == pytest.approx(3.0, abs=1e-6)
+    assert affinity == pytest.approx(2.0, abs=1e-6)
     assert score - affinity == pytest.approx(expected_recency(12), abs=1e-3)
