@@ -261,3 +261,50 @@ class ReaderEvent(Base):
     )
     item_id = mapped_column(String(36), nullable=True)
     occurred_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class EntityRule(enum.StrEnum):
+    """What a reader chose for an entity: `follow` it, see `less` of it, or
+    `mute` it. Readers who chose nothing have no row."""
+
+    FOLLOW = "follow"
+    LESS = "less"
+    MUTE = "mute"
+
+
+class UserEntityPreference(Base):
+    """A reader's explicit rule for one entity.
+
+    At most one row per (user, entity): the composite primary key makes that
+    a schema invariant, and `upsert_entity_preference` in
+    `api/crud/entity_preferences.py` changes the rule in place, keeping
+    `created_at` and bumping `updated_at`. Both foreign keys are
+    `ON DELETE CASCADE`, so deleting a user or an entity removes their rows.
+    `ix_user_entity_preferences_entity_id` keeps that entity cascade from
+    scanning the table. No ORM `relationship()` is declared, matching the
+    rest of this module.
+    """
+
+    __tablename__ = "user_entity_preferences"
+    __table_args__ = (Index("ix_user_entity_preferences_entity_id", "entity_id"),)
+
+    user_id = mapped_column(
+        GUID, ForeignKey("users.id", ondelete="cascade"), primary_key=True
+    )
+    entity_id = mapped_column(
+        String(36), ForeignKey("entities.id", ondelete="cascade"), primary_key=True
+    )
+    rule = mapped_column(
+        Enum(
+            EntityRule,
+            name="entityrule",
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
+    )
+    created_at = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
