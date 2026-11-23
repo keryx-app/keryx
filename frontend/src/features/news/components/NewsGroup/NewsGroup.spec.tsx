@@ -33,7 +33,7 @@ describe('NewsGroup', () => {
   })
 
   it('renders the group title and a pluralized source count', () => {
-    render(<NewsGroup group={buildGroup(2)} />)
+    render(<NewsGroup group={buildGroup(2)} source="feed" />)
 
     expect(
       screen.getByRole('button', { name: /AI and the future of work/ }),
@@ -42,27 +42,27 @@ describe('NewsGroup', () => {
   })
 
   it('uses the singular "source" for a single-entry group', () => {
-    render(<NewsGroup group={buildGroup(1)} />)
+    render(<NewsGroup group={buildGroup(1)} source="feed" />)
 
     expect(screen.getByText('1 source')).toBeInTheDocument()
   })
 
   it('renders expanded by default, with a NewsFeedEntry for every member', () => {
     const group = buildGroup(2)
-    render(<NewsGroup group={group} />)
+    render(<NewsGroup group={group} source="feed" />)
 
     expect(
       screen.getByRole('button', { name: /AI and the future of work/ }),
     ).toHaveAttribute('aria-expanded', 'true')
     expect(NewsFeedEntryMock.mock.calls.map(([props]) => props)).toEqual([
-      { entry: group.entries[0] },
-      { entry: group.entries[1] },
+      { entry: group.entries[0], source: 'feed' },
+      { entry: group.entries[1], source: 'feed' },
     ])
   })
 
   it('collapses the entries when the trigger is clicked, and re-expands on a second click', async () => {
     const user = userEvent.setup()
-    render(<NewsGroup group={buildGroup(2)} />)
+    render(<NewsGroup group={buildGroup(2)} source="feed" />)
     const trigger = screen.getByRole('button', {
       name: /AI and the future of work/,
     })

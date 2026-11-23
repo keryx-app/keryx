@@ -1,5 +1,7 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { sendEntryOpen } from '@/api/readerEvents'
 
 import { BookmarkButton } from '../BookmarkButton'
 import { NewsFeedEntry } from '.'
@@ -8,13 +10,22 @@ vi.mock('../BookmarkButton', () => ({
   BookmarkButton: vi.fn(() => null),
 }))
 
+vi.mock('@/api/readerEvents', () => ({
+  sendEntryOpen: vi.fn(() => Promise.resolve()),
+}))
+
 const BookmarkButtonMock = vi.mocked(BookmarkButton)
+const sendEntryOpenMock = vi.mocked(sendEntryOpen)
+
+const auxClick = (el: HTMLElement, button: number) =>
+  fireEvent(el, new MouseEvent('auxclick', { bubbles: true, button }))
 
 const NOW = new Date('2026-08-03T12:00:00Z')
 
 describe('NewsFeedEntry', () => {
   beforeEach(() => {
     BookmarkButtonMock.mockClear()
+    sendEntryOpenMock.mockClear()
     vi.useFakeTimers()
     vi.setSystemTime(NOW)
   })
@@ -26,6 +37,7 @@ describe('NewsFeedEntry', () => {
   it('renders the title as a link to the article', () => {
     render(
       <NewsFeedEntry
+        source="feed"
         entry={{
           id: '1',
           title: 'Breaking news',
@@ -48,6 +60,7 @@ describe('NewsFeedEntry', () => {
   it('renders the source and relative time', () => {
     render(
       <NewsFeedEntry
+        source="feed"
         entry={{
           id: '1',
           title: 'Breaking news',
@@ -69,6 +82,7 @@ describe('NewsFeedEntry', () => {
   it('renders the tag as a badge between the source and the relative time when the entry has one', () => {
     render(
       <NewsFeedEntry
+        source="feed"
         entry={{
           id: '1',
           title: 'Breaking news',
@@ -95,6 +109,7 @@ describe('NewsFeedEntry', () => {
   it('renders no vote buttons', () => {
     render(
       <NewsFeedEntry
+        source="feed"
         entry={{
           id: '1',
           title: 'Breaking news',
@@ -126,7 +141,7 @@ describe('NewsFeedEntry', () => {
       bookmarked: true,
     }
 
-    render(<NewsFeedEntry entry={entry} />)
+    render(<NewsFeedEntry entry={entry} source="feed" />)
 
     expect(BookmarkButtonMock.mock.calls[0][0]).toEqual({ entry })
   })
@@ -134,6 +149,7 @@ describe('NewsFeedEntry', () => {
   it('shows a paywall icon next to the source when the entry is paywalled', () => {
     render(
       <NewsFeedEntry
+        source="feed"
         entry={{
           id: '1',
           title: 'Breaking news',
@@ -153,6 +169,7 @@ describe('NewsFeedEntry', () => {
   it('does not show a paywall icon when the entry is not paywalled', () => {
     render(
       <NewsFeedEntry
+        source="feed"
         entry={{
           id: '1',
           title: 'Breaking news',
@@ -169,5 +186,53 @@ describe('NewsFeedEntry', () => {
     expect(
       screen.queryByRole('img', { name: 'Paywalled' }),
     ).not.toBeInTheDocument()
+  })
+
+  it.each(['feed', 'bookmarks'] as const)(
+    'sends an open with the entry id and %s source when the title is clicked',
+    (source) => {
+      render(
+        <NewsFeedEntry
+          source={source}
+          entry={{
+            id: 'entry-7',
+            title: 'Breaking news',
+            url: 'https://example.com/7',
+            date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
+            external_id: null,
+            news_feed: { id: 's1', name: 'Reuters' },
+            is_paywalled: false,
+            tag: null,
+          }}
+        />,
+      )
+
+      fireEvent.click(screen.getByRole('link', { name: 'Breaking news' }))
+
+      expect(sendEntryOpenMock).toHaveBeenCalledTimes(1)
+      expect(sendEntryOpenMock).toHaveBeenCalledWith('entry-7', source)
+    },
+  )
+
+  it('sends an open when the title is middle-clicked', () => {
+    render(
+      <NewsFeedEntry
+        source="feed"
+        entry={{
+          id: 'entry-7',
+          title: 'Breaking news',
+          url: 'https://example.com/7',
+          date: new Date(NOW.getTime() - 22 * 60 * 1000).toISOString(),
+          external_id: null,
+          news_feed: { id: 's1', name: 'Reuters' },
+          is_paywalled: false,
+          tag: null,
+        }}
+      />,
+    )
+
+    auxClick(screen.getByRole('link', { name: 'Breaking news' }), 1)
+
+    expect(sendEntryOpenMock).toHaveBeenCalledWith('entry-7', 'feed')
   })
 })

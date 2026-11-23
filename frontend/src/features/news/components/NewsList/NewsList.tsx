@@ -36,9 +36,9 @@ export const NewsList = () => {
             {news.map((item) => (
               <li key={item.id}>
                 {item.type === 'group' ? (
-                  <NewsGroup group={item} />
+                  <NewsGroup group={item} source="feed" />
                 ) : (
-                  <NewsFeedEntry entry={item} />
+                  <NewsFeedEntry entry={item} source="feed" />
                 )}
               </li>
             ))}
