@@ -282,10 +282,10 @@ async def news_entry_exists(news_entry_id: str, db: AsyncSession) -> bool:
 
 
 async def story_exists(item_id: str, db: AsyncSession) -> bool:
-    """Whether `item_id` is a story key: a `news_groups` id or a
-    `news_entries` id (a standalone entry is its own story). Same item-key
-    convention as `select_all_news_feed_item_ids` below. Used by
-    `api.services.reader_events.record_story_expand` for its 404.
+    """Whether `item_id` exists as a `news_groups` id or a `news_entries` id.
+    A standalone entry is its own story, but an id of an entry inside a group
+    also passes, so callers should send the group id for grouped stories.
+    Used by `api.services.reader_events.record_story_expand` for its 404.
     """
     stmt = select(
         or_(

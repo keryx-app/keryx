@@ -249,6 +249,13 @@ class ReaderEvent(Base):
     so the first event of the day, and its source, is the one kept. Nothing
     reads these rows yet; KER-197 will, via
     `ix_reader_events_user_id_kind_occurred_at`.
+
+    `item_id` has no FK on purpose and can go stale: news groups are absorbed
+    by `merge_news_groups` or deleted by `delete_news_groups_by_tag_id`
+    (`api/crud/news_groups.py`), and a standalone entry's story key changes
+    once it joins a group. Readers of expand events (KER-197) must resolve
+    `item_id` tolerantly, as a group or an entry id and dropping misses, and
+    must not assume it joins to `news_groups` or `user_feed_items`.
     """
 
     __tablename__ = "reader_events"
