@@ -10,14 +10,12 @@ rebuilds the feed cache of every user who logged in within the last 14 days.
 Extraction and grouping run `_ENTRIES_PER_STEP` entries per step, each entry
 retried on its own inside the step, so a single blocked site or failed
 embedding never affects the rest of the batch. Each per-user refresh rebuilds
-the reader's feed and their briefing draft (`api.services.briefings`), and
-`refresh-user-feed-cache` is debounced by 60 s per user.
+the reader's feed and their briefing draft (`api.services.briefings`).
 After the per-user refreshes, the ingest stage asks once for headline and
 summary text for every active reader's new briefing stories
-(`briefing/stories.selected`). The vote and login refreshes ask for their
-one reader. `generate_story_texts` writes the texts
-(`api.services.story_texts`) and tells the affected readers over SSE
-(`briefing.updated`).
+(`briefing/stories.selected`). The login refresh asks for its one reader.
+`generate_story_texts` writes the texts (`api.services.story_texts`) and
+tells the affected readers over SSE (`briefing.updated`).
 
 Kept intentionally thin -- the real logic lives in
 `api.services.content_extraction`, `api.services.tagging`,
@@ -245,35 +243,13 @@ async def _request_story_texts(ctx: inngest.Context, user_ids: list[str]) -> Non
     await ctx.step.run("request-story-texts", request)
 
 
-_VOTE_DEBOUNCE = timedelta(seconds=60)
-"""Votes come in bursts. Rebuild a reader's feed and briefing draft once,
-60 s after their last vote, instead of once per event. Logins aren't debounced (see
-`refresh_user_feed_cache_on_login`)."""
-
-
-@get_inngest_client().create_function(
-    fn_id="refresh-user-feed-cache",
-    trigger=inngest.TriggerEvent(event="news/user-feed.invalidated"),
-    debounce=inngest.Debounce(key="event.data.user_id", period=_VOTE_DEBOUNCE),
-)
-async def refresh_user_feed_cache(ctx: inngest.Context) -> None:
-    user_id = ctx.event.data["user_id"]
-
-    async def refresh() -> None:
-        async with SessionLocal() as db:
-            await refresh_reader_rankings(user_id, db)
-            await request_story_texts([user_id], db)
-
-    await ctx.step.run("refresh", refresh)
-
-
 @get_inngest_client().create_function(
     fn_id="refresh-user-feed-cache-on-login",
     trigger=inngest.TriggerEvent(event="news/user.logged-in"),
 )
 async def refresh_user_feed_cache_on_login(ctx: inngest.Context) -> None:
     """Not debounced: a login is a single event, and a debounce would delay
-    the returning reader's refresh by 60 s."""
+    the returning reader's refresh."""
     user_id = ctx.event.data["user_id"]
 
     async def refresh() -> None:

@@ -10,6 +10,8 @@ this layer adds the rules the endpoints need:
 - Casting or clearing a vote on a news entry id that doesn't exist is a
   `NewsEntryNotFoundError` (-> 404) rather than a foreign-key IntegrityError
   or a silent no-op.
+- Votes don't affect ranking (KER-187), so neither function refreshes the
+  feed or the Briefing. The endpoints stay until KER-189.
 """
 
 import uuid
@@ -18,7 +20,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.news import news_entry_exists
 from api.crud.votes import VoteItem, delete_vote, select_vote, upsert_vote
-from api.services.news import request_feed_cache_refresh
 from infrastructure.models.user import VoteType
 
 
@@ -47,9 +48,7 @@ async def cast_vote(
     if existing is not None and existing.vote_type == vote_type:
         raise VoteAlreadyCastError(vote_type)
 
-    vote = await upsert_vote(user_id, news_entry_id, vote_type, db)
-    await request_feed_cache_refresh(user_id)
-    return vote
+    return await upsert_vote(user_id, news_entry_id, vote_type, db)
 
 
 async def remove_vote(
@@ -66,4 +65,3 @@ async def remove_vote(
         raise NewsEntryNotFoundError(news_entry_id)
 
     await delete_vote(user_id, news_entry_id, db)
-    await request_feed_cache_refresh(user_id)

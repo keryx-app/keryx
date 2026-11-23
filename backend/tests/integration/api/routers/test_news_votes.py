@@ -8,7 +8,6 @@ spans router, service, crud, and the `votes` unique constraint.
 """
 
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, Mock, patch
 
 import httpx
 import pytest
@@ -58,17 +57,6 @@ async def entry_id(db_session) -> str:
     await insert_news_entries([item], source.id, db_session)
     [created_id] = await select_news_entry_ids_by_external_ids(["ext-1"], db_session)
     return created_id
-
-
-@pytest.fixture(autouse=True)
-def mock_inngest_client():
-    """`cast_vote`/`remove_vote` now send a `news/user-feed.invalidated`
-    event on every call -- mock it for every test in this file so none of
-    them attempt a real network call to Inngest."""
-    mock_client = Mock()
-    mock_client.send = AsyncMock(return_value=["event-id"])
-    with patch("api.services.news.get_inngest_client", return_value=mock_client):
-        yield mock_client
 
 
 async def test_returns_401_when_unauthenticated(entry_id):

@@ -18,7 +18,6 @@ from unittest.mock import Mock, patch  # noqa: E402
 from api.routers.inngest import mount_inngest  # noqa: E402
 
 _FAKE_PROCESS_INGESTED_FUNCTION = Mock(name="process_ingested_entries")
-_FAKE_REFRESH_USER_FEED_FUNCTION = Mock(name="refresh_user_feed_cache")
 _FAKE_REFRESH_ON_LOGIN_FUNCTION = Mock(name="refresh_user_feed_cache_on_login")
 _FAKE_GENERATE_STORY_TEXTS_FUNCTION = Mock(name="generate_story_texts")
 _FAKE_SCHEDULE_NEWSLETTERS_FUNCTION = Mock(name="schedule_newsletters")
@@ -36,10 +35,6 @@ def test_mount_inngest_sets_public_path_in_production_mode():
         patch(
             "api.routers.inngest.process_ingested_entries",
             _FAKE_PROCESS_INGESTED_FUNCTION,
-        ),
-        patch(
-            "api.routers.inngest.refresh_user_feed_cache",
-            _FAKE_REFRESH_USER_FEED_FUNCTION,
         ),
         patch(
             "api.routers.inngest.refresh_user_feed_cache_on_login",
@@ -66,7 +61,6 @@ def test_mount_inngest_sets_public_path_in_production_mode():
         mock_client,
         [
             _FAKE_PROCESS_INGESTED_FUNCTION,
-            _FAKE_REFRESH_USER_FEED_FUNCTION,
             _FAKE_REFRESH_ON_LOGIN_FUNCTION,
             _FAKE_GENERATE_STORY_TEXTS_FUNCTION,
             _FAKE_SCHEDULE_NEWSLETTERS_FUNCTION,
@@ -89,10 +83,6 @@ def test_mount_inngest_omits_public_path_outside_production():
             _FAKE_PROCESS_INGESTED_FUNCTION,
         ),
         patch(
-            "api.routers.inngest.refresh_user_feed_cache",
-            _FAKE_REFRESH_USER_FEED_FUNCTION,
-        ),
-        patch(
             "api.routers.inngest.refresh_user_feed_cache_on_login",
             _FAKE_REFRESH_ON_LOGIN_FUNCTION,
         ),
@@ -117,7 +107,6 @@ def test_mount_inngest_omits_public_path_outside_production():
         mock_client,
         [
             _FAKE_PROCESS_INGESTED_FUNCTION,
-            _FAKE_REFRESH_USER_FEED_FUNCTION,
             _FAKE_REFRESH_ON_LOGIN_FUNCTION,
             _FAKE_GENERATE_STORY_TEXTS_FUNCTION,
             _FAKE_SCHEDULE_NEWSLETTERS_FUNCTION,

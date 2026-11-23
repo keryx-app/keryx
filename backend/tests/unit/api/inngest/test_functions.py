@@ -346,32 +346,6 @@ async def test_process_ingested_entries_rebuilds_only_recently_active_users():
     ]
 
 
-async def test_refresh_user_feed_cache_refreshes_feed_and_draft():
-    from api.inngest.functions import refresh_user_feed_cache
-
-    ctx = _StubContext({"user_id": "user-1"})
-    with (
-        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
-        patch("api.inngest.functions.refresh_reader_rankings", AsyncMock()) as refresh,
-        patch("api.inngest.functions.request_story_texts", AsyncMock()) as request,
-    ):
-        await refresh_user_feed_cache._handler(ctx)
-
-    refresh.assert_awaited_once_with("user-1", "db")
-    request.assert_awaited_once_with(["user-1"], "db")
-
-
-def test_refresh_user_feed_cache_is_debounced_per_user_for_60_seconds():
-    from datetime import timedelta
-
-    from api.inngest.functions import refresh_user_feed_cache
-
-    debounce = refresh_user_feed_cache._opts.debounce
-    assert debounce is not None
-    assert debounce.key == "event.data.user_id"
-    assert debounce.period == timedelta(seconds=60)
-
-
 async def test_refresh_user_feed_cache_on_login_refreshes_without_debounce():
     from api.inngest.functions import refresh_user_feed_cache_on_login
 
