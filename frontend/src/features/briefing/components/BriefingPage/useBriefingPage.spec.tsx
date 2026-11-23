@@ -1,6 +1,8 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { sendStoryExpand } from '@/api/readerEvents'
+
 import { useCurrentBriefing } from '../../api/useCurrentBriefing'
 import { useOpenBriefing } from '../../api/useOpenBriefing'
 import { makeBriefing, makeBriefingItem } from '../../testFixtures'
@@ -10,6 +12,11 @@ vi.mock('../../api/useCurrentBriefing', () => ({
   useCurrentBriefing: vi.fn(),
 }))
 vi.mock('../../api/useOpenBriefing', () => ({ useOpenBriefing: vi.fn() }))
+vi.mock('@/api/readerEvents', () => ({
+  sendStoryExpand: vi.fn(() => Promise.resolve()),
+}))
+
+const sendStoryExpandMock = vi.mocked(sendStoryExpand)
 
 const useCurrentBriefingMock = vi.mocked(useCurrentBriefing)
 const useOpenBriefingMock = vi.mocked(useOpenBriefing)
@@ -44,6 +51,7 @@ describe('useBriefingPage', () => {
 
   beforeEach(() => {
     openBriefing.mockReset()
+    sendStoryExpandMock.mockClear()
     useOpenBriefingMock.mockReturnValue({ openBriefing })
     useCurrentBriefingMock.mockReturnValue(loaded())
   })
@@ -125,6 +133,47 @@ describe('useBriefingPage', () => {
     expect(result.current.isOpen('topic-1')).toBe(true)
     act(() => result.current.toggleAll())
     expect(result.current.isOpen('lead-1')).toBe(false)
+  })
+
+  it('sends nothing for the lead, which starts expanded', () => {
+    renderHook(() => useBriefingPage())
+
+    expect(sendStoryExpandMock).not.toHaveBeenCalled()
+  })
+
+  it('sends one briefing expand with the candidate id when a story is expanded', () => {
+    const { result } = renderHook(() => useBriefingPage())
+
+    act(() => result.current.toggleItem('topic-1'))
+
+    expect(sendStoryExpandMock).toHaveBeenCalledTimes(1)
+    expect(sendStoryExpandMock).toHaveBeenCalledWith('topic-1', 'briefing')
+  })
+
+  it('sends nothing on collapse', () => {
+    const { result } = renderHook(() => useBriefingPage())
+
+    act(() => result.current.toggleItem('lead-1'))
+
+    expect(sendStoryExpandMock).not.toHaveBeenCalled()
+  })
+
+  it('sends again when the reader re-expands a story they collapsed', () => {
+    const { result } = renderHook(() => useBriefingPage())
+
+    act(() => result.current.toggleItem('lead-1'))
+    act(() => result.current.toggleItem('lead-1'))
+
+    expect(sendStoryExpandMock).toHaveBeenCalledTimes(1)
+    expect(sendStoryExpandMock).toHaveBeenCalledWith('lead-1', 'briefing')
+  })
+
+  it('sends nothing for Expand all', () => {
+    const { result } = renderHook(() => useBriefingPage())
+
+    act(() => result.current.toggleAll())
+
+    expect(sendStoryExpandMock).not.toHaveBeenCalled()
   })
 
   it('shows paywalled items too', () => {

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { useTrackExpand } from '@/hooks/useTrackExpand'
+
 import { useCurrentBriefing } from '../../api/useCurrentBriefing'
 import { useOpenBriefing } from '../../api/useOpenBriefing'
 import {
@@ -14,6 +16,7 @@ export type BriefingPageStatus = 'loading' | 'error' | 'empty' | 'ready'
 export const useBriefingPage = () => {
   const { briefing, isLoading, isError } = useCurrentBriefing()
   const { openBriefing } = useOpenBriefing()
+  const { trackExpand } = useTrackExpand('briefing')
 
   // null until the reader expands or collapses something in this briefing:
   // until then the lead tier is open (design variant C). Keyed by briefing
@@ -53,11 +56,17 @@ export const useBriefingPage = () => {
   const allExpanded =
     expandableIds.length > 0 && expandableIds.every((id) => open.has(id))
 
+  // Only a reader's own expand of one story counts: not the lead's default
+  // open state, not a collapse, and not Expand all (KER-198).
   const toggleItem = (candidateId: string) => {
     if (briefingId === null) return
     const next = new Set(open)
-    if (next.has(candidateId)) next.delete(candidateId)
-    else next.add(candidateId)
+    if (next.has(candidateId)) {
+      next.delete(candidateId)
+    } else {
+      next.add(candidateId)
+      trackExpand(candidateId)
+    }
     setExpansion({ briefingId, ids: next })
   }
 
