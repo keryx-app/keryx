@@ -345,7 +345,7 @@ def vote_on_region_entry(db_session, make_entry, link_region):
     return _vote_on_region_entry
 
 
-async def test_priority_tag_outranks_normal_at_equal_recency_and_no_entities(
+async def test_priority_tag_outranks_normal_at_equal_recency(
     db_session, test_user, general_tag_id, other_tag_id, make_entry
 ):
     priority_id = await make_entry("ext-priority", hours_old=5)
@@ -362,7 +362,7 @@ async def test_priority_tag_outranks_normal_at_equal_recency_and_no_entities(
     assert order == ["ext-priority", "ext-normal"]
 
 
-async def test_recency_decay_orders_fresher_first_when_tag_and_entities_tie(
+async def test_recency_decay_orders_fresher_first_when_tags_tie(
     db_session, test_user, make_entry
 ):
     await make_entry("ext-fresh", hours_old=1)
@@ -406,15 +406,12 @@ async def test_muted_tag_weight_equals_normal_since_exclusion_happens_upstream(
     assert muted_score == pytest.approx(normal_score, abs=1e-4)
 
 
-async def test_entity_present_with_zero_votes_defaults_to_zero_weight(
+async def test_entity_on_an_entry_adds_nothing_to_the_score(
     db_session, test_user, general_tag_id, make_entry, link_entity
 ):
-    """An entity is linked to the entry, but the user has cast *no* votes on
-    any article carrying it (not even indirectly) -- the INNER JOIN to
-    `votes` inside the entity_weight subquery finds zero rows, `SUM`
-    returns NULL, and `coalesce` brings it back to 0.0. This is a different
-    code path than "no entity at all" (there, the WHERE on `nee_this` itself
-    finds zero rows) -- both should land on the same 0.0 default.
+    """An entry carrying an entity scores the same as one without. The
+    entity term was removed in KER-187 and entity preferences will add one
+    back in KER-194, so until then entities contribute nothing.
     `hours_old=100_000` zeroes the recency term so the assertion can be
     exact (see module docstring)."""
     entry_id = await make_entry("ext-unvoted-entity", hours_old=100_000)
@@ -863,7 +860,7 @@ async def test_nato_preference_applies_to_article_tagged_nato_in_seeded_catalog(
 async def test_affinity_of_a_fresh_neutral_entry_is_exactly_zero(
     db_session, test_user, make_entry
 ):
-    """A brand-new article with no preferences, regions or entity votes
+    """A brand-new article with no preferences or regions
     scores ~2.0 (all recency), but its affinity has no recency term at all."""
     await make_entry("ext-affinity-fresh", hours_old=0)
 

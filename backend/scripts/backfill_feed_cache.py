@@ -2,7 +2,7 @@
 
 Run once after deploying the feed-cache migration and the rest of this
 feature, so `GET /news` has a warm cache for every user from the start
-instead of an empty feed until their next vote/tag-preference change or
+instead of an empty feed until their next tag-preference change or
 the next ingestion cycle. Safe to re-run -- `refresh_feed_cache_for_user`
 fully replaces each user's cache rows, so running this twice just
 recomputes the same ranking.
