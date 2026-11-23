@@ -139,9 +139,8 @@ async def ids_ordered_by_score(
     user_id, external_ids: list[str], db_session
 ) -> list[str]:
     """The given entries' `external_id`s, ordered by their personalized
-    score for `user_id` (highest first). Filters to `external_ids` so a
-    test's helper/affinity-seeding entries (see the helper fixtures
-    below) never leak into the assertion."""
+    score for `user_id` (highest first). Filters to `external_ids` so other
+    entries in the DB never leak into the assertion."""
     score = build_news_score_expression(user_id)
     stmt = (
         select(NewsEntryModel.external_id)
@@ -184,15 +183,15 @@ async def affinity_for(user_id, external_id: str, db_session) -> float:
 @pytest.fixture
 async def second_user_id(db_session):
     """A second persisted user, distinct from `test_user`, with zero
-    `selected_tags` rows anywhere -- for a test
-    asserting a brand-new user's score defaults correctly rather than
-    accidentally reading `test_user`'s state. Self-contained teardown
-    (deletes just this row) rather than relying on `test_user`'s teardown
-    running -- a test can use this fixture without also depending on
-    `test_user`, and the plain `delete(User)` here is safe only because
-    nothing in this file ever gives `second_user_id` a `selected_tags` row
-    (the whole point of the test using it is to leave defaults untouched),
-    so there's no foreign-key row left dangling to block the delete."""
+    `selected_tags` rows anywhere -- for a test asserting a brand-new
+    user's score defaults correctly rather than accidentally reading
+    `test_user`'s state. Self-contained teardown (deletes just this row)
+    rather than relying on `test_user`'s teardown running -- a test can use
+    this fixture without also depending on `test_user`, and the plain
+    `delete(User)` here is safe only because nothing in this file ever gives
+    `second_user_id` a `selected_tags` row (the whole point of the test using
+    it is to leave defaults untouched), so there's no foreign-key row left
+    dangling to block the delete."""
     user = User(
         email="fresh-user@example.com",
         hashed_password=PasswordHelper().hash("s3cr3t-password"),
@@ -384,10 +383,10 @@ async def test_entity_on_an_entry_adds_nothing_to_the_score(
 async def test_neutral_entry_scores_exactly_the_recency_term(
     db_session, test_user, make_entry
 ):
-    """A "normal tag preference, no entities" entry -- fully
-    neutral on every non-recency term -- scores exactly `expected_recency`,
-    the one test in this file that checks the recency term's actual number
-    rather than just relative ordering."""
+    """A "normal tag preference, no entities" entry -- fully neutral on
+    every non-recency term -- scores exactly `expected_recency`, the one
+    test in this file that checks the recency term's actual number rather
+    than just relative ordering."""
     await make_entry("ext-neutral", hours_old=5)
 
     score = await score_for(test_user.id, "ext-neutral", db_session)
@@ -531,11 +530,11 @@ async def test_identical_inputs_produce_identical_scores(
 async def test_new_user_with_no_preferences_scores_pure_recency(
     db_session, second_user_id, make_entry
 ):
-    """A brand-new user_id with zero `selected_tags`
-    rows anywhere scores an entry on recency alone -- proving the defaults
-    aren't accidentally reading `test_user`'s state (every other test in
-    this file scores against `test_user`; this is the one test using a
-    second, untouched user)."""
+    """A brand-new user_id with zero `selected_tags` rows anywhere scores
+    an entry on recency alone -- proving the defaults aren't accidentally
+    reading `test_user`'s state (every other test in this file scores
+    against `test_user`; this is the one test using a second, untouched
+    user)."""
     await make_entry("ext-for-fresh-user", hours_old=100_000)
 
     assert await score_for(
@@ -755,8 +754,8 @@ async def test_nato_preference_applies_to_article_tagged_nato_in_seeded_catalog(
 async def test_affinity_of_a_fresh_neutral_entry_is_exactly_zero(
     db_session, test_user, make_entry
 ):
-    """A brand-new article with no preferences or regions
-    scores ~2.0 (all recency), but its affinity has no recency term at all."""
+    """A brand-new article with no preferences or regions scores ~2.0 (all
+    recency), but its affinity has no recency term at all."""
     await make_entry("ext-affinity-fresh", hours_old=0)
 
     assert await affinity_for(test_user.id, "ext-affinity-fresh", db_session) == 0.0

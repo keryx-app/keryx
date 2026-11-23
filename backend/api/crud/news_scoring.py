@@ -4,8 +4,7 @@
     score    = affinity
              + RECENCY_WEIGHT * (0.5 ** (hours_old / HALF_LIFE_HOURS))
 
-Entities add nothing until entity preferences
-land (KER-194).
+Entities add nothing until entity preferences land (KER-194).
 
 `build_affinity_expression` returns `affinity`: how well an entry matches the
 user, with no recency term, for rankings that must not favour fresh entries

@@ -21,6 +21,9 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     """Upgrade schema."""
+    # Fail the pre-deploy migration fast instead of queueing every feed query
+    # behind a long ingestion transaction while waiting for the ACCESS EXCLUSIVE locks.
+    op.execute("SET LOCAL lock_timeout = '5s'")
     op.drop_table("votes")
     # op.drop_table does not drop the enum type -- see af38c76ca583.
     sa.Enum(name="votetype").drop(op.get_bind(), checkfirst=True)

@@ -176,9 +176,9 @@ async def refresh_feed_cache_for_user(user_id: uuid.UUID, db: AsyncSession) -> N
     """Recomputes `user_id`'s complete ranked feed and replaces their
     `user_feed_items` cache rows with it. Called synchronously after an
     onboarding/tag-preference change (api.services.users) or a
-    region-preference change (api.services.regions), and asynchronously,
-    via Inngest, after each ingestion batch finishes
-    tagging + grouping (api.inngest.functions).
+    region-preference change (api.services.regions), and asynchronously, via
+    Inngest, after each ingestion batch finishes tagging + grouping
+    (api.inngest.functions).
     """
     muted_tag_ids = await select_muted_tag_ids(user_id, db)
     item_ids = await select_all_news_feed_item_ids(muted_tag_ids, user_id, db)
