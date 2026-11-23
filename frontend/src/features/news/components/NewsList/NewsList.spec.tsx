@@ -115,7 +115,7 @@ describe('NewsList', () => {
 
     expect(screen.getAllByRole('listitem')).toHaveLength(1)
     expect(NewsFeedEntryMock.mock.calls.map(([props]) => props)).toEqual([
-      { entry },
+      { entry, source: 'feed' },
     ])
   })
 
@@ -130,8 +130,8 @@ describe('NewsList', () => {
 
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
     expect(NewsFeedEntryMock.mock.calls.map(([props]) => props)).toEqual([
-      { entry },
-      { entry: secondEntry },
+      { entry, source: 'feed' },
+      { entry: secondEntry, source: 'feed' },
     ])
   })
 
@@ -145,7 +145,7 @@ describe('NewsList', () => {
 
     expect(screen.getAllByRole('listitem')).toHaveLength(1)
     expect(NewsGroupMock.mock.calls.map(([props]) => props)).toEqual([
-      { group },
+      { group, source: 'feed' },
     ])
   })
 
@@ -159,10 +159,10 @@ describe('NewsList', () => {
 
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
     expect(NewsGroupMock.mock.calls.map(([props]) => props)).toEqual([
-      { group },
+      { group, source: 'feed' },
     ])
     expect(NewsFeedEntryMock.mock.calls.map(([props]) => props)).toEqual([
-      { entry },
+      { entry, source: 'feed' },
     ])
   })
 

@@ -200,6 +200,10 @@ export type ClassificationStatus =
   (typeof ClassificationStatus)[keyof typeof ClassificationStatus]
 
 export interface Detail {}
+export interface EntryOpenIn {
+  source: ReaderEventSource
+}
+
 export interface ErrorModel {
   detail: Detail
 }
@@ -351,6 +355,20 @@ export interface PaginationOut {
   offset: number
 }
 /**
+ * The surface the reader was on when the event happened.
+ */
+
+export const ReaderEventSource = {
+  Feed: 'feed',
+  Bookmarks: 'bookmarks',
+  Briefing: 'briefing',
+  TopStories: 'top_stories',
+} as const
+
+export type ReaderEventSource =
+  (typeof ReaderEventSource)[keyof typeof ReaderEventSource]
+
+/**
  * What a `Region` is. Only countries and alliances can carry a user preference or be tagged on a news entry; an area only groups countries (KER-149).
  */
 
@@ -402,6 +420,16 @@ export const SortDirection = {
 
 export type SortDirection = (typeof SortDirection)[keyof typeof SortDirection]
 
+export interface StoryExpandIn {
+  source: ReaderEventSource
+}
+
+export interface StoryTextIn {
+  item_id: string
+  headline: string
+  summary: string
+  publisher_count?: number
+}
 export interface TagCategoriesOut {
   tag_categories: Array<TagCategoryOut>
 }
@@ -478,6 +506,12 @@ export interface ValidationError {
   type: string
   input?: any
   ctx?: object
+}
+export interface VerificationTokenIn {
+  email: string
+}
+export interface VerificationTokenOut {
+  token: string
 }
 export interface VoteIn {
   vote_type: VoteType
@@ -4233,6 +4267,66 @@ export const NewsApiAxiosParamCreator = function (
     },
     /**
      *
+     * @summary Create Entry Open
+     * @param {string} newsEntryId
+     * @param {EntryOpenIn} entryOpenIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    createEntryOpen: async (
+      newsEntryId: string,
+      entryOpenIn: EntryOpenIn,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'newsEntryId' is not null or undefined
+      assertParamExists('createEntryOpen', 'newsEntryId', newsEntryId)
+      // verify required parameter 'entryOpenIn' is not null or undefined
+      assertParamExists('createEntryOpen', 'entryOpenIn', entryOpenIn)
+      const localVarPath = `/news/{news_entry_id}/opens`.replace(
+        '{news_entry_id}',
+        encodeURIComponent(String(newsEntryId)),
+      )
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Content-Type'] = 'application/json'
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+      localVarRequestOptions.data = serializeDataIfNeeded(
+        entryOpenIn,
+        localVarRequestOptions,
+        configuration,
+      )
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
      * @summary Delete Bookmark
      * @param {string} newsEntryId
      * @param {*} [options] Override http request option.
@@ -4575,6 +4669,39 @@ export const NewsApiFp = function (configuration?: Configuration) {
     },
     /**
      *
+     * @summary Create Entry Open
+     * @param {string} newsEntryId
+     * @param {EntryOpenIn} entryOpenIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async createEntryOpen(
+      newsEntryId: string,
+      entryOpenIn: EntryOpenIn,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>
+    > {
+      const localVarAxiosArgs = await localVarAxiosParamCreator.createEntryOpen(
+        newsEntryId,
+        entryOpenIn,
+        options,
+      )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['NewsApi.createEntryOpen']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
      * @summary Delete Bookmark
      * @param {string} newsEntryId
      * @param {*} [options] Override http request option.
@@ -4785,6 +4912,23 @@ export const NewsApiFactory = function (
     },
     /**
      *
+     * @summary Create Entry Open
+     * @param {string} newsEntryId
+     * @param {EntryOpenIn} entryOpenIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    createEntryOpen(
+      newsEntryId: string,
+      entryOpenIn: EntryOpenIn,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<void> {
+      return localVarFp
+        .createEntryOpen(newsEntryId, entryOpenIn, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
      * @summary Delete Bookmark
      * @param {string} newsEntryId
      * @param {*} [options] Override http request option.
@@ -4899,6 +5043,24 @@ export class NewsApi extends BaseAPI {
   public createBookmark(newsEntryId: string, options?: RawAxiosRequestConfig) {
     return NewsApiFp(this.configuration)
       .createBookmark(newsEntryId, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
+   * @summary Create Entry Open
+   * @param {string} newsEntryId
+   * @param {EntryOpenIn} entryOpenIn
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public createEntryOpen(
+    newsEntryId: string,
+    entryOpenIn: EntryOpenIn,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return NewsApiFp(this.configuration)
+      .createEntryOpen(newsEntryId, entryOpenIn, options)
       .then((request) => request(this.axios, this.basePath))
   }
 
@@ -5257,6 +5419,172 @@ export class NewsletterApi extends BaseAPI {
 }
 
 /**
+ * StoriesApi - axios parameter creator
+ */
+export const StoriesApiAxiosParamCreator = function (
+  configuration?: Configuration,
+) {
+  return {
+    /**
+     *
+     * @summary Create Story Expand
+     * @param {string} itemId
+     * @param {StoryExpandIn} storyExpandIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    createStoryExpand: async (
+      itemId: string,
+      storyExpandIn: StoryExpandIn,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'itemId' is not null or undefined
+      assertParamExists('createStoryExpand', 'itemId', itemId)
+      // verify required parameter 'storyExpandIn' is not null or undefined
+      assertParamExists('createStoryExpand', 'storyExpandIn', storyExpandIn)
+      const localVarPath = `/stories/{item_id}/expands`.replace(
+        '{item_id}',
+        encodeURIComponent(String(itemId)),
+      )
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Content-Type'] = 'application/json'
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+      localVarRequestOptions.data = serializeDataIfNeeded(
+        storyExpandIn,
+        localVarRequestOptions,
+        configuration,
+      )
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+  }
+}
+
+/**
+ * StoriesApi - functional programming interface
+ */
+export const StoriesApiFp = function (configuration?: Configuration) {
+  const localVarAxiosParamCreator = StoriesApiAxiosParamCreator(configuration)
+  return {
+    /**
+     *
+     * @summary Create Story Expand
+     * @param {string} itemId
+     * @param {StoryExpandIn} storyExpandIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async createStoryExpand(
+      itemId: string,
+      storyExpandIn: StoryExpandIn,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.createStoryExpand(
+          itemId,
+          storyExpandIn,
+          options,
+        )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['StoriesApi.createStoryExpand']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+  }
+}
+
+/**
+ * StoriesApi - factory interface
+ */
+export const StoriesApiFactory = function (
+  configuration?: Configuration,
+  basePath?: string,
+  axios?: AxiosInstance,
+) {
+  const localVarFp = StoriesApiFp(configuration)
+  return {
+    /**
+     *
+     * @summary Create Story Expand
+     * @param {string} itemId
+     * @param {StoryExpandIn} storyExpandIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    createStoryExpand(
+      itemId: string,
+      storyExpandIn: StoryExpandIn,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<void> {
+      return localVarFp
+        .createStoryExpand(itemId, storyExpandIn, options)
+        .then((request) => request(axios, basePath))
+    },
+  }
+}
+
+/**
+ * StoriesApi - object-oriented interface
+ */
+export class StoriesApi extends BaseAPI {
+  /**
+   *
+   * @summary Create Story Expand
+   * @param {string} itemId
+   * @param {StoryExpandIn} storyExpandIn
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public createStoryExpand(
+    itemId: string,
+    storyExpandIn: StoryExpandIn,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return StoriesApiFp(this.configuration)
+      .createStoryExpand(itemId, storyExpandIn, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+}
+
+/**
  * TagsApi - axios parameter creator
  */
 export const TagsApiAxiosParamCreator = function (
@@ -5383,6 +5711,290 @@ export class TagsApi extends BaseAPI {
   public listTags(options?: RawAxiosRequestConfig) {
     return TagsApiFp(this.configuration)
       .listTags(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+}
+
+/**
+ * TestingApi - axios parameter creator
+ */
+export const TestingApiAxiosParamCreator = function (
+  configuration?: Configuration,
+) {
+  return {
+    /**
+     * Builds the same JWT `UserManager.request_verify` would email to the user, without sending an email -- mirrors `BaseUserManager.request_verify` exactly (see fastapi_users.manager).
+     * @summary Generate Verification Token
+     * @param {VerificationTokenIn} verificationTokenIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    testingGenerateVerificationToken: async (
+      verificationTokenIn: VerificationTokenIn,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'verificationTokenIn' is not null or undefined
+      assertParamExists(
+        'testingGenerateVerificationToken',
+        'verificationTokenIn',
+        verificationTokenIn,
+      )
+      const localVarPath = `/testing/users/verification-token`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyHeader required
+      await setApiKeyToObject(
+        localVarHeaderParameter,
+        'X-API-Key',
+        configuration,
+      )
+
+      localVarHeaderParameter['Content-Type'] = 'application/json'
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+      localVarRequestOptions.data = serializeDataIfNeeded(
+        verificationTokenIn,
+        localVarRequestOptions,
+        configuration,
+      )
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     * Writes a story\'s text and publishes `briefing.updated`, as `generate-story-texts` would, so e2e can watch a pending summary fill in without an LLM.
+     * @summary Write Story Text
+     * @param {StoryTextIn} storyTextIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    testingWriteStoryText: async (
+      storyTextIn: StoryTextIn,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'storyTextIn' is not null or undefined
+      assertParamExists('testingWriteStoryText', 'storyTextIn', storyTextIn)
+      const localVarPath = `/testing/briefings/story-text`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyHeader required
+      await setApiKeyToObject(
+        localVarHeaderParameter,
+        'X-API-Key',
+        configuration,
+      )
+
+      localVarHeaderParameter['Content-Type'] = 'application/json'
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+      localVarRequestOptions.data = serializeDataIfNeeded(
+        storyTextIn,
+        localVarRequestOptions,
+        configuration,
+      )
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+  }
+}
+
+/**
+ * TestingApi - functional programming interface
+ */
+export const TestingApiFp = function (configuration?: Configuration) {
+  const localVarAxiosParamCreator = TestingApiAxiosParamCreator(configuration)
+  return {
+    /**
+     * Builds the same JWT `UserManager.request_verify` would email to the user, without sending an email -- mirrors `BaseUserManager.request_verify` exactly (see fastapi_users.manager).
+     * @summary Generate Verification Token
+     * @param {VerificationTokenIn} verificationTokenIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async testingGenerateVerificationToken(
+      verificationTokenIn: VerificationTokenIn,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<VerificationTokenOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.testingGenerateVerificationToken(
+          verificationTokenIn,
+          options,
+        )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['TestingApi.testingGenerateVerificationToken']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     * Writes a story\'s text and publishes `briefing.updated`, as `generate-story-texts` would, so e2e can watch a pending summary fill in without an LLM.
+     * @summary Write Story Text
+     * @param {StoryTextIn} storyTextIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async testingWriteStoryText(
+      storyTextIn: StoryTextIn,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.testingWriteStoryText(
+          storyTextIn,
+          options,
+        )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['TestingApi.testingWriteStoryText']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+  }
+}
+
+/**
+ * TestingApi - factory interface
+ */
+export const TestingApiFactory = function (
+  configuration?: Configuration,
+  basePath?: string,
+  axios?: AxiosInstance,
+) {
+  const localVarFp = TestingApiFp(configuration)
+  return {
+    /**
+     * Builds the same JWT `UserManager.request_verify` would email to the user, without sending an email -- mirrors `BaseUserManager.request_verify` exactly (see fastapi_users.manager).
+     * @summary Generate Verification Token
+     * @param {VerificationTokenIn} verificationTokenIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    testingGenerateVerificationToken(
+      verificationTokenIn: VerificationTokenIn,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<VerificationTokenOut> {
+      return localVarFp
+        .testingGenerateVerificationToken(verificationTokenIn, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     * Writes a story\'s text and publishes `briefing.updated`, as `generate-story-texts` would, so e2e can watch a pending summary fill in without an LLM.
+     * @summary Write Story Text
+     * @param {StoryTextIn} storyTextIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    testingWriteStoryText(
+      storyTextIn: StoryTextIn,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<void> {
+      return localVarFp
+        .testingWriteStoryText(storyTextIn, options)
+        .then((request) => request(axios, basePath))
+    },
+  }
+}
+
+/**
+ * TestingApi - object-oriented interface
+ */
+export class TestingApi extends BaseAPI {
+  /**
+   * Builds the same JWT `UserManager.request_verify` would email to the user, without sending an email -- mirrors `BaseUserManager.request_verify` exactly (see fastapi_users.manager).
+   * @summary Generate Verification Token
+   * @param {VerificationTokenIn} verificationTokenIn
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public testingGenerateVerificationToken(
+    verificationTokenIn: VerificationTokenIn,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return TestingApiFp(this.configuration)
+      .testingGenerateVerificationToken(verificationTokenIn, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   * Writes a story\'s text and publishes `briefing.updated`, as `generate-story-texts` would, so e2e can watch a pending summary fill in without an LLM.
+   * @summary Write Story Text
+   * @param {StoryTextIn} storyTextIn
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public testingWriteStoryText(
+    storyTextIn: StoryTextIn,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return TestingApiFp(this.configuration)
+      .testingWriteStoryText(storyTextIn, options)
       .then((request) => request(this.axios, this.basePath))
   }
 }

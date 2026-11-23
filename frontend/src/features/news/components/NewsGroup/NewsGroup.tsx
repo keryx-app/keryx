@@ -1,6 +1,6 @@
 import { ChevronDownIcon } from 'lucide-react'
 
-import type { NewsGroupOut } from '@/api/openapi'
+import type { NewsGroupOut, ReaderEventSource } from '@/api/openapi'
 import {
   Collapsible,
   CollapsiblePanel,
@@ -11,9 +11,10 @@ import { NewsFeedEntry } from '../NewsFeedEntry'
 
 export type NewsGroupProps = {
   group: NewsGroupOut
+  source: ReaderEventSource
 }
 
-export const NewsGroup = ({ group }: NewsGroupProps) => {
+export const NewsGroup = ({ group, source }: NewsGroupProps) => {
   const sourceCount = group.entries.length
   const sourceLabel = sourceCount === 1 ? 'source' : 'sources'
 
@@ -33,7 +34,7 @@ export const NewsGroup = ({ group }: NewsGroupProps) => {
         <ul className="divide-y divide-border border-t border-border pl-9">
           {group.entries.map((entry) => (
             <li key={entry.id}>
-              <NewsFeedEntry entry={entry} />
+              <NewsFeedEntry entry={entry} source={source} />
             </li>
           ))}
         </ul>

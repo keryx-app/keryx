@@ -91,8 +91,8 @@ describe('item helpers', () => {
       articles: [article('a', 'BBC'), article('b', 'AP'), article('c', 'BBC')],
     })
     expect(publisherLinks(item)).toEqual([
-      { name: 'BBC', url: 'https://example.com/a' },
-      { name: 'AP', url: 'https://example.com/b' },
+      { name: 'BBC', url: 'https://example.com/a', entryId: 'a' },
+      { name: 'AP', url: 'https://example.com/b', entryId: 'b' },
     ])
   })
 

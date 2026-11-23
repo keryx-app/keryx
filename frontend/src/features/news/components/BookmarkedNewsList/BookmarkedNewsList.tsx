@@ -34,7 +34,7 @@ export const BookmarkedNewsList = () => {
           <ul className="divide-y divide-border">
             {news.map((item) => (
               <li key={item.id}>
-                <NewsFeedEntry entry={item} />
+                <NewsFeedEntry entry={item} source="bookmarks" />
               </li>
             ))}
           </ul>

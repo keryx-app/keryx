@@ -90,7 +90,7 @@ describe('BookmarkedNewsList', () => {
 
     expect(screen.getAllByRole('listitem')).toHaveLength(1)
     expect(NewsFeedEntryMock.mock.calls.map(([props]) => props)).toEqual([
-      { entry },
+      { entry, source: 'bookmarks' },
     ])
   })
 

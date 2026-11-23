@@ -1,9 +1,20 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { sendEntryOpen } from '@/api/readerEvents'
 
 import { makeBriefingItem } from '../../testFixtures'
 import { BriefingItem } from '.'
+
+vi.mock('@/api/readerEvents', () => ({
+  sendEntryOpen: vi.fn(() => Promise.resolve()),
+}))
+
+const sendEntryOpenMock = vi.mocked(sendEntryOpen)
+
+const auxClick = (el: Element) =>
+  fireEvent(el, new MouseEvent('auxclick', { bubbles: true, button: 1 }))
 
 const renderItem = (
   overrides: Parameters<typeof makeBriefingItem>[0] = {},
@@ -22,6 +33,8 @@ const renderItem = (
 }
 
 describe('BriefingItem', () => {
+  beforeEach(() => sendEntryOpenMock.mockClear())
+
   it('shows the number, headline, chips, publishers and source count', () => {
     renderItem({
       regions: [{ id: 'r', name: 'France' }],
@@ -155,5 +168,53 @@ describe('BriefingItem', () => {
     expect(
       screen.queryByText('The prime minister called an early vote.'),
     ).not.toBeInTheDocument()
+  })
+
+  it('sends a briefing open when a publisher link is clicked', () => {
+    renderItem()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Reuters' }))
+
+    expect(sendEntryOpenMock).toHaveBeenCalledTimes(1)
+    expect(sendEntryOpenMock).toHaveBeenCalledWith('entry-2', 'briefing')
+  })
+
+  it('sends a briefing open when a "See all sources" article is clicked', async () => {
+    renderItem({}, true)
+    await userEvent.click(
+      screen.getByRole('button', { name: 'See all 2 sources' }),
+    )
+
+    fireEvent.click(screen.getByRole('link', { name: 'Snap vote in March' }))
+
+    expect(sendEntryOpenMock).toHaveBeenCalledWith('entry-2', 'briefing')
+  })
+
+  it('sends a briefing open when an Also headline is clicked', () => {
+    renderItem({ tier: 'also' })
+
+    fireEvent.click(
+      screen.getByRole('link', { name: 'Election called for March' }),
+    )
+
+    expect(sendEntryOpenMock).toHaveBeenCalledWith('entry-1', 'briefing')
+  })
+
+  it('sends a briefing open when an article is middle-clicked', () => {
+    renderItem()
+
+    auxClick(screen.getByRole('link', { name: 'BBC' }))
+
+    expect(sendEntryOpenMock).toHaveBeenCalledWith('entry-1', 'briefing')
+  })
+
+  it('sends no open when an expandable headline is clicked', async () => {
+    renderItem()
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Election called for March' }),
+    )
+
+    expect(sendEntryOpenMock).not.toHaveBeenCalled()
   })
 })

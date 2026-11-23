@@ -1,4 +1,10 @@
-import { test, expect, type Page, type TestInfo } from '@playwright/test';
+import {
+  test,
+  expect,
+  type Page,
+  type Response,
+  type TestInfo,
+} from '@playwright/test';
 
 // The Briefing mutates per-user state (the reader's briefings and
 // topic preferences), so this file logs in as a dedicated,
@@ -94,6 +100,42 @@ test.describe('briefing', () => {
     ).toBeVisible();
     await item.getByRole('button', { name: /^See all \d+ sources?$/ }).click();
     await expect(item.getByRole('listitem').first()).toBeVisible();
+  });
+
+  test('records a story expand and an article open', async ({ page }) => {
+    const topics = briefingPanel(page).getByRole('region', {
+      name: 'Your topics',
+    });
+    await expect(topics).toBeVisible({ timeout: 15_000 });
+    const item = topics.getByRole('article').first();
+    const headline = item.getByRole('button').first();
+    await expect(headline).toHaveAttribute('aria-expanded', 'false');
+
+    const isPost = (pattern: RegExp) => (response: Response) =>
+      response.request().method() === 'POST' &&
+      pattern.test(new URL(response.url()).pathname);
+
+    const expand = page.waitForResponse(
+      isPost(/^\/api\/stories\/[^/]+\/expands$/),
+    );
+    await headline.click();
+    const expandResponse = await expand;
+    expect(expandResponse.status()).toBe(204);
+    expect(expandResponse.request().postDataJSON()).toEqual({
+      source: 'briefing',
+    });
+
+    // The first link in an expandable item is its first publisher. It opens
+    // the publisher in a new tab, which we close straight away.
+    const open = page.waitForResponse(isPost(/^\/api\/news\/[^/]+\/opens$/));
+    const popup = page.waitForEvent('popup');
+    await item.getByRole('link').first().click();
+    const openResponse = await open;
+    expect(openResponse.status()).toBe(204);
+    expect(openResponse.request().postDataJSON()).toEqual({
+      source: 'briefing',
+    });
+    await (await popup).close();
   });
 
   test('the feed filters leave the briefing alone', async ({ page }) => {
