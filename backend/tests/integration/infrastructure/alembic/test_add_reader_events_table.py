@@ -160,7 +160,7 @@ async def test_an_open_on_the_next_utc_day_is_allowed(db_session, user_id):
 
 def _alembic_config() -> Config:
     """Builds the Alembic config without loading alembic.ini as a file -- see
-    the identical helper in test_add_votes_table.py. Assumes the test
+    the identical helper in test_drop_votes_table.py. Assumes the test
     process's cwd is `backend/`."""
     config = Config()
     config.set_main_option("script_location", "infrastructure/alembic")

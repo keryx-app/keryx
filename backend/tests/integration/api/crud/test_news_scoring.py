@@ -50,7 +50,6 @@ from api.crud.news_scoring import (
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.users import replace_user_tag_preferences
-from api.crud.votes import upsert_vote
 from infrastructure.models.news import (
     FeedType,
     NewsEntryModel,
@@ -64,7 +63,6 @@ from infrastructure.models.user import (
     RegionPreference,
     TagPreference,
     User,
-    VoteType,
     selected_regions,
 )
 from scripts.seed_regions import seed_regions
@@ -142,7 +140,7 @@ async def ids_ordered_by_score(
 ) -> list[str]:
     """The given entries' `external_id`s, ordered by their personalized
     score for `user_id` (highest first). Filters to `external_ids` so a
-    test's helper/affinity-seeding entries (see `vote_on_entry_with_entity`
+    test's helper/affinity-seeding entries (see the helper fixtures
     below) never leak into the assertion."""
     score = build_news_score_expression(user_id)
     stmt = (
@@ -184,30 +182,9 @@ async def affinity_for(user_id, external_id: str, db_session) -> float:
 
 
 @pytest.fixture
-def vote_on_entry_with_entity(db_session, make_entry):
-    """Factory: creates a throwaway helper entry carrying entity_name, then
-    casts the user's vote on it. Votes no longer affect scoring (KER-187);
-    tests use this to prove they are ignored."""
-
-    _counter = iter(range(1_000_000))
-
-    async def _vote_on_entry_with_entity(
-        user_id, entity_name: str, vote_type: VoteType
-    ) -> None:
-        helper_id = await make_entry(f"helper-{entity_name}-{next(_counter)}", 200)
-        entity_ids = await get_or_create_entities([entity_name], db_session)
-        await link_entities_to_news_entry(
-            helper_id, list(entity_ids.values()), db_session
-        )
-        await upsert_vote(user_id, helper_id, vote_type, db_session)
-
-    return _vote_on_entry_with_entity
-
-
-@pytest.fixture
 async def second_user_id(db_session):
     """A second persisted user, distinct from `test_user`, with zero
-    `selected_tags` rows and zero `votes` rows anywhere -- for a test
+    `selected_tags` rows anywhere -- for a test
     asserting a brand-new user's score defaults correctly rather than
     accidentally reading `test_user`'s state. Self-contained teardown
     (deletes just this row) rather than relying on `test_user`'s teardown
@@ -327,24 +304,6 @@ def set_region_preference(db_session, test_user):
     return _set_region_preference
 
 
-@pytest.fixture
-def vote_on_region_entry(db_session, make_entry, link_region):
-    """Factory: creates a throwaway helper entry carrying region_id at role,
-    then casts the user's vote on it. Votes no longer affect scoring
-    (KER-187); tests use this to prove they are ignored."""
-
-    _counter = iter(range(1_000_000))
-
-    async def _vote_on_region_entry(
-        user_id, region_id: str, role: RegionRole, vote_type: VoteType
-    ) -> None:
-        helper_id = await make_entry(f"helper-region-{next(_counter)}", 200)
-        await link_region(helper_id, region_id, role)
-        await upsert_vote(user_id, helper_id, vote_type, db_session)
-
-    return _vote_on_region_entry
-
-
 async def test_priority_tag_outranks_normal_at_equal_recency(
     db_session, test_user, general_tag_id, other_tag_id, make_entry
 ):
@@ -414,40 +373,18 @@ async def test_entity_on_an_entry_adds_nothing_to_the_score(
     back in KER-194, so until then entities contribute nothing.
     `hours_old=100_000` zeroes the recency term so the assertion can be
     exact (see module docstring)."""
-    entry_id = await make_entry("ext-unvoted-entity", hours_old=100_000)
-    await link_entity(entry_id, "Never Voted On")
+    entry_id = await make_entry("ext-unseen-entity", hours_old=100_000)
+    await link_entity(entry_id, "Never Seen")
 
     assert await score_for(
-        test_user.id, "ext-unvoted-entity", db_session
-    ) == pytest.approx(0.0, abs=1e-6)
-
-
-async def test_entity_votes_do_not_affect_the_score(
-    db_session, test_user, make_entry, link_entity, vote_on_entry_with_entity
-):
-    """Votes no longer feed an entity weight (KER-187): an entry carrying a
-    thrice-upvoted entity and one carrying a thrice-downvoted entity both
-    score exactly the (negligible) recency term."""
-    liked_id = await make_entry("ext-entity-upvoted", hours_old=100_000)
-    await link_entity(liked_id, "NATO")
-    disliked_id = await make_entry("ext-entity-downvoted", hours_old=100_000)
-    await link_entity(disliked_id, "UN")
-    for _ in range(3):
-        await vote_on_entry_with_entity(test_user.id, "NATO", VoteType.UPVOTE)
-        await vote_on_entry_with_entity(test_user.id, "UN", VoteType.DOWNVOTE)
-
-    assert await score_for(
-        test_user.id, "ext-entity-upvoted", db_session
-    ) == pytest.approx(0.0, abs=1e-6)
-    assert await score_for(
-        test_user.id, "ext-entity-downvoted", db_session
+        test_user.id, "ext-unseen-entity", db_session
     ) == pytest.approx(0.0, abs=1e-6)
 
 
 async def test_neutral_entry_scores_exactly_the_recency_term(
     db_session, test_user, make_entry
 ):
-    """A "no votes, normal tag preference, no entities" entry -- fully
+    """A "normal tag preference, no entities" entry -- fully
     neutral on every non-recency term -- scores exactly `expected_recency`,
     the one test in this file that checks the recency term's actual number
     rather than just relative ordering."""
@@ -591,10 +528,10 @@ async def test_identical_inputs_produce_identical_scores(
     assert score_a == score_b
 
 
-async def test_new_user_with_no_preferences_or_votes_scores_pure_recency(
+async def test_new_user_with_no_preferences_scores_pure_recency(
     db_session, second_user_id, make_entry
 ):
-    """A brand-new user_id with zero `selected_tags` rows and zero `votes`
+    """A brand-new user_id with zero `selected_tags`
     rows anywhere scores an entry on recency alone -- proving the defaults
     aren't accidentally reading `test_user`'s state (every other test in
     this file scores against `test_user`; this is the one test using a
@@ -632,7 +569,7 @@ async def test_every_tag_muted_still_scores_the_entrys_own_tag_correctly(
     )
 
 
-async def test_region_weight_is_zero_with_no_preference_and_no_votes(
+async def test_region_weight_is_zero_with_no_preference(
     db_session, test_user, region_tree, make_entry, link_region
 ):
     entry_id = await make_entry("ext-region-no-pref", hours_old=100_000)
@@ -715,48 +652,6 @@ async def test_area_tag_is_hardcoded_zero_even_with_a_priority_preference(
     ) == pytest.approx(0.0, abs=1e-6)
 
 
-async def test_region_votes_do_not_move_a_preferred_region_weight(
-    db_session,
-    test_user,
-    region_tree,
-    make_entry,
-    link_region,
-    set_region_preference,
-    vote_on_region_entry,
-):
-    """Votes no longer shrink a region's weight (KER-187). `France` is
-    `fewer`, and five upvotes on other France/subject entries leave its
-    weight at exactly -0.5."""
-    await set_region_preference(region_tree["france"], RegionPreference.FEWER)
-    for _ in range(5):
-        await vote_on_region_entry(
-            test_user.id, region_tree["france"], RegionRole.SUBJECT, VoteType.UPVOTE
-        )
-    entry_id = await make_entry("ext-region-votes-ignored", hours_old=100_000)
-    await link_region(entry_id, region_tree["france"], RegionRole.SUBJECT)
-
-    assert await score_for(
-        test_user.id, "ext-region-votes-ignored", db_session
-    ) == pytest.approx(-0.5, abs=1e-6)
-
-
-async def test_region_votes_without_a_preference_leave_region_weight_zero(
-    db_session, test_user, region_tree, make_entry, link_region, vote_on_region_entry
-):
-    """With no preference row, upvotes on other Turkey entries used to push
-    Turkey's weight above 0. Now the weight stays exactly 0."""
-    for _ in range(3):
-        await vote_on_region_entry(
-            test_user.id, region_tree["turkey"], RegionRole.SUBJECT, VoteType.UPVOTE
-        )
-    entry_id = await make_entry("ext-region-no-pref-votes", hours_old=100_000)
-    await link_region(entry_id, region_tree["turkey"], RegionRole.SUBJECT)
-
-    assert await score_for(
-        test_user.id, "ext-region-no-pref-votes", db_session
-    ) == pytest.approx(0.0, abs=1e-6)
-
-
 async def test_multiple_regions_combine_via_separate_pos_and_neg_not_average(
     db_session, test_user, region_tree, make_entry, link_region, set_region_preference
 ):
@@ -807,7 +702,7 @@ async def test_entry_with_no_regions_scores_region_weight_as_exactly_zero(
     ) == pytest.approx(0.0, abs=1e-6)
 
 
-async def test_new_user_with_no_region_preferences_or_votes_scores_region_weight_zero(
+async def test_new_user_with_no_region_preferences_scores_region_weight_zero(
     db_session, second_user_id, region_tree, make_entry, link_region
 ):
     entry_id = await make_entry("ext-region-fresh-user", hours_old=100_000)

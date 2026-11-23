@@ -123,7 +123,7 @@ async def test_deleting_the_news_entry_cascades_to_its_bookmarks(db_session, use
 
 def _alembic_config() -> Config:
     """Builds the Alembic config without loading alembic.ini as a file --
-    see the identical helper in test_add_votes_table.py (avoids fileConfig()
+    see the identical helper in test_drop_votes_table.py (avoids fileConfig()
     disabling unrelated loggers). Assumes the test process's cwd is
     `backend/`, true for every way this repo runs pytest."""
     config = Config()

@@ -45,7 +45,6 @@ from infrastructure.models.user import (
     AccessToken,
     Bookmark,
     User,
-    Vote,
     selected_regions,
     selected_tags,
 )
@@ -78,7 +77,6 @@ async def test_user(db_session: AsyncSession) -> User:
     try:
         yield user
     finally:
-        await db_session.execute(delete(Vote))
         await db_session.execute(delete(Bookmark))
         await db_session.execute(delete(selected_tags))
         await db_session.execute(delete(selected_regions))
@@ -126,7 +124,6 @@ async def superuser(db_session: AsyncSession) -> User:
     try:
         yield user
     finally:
-        await db_session.execute(delete(Vote))
         await db_session.execute(delete(Bookmark))
         await db_session.execute(delete(selected_tags))
         await db_session.execute(delete(selected_regions))

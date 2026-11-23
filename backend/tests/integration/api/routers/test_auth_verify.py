@@ -21,7 +21,7 @@ from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.main import app
-from infrastructure.models.user import Bookmark, User, Vote, selected_tags
+from infrastructure.models.user import Bookmark, User, selected_tags
 
 _password_helper = PasswordHelper()
 
@@ -34,7 +34,6 @@ async def _cleanup_users(db_session: AsyncSession):
     without this, a user row from one test (e.g. a repeated email) would
     break a later test in the same file."""
     yield
-    await db_session.execute(delete(Vote))
     await db_session.execute(delete(Bookmark))
     await db_session.execute(delete(selected_tags))
     await db_session.execute(delete(User))
