@@ -2,25 +2,18 @@ import { render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { BookmarkButton } from '../BookmarkButton'
-import { NewsVoteButtons } from '../NewsVoteButtons'
 import { NewsFeedEntry } from '.'
-
-vi.mock('../NewsVoteButtons', () => ({
-  NewsVoteButtons: vi.fn(() => null),
-}))
 
 vi.mock('../BookmarkButton', () => ({
   BookmarkButton: vi.fn(() => null),
 }))
 
-const NewsVoteButtonsMock = vi.mocked(NewsVoteButtons)
 const BookmarkButtonMock = vi.mocked(BookmarkButton)
 
 const NOW = new Date('2026-08-03T12:00:00Z')
 
 describe('NewsFeedEntry', () => {
   beforeEach(() => {
-    NewsVoteButtonsMock.mockClear()
     BookmarkButtonMock.mockClear()
     vi.useFakeTimers()
     vi.setSystemTime(NOW)
@@ -99,30 +92,7 @@ describe('NewsFeedEntry', () => {
     )
   })
 
-  it('renders vote buttons seeded with the entry current vote', () => {
-    render(
-      <NewsFeedEntry
-        entry={{
-          id: '1',
-          title: 'Breaking news',
-          url: 'https://example.com/1',
-          date: NOW.toISOString(),
-          external_id: null,
-          news_feed: { id: 's1', name: 'Reuters' },
-          is_paywalled: false,
-          tag: null,
-          vote: 'upvote',
-        }}
-      />,
-    )
-
-    expect(NewsVoteButtonsMock.mock.calls[0][0]).toEqual({
-      newsEntryId: '1',
-      vote: 'upvote',
-    })
-  })
-
-  it('passes null to vote buttons when the entry has no vote', () => {
+  it('renders no vote buttons', () => {
     render(
       <NewsFeedEntry
         entry={{
@@ -138,10 +108,9 @@ describe('NewsFeedEntry', () => {
       />,
     )
 
-    expect(NewsVoteButtonsMock.mock.calls[0][0]).toEqual({
-      newsEntryId: '1',
-      vote: null,
-    })
+    expect(
+      screen.queryByRole('button', { name: /upvote|downvote/i }),
+    ).not.toBeInTheDocument()
   })
 
   it('passes the whole entry to the bookmark button', () => {

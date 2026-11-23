@@ -32,7 +32,6 @@ const buildItem = (id: string) => ({
   news_feed: { id: 's1', name: 'Example Source' },
   is_paywalled: false,
   tag: null,
-  vote: null,
   bookmarked: true,
 })
 

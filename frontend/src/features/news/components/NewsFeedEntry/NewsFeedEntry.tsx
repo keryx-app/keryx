@@ -3,7 +3,6 @@ import { BrickWallIcon } from 'lucide-react'
 import type { NewsEntryOut } from '@/api/openapi'
 
 import { BookmarkButton } from '../BookmarkButton'
-import { NewsVoteButtons } from '../NewsVoteButtons'
 import { formatRelativeTime } from './utils'
 
 export type NewsFeedEntryProps = {
@@ -12,7 +11,6 @@ export type NewsFeedEntryProps = {
 
 export const NewsFeedEntry = ({ entry }: NewsFeedEntryProps) => (
   <div className="flex gap-3 py-4 items-center">
-    <NewsVoteButtons newsEntryId={entry.id} vote={entry.vote ?? null} />
     <div className="min-w-0 flex-1">
       <a
         href={entry.url}
