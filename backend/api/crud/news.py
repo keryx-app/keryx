@@ -115,7 +115,7 @@ async def insert_news_entries(
     `title` refreshed on the existing row. Its `date` is kept as first
     ingested: feeds without a <pubDate> (formula1.com) get "now" on every
     fetch, and feeds that bump <pubDate> on edits (BBC) would otherwise
-    push old articles back to the top of the feed. The row's `id`, votes,
+    push old articles back to the top of the feed. The row's `id`,
     tags and entities are left untouched, and it is deliberately NOT
     re-classified.
 

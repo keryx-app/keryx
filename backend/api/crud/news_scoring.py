@@ -4,7 +4,7 @@
     score    = affinity
              + RECENCY_WEIGHT * (0.5 ** (hours_old / HALF_LIFE_HOURS))
 
-Votes play no part (KER-187). Entities add nothing until entity preferences
+Entities add nothing until entity preferences
 land (KER-194).
 
 `build_affinity_expression` returns `affinity`: how well an entry matches the
@@ -29,7 +29,7 @@ ranks by.
       country's area (`parent_id`) plays no part.
     - `w[r]`: an area (`RegionKind.AREA`) is hardcoded `0.0` -- areas only
       group countries for display (none are created after KER-149). Every
-      other region's `w[r]` is `prior(r)`. Votes play no part (KER-187).
+      other region's `w[r]` is `prior(r)`.
     - `region_weight = clamp(pos + neg, -1, 1)`, where
       `pos = max(role_w[r] * max(w[r], 0))` and
       `neg = min(role_w[r] * min(w[r], 0))`, taken over the entry's own
