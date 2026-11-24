@@ -7,6 +7,7 @@ export enum QueryKeys {
   Tags = 'tags',
   UserTags = 'user-tags',
   UserRegions = 'user-regions',
+  UserEntities = 'user-entities',
   Newsletter = 'newsletter',
   AdminIngestStats = 'admin-ingest-stats',
   AdminNewsFeeds = 'admin-news-feeds',

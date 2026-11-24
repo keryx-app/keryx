@@ -200,6 +200,35 @@ export type ClassificationStatus =
   (typeof ClassificationStatus)[keyof typeof ClassificationStatus]
 
 export interface Detail {}
+export interface EntityRefOut {
+  id: string
+  name: string
+}
+/**
+ * What a reader chose for an entity: `follow` it, see `less` of it, or `mute` it. Readers who chose nothing have no row.
+ */
+
+export const EntityRule = {
+  Follow: 'follow',
+  Less: 'less',
+  Mute: 'mute',
+} as const
+
+export type EntityRule = (typeof EntityRule)[keyof typeof EntityRule]
+
+export interface EntityRuleIn {
+  rule: EntityRule
+}
+
+export interface EntityRuleOut {
+  entity: EntityRefOut
+  rule: EntityRule
+  updated_at: string
+}
+
+export interface EntityRulesOut {
+  entities: Array<EntityRuleOut>
+}
 export interface EntryOpenIn {
   source: ReaderEventSource
 }
@@ -5792,6 +5821,56 @@ export const UsersApiAxiosParamCreator = function (
     },
     /**
      *
+     * @summary Delete My Entity
+     * @param {string} entityId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    deleteMyEntity: async (
+      entityId: string,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'entityId' is not null or undefined
+      assertParamExists('deleteMyEntity', 'entityId', entityId)
+      const localVarPath = `/users/me/entities/{entity_id}`.replace(
+        '{entity_id}',
+        encodeURIComponent(String(entityId)),
+      )
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'DELETE',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
      * @summary Delete My Newsletter
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -6019,6 +6098,49 @@ export const UsersApiAxiosParamCreator = function (
     },
     /**
      *
+     * @summary List My Entities
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    listMyEntities: async (
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/users/me/entities`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
      * @summary List My Regions
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -6147,6 +6269,66 @@ export const UsersApiAxiosParamCreator = function (
       }
       localVarRequestOptions.data = serializeDataIfNeeded(
         userUpdate,
+        localVarRequestOptions,
+        configuration,
+      )
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
+     * @summary Update My Entity
+     * @param {string} entityId
+     * @param {EntityRuleIn} entityRuleIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    updateMyEntity: async (
+      entityId: string,
+      entityRuleIn: EntityRuleIn,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'entityId' is not null or undefined
+      assertParamExists('updateMyEntity', 'entityId', entityId)
+      // verify required parameter 'entityRuleIn' is not null or undefined
+      assertParamExists('updateMyEntity', 'entityRuleIn', entityRuleIn)
+      const localVarPath = `/users/me/entities/{entity_id}`.replace(
+        '{entity_id}',
+        encodeURIComponent(String(entityId)),
+      )
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'PUT',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Content-Type'] = 'application/json'
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+      localVarRequestOptions.data = serializeDataIfNeeded(
+        entityRuleIn,
         localVarRequestOptions,
         configuration,
       )
@@ -6420,6 +6602,36 @@ export const UsersApiFp = function (configuration?: Configuration) {
     },
     /**
      *
+     * @summary Delete My Entity
+     * @param {string} entityId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async deleteMyEntity(
+      entityId: string,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>
+    > {
+      const localVarAxiosArgs = await localVarAxiosParamCreator.deleteMyEntity(
+        entityId,
+        options,
+      )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['UsersApi.deleteMyEntity']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
      * @summary Delete My Newsletter
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -6560,6 +6772,32 @@ export const UsersApiFp = function (configuration?: Configuration) {
     },
     /**
      *
+     * @summary List My Entities
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async listMyEntities(
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<EntityRulesOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.listMyEntities(options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['UsersApi.listMyEntities']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
      * @summary List My Regions
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -6631,6 +6869,39 @@ export const UsersApiFp = function (configuration?: Configuration) {
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
         operationServerMap['UsersApi.updateCurrentUser']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
+     * @summary Update My Entity
+     * @param {string} entityId
+     * @param {EntityRuleIn} entityRuleIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async updateMyEntity(
+      entityId: string,
+      entityRuleIn: EntityRuleIn,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<EntityRuleOut>
+    > {
+      const localVarAxiosArgs = await localVarAxiosParamCreator.updateMyEntity(
+        entityId,
+        entityRuleIn,
+        options,
+      )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['UsersApi.updateMyEntity']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -6797,6 +7068,21 @@ export const UsersApiFactory = function (
     },
     /**
      *
+     * @summary Delete My Entity
+     * @param {string} entityId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    deleteMyEntity(
+      entityId: string,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<void> {
+      return localVarFp
+        .deleteMyEntity(entityId, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
      * @summary Delete My Newsletter
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -6862,6 +7148,19 @@ export const UsersApiFactory = function (
     },
     /**
      *
+     * @summary List My Entities
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    listMyEntities(
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<EntityRulesOut> {
+      return localVarFp
+        .listMyEntities(options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
      * @summary List My Regions
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -6897,6 +7196,23 @@ export const UsersApiFactory = function (
     ): AxiosPromise<UserRead> {
       return localVarFp
         .updateCurrentUser(userUpdate, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
+     * @summary Update My Entity
+     * @param {string} entityId
+     * @param {EntityRuleIn} entityRuleIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    updateMyEntity(
+      entityId: string,
+      entityRuleIn: EntityRuleIn,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<EntityRuleOut> {
+      return localVarFp
+        .updateMyEntity(entityId, entityRuleIn, options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -6982,6 +7298,19 @@ export class UsersApi extends BaseAPI {
 
   /**
    *
+   * @summary Delete My Entity
+   * @param {string} entityId
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public deleteMyEntity(entityId: string, options?: RawAxiosRequestConfig) {
+    return UsersApiFp(this.configuration)
+      .deleteMyEntity(entityId, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
    * @summary Delete My Newsletter
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
@@ -7044,6 +7373,18 @@ export class UsersApi extends BaseAPI {
 
   /**
    *
+   * @summary List My Entities
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public listMyEntities(options?: RawAxiosRequestConfig) {
+    return UsersApiFp(this.configuration)
+      .listMyEntities(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
    * @summary List My Regions
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
@@ -7079,6 +7420,24 @@ export class UsersApi extends BaseAPI {
   ) {
     return UsersApiFp(this.configuration)
       .updateCurrentUser(userUpdate, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
+   * @summary Update My Entity
+   * @param {string} entityId
+   * @param {EntityRuleIn} entityRuleIn
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public updateMyEntity(
+    entityId: string,
+    entityRuleIn: EntityRuleIn,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return UsersApiFp(this.configuration)
+      .updateMyEntity(entityId, entityRuleIn, options)
       .then((request) => request(this.axios, this.basePath))
   }
 
