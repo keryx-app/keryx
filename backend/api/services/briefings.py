@@ -39,6 +39,7 @@ from api.crud.bookmarks import select_bookmarked_entry_ids_for_entries
 from api.crud.briefing_articles import select_story_articles, select_subject_regions
 from api.crud.briefing_scores import (
     select_candidate_entry_affinities,
+    select_candidate_item_ids_with_entities,
     select_entry_match_facts,
 )
 from api.crud.briefings import (
@@ -53,6 +54,7 @@ from api.crud.briefings import (
     select_shown_briefing_items,
     update_briefing_opened_at,
 )
+from api.crud.entity_preferences import select_muted_entity_ids
 from api.crud.story_candidates import (
     select_latest_candidates_computed_at,
     select_story_candidates,
@@ -89,6 +91,9 @@ async def _compute_items(
         [entry.entry_id for entry in best.values()], user_id, db
     )
     muted = set(await select_muted_tag_ids(user_id, db))
+    muted_items = await select_candidate_item_ids_with_entities(
+        await select_muted_entity_ids(user_id, db), db
+    )
     shown = (
         [
             ShownItem(
@@ -100,7 +105,16 @@ async def _compute_items(
         if previous is not None
         else []
     )
-    pool = build_pool(groups, best, matches, muted, shown, window_start, window_end)
+    pool = build_pool(
+        groups,
+        best,
+        matches,
+        muted,
+        shown,
+        window_start,
+        window_end,
+        muted_item_ids=muted_items,
+    )
     selected = select_briefing([candidate.score for candidate in pool])
     return to_briefing_items(pool, selected)
 

@@ -8,21 +8,29 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.crud.news import build_item_ids_with_entities_query
 from api.crud.news_scoring import (
     build_affinity_expression,
     select_positive_region_ids,
 )
 from infrastructure.models.news import (
+    Entity,
     NewsEntryModel,
     Region,
     RegionRole,
     StoryCandidate,
     Tag,
+    news_entry_entities,
     news_entry_regions,
     news_entry_tags,
     news_group_entries,
 )
-from infrastructure.models.user import TagPreference, selected_tags
+from infrastructure.models.user import (
+    EntityRule,
+    TagPreference,
+    UserEntityPreference,
+    selected_tags,
+)
 
 
 class EntryAffinityRow(BaseModel):
@@ -69,8 +77,8 @@ async def select_entry_match_facts(
 ) -> dict[str, EntryMatchRow]:
     """For each article in `entry_ids`: its tag if `user_id` set it to
     priority, and its subject or involved regions they set to priority.
-    These are the positive contributors to its affinity. `entities` stays
-    empty until entity preferences land (KER-194). Names are sorted."""
+    These are the positive contributors to its affinity, and the entities they follow
+    (`follow` only: `less` and `mute` never explain a match). Names are sorted."""
     if not entry_ids:
         return {}
     facts = {entry_id: EntryMatchRow() for entry_id in entry_ids}
@@ -107,7 +115,40 @@ async def select_entry_match_facts(
         for entry_id, name in regions.all():
             facts[entry_id].regions.append(name)
 
+    entities = await db.execute(
+        select(news_entry_entities.c.news_entry_id, Entity.name)
+        .join(Entity, Entity.id == news_entry_entities.c.entity_id)
+        .join(
+            UserEntityPreference,
+            (UserEntityPreference.entity_id == news_entry_entities.c.entity_id)
+            & (UserEntityPreference.user_id == user_id),
+        )
+        .where(
+            news_entry_entities.c.news_entry_id.in_(entry_ids),
+            UserEntityPreference.rule == EntityRule.FOLLOW,
+        )
+    )
+    for entry_id, name in entities.all():
+        facts[entry_id].entities.append(name)
+
     for row in facts.values():
+        row.entities.sort()
         row.tags.sort()
         row.regions.sort()
     return facts
+
+
+async def select_candidate_item_ids_with_entities(
+    entity_ids: list[str], db: AsyncSession
+) -> set[str]:
+    """`story_candidates.item_id`s whose story has an article linked to any
+    of `entity_ids`. The Briefing drops candidates holding one of them for
+    a reader who muted those entities; the shared candidates table itself
+    is never filtered per reader."""
+    if not entity_ids:
+        return set()
+    stmt = select(StoryCandidate.item_id).where(
+        StoryCandidate.item_id.in_(build_item_ids_with_entities_query(entity_ids))
+    )
+    result = await db.execute(stmt)
+    return {row[0] for row in result.all()}

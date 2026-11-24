@@ -11,6 +11,7 @@ from sqlalchemy.exc import DBAPIError
 
 from api.crud.bookmarks import insert_bookmark
 from api.crud.briefings import lock_or_create_draft
+from api.crud.entity_preferences import upsert_entity_preference
 from api.crud.user_feed import count_user_feed_items_excluding
 from api.crud.users import replace_user_tag_preferences
 from api.database import SessionLocal
@@ -28,7 +29,7 @@ from infrastructure.models.briefing import (
     UserBriefing,
     UserBriefingItem,
 )
-from infrastructure.models.user import TagPreference, User
+from infrastructure.models.user import EntityRule, TagPreference, User
 from tests.integration.api.briefing_helpers import BriefingWorld, candidate_row
 
 
@@ -218,6 +219,50 @@ async def test_muted_tags_are_left_out(db_session, test_user, news):
 
     [draft] = await briefings_of(db_session, test_user.id)
     assert news["storm"] not in await tiers_of(db_session, draft.id)
+
+
+async def items_of(db, briefing_id) -> dict[str, UserBriefingItem]:
+    result = await db.execute(
+        select(UserBriefingItem)
+        .where(UserBriefingItem.briefing_id == briefing_id)
+        .execution_options(populate_existing=True)
+    )
+    return {item.candidate_id: item for item in result.scalars().all()}
+
+
+async def test_stories_with_a_muted_entity_are_left_out(db_session, test_user, news):
+    entity = await news["world"].link_entity(news["storm"], "Storm Agnes")
+    await upsert_entity_preference(test_user.id, entity, EntityRule.MUTE, db_session)
+
+    await rebuild_briefing_draft(test_user.id, db_session)
+
+    [draft] = await briefings_of(db_session, test_user.id)
+    assert news["storm"] not in await tiers_of(db_session, draft.id)
+    assert news["pol"] in await tiers_of(db_session, draft.id)
+
+
+async def test_a_followed_entity_explains_the_match(db_session, test_user, news):
+    entity = await news["world"].link_entity(news["storm"], "Storm Agnes")
+    await upsert_entity_preference(test_user.id, entity, EntityRule.FOLLOW, db_session)
+
+    await rebuild_briefing_draft(test_user.id, db_session)
+
+    [draft] = await briefings_of(db_session, test_user.id)
+    storm = (await items_of(db_session, draft.id))[news["storm"]]
+    assert storm.matched == {"tags": [], "regions": [], "entities": ["Storm Agnes"]}
+    assert storm.why == "Matched: you follow Storm Agnes."
+
+
+async def test_a_less_entity_never_says_you_follow(db_session, test_user, news):
+    entity = await news["world"].link_entity(news["storm"], "Storm Agnes")
+    await upsert_entity_preference(test_user.id, entity, EntityRule.LESS, db_session)
+
+    await rebuild_briefing_draft(test_user.id, db_session)
+
+    [draft] = await briefings_of(db_session, test_user.id)
+    storm = (await items_of(db_session, draft.id))[news["storm"]]
+    assert storm.matched["entities"] == []
+    assert "you follow" not in (storm.why or "")
 
 
 async def test_rebuild_current_keeps_its_window_and_applies_new_settings(
