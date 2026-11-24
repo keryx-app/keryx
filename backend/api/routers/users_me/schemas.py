@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from infrastructure.models.news import RegionKind
 from infrastructure.models.newsletter import NewsletterFrequency, Weekday
-from infrastructure.models.user import RegionPreference, TagPreference
+from infrastructure.models.user import EntityRule, RegionPreference, TagPreference
 
 
 class TagPreferenceIn(BaseModel):
@@ -96,3 +96,22 @@ class NewsletterPreferenceOut(BaseModel):
     weekday: Weekday | None
     timezone: str
     next_send_at: datetime
+
+
+class EntityRuleIn(BaseModel):
+    rule: EntityRule
+
+
+class EntityRefOut(BaseModel):
+    id: str
+    name: str
+
+
+class EntityRuleOut(BaseModel):
+    entity: EntityRefOut
+    rule: EntityRule
+    updated_at: datetime
+
+
+class EntityRulesOut(BaseModel):
+    entities: list[EntityRuleOut]

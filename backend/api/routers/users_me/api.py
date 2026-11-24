@@ -3,15 +3,26 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.crud.entity_preferences import EntityPreferenceItem
 from api.database import get_db
 from api.dependencies import get_current_user
 from api.routers.users_me.schemas import (
+    EntityRefOut,
+    EntityRuleIn,
+    EntityRuleOut,
+    EntityRulesOut,
     NewsletterPreferenceIn,
     NewsletterPreferenceOut,
     RegionPreferencesIn,
     RegionsOut,
     TagPreferencesIn,
     TagsOut,
+)
+from api.services.entity_preferences import (
+    UnknownEntityError,
+    clear_entity_rule,
+    list_entity_rules,
+    set_entity_rule,
 )
 from api.services.newsletters import (
     disable_newsletter,
@@ -106,6 +117,62 @@ async def update_my_regions(
     except (UnknownRegionsError, DuplicateRegionIdsError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return RegionsOut(regions=regions)
+
+
+def _entity_rule_out(item: EntityPreferenceItem) -> EntityRuleOut:
+    return EntityRuleOut(
+        entity=EntityRefOut(id=item.entity_id, name=item.entity_name),
+        rule=item.rule,
+        updated_at=item.updated_at,
+    )
+
+
+@router.get(
+    "/entities",
+    status_code=200,
+    response_model=EntityRulesOut,
+    operation_id="listMyEntities",
+)
+async def list_my_entities(
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    items = await list_entity_rules(user.id, db)
+    return EntityRulesOut(entities=[_entity_rule_out(item) for item in items])
+
+
+@router.put(
+    "/entities/{entity_id}",
+    status_code=200,
+    response_model=EntityRuleOut,
+    operation_id="updateMyEntity",
+)
+async def update_my_entity(
+    entity_id: str,
+    payload: EntityRuleIn,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        item = await set_entity_rule(user.id, entity_id, payload.rule, db)
+    except UnknownEntityError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _entity_rule_out(item)
+
+
+@router.delete(
+    "/entities/{entity_id}",
+    status_code=204,
+    operation_id="deleteMyEntity",
+)
+async def delete_my_entity(
+    entity_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    try:
+        await clear_entity_rule(user.id, entity_id, db)
+    except UnknownEntityError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.get(

@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from api.crud.entities import (
     get_or_create_entities,
     link_entities_to_news_entry,
+    select_entity_exists,
     select_entity_names_by_link_count,
 )
 from api.crud.news import (
@@ -154,3 +155,13 @@ async def test_select_entity_names_by_link_count_orders_by_link_count(
     assert names == ["Popular", "Middling", "Lonely"]
 
     assert await select_entity_names_by_link_count(1, db_session) == ["Popular"]
+
+
+async def test_select_entity_exists_is_true_for_a_stored_entity(db_session):
+    ids = await get_or_create_entities(["NATO"], db_session)
+
+    assert await select_entity_exists(ids["NATO"], db_session) is True
+
+
+async def test_select_entity_exists_is_false_for_an_unknown_id(db_session):
+    assert await select_entity_exists("no-such-entity", db_session) is False
