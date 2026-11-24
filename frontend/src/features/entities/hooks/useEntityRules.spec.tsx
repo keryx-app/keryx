@@ -30,9 +30,10 @@ const createWrapper = () => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
-  return ({ children }: { children: ReactNode }) => (
+  const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
+  return Object.assign(wrapper, { queryClient })
 }
 
 describe('useEntityRules', () => {
@@ -77,6 +78,26 @@ describe('useEntityRules', () => {
     act(() => result.current.retry())
 
     await waitFor(() => expect(result.current.isError).toBe(false))
+    expect(result.current.groups).toHaveLength(2)
+  })
+
+  it('keeps the loaded list when a background refetch fails', async () => {
+    const wrapper = createWrapper()
+    const { result } = renderHook(() => useEntityRules(), { wrapper })
+    await waitFor(() => expect(result.current.groups).toHaveLength(2))
+
+    listMyEntitiesMock.mockRejectedValueOnce(new Error('boom'))
+    act(() => {
+      void wrapper.queryClient.invalidateQueries()
+    })
+    await waitFor(() =>
+      expect(wrapper.queryClient.getQueryCache().getAll()[0].state.status).toBe(
+        'error',
+      ),
+    )
+
+    expect(listMyEntitiesMock).toHaveBeenCalledTimes(2)
+    expect(result.current.isError).toBe(false)
     expect(result.current.groups).toHaveLength(2)
   })
 

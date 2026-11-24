@@ -21,7 +21,9 @@ export const useEntityRules = ({
   return {
     groups: groupEntityRules(query.data ?? []),
     isLoading: query.isLoading,
-    isError: query.isError,
+    // Only an error with nothing to show; a failed background refetch keeps
+    // the loaded list on screen.
+    isError: query.isError && query.data === undefined,
     retry: () => {
       void query.refetch()
     },

@@ -60,7 +60,9 @@ describe('EntityRuleGroups', () => {
         "You haven't followed, lowered or muted any entities yet.",
       ),
     ).toBeInTheDocument()
-    expect(screen.getByText(/from a story in your feed/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Soon you'll be able to follow one/),
+    ).toBeInTheDocument()
   })
 
   it('renders one titled section per group with its entities', () => {

@@ -43,9 +43,9 @@ export const EntityRuleGroups = ({
           {"You haven't followed, lowered or muted any entities yet."}
         </p>
         <p className="mt-1 text-muted-foreground">
-          Entities are the people, organisations and places stories are about.
-          Follow one, see less of it or mute it from a story in your feed, and
-          it shows up here.
+          {
+            "Entities are the people, organisations and places stories are about. Soon you'll be able to follow one, see less of it or mute it right from a story in your feed."
+          }
         </p>
       </div>
     )
