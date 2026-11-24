@@ -52,11 +52,27 @@ def affinity(entry_id: str, item_id: str, score: float, hours_old: float = 1):
 
 
 def pool_for(
-    rows, *, affinities=(), matches=None, muted=(), shown=(), start=WINDOW_START
+    rows,
+    *,
+    affinities=(),
+    matches=None,
+    muted=(),
+    muted_items=(),
+    shown=(),
+    start=WINDOW_START,
 ):
     groups = group_candidates(list(rows))
     best = best_entries(groups, list(affinities))
-    return build_pool(groups, best, matches or {}, set(muted), list(shown), start, NOW)
+    return build_pool(
+        groups,
+        best,
+        matches or {},
+        set(muted),
+        list(shown),
+        start,
+        NOW,
+        muted_item_ids=frozenset(muted_items),
+    )
 
 
 # --- compute_draft_window_start ------------------------------------------------
@@ -181,6 +197,29 @@ def test_any_muted_tag_drops_a_merged_candidate():
     )
 
     assert [c.score.candidate_id for c in pool] == ["other"]
+
+
+def test_a_muted_entity_on_any_merged_story_drops_the_candidate():
+    pool = pool_for(
+        [
+            row("pol"),
+            row("pol-2", candidate_id="pol"),
+            row("other"),
+        ],
+        muted_items={"pol-2"},
+    )
+
+    assert [c.score.candidate_id for c in pool] == ["other"]
+
+
+def test_followed_entities_reach_the_candidates_matched():
+    pool = pool_for(
+        [row("pol")],
+        affinities=[affinity("e1", "pol", 1.0)],
+        matches={"e1": EntryMatchRow(entities=["Formula 1"])},
+    )
+
+    assert pool[0].score.matched == Matched(entities=("Formula 1",))
 
 
 def test_candidates_outside_the_window_are_dropped():

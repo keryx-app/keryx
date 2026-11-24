@@ -1,10 +1,8 @@
 """SQL expressions for the personalized news-entry score and its affinity part.
 
-    affinity = tag_weight + region_weight
+    affinity = tag_weight + region_weight + entity_weight
     score    = affinity
              + RECENCY_WEIGHT * (0.5 ** (hours_old / HALF_LIFE_HOURS))
-
-Entities add nothing until entity preferences land (KER-194).
 
 `build_affinity_expression` returns `affinity`: how well an entry matches the
 user, with no recency term, for rankings that must not favour fresh entries
@@ -38,6 +36,14 @@ ranks by.
       via `coalesce` -- unlike `tag_weight`, an entry with zero regions
       must not poison the rest of the `+` sum, since most entries won't
       carry any until KER-139 ships.
+- `entity_weight`: from the reader's `user_entity_preferences` rows
+  (`infrastructure.models.user.UserEntityPreference`) for the entities on
+  the entry (`news_entry_entities`). Each matching entity adds `follow=+1.0`
+  or `less=-0.5`; the sum is clamped to `[-1, 1]` and is `0.0` via
+  `coalesce` when no entity on the entry has a rule. `mute` adds `0.0`:
+  stories with a muted entity are dropped before scoring, by
+  `select_all_news_feed_item_ids` (api/crud/news.py) for the feed and by
+  `build_pool` (api/services/briefing_pool.py) for the Briefing.
 - `hours_old`: `(now() - NewsEntryModel.date) / 1 hour`. Exponential decay:
   `RECENCY_WEIGHT` at `hours_old` = 0, half that every `HALF_LIFE_HOURS`.
 - The decay exponent (`hours_old / HALF_LIFE_HOURS`) is clamped to
@@ -77,12 +83,15 @@ from infrastructure.models.news import (
     Region,
     RegionKind,
     RegionRole,
+    news_entry_entities,
     news_entry_regions,
     news_entry_tags,
 )
 from infrastructure.models.user import (
+    EntityRule,
     RegionPreference,
     TagPreference,
+    UserEntityPreference,
     selected_regions,
     selected_tags,
 )
@@ -197,19 +206,53 @@ def _build_recency_expression() -> ColumnElement:
     return cast(_RECENCY_WEIGHT, Float) * func.power(cast(0.5, Float), decay_exponent)
 
 
+_ENTITY_FOLLOW_WEIGHT = 1.0
+_ENTITY_LESS_WEIGHT = -0.5
+
+
+def _build_entity_weight_expression(user_id: uuid.UUID) -> ColumnElement:
+    """The `entity_weight` term: the sum over the entry's entities of
+    `follow` +1 and `less` -0.5, clamped to [-1, 1]. `0.0` when no entity
+    on the entry has a rule. See the module docstring."""
+    per_entity = case(
+        (UserEntityPreference.rule == EntityRule.FOLLOW, _ENTITY_FOLLOW_WEIGHT),
+        (UserEntityPreference.rule == EntityRule.LESS, _ENTITY_LESS_WEIGHT),
+        else_=0.0,
+    )
+    total = (
+        select(func.sum(cast(per_entity, Float)))
+        .select_from(news_entry_entities)
+        .join(
+            UserEntityPreference,
+            (UserEntityPreference.entity_id == news_entry_entities.c.entity_id)
+            & (UserEntityPreference.user_id == user_id),
+        )
+        .where(news_entry_entities.c.news_entry_id == NewsEntryModel.id)
+        .correlate(NewsEntryModel)
+        .scalar_subquery()
+    )
+    return func.greatest(
+        cast(-1.0, Float),
+        func.least(cast(1.0, Float), func.coalesce(total, cast(0.0, Float))),
+    )
+
+
 def build_affinity_expression(user_id: uuid.UUID) -> ColumnElement:
     """How well an entry matches `user_id`, with no recency term:
-    `tag_weight + region_weight`. Use it for rankings that must not favour
-    fresh entries (the Briefing). See the module docstring for each term."""
-    return _build_tag_weight_expression(user_id) + _build_region_weight_expression(
-        user_id
+    `tag_weight + region_weight + entity_weight`. Use it for rankings that
+    must not favour fresh entries (the Briefing). See the module docstring
+    for each term."""
+    return (
+        _build_tag_weight_expression(user_id)
+        + _build_region_weight_expression(user_id)
+        + _build_entity_weight_expression(user_id)
     )
 
 
 def build_news_score_expression(user_id: uuid.UUID) -> ColumnElement:
     """The feed's score: `build_affinity_expression(user_id)` plus recency.
-    See the module docstring for the formula. `user_id` is whose tag and
-    region preferences the score is personalized against."""
+    See the module docstring for the formula. `user_id` is whose tag, region and entity
+    preferences the score is personalized against."""
     return build_affinity_expression(user_id) + _build_recency_expression()
 
 

@@ -3,7 +3,7 @@
 
 Each test isolates one term of the formula
 
-    affinity = tag_weight + region_weight
+    affinity = tag_weight + region_weight + entity_weight
     score    = affinity + 2.0 * (0.5 ** (hours_old / 12))
 
 by holding the other terms equal (or zero) between the entries under
@@ -38,6 +38,7 @@ from fastapi_users.password import PasswordHelper
 from sqlalchemy import delete, insert, select
 
 from api.crud.entities import get_or_create_entities, link_entities_to_news_entry
+from api.crud.entity_preferences import upsert_entity_preference
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
@@ -60,6 +61,7 @@ from infrastructure.models.news import (
     news_entry_regions,
 )
 from infrastructure.models.user import (
+    EntityRule,
     RegionPreference,
     TagPreference,
     User,
@@ -223,6 +225,20 @@ def link_entity(db_session):
 
 
 @pytest.fixture
+def set_entity_rule(db_session, test_user):
+    """Factory: sets `test_user`'s rule for an entity by name (creating the
+    entity if needed) through the KER-190 CRUD."""
+
+    async def _set_entity_rule(entity_name: str, rule: EntityRule) -> None:
+        entity_ids = await get_or_create_entities([entity_name], db_session)
+        await upsert_entity_preference(
+            test_user.id, entity_ids[entity_name], rule, db_session
+        )
+
+    return _set_entity_rule
+
+
+@pytest.fixture
 async def region_tree(db_session):
     """A small independent catalog (KER-149): area 'Score Europe' grouping
     countries 'Score France' and 'Score Turkey', plus alliance 'Score EU'
@@ -364,20 +380,115 @@ async def test_muted_tag_weight_equals_normal_since_exclusion_happens_upstream(
     assert muted_score == pytest.approx(normal_score, abs=1e-4)
 
 
-async def test_entity_on_an_entry_adds_nothing_to_the_score(
-    db_session, test_user, general_tag_id, make_entry, link_entity
+async def test_entity_without_a_rule_adds_nothing_to_the_score(
+    db_session, test_user, make_entry, link_entity
 ):
-    """An entry carrying an entity scores the same as one without. The
-    entity term was removed in KER-187 and entity preferences will add one
-    back in KER-194, so until then entities contribute nothing.
-    `hours_old=100_000` zeroes the recency term so the assertion can be
-    exact (see module docstring)."""
+    """An entity the reader set no rule for leaves the score at the recency
+    term. `hours_old=100_000` zeroes recency (see module docstring)."""
     entry_id = await make_entry("ext-unseen-entity", hours_old=100_000)
     await link_entity(entry_id, "Never Seen")
 
     assert await score_for(
         test_user.id, "ext-unseen-entity", db_session
     ) == pytest.approx(0.0, abs=1e-6)
+
+
+async def test_followed_entity_adds_one(
+    db_session, test_user, make_entry, link_entity, set_entity_rule
+):
+    entry_id = await make_entry("ext-follow", hours_old=100_000)
+    await link_entity(entry_id, "Formula 1")
+    await set_entity_rule("Formula 1", EntityRule.FOLLOW)
+
+    assert await affinity_for(test_user.id, "ext-follow", db_session) == 1.0
+
+
+async def test_less_entity_subtracts_a_half(
+    db_session, test_user, make_entry, link_entity, set_entity_rule
+):
+    entry_id = await make_entry("ext-less", hours_old=100_000)
+    await link_entity(entry_id, "Celebrity Gossip")
+    await set_entity_rule("Celebrity Gossip", EntityRule.LESS)
+
+    assert await affinity_for(test_user.id, "ext-less", db_session) == -0.5
+
+
+async def test_muted_entity_adds_nothing_since_exclusion_happens_upstream(
+    db_session, test_user, make_entry, link_entity, set_entity_rule
+):
+    """Muted articles are dropped before scoring (Task 2 and Task 3), so
+    the weight itself treats `mute` as 0."""
+    entry_id = await make_entry("ext-mute-weight", hours_old=100_000)
+    await link_entity(entry_id, "Muted Thing")
+    await set_entity_rule("Muted Thing", EntityRule.MUTE)
+
+    assert await affinity_for(test_user.id, "ext-mute-weight", db_session) == 0.0
+
+
+async def test_entity_weights_add_up_per_matching_entity(
+    db_session, test_user, make_entry, link_entity, set_entity_rule
+):
+    """follow (+1) and less (-0.5) on one article sum to 0.5."""
+    entry_id = await make_entry("ext-mixed", hours_old=100_000)
+    await link_entity(entry_id, "Followed One")
+    await link_entity(entry_id, "Less One")
+    await set_entity_rule("Followed One", EntityRule.FOLLOW)
+    await set_entity_rule("Less One", EntityRule.LESS)
+
+    assert await affinity_for(test_user.id, "ext-mixed", db_session) == 0.5
+
+
+async def test_entity_weight_is_capped_at_one(
+    db_session, test_user, make_entry, link_entity, set_entity_rule
+):
+    entry_id = await make_entry("ext-cap-high", hours_old=100_000)
+    for name in ("Follow A", "Follow B", "Follow C"):
+        await link_entity(entry_id, name)
+        await set_entity_rule(name, EntityRule.FOLLOW)
+
+    assert await affinity_for(test_user.id, "ext-cap-high", db_session) == 1.0
+
+
+async def test_entity_weight_is_capped_at_minus_one(
+    db_session, test_user, make_entry, link_entity, set_entity_rule
+):
+    entry_id = await make_entry("ext-cap-low", hours_old=100_000)
+    for name in ("Less A", "Less B", "Less C"):
+        await link_entity(entry_id, name)
+        await set_entity_rule(name, EntityRule.LESS)
+
+    assert await affinity_for(test_user.id, "ext-cap-low", db_session) == -1.0
+
+
+async def test_another_readers_entity_rule_does_not_count(
+    db_session, test_user, second_user_id, make_entry, link_entity, set_entity_rule
+):
+    entry_id = await make_entry("ext-other-reader", hours_old=100_000)
+    await link_entity(entry_id, "Formula 1")
+    await set_entity_rule("Formula 1", EntityRule.FOLLOW)
+
+    assert await affinity_for(second_user_id, "ext-other-reader", db_session) == 0.0
+
+
+async def test_entity_weight_adds_to_the_tag_weight(
+    db_session,
+    test_user,
+    other_tag_id,
+    make_entry,
+    link_entity,
+    set_entity_rule,
+):
+    """A priority tag (+1) and a followed entity (+1) give affinity 2: the
+    entity cap applies to the entity term only, not the whole affinity."""
+    entry_id = await make_entry("ext-tag-and-entity", hours_old=100_000)
+    await set_news_entry_tag(entry_id, other_tag_id, db_session)
+    await replace_user_tag_preferences(
+        test_user.id, {other_tag_id: TagPreference.PRIORITY}, db_session
+    )
+    await link_entity(entry_id, "Formula 1")
+    await set_entity_rule("Formula 1", EntityRule.FOLLOW)
+
+    assert await affinity_for(test_user.id, "ext-tag-and-entity", db_session) == 2.0
 
 
 async def test_neutral_entry_scores_exactly_the_recency_term(

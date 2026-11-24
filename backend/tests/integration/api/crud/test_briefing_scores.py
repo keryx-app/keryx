@@ -6,8 +6,10 @@ from sqlalchemy import insert
 
 from api.crud.briefing_scores import (
     select_candidate_entry_affinities,
+    select_candidate_item_ids_with_entities,
     select_entry_match_facts,
 )
+from api.crud.entity_preferences import upsert_entity_preference
 from api.crud.news_groups import create_news_group
 from api.crud.news_scoring import (
     select_positive_region_ids,
@@ -16,6 +18,7 @@ from api.crud.story_candidates import select_story_candidates
 from api.crud.users import replace_user_tag_preferences
 from infrastructure.models.news import RegionKind, RegionRole
 from infrastructure.models.user import (
+    EntityRule,
     RegionPreference,
     TagPreference,
     selected_regions,
@@ -130,3 +133,68 @@ async def test_select_story_candidates_returns_every_row(db_session, test_user):
         ("story-a", "story-a"),
         ("story-b", "story-a"),
     ]
+
+
+async def test_match_facts_list_only_followed_entities(db_session, test_user):
+    """Only `follow` explains a match. `less` and `mute` never say "you
+    follow", and neither does an entity without a rule."""
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Entity Facts")
+    entry = await world.entry(tag)
+    followed_b = await world.link_entity(entry, "Zeta Followed")
+    followed_a = await world.link_entity(entry, "Alpha Followed")
+    less = await world.link_entity(entry, "Less Entity")
+    muted = await world.link_entity(entry, "Muted Entity")
+    await world.link_entity(entry, "No Rule")
+    for entity_id, rule in [
+        (followed_b, EntityRule.FOLLOW),
+        (followed_a, EntityRule.FOLLOW),
+        (less, EntityRule.LESS),
+        (muted, EntityRule.MUTE),
+    ]:
+        await upsert_entity_preference(test_user.id, entity_id, rule, db_session)
+
+    facts = await select_entry_match_facts([entry], test_user.id, db_session)
+
+    assert facts[entry].entities == ["Alpha Followed", "Zeta Followed"]
+
+
+async def test_entry_affinities_include_the_entity_weight(db_session, test_user):
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Entity Affinity")
+    entry = await world.entry(tag)
+    entity = await world.link_entity(entry, "Formula 1")
+    await upsert_entity_preference(test_user.id, entity, EntityRule.FOLLOW, db_session)
+    await world.candidates([candidate_row(entry, tag)])
+
+    [row] = await select_candidate_entry_affinities(test_user.id, db_session)
+
+    assert row.affinity == 1.0
+
+
+async def test_candidate_item_ids_with_entities_cover_groups_and_standalone_stories(
+    db_session, test_user
+):
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Entity Items")
+    grouped = await world.entry(tag, source="Source A")
+    other_grouped = await world.entry(tag, source="Source B")
+    group_id = await world.group("Story", tag, [grouped, other_grouped])
+    standalone = await world.entry(tag)
+    clean = await world.entry(tag)
+    not_candidate = await world.entry(tag)
+    muted = await world.link_entity(grouped, "Muted Person")
+    await world.link_entity(standalone, "Muted Person")
+    await world.link_entity(not_candidate, "Muted Person")
+    await world.candidates(
+        [
+            candidate_row(group_id, tag),
+            candidate_row(standalone, tag),
+            candidate_row(clean, tag),
+        ]
+    )
+
+    item_ids = await select_candidate_item_ids_with_entities([muted], db_session)
+
+    assert item_ids == {group_id, standalone}
+    assert await select_candidate_item_ids_with_entities([], db_session) == set()

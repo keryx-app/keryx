@@ -7,6 +7,7 @@ import inngest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.bookmarks import select_bookmarked_entry_ids_for_entries
+from api.crud.entity_preferences import select_muted_entity_ids
 from api.crud.news import (
     NewsEntryItem,
     NewsFeedItem,
@@ -176,12 +177,16 @@ async def refresh_feed_cache_for_user(user_id: uuid.UUID, db: AsyncSession) -> N
     """Recomputes `user_id`'s complete ranked feed and replaces their
     `user_feed_items` cache rows with it. Called synchronously after an
     onboarding/tag-preference change (api.services.users) or a
-    region-preference change (api.services.regions), and asynchronously, via
+    region-preference change (api.services.regions), an entity-rule change
+    (api.services.entity_preferences), and asynchronously, via
     Inngest, after each ingestion batch finishes tagging + grouping
     (api.inngest.functions).
     """
     muted_tag_ids = await select_muted_tag_ids(user_id, db)
-    item_ids = await select_all_news_feed_item_ids(muted_tag_ids, user_id, db)
+    muted_entity_ids = await select_muted_entity_ids(user_id, db)
+    item_ids = await select_all_news_feed_item_ids(
+        muted_tag_ids, user_id, db, muted_entity_ids=muted_entity_ids
+    )
     await replace_user_feed_cache(user_id, item_ids, db)
 
 

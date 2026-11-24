@@ -10,9 +10,11 @@ no I/O; `api.services.briefings` loads the inputs and stores the result.
 - Candidate affinity is the max over its articles. Ties break on the newer
   article, then on the smaller `entry_id`. `matched` comes from that same
   article.
-- Dropped: a candidate with any muted tag; and a candidate sharing a story
-  with an item shown in the previous briefing, unless its publisher count is
-  at least twice that item's.
+- Dropped: a candidate with any muted tag; a candidate with any story in
+  `muted_item_ids` (stories with an article carrying an entity the reader
+  muted); and a candidate sharing a story with an item shown in the
+  previous briefing, unless its publisher count is at least twice that
+  item's.
 - `is_new` (the dot): the candidate's earliest article is inside the window.
 """
 
@@ -136,11 +138,15 @@ def build_pool(
     shown: list[ShownItem],
     window_start: datetime,
     window_end: datetime,
+    *,
+    muted_item_ids: frozenset[str] | set[str] = frozenset(),
 ) -> list[PoolCandidate]:
     """See the module docstring. Sorted by `candidate_id`."""
     pool = []
     for group in sorted(groups.values(), key=lambda g: g.candidate_id):
         if group.tag_ids & muted_tag_ids:
+            continue
+        if muted_item_ids.intersection(group.item_ids):
             continue
         if group.latest_entry_at < window_start or group.earliest_entry_at > window_end:
             continue
