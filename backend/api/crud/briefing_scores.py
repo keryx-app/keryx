@@ -75,10 +75,11 @@ async def select_candidate_entry_affinities(
 async def select_entry_match_facts(
     entry_ids: list[str], user_id: uuid.UUID, db: AsyncSession
 ) -> dict[str, EntryMatchRow]:
-    """For each article in `entry_ids`: its tag if `user_id` set it to
-    priority, and its subject or involved regions they set to priority.
-    These are the positive contributors to its affinity, and the entities they follow
-    (`follow` only: `less` and `mute` never explain a match). Names are sorted."""
+    """For each article in `entry_ids`, the facts that explain its match for
+    `user_id`: its tag if the user set it to priority, its subject or involved
+    regions the user set to priority, and the entities on it that the user
+    follows (`follow` only: `less` and `mute` never explain a match).
+    Names are sorted."""
     if not entry_ids:
         return {}
     facts = {entry_id: EntryMatchRow() for entry_id in entry_ids}

@@ -461,10 +461,11 @@ async def select_all_news_feed_item_ids(
     muted_entity_ids: Sequence[str] = (),
 ) -> list[str]:
     """Every feed-item key -- a `NewsGroup.id` for a grouped item, a
-    `NewsEntryModel.id` for a standalone one -- ranked the same way as
-    `select_news_feed_item_ids` above, but unbounded (no limit/offset).
-    Stories with an article carrying any of `muted_entity_ids` are left
-    out entirely. Used by `api.services.news.refresh_feed_cache_for_user`
+    `NewsEntryModel.id` for a standalone one -- unbounded (no limit/offset),
+    ordered by the average entry score from `build_news_score_expression`
+    (highest first), then by the latest entry date. Stories with an article
+    carrying any of `muted_entity_ids` are left out entirely. Used by
+    `api.services.news.refresh_feed_cache_for_user`
     to compute a user's complete ranked feed for the `user_feed_items`
     cache table, which `GET /news` then reads a page of.
     """
