@@ -32,6 +32,7 @@ from api.crud.news import (
 from api.crud.news_groups import create_news_group
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from infrastructure.models.news import ClassificationStatus, FeedType, NewsEntryModel
+from tests.integration.api.briefing_helpers import BriefingWorld
 
 
 def make_news_item(
@@ -647,3 +648,40 @@ async def test_story_exists_is_false_for_an_unknown_id(db_session):
     assert (
         await story_exists("00000000-0000-0000-0000-000000000000", db_session) is False
     )
+
+
+async def test_select_all_news_feed_item_ids_drops_stories_with_a_muted_entity(
+    db_session, test_user
+):
+    """A muted entity on one article removes its whole story: the standalone
+    entry, and the group that holds a matching article. Other stories stay."""
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Feed Politics")
+    standalone = await world.entry(tag)
+    grouped_muted = await world.entry(tag, source="Source B")
+    grouped_clean = await world.entry(tag, source="Source C")
+    group_id = await world.group("Story", tag, [grouped_muted, grouped_clean])
+    kept = await world.entry(tag)
+    muted_entity = await world.link_entity(standalone, "Muted Person")
+    await world.link_entity(grouped_muted, "Muted Person")
+    await world.link_entity(kept, "Someone Else")
+
+    item_ids = await select_all_news_feed_item_ids(
+        [], test_user.id, db_session, muted_entity_ids=[muted_entity]
+    )
+
+    assert item_ids == [kept]
+    assert group_id not in item_ids
+
+
+async def test_select_all_news_feed_item_ids_keeps_everything_without_muted_entities(
+    db_session, test_user
+):
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Feed Politics")
+    entry = await world.entry(tag)
+    await world.link_entity(entry, "Someone")
+
+    item_ids = await select_all_news_feed_item_ids([], test_user.id, db_session)
+
+    assert item_ids == [entry]

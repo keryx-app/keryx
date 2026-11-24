@@ -81,3 +81,17 @@ async def delete_entity_preference(
     )
     await db.commit()
     return result.rowcount > 0
+
+
+async def select_muted_entity_ids(user_id: uuid.UUID, db: AsyncSession) -> list[str]:
+    """Ids of the entities the reader muted, sorted for a stable result."""
+    stmt = (
+        select(UserEntityPreference.entity_id)
+        .where(
+            UserEntityPreference.user_id == user_id,
+            UserEntityPreference.rule == EntityRule.MUTE,
+        )
+        .order_by(UserEntityPreference.entity_id)
+    )
+    result = await db.execute(stmt)
+    return [row.entity_id for row in result]

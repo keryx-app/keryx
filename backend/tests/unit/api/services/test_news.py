@@ -21,6 +21,10 @@ async def test_refresh_feed_cache_for_user_replaces_cache_with_ranked_ids():
             AsyncMock(return_value=["muted-tag-1"]),
         ) as muted_mock,
         patch(
+            "api.services.news.select_muted_entity_ids",
+            AsyncMock(return_value=["muted-entity-1"]),
+        ) as muted_entities_mock,
+        patch(
             "api.services.news.select_all_news_feed_item_ids",
             AsyncMock(return_value=["item-2", "item-1"]),
         ) as ranked_mock,
@@ -29,7 +33,10 @@ async def test_refresh_feed_cache_for_user_replaces_cache_with_ranked_ids():
         await refresh_feed_cache_for_user(USER_ID, "db")
 
     muted_mock.assert_awaited_once_with(USER_ID, "db")
-    ranked_mock.assert_awaited_once_with(["muted-tag-1"], USER_ID, "db")
+    muted_entities_mock.assert_awaited_once_with(USER_ID, "db")
+    ranked_mock.assert_awaited_once_with(
+        ["muted-tag-1"], USER_ID, "db", muted_entity_ids=["muted-entity-1"]
+    )
     replace_mock.assert_awaited_once_with(USER_ID, ["item-2", "item-1"], "db")
 
 

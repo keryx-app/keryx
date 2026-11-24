@@ -13,6 +13,7 @@ from api.crud.entities import get_or_create_entities
 from api.crud.entity_preferences import (
     delete_entity_preference,
     select_entity_preferences,
+    select_muted_entity_ids,
     upsert_entity_preference,
 )
 from infrastructure.models.user import EntityRule, User
@@ -150,3 +151,22 @@ async def test_delete_without_a_rule_returns_false(db_session, test_user, entity
     )
 
     assert deleted is False
+
+
+async def test_select_muted_entity_ids_returns_only_muted_rules(db_session, test_user):
+    ids = await get_or_create_entities(["Muted A", "Followed B", "Less C"], db_session)
+    await upsert_entity_preference(
+        test_user.id, ids["Muted A"], EntityRule.MUTE, db_session
+    )
+    await upsert_entity_preference(
+        test_user.id, ids["Followed B"], EntityRule.FOLLOW, db_session
+    )
+    await upsert_entity_preference(
+        test_user.id, ids["Less C"], EntityRule.LESS, db_session
+    )
+
+    assert await select_muted_entity_ids(test_user.id, db_session) == [ids["Muted A"]]
+
+
+async def test_select_muted_entity_ids_is_empty_without_rules(db_session, test_user):
+    assert await select_muted_entity_ids(test_user.id, db_session) == []
