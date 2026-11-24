@@ -2,6 +2,8 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeftIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { EntityRuleGroups } from '@/features/entities/components/EntityRuleGroups'
+import { useEntityRules } from '@/features/entities/hooks/useEntityRules'
 import { NewsletterPreferencesFields } from '@/features/newsletter/components/NewsletterPreferencesFields'
 import { useNewsletterPreferences } from '@/features/newsletter/hooks/useNewsletterPreferences'
 import { RegionPreferencesFields } from '@/features/regions/components/RegionPreferencesFields'
@@ -11,15 +13,17 @@ import { TopicPreferenceGroups } from '@/features/tags/components/TopicPreferenc
 import { useTopicPreferences } from '@/features/tags/components/TopicPreferences'
 import { RequireAuth } from '@/features/user/components/RequireAuth'
 
-type PreferencesTab = 'topics' | 'regions' | 'newsletter'
+type PreferencesTab = 'topics' | 'regions' | 'entities' | 'newsletter'
 
-const TABS: PreferencesTab[] = ['topics', 'regions', 'newsletter']
+const TABS: PreferencesTab[] = ['topics', 'regions', 'entities', 'newsletter']
 
 const DESCRIPTIONS: Record<PreferencesTab, string> = {
   topics:
     'Choose what your feed shows. Muted topics are hidden and priority topics rank first.',
   regions:
     'Choose where you want more or fewer stories from, whatever the topic. Nothing is ever hidden.',
+  entities:
+    'The people, organisations and places you follow, see less of or muted. Changes apply straight away.',
   newsletter: 'Get the top stories in your topics by email, daily or weekly.',
 }
 
@@ -43,7 +47,7 @@ function SettingsPreferencesRoute() {
   )
 }
 
-// Composes the tags, regions, newsletter and settings features; lives in the
+// Composes the tags, regions, entities, newsletter and settings features; lives in the
 // route so no feature has to import another.
 function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
   const topicPreferences = useTopicPreferences({
@@ -57,19 +61,22 @@ function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
     enabled: activeTab === 'newsletter',
   })
 
-  const active =
+  const entityRules = useEntityRules({ enabled: activeTab === 'entities' })
+
+  // The Entities tab applies each removal straight away, so it has no
+  // Save/Discard. The topics hook has no dirty tracking, so its buttons stay
+  // enabled.
+  const editable =
     activeTab === 'topics'
-      ? topicPreferences
+      ? { ...topicPreferences, hasChanges: true }
       : activeTab === 'regions'
-        ? regionPreferences
-        : newsletterPreferences
-  const { save, resync, isSaving } = active
-  // The topics hook has no dirty tracking, so its buttons stay enabled.
-  const hasChanges =
-    activeTab === 'topics' ||
-    (activeTab === 'regions'
-      ? regionPreferences.isDirty
-      : newsletterPreferences.isDirty)
+        ? { ...regionPreferences, hasChanges: regionPreferences.isDirty }
+        : activeTab === 'newsletter'
+          ? {
+              ...newsletterPreferences,
+              hasChanges: newsletterPreferences.isDirty,
+            }
+          : null
 
   return (
     <div className="mx-auto max-w-6xl p-8">
@@ -88,18 +95,23 @@ function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
             {DESCRIPTIONS[activeTab]}
           </p>
         </div>
-        <div className="flex shrink-0 gap-2">
-          <Button
-            variant="outline"
-            onClick={resync}
-            disabled={isSaving || !hasChanges}
-          >
-            Discard
-          </Button>
-          <Button onClick={() => save()} disabled={isSaving || !hasChanges}>
-            {isSaving ? 'Saving…' : 'Save'}
-          </Button>
-        </div>
+        {editable && (
+          <div className="flex shrink-0 gap-2">
+            <Button
+              variant="outline"
+              onClick={editable.resync}
+              disabled={editable.isSaving || !editable.hasChanges}
+            >
+              Discard
+            </Button>
+            <Button
+              onClick={() => editable.save()}
+              disabled={editable.isSaving || !editable.hasChanges}
+            >
+              {editable.isSaving ? 'Saving…' : 'Save'}
+            </Button>
+          </div>
+        )}
       </div>
 
       <div className="flex gap-8">
@@ -132,6 +144,23 @@ function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
                 areas={regionPreferences.areas}
                 isLoading={regionPreferences.isLoading}
                 onLevelChange={regionPreferences.setLevel}
+              />
+            </>
+          )}
+          {activeTab === 'entities' && (
+            <>
+              <h2 className="text-xl font-semibold">Entities</h2>
+              <p className="mt-1 mb-6 text-sm text-muted-foreground">
+                Remove an entity to rank its stories normally again.
+              </p>
+              <EntityRuleGroups
+                groups={entityRules.groups}
+                isLoading={entityRules.isLoading}
+                isError={entityRules.isError}
+                onRetry={entityRules.retry}
+                onRemove={entityRules.remove}
+                removingId={entityRules.removingId}
+                removeFailed={entityRules.removeFailed}
               />
             </>
           )}

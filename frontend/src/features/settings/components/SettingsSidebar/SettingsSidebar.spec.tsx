@@ -67,4 +67,16 @@ describe('SettingsSidebar', () => {
       'aria-current',
     )
   })
+
+  it('renders an Entities link, current when its tab is active', () => {
+    render(<SettingsSidebar activeTab="entities" />)
+
+    expect(screen.getByRole('link', { name: 'Entities' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(screen.getByRole('link', { name: 'Regions' })).not.toHaveAttribute(
+      'aria-current',
+    )
+  })
 })
