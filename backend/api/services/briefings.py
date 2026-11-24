@@ -171,7 +171,7 @@ async def refresh_reader_rankings(user_id: uuid.UUID, db: AsyncSession) -> None:
 async def refresh_rankings_after_settings_change(
     user_id: uuid.UUID, db: AsyncSession
 ) -> None:
-    """After a tag, region or mute change (and onboarding), synchronously:
+    """After a tag, region, entity or mute change (and onboarding), synchronously:
     the feed, the draft and the current briefing, so the new settings show
     straight away. A briefing failure is logged and never fails the request.
     Then asks for text for any new stories (`api.services.story_texts`)."""
