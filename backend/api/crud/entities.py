@@ -36,6 +36,12 @@ async def select_entity_names_by_link_count(limit: int, db: AsyncSession) -> lis
     return [name for (name,) in result.all()]
 
 
+async def select_entity_exists(entity_id: str, db: AsyncSession) -> bool:
+    """Whether an entity with this id is stored."""
+    stmt = select(select(Entity.id).where(Entity.id == entity_id).exists())
+    return bool(await db.scalar(stmt))
+
+
 def _dedupe_case_insensitively(names: list[str]) -> dict[str, str]:
     """{casefolded_key: first-seen original spelling}."""
     by_key: dict[str, str] = {}
