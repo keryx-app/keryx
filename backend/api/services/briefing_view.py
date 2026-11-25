@@ -85,7 +85,7 @@ class BriefingItemView(BaseModel):
     representative_entry_id: str
 
 
-def _representative(
+def representative_article(
     candidate_id: str, articles: list[StoryArticleRow]
 ) -> StoryArticleRow:
     story = [a for a in articles if a.item_id == candidate_id] or articles
@@ -93,7 +93,7 @@ def _representative(
     return (free or story)[0]
 
 
-def _tags(rep: StoryArticleRow, articles: list[StoryArticleRow]) -> list[TagChip]:
+def tag_chips(rep: StoryArticleRow, articles: list[StoryArticleRow]) -> list[TagChip]:
     others = {
         a.tag_id: TagChip(id=a.tag_id, title=a.tag_title)
         for a in articles
@@ -105,7 +105,7 @@ def _tags(rep: StoryArticleRow, articles: list[StoryArticleRow]) -> list[TagChip
     ]
 
 
-def _regions(
+def region_chips(
     articles: list[StoryArticleRow], subject_regions: dict[str, list[RegionChipRow]]
 ) -> list[RegionChip]:
     counts: Counter[str] = Counter()
@@ -123,7 +123,7 @@ def _regions(
     ]
 
 
-def _publishers(articles: list[StoryArticleRow]) -> tuple[list[str], int]:
+def publisher_names(articles: list[StoryArticleRow]) -> tuple[list[str], int]:
     names: dict[str, str] = {}
     for a in articles:
         names.setdefault(a.source_id, a.source_name)
@@ -149,8 +149,8 @@ def assemble_briefing_items(
         if not own:
             continue
         own.sort(key=lambda a: (-a.date.timestamp(), a.entry_id))
-        rep = _representative(item.candidate_id, own)
-        publishers, publisher_count = _publishers(own)
+        rep = representative_article(item.candidate_id, own)
+        publishers, publisher_count = publisher_names(own)
         text = texts.get(item.candidate_id)
         generated = text if text is not None and text.headline is not None else None
         views.append(
@@ -163,8 +163,8 @@ def assemble_briefing_items(
                 ),
                 summary=generated.summary if generated else None,
                 summary_pending=is_summary_pending(item.tier, text),
-                tags=_tags(rep, own),
-                regions=_regions(own, subject_regions),
+                tags=tag_chips(rep, own),
+                regions=region_chips(own, subject_regions),
                 is_new=item.is_new,
                 why=item.why,
                 matched=MatchedView.model_validate(item.matched),

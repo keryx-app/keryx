@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.news import build_item_ids_with_entities_query
@@ -14,6 +14,7 @@ from api.crud.news_scoring import (
     build_explicit_affinity_expression,
     select_positive_region_ids,
 )
+from api.crud.story_candidates import build_active_story_filter
 from infrastructure.models.news import (
     Entity,
     NewsEntryModel,
@@ -48,21 +49,19 @@ class EntryMatchRow(BaseModel):
     entities: list[str] = Field(default_factory=list)
 
 
-async def select_candidate_entry_affinities(
-    user_id: uuid.UUID, db: AsyncSession
-) -> list[EntryAffinityRow]:
-    """Affinity (no recency, see `build_affinity_expression`) of every tagged
-    article belonging to a story in `story_candidates`, for `user_id`, and its
-    explicit part without the learned signal
-    (`build_explicit_affinity_expression`). `item_id` is the article's story:
-    its group, or itself."""
-    item_key = func.coalesce(news_group_entries.c.news_group_id, NewsEntryModel.id)
+def _item_key():
+    return func.coalesce(news_group_entries.c.news_group_id, NewsEntryModel.id)
+
+
+def _entry_affinities_query(user_id: uuid.UUID) -> Select:
+    """Tagged articles with their affinity, explicit affinity and story key.
+    Callers narrow it to the stories they need."""
     affinity = func.coalesce(build_affinity_expression(user_id), 0.0)
     explicit_affinity = func.coalesce(build_explicit_affinity_expression(user_id), 0.0)
-    stmt = (
+    return (
         select(
             NewsEntryModel.id,
-            item_key,
+            _item_key(),
             affinity,
             explicit_affinity,
             NewsEntryModel.date,
@@ -73,9 +72,13 @@ async def select_candidate_entry_affinities(
             news_group_entries,
             news_group_entries.c.news_entry_id == NewsEntryModel.id,
         )
-        .join(StoryCandidate, StoryCandidate.item_id == item_key)
         .order_by(NewsEntryModel.id)
     )
+
+
+async def _run_entry_affinities(
+    stmt: Select, db: AsyncSession
+) -> list[EntryAffinityRow]:
     result = await db.execute(stmt)
     return [
         EntryAffinityRow(
@@ -87,6 +90,43 @@ async def select_candidate_entry_affinities(
         )
         for entry_id, item_id, score, explicit, date in result.all()
     ]
+
+
+async def select_candidate_entry_affinities(
+    user_id: uuid.UUID, db: AsyncSession
+) -> list[EntryAffinityRow]:
+    """Affinity (no recency, see `build_affinity_expression`) of every tagged
+    article belonging to a story in `story_candidates`, for `user_id`, and its
+    explicit part without the learned signal
+    (`build_explicit_affinity_expression`). `item_id` is the article's story:
+    its group, or itself."""
+    stmt = _entry_affinities_query(user_id).join(
+        StoryCandidate, StoryCandidate.item_id == _item_key()
+    )
+    return await _run_entry_affinities(stmt, db)
+
+
+async def select_active_entry_affinities(
+    since: datetime, user_id: uuid.UUID, db: AsyncSession
+) -> list[EntryAffinityRow]:
+    """Like `select_candidate_entry_affinities`, but for every story active
+    since `since` (`build_active_story_filter`) instead of the shared
+    `story_candidates` table, which only covers the last 72 hours. Top
+    stories uses it for week and month windows."""
+    stmt = _entry_affinities_query(user_id).where(build_active_story_filter(since))
+    return await _run_entry_affinities(stmt, db)
+
+
+async def select_item_ids_with_entities(
+    entity_ids: list[str], db: AsyncSession
+) -> set[str]:
+    """Item keys of every story with an article linked to any of
+    `entity_ids`, across all history. Meant for a reader's few muted
+    entities."""
+    if not entity_ids:
+        return set()
+    result = await db.execute(build_item_ids_with_entities_query(entity_ids))
+    return {row[0] for row in result.all()}
 
 
 async def select_entry_match_facts(

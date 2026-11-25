@@ -1,15 +1,26 @@
-"""Unit tests for api/services/top_stories.py. Ranking is a pure function:
-no database, no mocks."""
+"""Unit tests for api/services/top_stories.py. Ranking and assembly are pure
+functions; `get_top_stories` runs with its CRUD mocked."""
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from api.crud.briefing_articles import RegionChipRow, StoryArticleRow
+from api.crud.briefing_scores import EntryAffinityRow, EntryMatchRow
+from api.crud.story_candidates import StoryEntryRow
+from api.crud.story_texts import StoryTextRow
+from api.services.briefing_pool import CandidateGroup
 from api.services.briefing_selection import CandidateScore, Matched
 from api.services.top_stories import (
+    MAX_ARTICLES,
     PERIOD_LIMITS,
     Period,
+    RankedStory,
     TopStoryCandidate,
+    assemble_top_story_items,
+    build_top_story_candidates,
+    get_top_stories,
     rank_top_stories,
 )
 
@@ -202,3 +213,355 @@ def test_keeps_the_matched_facts():
 def test_duplicate_candidate_ids_raise():
     with pytest.raises(ValueError, match="dup"):
         rank_top_stories([cand("dup"), cand("dup")], Period.DAY, muted_tag_ids=set())
+
+
+# --- Building candidates ---------------------------------------------------
+
+
+def group(
+    candidate_id: str,
+    *,
+    item_ids: tuple[str, ...] | None = None,
+    tag_ids: tuple[str, ...] = ("politics",),
+    publishers: int = 3,
+    importance: float = 0.6,
+    earliest_hours: float = 30,
+    latest_hours: float = 1,
+) -> CandidateGroup:
+    return CandidateGroup(
+        candidate_id=candidate_id,
+        item_ids=item_ids or (candidate_id,),
+        tag_ids=frozenset(tag_ids),
+        representative_tag_id=tag_ids[0],
+        publisher_count=publishers,
+        importance=importance,
+        also_only=False,
+        earliest_entry_at=NOW - timedelta(hours=earliest_hours),
+        latest_entry_at=NOW - timedelta(hours=latest_hours),
+    )
+
+
+def affinity(candidate_id: str, entry_id: str, value: float) -> EntryAffinityRow:
+    return EntryAffinityRow(
+        entry_id=entry_id,
+        item_id=candidate_id,
+        affinity=value,
+        explicit_affinity=value,
+        date=NOW,
+    )
+
+
+def test_candidates_carry_the_groups_fields_and_the_best_affinity():
+    groups = {
+        "a": group("a", tag_ids=("politics", "economy"), publishers=4),
+        "b": group("b"),
+    }
+
+    candidates = build_top_story_candidates(
+        groups, {"a": affinity("a", "e1", 1.5)}, muted_item_ids=set()
+    )
+
+    a, b = candidates
+    assert a.score.candidate_id == "a"
+    assert a.score.affinity == 1.5
+    assert a.score.publisher_count == 4
+    assert a.score.importance == 0.6
+    assert a.score.latest_entry_at == NOW - timedelta(hours=1)
+    assert a.tag_ids == frozenset({"politics", "economy"})
+    assert b.score.affinity == 0.0
+
+
+def test_candidates_with_a_muted_entity_story_are_left_out():
+    groups = {
+        "a": group("a", item_ids=("a", "merged")),
+        "b": group("b"),
+    }
+
+    candidates = build_top_story_candidates(groups, {}, muted_item_ids={"merged"})
+
+    assert [c.score.candidate_id for c in candidates] == ["b"]
+
+
+# --- Assembling items ------------------------------------------------------
+
+
+def article(
+    entry_id: str,
+    *,
+    item_id: str = "a",
+    hours_old: float = 1,
+    source: str = "BBC",
+    paywalled: bool = False,
+    group_title: str | None = "Group title",
+) -> StoryArticleRow:
+    return StoryArticleRow(
+        entry_id=entry_id,
+        item_id=item_id,
+        title=f"Title {entry_id}",
+        url=f"https://example.com/{entry_id}",
+        date=NOW - timedelta(hours=hours_old),
+        source_id=f"src-{source}",
+        source_name=source,
+        is_paywalled=paywalled,
+        group_title=group_title,
+        tag_id="politics",
+        tag_title="Politics",
+    )
+
+
+def ranked(candidate_id: str, rank: int = 1) -> RankedStory:
+    return RankedStory(candidate=cand(candidate_id), rank=rank, score=1.0)
+
+
+def text(item_id: str, headline: str | None, summary: str | None) -> StoryTextRow:
+    return StoryTextRow(
+        item_id=item_id,
+        headline=headline,
+        summary=summary,
+        publisher_count=2,
+        generated_at=NOW,
+        failed_at=None,
+    )
+
+
+def assemble(
+    ranked_stories,
+    groups,
+    articles,
+    *,
+    best=None,
+    matches=None,
+    regions=None,
+    texts=None,
+):
+    return assemble_top_story_items(
+        ranked_stories,
+        groups,
+        best or {},
+        matches or {},
+        articles,
+        regions or {},
+        texts or {},
+    )
+
+
+def test_an_item_carries_rank_title_dates_and_representative():
+    [item] = assemble(
+        [ranked("a", rank=3)],
+        {"a": group("a", earliest_hours=30, latest_hours=1)},
+        [article("e1", hours_old=1), article("e2", hours_old=5, source="Reuters")],
+    )
+
+    assert item.candidate_id == "a"
+    assert item.rank == 3
+    assert item.title == "Group title"
+    assert item.first_seen_at == NOW - timedelta(hours=30)
+    assert item.last_updated_at == NOW - timedelta(hours=1)
+    assert item.representative_entry_id == "e1"
+    assert item.publisher_count == 2
+    assert item.is_paywalled is False
+
+
+def test_a_standalone_story_is_titled_by_its_article():
+    [item] = assemble(
+        [ranked("a")], {"a": group("a")}, [article("e1", group_title=None)]
+    )
+
+    assert item.title == "Title e1"
+
+
+def test_headline_and_summary_come_from_story_texts_when_there_is_a_headline():
+    groups = {"a": group("a"), "b": group("b"), "c": group("c")}
+    articles = [
+        article("e1", item_id="a"),
+        article("e2", item_id="b"),
+        article("e3", item_id="c"),
+    ]
+    texts = {
+        "a": text("a", "Generated", "A summary."),
+        "b": text("b", None, None),
+    }
+
+    a, b, c = assemble(
+        [ranked("a", 1), ranked("b", 2), ranked("c", 3)], groups, articles, texts=texts
+    )
+
+    assert (a.headline, a.summary) == ("Generated", "A summary.")
+    assert (b.headline, b.summary) == (None, None)
+    assert (c.headline, c.summary) == (None, None)
+
+
+def test_publishers_hold_at_most_three_ordered_by_newest_article():
+    articles = [
+        article("e1", source="Old", hours_old=10),
+        article("e2", source="Newest", hours_old=1),
+        article("e3", source="Mid", hours_old=4),
+        article("e4", source="Newer", hours_old=2),
+        article("e5", source="Newest", hours_old=8),
+    ]
+
+    [item] = assemble([ranked("a")], {"a": group("a")}, articles)
+
+    assert item.publishers == ["Newest", "Newer", "Mid"]
+    assert item.publisher_count == 4
+
+
+def test_articles_are_capped_and_newest_first_across_merged_stories():
+    articles = [article(f"a{i:02}", item_id="a", hours_old=i * 2) for i in range(8)] + [
+        article(f"m{i:02}", item_id="merged", hours_old=i * 2 + 1) for i in range(8)
+    ]
+
+    [item] = assemble(
+        [ranked("a")], {"a": group("a", item_ids=("a", "merged"))}, articles
+    )
+
+    assert len(item.articles) == MAX_ARTICLES
+    dates = [a.date for a in item.articles]
+    assert dates == sorted(dates, reverse=True)
+    assert item.articles[0].entry_id == "a00"
+    assert item.articles[1].entry_id == "m00"
+
+
+def test_matched_comes_from_the_best_articles_facts():
+    [item] = assemble(
+        [ranked("a")],
+        {"a": group("a")},
+        [article("e1")],
+        best={"a": affinity("a", "e1", 2.0)},
+        matches={"e1": EntryMatchRow(tags=["Politics"], entities=["FIA"])},
+    )
+
+    assert item.matched.tags == ["Politics"]
+    assert item.matched.entities == ["FIA"]
+    assert item.matched.regions == []
+
+
+def test_regions_and_tags_follow_the_briefing_chips():
+    [item] = assemble(
+        [ranked("a")],
+        {"a": group("a")},
+        [article("e1"), article("e2")],
+        regions={
+            "e1": [RegionChipRow(id="gr", name="Greece")],
+            "e2": [RegionChipRow(id="gr", name="Greece")],
+        },
+    )
+
+    assert [(t.id, t.title) for t in item.tags] == [("politics", "Politics")]
+    assert [(r.id, r.name) for r in item.regions] == [("gr", "Greece")]
+
+
+def test_a_story_without_articles_is_left_out():
+    items = assemble(
+        [ranked("gone", 1), ranked("a", 2)],
+        {"gone": group("gone"), "a": group("a")},
+        [article("e1", item_id="a")],
+    )
+
+    assert [i.candidate_id for i in items] == ["a"]
+
+
+# --- get_top_stories ---------------------------------------------------------
+
+
+def candidate_entry(item_id: str, source: str, hours_old: float):
+    return StoryEntryRow(
+        entry_id=f"{item_id}-{source}",
+        item_id=item_id,
+        tag_id="politics",
+        source_id=source,
+        is_paywalled=False,
+        has_content=True,
+        date=NOW - timedelta(hours=hours_old),
+        embedding=None,
+    )
+
+
+@pytest.fixture
+def crud():
+    module = "api.services.top_stories"
+    mocks = {
+        "select_story_publisher_counts": AsyncMock(return_value=[1, 2, 3]),
+        "select_story_entries": AsyncMock(
+            return_value=[
+                candidate_entry("big", "bbc", 2),
+                candidate_entry("big", "reuters", 3),
+                candidate_entry("big", "ap", 4),
+                candidate_entry("small", "bbc", 1),
+            ]
+        ),
+        "select_active_entry_affinities": AsyncMock(return_value=[]),
+        "select_muted_entity_ids": AsyncMock(return_value=[]),
+        "select_item_ids_with_entities": AsyncMock(return_value=set()),
+        "select_muted_tag_ids": AsyncMock(return_value=[]),
+        "select_story_articles": AsyncMock(
+            side_effect=lambda item_ids, db: [
+                article(f"{i}-1", item_id=i) for i in item_ids
+            ]
+        ),
+        "select_subject_regions": AsyncMock(return_value={}),
+        "select_story_texts": AsyncMock(return_value={}),
+        "select_entry_match_facts": AsyncMock(return_value={}),
+    }
+    patches = [patch(f"{module}.{name}", mock) for name, mock in mocks.items()]
+    for p in patches:
+        p.start()
+    yield mocks
+    for p in patches:
+        p.stop()
+
+
+async def test_get_top_stories_ranks_the_windows_candidates(crud):
+    result = await get_top_stories("user-id", Period.DAY, "db", now=NOW)
+
+    assert result.period == Period.DAY
+    assert result.window_end == NOW
+    assert result.window_start == NOW - timedelta(hours=24)
+    assert [(i.candidate_id, i.rank) for i in result.items] == [
+        ("big", 1),
+        ("small", 2),
+    ]
+    crud["select_story_entries"].assert_awaited_once_with(
+        NOW - timedelta(hours=24), "db"
+    )
+    crud["select_active_entry_affinities"].assert_awaited_once_with(
+        NOW - timedelta(hours=24), "user-id", "db"
+    )
+
+
+async def test_get_top_stories_uses_the_periods_window_and_filter(crud):
+    result = await get_top_stories("user-id", Period.WEEK, "db", now=NOW)
+
+    assert result.window_start == NOW - timedelta(days=7)
+    assert [i.candidate_id for i in result.items] == ["big"]
+
+
+async def test_get_top_stories_drops_muted_topics_and_entities(crud):
+    crud["select_muted_entity_ids"].return_value = ["entity-1"]
+    crud["select_item_ids_with_entities"].return_value = {"big"}
+
+    result = await get_top_stories("user-id", Period.DAY, "db", now=NOW)
+
+    assert [i.candidate_id for i in result.items] == ["small"]
+    crud["select_item_ids_with_entities"].assert_awaited_once_with(["entity-1"], "db")
+
+
+async def test_get_top_stories_loads_match_facts_only_for_the_winners(crud):
+    crud["select_active_entry_affinities"].return_value = [
+        affinity("big", "big-bbc", 1.0),
+        affinity("small", "small-bbc", 0.5),
+    ]
+
+    await get_top_stories("user-id", Period.WEEK, "db", now=NOW)
+
+    crud["select_entry_match_facts"].assert_awaited_once_with(
+        ["big-bbc"], "user-id", "db"
+    )
+
+
+async def test_get_top_stories_with_an_empty_window_returns_no_items(crud):
+    crud["select_story_entries"].return_value = []
+
+    result = await get_top_stories("user-id", Period.MONTH, "db", now=NOW)
+
+    assert result.items == []
