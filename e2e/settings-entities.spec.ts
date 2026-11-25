@@ -133,4 +133,51 @@ test.describe('entities settings', () => {
     await expect(group(page, 'Following')).toContainText(ADA.name);
     await expect(page.getByText(ALAN.name)).toHaveCount(0);
   });
+
+  const searchField = (page: Page) =>
+    page.getByRole('combobox', {
+      name: 'Follow a person, team or organisation',
+    });
+
+  test('searching for an entity and picking it follows it', async ({ page }) => {
+    await openEntitiesTab(page);
+
+    await searchField(page).fill('Ada');
+    const option = page.getByRole('option', { name: /Ada Lovelace/ });
+    await expect(option).toBeVisible({ timeout: 15_000 });
+    await expect(option).toContainText('1 article');
+    await option.click();
+
+    await expect(searchField(page)).toHaveValue('');
+    await expect(group(page, 'Following')).toContainText(ADA.name, {
+      timeout: 15_000,
+    });
+
+    const response = await page.request.get('/api/users/me/entities');
+    const body = (await response.json()) as {
+      entities: { entity: { id: string }; rule: string }[];
+    };
+    expect(body.entities).toEqual([
+      expect.objectContaining({ entity: expect.objectContaining({ id: ADA.id }), rule: 'follow' }),
+    ]);
+  });
+
+  test('follows with the keyboard and shows an existing rule in the suggestions', async ({
+    page,
+  }) => {
+    await setRule(page, ALAN.id, 'mute');
+    await openEntitiesTab(page);
+
+    await searchField(page).fill('Ala');
+    const option = page.getByRole('option', { name: /Alan Turing/ });
+    await expect(option).toBeVisible({ timeout: 15_000 });
+    await expect(option).toContainText('Muted');
+
+    await searchField(page).press('Enter');
+
+    await expect(group(page, 'Following')).toContainText(ALAN.name, {
+      timeout: 15_000,
+    });
+    await expect(group(page, 'Muted')).toHaveCount(0);
+  });
 });
