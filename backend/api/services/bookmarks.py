@@ -22,7 +22,7 @@ from api.crud.bookmarks import (
     select_bookmarked_entry_ids,
 )
 from api.crud.news import NewsEntryItem, news_entry_exists, select_news_entries_by_ids
-from api.services.news import SortDirection
+from api.services.news import SortDirection, attach_entities_to_entries
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +72,8 @@ async def list_bookmarked_news_for_user(
 
     for entry in entries:
         entry.bookmarked = True
+
+    await attach_entities_to_entries(entries, user_id, db)
 
     items = [entries_by_id[entry_id] for entry_id in entry_ids]
     return items, total

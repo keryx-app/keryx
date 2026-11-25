@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from infrastructure.models.user import ReaderEventSource
+from infrastructure.models.user import EntityRule, ReaderEventSource
 
 
 class NewsFeedOut(BaseModel):
@@ -35,6 +35,15 @@ class FeedTagsOut(BaseModel):
     tags: list[NewsEntryTagOut]
 
 
+class NewsEntryEntityOut(BaseModel):
+    id: str
+    name: str
+    rule: EntityRule | None
+
+    class Config:
+        from_attributes = True
+
+
 class NewsEntryOut(BaseModel):
     id: str
     title: str
@@ -45,6 +54,11 @@ class NewsEntryOut(BaseModel):
     is_paywalled: bool
     tag: NewsEntryTagOut | None
     bookmarked: bool = False
+    # Read from `NewsEntryItem.entities_with_rules`; see api/crud/news.py for
+    # why the internal field isn't called `entities`.
+    entities: list[NewsEntryEntityOut] = Field(
+        default_factory=list, validation_alias="entities_with_rules"
+    )
 
     class Config:
         from_attributes = True

@@ -15,6 +15,8 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from api.crud.bookmarks import insert_bookmark, select_bookmark
+from api.crud.entities import get_or_create_entities, link_entities_to_news_entry
+from api.crud.entity_preferences import upsert_entity_preference
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
@@ -24,6 +26,7 @@ from api.crud.news import (
 )
 from api.main import app
 from infrastructure.models.news import FeedType
+from infrastructure.models.user import EntityRule
 
 
 async def post_bookmark(entry_id: str) -> httpx.Response:
@@ -339,3 +342,42 @@ async def test_list_marks_every_returned_item_as_bookmarked(
 
     [item] = response.json()["items"]
     assert item["bookmarked"] is True
+
+
+async def test_list_returns_empty_entities_for_an_entry_without_entities(
+    authenticated_user, entry_id
+):
+    await post_bookmark(entry_id)
+
+    response = await get_bookmarks()
+
+    [item] = response.json()["items"]
+    assert item["entities"] == []
+
+
+async def test_list_returns_entities_with_a_null_rule_when_none_is_set(
+    authenticated_user, entry_id, db_session
+):
+    ids = await get_or_create_entities(["NATO"], db_session)
+    await link_entities_to_news_entry(entry_id, [ids["NATO"]], db_session)
+    await post_bookmark(entry_id)
+
+    response = await get_bookmarks()
+
+    [item] = response.json()["items"]
+    assert item["entities"] == [{"id": ids["NATO"], "name": "NATO", "rule": None}]
+
+
+@pytest.mark.parametrize("rule", list(EntityRule))
+async def test_list_returns_the_readers_rule_for_each_entity(
+    authenticated_user, entry_id, db_session, rule
+):
+    ids = await get_or_create_entities(["NATO"], db_session)
+    await link_entities_to_news_entry(entry_id, [ids["NATO"]], db_session)
+    await upsert_entity_preference(authenticated_user.id, ids["NATO"], rule, db_session)
+    await post_bookmark(entry_id)
+
+    response = await get_bookmarks()
+
+    [item] = response.json()["items"]
+    assert item["entities"] == [{"id": ids["NATO"], "name": "NATO", "rule": rule.value}]

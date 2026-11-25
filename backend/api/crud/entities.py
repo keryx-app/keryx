@@ -1,11 +1,14 @@
 import logging
+import uuid
+from collections import defaultdict
 
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infrastructure.models.news import Entity, news_entry_entities
+from infrastructure.models.user import EntityRule, UserEntityPreference
 
 logger = logging.getLogger(__name__)
 
@@ -16,6 +19,15 @@ class EntityItem(BaseModel):
 
     id: str
     name: str
+
+
+class EntryEntityItem(BaseModel):
+    """An entity linked to a news entry, with the reader's rule for it
+    (None when they set none)."""
+
+    id: str
+    name: str
+    rule: EntityRule | None
 
 
 async def select_entity_names_by_link_count(limit: int, db: AsyncSession) -> list[str]:
@@ -40,6 +52,45 @@ async def select_entity_exists(entity_id: str, db: AsyncSession) -> bool:
     """Whether an entity with this id is stored."""
     stmt = select(select(Entity.id).where(Entity.id == entity_id).exists())
     return bool(await db.scalar(stmt))
+
+
+async def select_entities_with_rules_for_entries(
+    entry_ids: list[str], user_id: uuid.UUID, db: AsyncSession
+) -> dict[str, list[EntryEntityItem]]:
+    """Every entity linked to each of `entry_ids`, with `user_id`'s rule for
+    it, in a single query -- so a feed page costs one round trip however many
+    entries it holds. Keyed by news entry id; entries with no entities are
+    absent. Each entry's entities are ordered by name (case-insensitively),
+    then id."""
+    if not entry_ids:
+        return {}
+
+    stmt = (
+        select(
+            news_entry_entities.c.news_entry_id,
+            Entity.id,
+            Entity.name,
+            UserEntityPreference.rule,
+        )
+        .select_from(news_entry_entities)
+        .join(Entity, Entity.id == news_entry_entities.c.entity_id)
+        .outerjoin(
+            UserEntityPreference,
+            and_(
+                UserEntityPreference.entity_id == Entity.id,
+                UserEntityPreference.user_id == user_id,
+            ),
+        )
+        .where(news_entry_entities.c.news_entry_id.in_(entry_ids))
+        .order_by(
+            news_entry_entities.c.news_entry_id, func.lower(Entity.name), Entity.id
+        )
+    )
+    result = await db.execute(stmt)
+    by_entry: dict[str, list[EntryEntityItem]] = defaultdict(list)
+    for entry_id, entity_id, name, rule in result.all():
+        by_entry[entry_id].append(EntryEntityItem(id=entity_id, name=name, rule=rule))
+    return dict(by_entry)
 
 
 def _dedupe_case_insensitively(names: list[str]) -> dict[str, str]:
