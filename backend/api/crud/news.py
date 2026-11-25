@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from api.crud.entities import EntryEntityItem
 from api.crud.news_scoring import build_news_score_expression
 from api.crud.tags import TagCategoryItem
 from infrastructure.models.news import (
@@ -105,6 +106,13 @@ class NewsEntryItem(BaseModel):
     bookmarked: bool = False
     # Extracted article body text (api.services.content_extraction),
     content: str | None = None
+    # The entry's entities with the requesting reader's rule for each, set
+    # by `api.services.news.attach_entities_to_entries`. Deliberately NOT
+    # called `entities`: `NewsEntryModel.entities` is a lazy ORM
+    # relationship, and `model_validate(orm_obj)` would read it under that
+    # name, triggering a lazy load that fails in an async session.
+    # `NewsEntryOut.entities` (api/routers/news/schemas.py) reads this field.
+    entities_with_rules: list[EntryEntityItem] = []
 
 
 async def insert_news_entries(

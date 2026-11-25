@@ -7,6 +7,7 @@ import inngest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.bookmarks import select_bookmarked_entry_ids_for_entries
+from api.crud.entities import select_entities_with_rules_for_entries
 from api.crud.entity_preferences import select_muted_entity_ids
 from api.crud.news import (
     NewsEntryItem,
@@ -117,6 +118,21 @@ async def sync_news_source_is_paywalled(
     return await update_news_source_is_paywalled(source.id, is_paywalled, db)
 
 
+async def attach_entities_to_entries(
+    entries: list[NewsEntryItem], user_id: uuid.UUID, db: AsyncSession
+) -> None:
+    """Sets each entry's `entities_with_rules` to its entities and the
+    reader's rule for each. One query for all of `entries`, so a feed page
+    never costs a query per item."""
+    if not entries:
+        return
+    entities_by_entry = await select_entities_with_rules_for_entries(
+        [entry.id for entry in entries], user_id, db
+    )
+    for entry in entries:
+        entry.entities_with_rules = entities_by_entry.get(entry.id, [])
+
+
 async def list_news_for_user(
     user_id: uuid.UUID,
     limit: int,
@@ -142,17 +158,17 @@ async def list_news_for_user(
         for group in groups:
             group.entries = [entry for entry in group.entries if not entry.is_paywalled]
 
-    all_entry_ids = [entry.id for entry in standalone_entries]
+    all_entries = list(standalone_entries)
     for group in groups:
-        all_entry_ids.extend(entry.id for entry in group.entries)
+        all_entries.extend(group.entries)
+
     bookmarked_ids = await select_bookmarked_entry_ids_for_entries(
-        user_id, all_entry_ids, db
+        user_id, [entry.id for entry in all_entries], db
     )
-    for entry in standalone_entries:
+    for entry in all_entries:
         entry.bookmarked = entry.id in bookmarked_ids
-    for group in groups:
-        for entry in group.entries:
-            entry.bookmarked = entry.id in bookmarked_ids
+
+    await attach_entities_to_entries(all_entries, user_id, db)
 
     items: list[NewsGroupItem | NewsEntryItem] = [
         groups_by_id[item_id] if item_id in groups_by_id else standalone_by_id[item_id]
