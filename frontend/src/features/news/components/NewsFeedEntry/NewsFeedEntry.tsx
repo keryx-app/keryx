@@ -4,6 +4,7 @@ import type { NewsEntryOut, ReaderEventSource } from '@/api/openapi'
 import { useTrackOpen } from '@/hooks/useTrackOpen'
 
 import { BookmarkButton } from '../BookmarkButton'
+import { EntityChip } from '../EntityChip'
 import { formatRelativeTime } from './utils'
 
 export type NewsFeedEntryProps = {
@@ -44,6 +45,17 @@ export const NewsFeedEntry = ({ entry, source }: NewsFeedEntryProps) => {
           <span aria-hidden="true"> | </span>
           <span>{formatRelativeTime(entry.date)}</span>
         </p>
+        {entry.entities && entry.entities.length > 0 && (
+          <div
+            role="group"
+            aria-label="Entities"
+            className="mt-2 flex flex-wrap gap-1.5"
+          >
+            {entry.entities.map((entity) => (
+              <EntityChip key={entity.id} entity={entity} />
+            ))}
+          </div>
+        )}
       </div>
       <BookmarkButton entry={entry} />
     </div>

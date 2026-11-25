@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { NewsEntryEntityOut, NewsEntryOut } from '@/api/openapi'
 import { sendEntryOpen } from '@/api/readerEvents'
 
 import { BookmarkButton } from '../BookmarkButton'
@@ -8,6 +9,12 @@ import { NewsFeedEntry } from '.'
 
 vi.mock('../BookmarkButton', () => ({
   BookmarkButton: vi.fn(() => null),
+}))
+
+vi.mock('../EntityChip', () => ({
+  EntityChip: ({ entity }: { entity: NewsEntryEntityOut }) => (
+    <button type="button">{entity.name}</button>
+  ),
 }))
 
 vi.mock('@/api/readerEvents', () => ({
@@ -234,5 +241,48 @@ describe('NewsFeedEntry', () => {
     auxClick(screen.getByRole('link', { name: 'Breaking news' }), 1)
 
     expect(sendEntryOpenMock).toHaveBeenCalledWith('entry-7', 'feed')
+  })
+
+  const entryWithEntities = (
+    entities: NewsEntryEntityOut[] | undefined,
+  ): NewsEntryOut => ({
+    id: '1',
+    title: 'Breaking news',
+    url: 'https://example.com/1',
+    date: NOW.toISOString(),
+    external_id: null,
+    news_feed: { id: 's1', name: 'Reuters' },
+    is_paywalled: false,
+    tag: null,
+    entities,
+  })
+
+  it('renders a chip for each entity', () => {
+    render(
+      <NewsFeedEntry
+        source="feed"
+        entry={entryWithEntities([
+          { id: 'e-ada', name: 'Ada Lovelace', rule: null },
+          { id: 'e-grace', name: 'Grace Hopper', rule: 'follow' },
+        ])}
+      />,
+    )
+
+    const group = screen.getByRole('group', { name: 'Entities' })
+    expect(group).toHaveClass('flex-wrap')
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((chip) => chip.textContent),
+    ).toEqual(['Ada Lovelace', 'Grace Hopper'])
+  })
+
+  it.each([
+    ['empty', []],
+    ['missing', undefined],
+  ])('renders no entity row when entities are %s', (_label, entities) => {
+    render(<NewsFeedEntry source="feed" entry={entryWithEntities(entities)} />)
+
+    expect(screen.queryByRole('group', { name: 'Entities' })).toBeNull()
   })
 })
