@@ -15,13 +15,13 @@ from sqlalchemy import select, update
 
 from api.crud.news import (
     NewsItem,
+    build_ranked_feed_query,
     count_entries_published_since,
     count_news_entries_by_classification_status,
     count_news_entries_filtered,
     insert_news_entries,
     insert_news_feed,
     insert_news_source,
-    select_all_news_feed_item_ids,
     select_news_entries_by_ids,
     select_news_entries_filtered,
     select_news_entry_ids_by_external_ids,
@@ -47,6 +47,11 @@ def make_news_item(
         pub_date=pub_date,
         external_id=external_id,
     )
+
+
+async def ranked_feed_ids(db_session, user_id, muted_entity_ids=(), limit=None):
+    query = build_ranked_feed_query([], user_id, muted_entity_ids, limit)
+    return [row.item_key for row in await db_session.execute(query)]
 
 
 async def fetch_all(db_session) -> list[NewsEntryModel]:
@@ -560,9 +565,7 @@ async def test_set_news_entry_content_persists_and_overwrites(db_session, feed_i
     assert item.content is None
 
 
-async def test_select_all_news_feed_item_ids_returns_every_matching_item(
-    db_session, feed_id
-):
+async def test_build_ranked_feed_query_returns_every_matching_item(db_session, feed_id):
     category = await insert_tag_category("Politics", db_session)
     tag = await insert_tag("Europe Politics", category.id, db_session)
     for i in range(3):
@@ -573,14 +576,12 @@ async def test_select_all_news_feed_item_ids_returns_every_matching_item(
     for entry_id in entry_ids:
         await set_news_entry_tag(entry_id, tag.id, db_session)
 
-    item_ids = await select_all_news_feed_item_ids(
-        [], "00000000-0000-0000-0000-000000000000", db_session
-    )
+    item_ids = await ranked_feed_ids(db_session, "00000000-0000-0000-0000-000000000000")
 
     assert set(item_ids) == set(entry_ids)
 
 
-async def test_select_all_news_feed_item_ids_collapses_a_group_into_one_key(
+async def test_build_ranked_feed_query_collapses_a_group_into_one_key(
     db_session, feed_id
 ):
     category = await insert_tag_category("Politics", db_session)
@@ -594,9 +595,7 @@ async def test_select_all_news_feed_item_ids_collapses_a_group_into_one_key(
         await set_news_entry_tag(entry_id, tag.id, db_session)
     group_id = await create_news_group("Group title", tag.id, entry_ids, db_session)
 
-    item_ids = await select_all_news_feed_item_ids(
-        [], "00000000-0000-0000-0000-000000000000", db_session
-    )
+    item_ids = await ranked_feed_ids(db_session, "00000000-0000-0000-0000-000000000000")
 
     assert item_ids == [group_id]
 
@@ -651,7 +650,7 @@ async def test_story_exists_is_false_for_an_unknown_id(db_session):
     )
 
 
-async def test_select_all_news_feed_item_ids_drops_stories_with_a_muted_entity(
+async def test_build_ranked_feed_query_drops_stories_with_a_muted_entity(
     db_session, test_user
 ):
     """A muted entity on one article removes its whole story: the standalone
@@ -667,15 +666,15 @@ async def test_select_all_news_feed_item_ids_drops_stories_with_a_muted_entity(
     await world.link_entity(grouped_muted, "Muted Person")
     await world.link_entity(kept, "Someone Else")
 
-    item_ids = await select_all_news_feed_item_ids(
-        [], test_user.id, db_session, muted_entity_ids=[muted_entity]
+    item_ids = await ranked_feed_ids(
+        db_session, test_user.id, muted_entity_ids=[muted_entity]
     )
 
     assert item_ids == [kept]
     assert group_id not in item_ids
 
 
-async def test_select_all_news_feed_item_ids_keeps_everything_without_muted_entities(
+async def test_build_ranked_feed_query_keeps_everything_without_muted_entities(
     db_session, test_user
 ):
     world = BriefingWorld(db_session)
@@ -683,9 +682,40 @@ async def test_select_all_news_feed_item_ids_keeps_everything_without_muted_enti
     entry = await world.entry(tag)
     await world.link_entity(entry, "Someone")
 
-    item_ids = await select_all_news_feed_item_ids([], test_user.id, db_session)
+    item_ids = await ranked_feed_ids(db_session, test_user.id)
 
     assert item_ids == [entry]
+
+
+async def test_build_ranked_feed_query_ranks_from_zero_newest_first(
+    db_session, test_user
+):
+    """With equal preferences, recency decides: the newest story ranks 0."""
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Feed Politics")
+    oldest = await world.entry(tag, hours_old=30)
+    middle = await world.entry(tag, hours_old=10)
+    newest = await world.entry(tag, hours_old=1)
+
+    rows = (await db_session.execute(build_ranked_feed_query([], test_user.id))).all()
+
+    assert [(row.item_key, row.rank) for row in rows] == [
+        (newest, 0),
+        (middle, 1),
+        (oldest, 2),
+    ]
+
+
+async def test_build_ranked_feed_query_limit_keeps_the_top_items(db_session, test_user):
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Feed Politics")
+    await world.entry(tag, hours_old=30)
+    middle = await world.entry(tag, hours_old=10)
+    newest = await world.entry(tag, hours_old=1)
+
+    item_ids = await ranked_feed_ids(db_session, test_user.id, limit=2)
+
+    assert item_ids == [newest, middle]
 
 
 async def test_count_entries_published_since_counts_by_publish_date(db_session):

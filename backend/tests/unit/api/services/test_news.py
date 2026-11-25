@@ -1,8 +1,8 @@
 """Unit tests for `refresh_feed_cache_for_user` (api/services/news.py).
 
 The crud layer is mocked here; the real ranking/storage behavior is
-covered by the integration tests for `select_all_news_feed_item_ids`
-(tests/integration/api/crud/test_news.py) and `replace_user_feed_cache`
+covered by the integration tests for `build_ranked_feed_query`
+(tests/integration/api/crud/test_news.py) and `rebuild_user_feed_cache`
 (tests/integration/api/crud/test_user_feed.py).
 """
 
@@ -14,6 +14,7 @@ from api.crud.entities import EntryEntityItem
 from api.crud.news import NewsEntryItem, NewsFeedItem
 from api.crud.news_groups import NewsGroupItem
 from api.services.news import (
+    FEED_CACHE_SIZE,
     attach_entities_to_entries,
     list_news_for_user,
     refresh_feed_cache_for_user,
@@ -24,7 +25,7 @@ from infrastructure.models.user import EntityRule
 USER_ID = "user-1"
 
 
-async def test_refresh_feed_cache_for_user_replaces_cache_with_ranked_ids():
+async def test_refresh_feed_cache_for_user_rebuilds_the_capped_cache():
     with (
         patch(
             "api.services.news.select_muted_tag_ids",
@@ -34,20 +35,15 @@ async def test_refresh_feed_cache_for_user_replaces_cache_with_ranked_ids():
             "api.services.news.select_muted_entity_ids",
             AsyncMock(return_value=["muted-entity-1"]),
         ) as muted_entities_mock,
-        patch(
-            "api.services.news.select_all_news_feed_item_ids",
-            AsyncMock(return_value=["item-2", "item-1"]),
-        ) as ranked_mock,
-        patch("api.services.news.replace_user_feed_cache", AsyncMock()) as replace_mock,
+        patch("api.services.news.rebuild_user_feed_cache", AsyncMock()) as rebuild_mock,
     ):
         await refresh_feed_cache_for_user(USER_ID, "db")
 
     muted_mock.assert_awaited_once_with(USER_ID, "db")
     muted_entities_mock.assert_awaited_once_with(USER_ID, "db")
-    ranked_mock.assert_awaited_once_with(
-        ["muted-tag-1"], USER_ID, "db", muted_entity_ids=["muted-entity-1"]
+    rebuild_mock.assert_awaited_once_with(
+        USER_ID, ["muted-tag-1"], ["muted-entity-1"], FEED_CACHE_SIZE, "db"
     )
-    replace_mock.assert_awaited_once_with(USER_ID, ["item-2", "item-1"], "db")
 
 
 async def test_request_login_refresh_sends_the_login_event():

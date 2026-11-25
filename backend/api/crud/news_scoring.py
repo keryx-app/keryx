@@ -45,7 +45,7 @@ only what the reader set themselves: the Briefing gates its lead and its
   or `less=-0.5`; the sum is clamped to `[-1, 1]` and is `0.0` via
   `coalesce` when no entity on the entry has a rule. `mute` adds `0.0`:
   stories with a muted entity are dropped before scoring, by
-  `select_all_news_feed_item_ids` (api/crud/news.py) for the feed and by
+  `build_ranked_feed_query` (api/crud/news.py) for the feed and by
   `build_pool` (api/services/briefing_pool.py) for the Briefing.
 - `entity_signal_weight` (KER-197): the sum of the reader's learned
   `user_entity_signals` weights (`infrastructure.models.user.

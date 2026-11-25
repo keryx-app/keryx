@@ -156,7 +156,7 @@ class Bookmark(Base):
 class UserFeedItem(Base):
     """One row per `(user_id, rank)`: the `rank`-th item (a `NewsGroup.id`
     or standalone `NewsEntryModel.id` -- same "item key" convention as
-    `api.crud.news.select_all_news_feed_item_ids`) in a user's precomputed,
+    `api.crud.news.build_ranked_feed_query`) in a user's precomputed,
     ranked `/news` feed.
     """
 
