@@ -229,6 +229,14 @@ export interface EntityRuleOut {
 export interface EntityRulesOut {
   entities: Array<EntityRuleOut>
 }
+export interface EntitySearchOut {
+  entities: Array<EntitySearchResultOut>
+}
+export interface EntitySearchResultOut {
+  id: string
+  name: string
+  article_count: number
+}
 export interface EntryOpenIn {
   source: ReaderEventSource
 }
@@ -4158,6 +4166,155 @@ export class DefaultApi extends BaseAPI {
   public putInngestApiInngestPut(options?: RawAxiosRequestConfig) {
     return DefaultApiFp(this.configuration)
       .putInngestApiInngestPut(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+}
+
+/**
+ * EntitiesApi - axios parameter creator
+ */
+export const EntitiesApiAxiosParamCreator = function (
+  configuration?: Configuration,
+) {
+  return {
+    /**
+     *
+     * @summary List Entities
+     * @param {string} q
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    searchEntities: async (
+      q: string,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'q' is not null or undefined
+      assertParamExists('searchEntities', 'q', q)
+      const localVarPath = `/entities`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      if (q !== undefined) {
+        localVarQueryParameter['q'] = q
+      }
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+  }
+}
+
+/**
+ * EntitiesApi - functional programming interface
+ */
+export const EntitiesApiFp = function (configuration?: Configuration) {
+  const localVarAxiosParamCreator = EntitiesApiAxiosParamCreator(configuration)
+  return {
+    /**
+     *
+     * @summary List Entities
+     * @param {string} q
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async searchEntities(
+      q: string,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<EntitySearchOut>
+    > {
+      const localVarAxiosArgs = await localVarAxiosParamCreator.searchEntities(
+        q,
+        options,
+      )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['EntitiesApi.searchEntities']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+  }
+}
+
+/**
+ * EntitiesApi - factory interface
+ */
+export const EntitiesApiFactory = function (
+  configuration?: Configuration,
+  basePath?: string,
+  axios?: AxiosInstance,
+) {
+  const localVarFp = EntitiesApiFp(configuration)
+  return {
+    /**
+     *
+     * @summary List Entities
+     * @param {string} q
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    searchEntities(
+      q: string,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<EntitySearchOut> {
+      return localVarFp
+        .searchEntities(q, options)
+        .then((request) => request(axios, basePath))
+    },
+  }
+}
+
+/**
+ * EntitiesApi - object-oriented interface
+ */
+export class EntitiesApi extends BaseAPI {
+  /**
+   *
+   * @summary List Entities
+   * @param {string} q
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public searchEntities(q: string, options?: RawAxiosRequestConfig) {
+    return EntitiesApiFp(this.configuration)
+      .searchEntities(q, options)
       .then((request) => request(this.axios, this.basePath))
   }
 }
