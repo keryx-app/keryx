@@ -1,13 +1,16 @@
 """SQL expressions for the personalized news-entry score and its affinity part.
 
-    affinity = tag_weight + region_weight + entity_weight + entity_signal_weight
-    score    = affinity
-             + RECENCY_WEIGHT * (0.5 ** (hours_old / HALF_LIFE_HOURS))
+    explicit_affinity = tag_weight + region_weight + entity_weight
+    affinity          = explicit_affinity + entity_signal_weight
+    score             = affinity
+                      + RECENCY_WEIGHT * (0.5 ** (hours_old / HALF_LIFE_HOURS))
 
 `build_affinity_expression` returns `affinity`: how well an entry matches the
 user, with no recency term, for rankings that must not favour fresh entries
 (the Briefing). `build_news_score_expression` returns `score`, which the feed
-ranks by.
+ranks by. `build_explicit_affinity_expression` returns `explicit_affinity`,
+only what the reader set themselves: the Briefing gates its lead and its
+"why" line on it, so the learned signal never reads as "you follow".
 
 - `tag_weight`: `1.0` when the user's stored preference for the entry's tag
   is `priority` (`infrastructure.models.user.TagPreference`, via the
@@ -68,8 +71,8 @@ ranks by.
   `date` (a negative `hours_old`, driving `POWER` the other way) can't
   trigger the mirror-image overflow error either.
 
-Both `build_affinity_expression` and `build_news_score_expression` return a
-*correlated* scalar SQL expression:
+`build_explicit_affinity_expression`, `build_affinity_expression` and
+`build_news_score_expression` each return a *correlated* scalar SQL expression:
 each inner subquery has a `WHERE ... = NewsEntryModel.id` correlated to
 whichever `NewsEntryModel` row the enclosing query is iterating over. That
 makes it a drop-in for `.order_by(...)` on a query that already selects from
@@ -278,17 +281,26 @@ def _build_entity_signal_expression(user_id: uuid.UUID) -> ColumnElement:
     )
 
 
-def build_affinity_expression(user_id: uuid.UUID) -> ColumnElement:
-    """How well an entry matches `user_id`, with no recency term:
-    `tag_weight + region_weight + entity_weight + entity_signal_weight`.
-    Use it for rankings that must not favour fresh entries (the Briefing).
-    See the module docstring for each term."""
+def build_explicit_affinity_expression(user_id: uuid.UUID) -> ColumnElement:
+    """The part of the affinity the reader set themselves:
+    `tag_weight + region_weight + entity_weight`, without the learned
+    `entity_signal_weight`. The Briefing uses it to decide whether a lead
+    story was picked by what the reader follows. See the module docstring."""
     return (
         _build_tag_weight_expression(user_id)
         + _build_region_weight_expression(user_id)
         + _build_entity_weight_expression(user_id)
-        + _build_entity_signal_expression(user_id)
     )
+
+
+def build_affinity_expression(user_id: uuid.UUID) -> ColumnElement:
+    """How well an entry matches `user_id`, with no recency term:
+    `explicit_affinity + entity_signal_weight`. Use it for rankings that must
+    not favour fresh entries (the Briefing). See the module docstring for
+    each term."""
+    return build_explicit_affinity_expression(
+        user_id
+    ) + _build_entity_signal_expression(user_id)
 
 
 def build_news_score_expression(user_id: uuid.UUID) -> ColumnElement:

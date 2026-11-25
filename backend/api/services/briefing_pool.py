@@ -8,8 +8,8 @@ no I/O; `api.services.briefings` loads the inputs and stores the result.
   CANDIDATE_WINDOW_HOURS before now. A candidate is in the window when
   `latest_entry_at >= window_start` and `earliest_entry_at <= window_end`.
 - Candidate affinity is the max over its articles. Ties break on the newer
-  article, then on the smaller `entry_id`. `matched` comes from that same
-  article.
+  article, then on the smaller `entry_id`. `matched` and `explicit_affinity`
+  (the affinity without the learned signal) come from that same article.
 - Dropped: a candidate with any muted tag; a candidate with any story in
   `muted_item_ids` (stories with an article carrying an entity the reader
   muted); and a candidate sharing a story with an item shown in the
@@ -161,6 +161,7 @@ def build_pool(
                     candidate_id=group.candidate_id,
                     tag_id=group.representative_tag_id,
                     affinity=entry.affinity if entry else 0.0,
+                    explicit_affinity=entry.explicit_affinity if entry else 0.0,
                     importance=group.importance,
                     publisher_count=group.publisher_count,
                     also_only=group.also_only,

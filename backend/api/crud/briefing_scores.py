@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.crud.news import build_item_ids_with_entities_query
 from api.crud.news_scoring import (
     build_affinity_expression,
+    build_explicit_affinity_expression,
     select_positive_region_ids,
 )
 from infrastructure.models.news import (
@@ -37,6 +38,7 @@ class EntryAffinityRow(BaseModel):
     entry_id: str
     item_id: str
     affinity: float
+    explicit_affinity: float
     date: datetime
 
 
@@ -50,12 +52,21 @@ async def select_candidate_entry_affinities(
     user_id: uuid.UUID, db: AsyncSession
 ) -> list[EntryAffinityRow]:
     """Affinity (no recency, see `build_affinity_expression`) of every tagged
-    article belonging to a story in `story_candidates`, for `user_id`.
-    `item_id` is the article's story: its group, or itself."""
+    article belonging to a story in `story_candidates`, for `user_id`, and its
+    explicit part without the learned signal
+    (`build_explicit_affinity_expression`). `item_id` is the article's story:
+    its group, or itself."""
     item_key = func.coalesce(news_group_entries.c.news_group_id, NewsEntryModel.id)
     affinity = func.coalesce(build_affinity_expression(user_id), 0.0)
+    explicit_affinity = func.coalesce(build_explicit_affinity_expression(user_id), 0.0)
     stmt = (
-        select(NewsEntryModel.id, item_key, affinity, NewsEntryModel.date)
+        select(
+            NewsEntryModel.id,
+            item_key,
+            affinity,
+            explicit_affinity,
+            NewsEntryModel.date,
+        )
         .select_from(NewsEntryModel)
         .join(news_entry_tags, news_entry_tags.c.news_entry_id == NewsEntryModel.id)
         .outerjoin(
@@ -67,8 +78,14 @@ async def select_candidate_entry_affinities(
     )
     result = await db.execute(stmt)
     return [
-        EntryAffinityRow(entry_id=entry_id, item_id=item_id, affinity=score, date=date)
-        for entry_id, item_id, score, date in result.all()
+        EntryAffinityRow(
+            entry_id=entry_id,
+            item_id=item_id,
+            affinity=score,
+            explicit_affinity=explicit,
+            date=date,
+        )
+        for entry_id, item_id, score, explicit, date in result.all()
     ]
 
 

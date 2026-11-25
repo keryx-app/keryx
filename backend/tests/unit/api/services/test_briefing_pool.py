@@ -42,11 +42,19 @@ def row(
     )
 
 
-def affinity(entry_id: str, item_id: str, score: float, hours_old: float = 1):
+def affinity(
+    entry_id: str,
+    item_id: str,
+    score: float,
+    hours_old: float = 1,
+    *,
+    explicit: float | None = None,
+):
     return EntryAffinityRow(
         entry_id=entry_id,
         item_id=item_id,
         affinity=score,
+        explicit_affinity=score if explicit is None else explicit,
         date=NOW - timedelta(hours=hours_old),
     )
 
@@ -179,10 +187,24 @@ def test_pool_scores_a_candidate_from_its_best_article():
     assert candidate.merged_item_ids == ("s",)
 
 
+def test_explicit_affinity_comes_from_the_best_article():
+    [candidate] = pool_for(
+        [row("s")],
+        affinities=[
+            affinity("e1", "s", 0.2, explicit=0.2),
+            affinity("e2", "s", 0.3, explicit=0.0),
+        ],
+    )
+
+    assert candidate.score.affinity == 0.3
+    assert candidate.score.explicit_affinity == 0.0
+
+
 def test_a_candidate_without_scored_articles_has_zero_affinity():
     [candidate] = pool_for([row("s")])
 
     assert candidate.score.affinity == 0.0
+    assert candidate.score.explicit_affinity == 0.0
     assert candidate.score.matched == Matched()
 
 

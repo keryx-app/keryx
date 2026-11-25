@@ -22,6 +22,7 @@ def cand(
     candidate_id: str,
     *,
     affinity: float = 0.0,
+    explicit_affinity: float | None = None,
     importance: float = 0.0,
     tag_id: str = "politics",
     publishers: int = 3,
@@ -33,6 +34,7 @@ def cand(
         candidate_id=candidate_id,
         tag_id=tag_id,
         affinity=affinity,
+        explicit_affinity=affinity if explicit_affinity is None else explicit_affinity,
         importance=importance,
         publisher_count=publishers,
         also_only=also_only,
@@ -94,6 +96,54 @@ def test_lead_falls_back_to_importance_when_nothing_matches_the_reader():
     assert ids_in(result, BriefingTier.LEAD) == ["w", "x"]
     assert ids_in(result, BriefingTier.WORLD) == []
     assert ids_in(result, BriefingTier.ALSO) == ["y", "z"]
+
+
+def test_a_learned_signal_alone_keeps_the_biggest_stories_fallback():
+    """KER-197: the learned signal raises `affinity` but not
+    `explicit_affinity`. A reader who follows nothing still gets the biggest
+    stories as lead, with the big-story copy, never "Picked by what you
+    follow."."""
+    result = select_briefing(
+        [
+            cand("big", importance=1.0, publishers=9),
+            cand(
+                "learned",
+                affinity=0.3,
+                explicit_affinity=0.0,
+                importance=0.5,
+                publishers=2,
+            ),
+        ]
+    )
+
+    lead = [item for item in result if item.tier == BriefingTier.LEAD]
+    assert [item.candidate_id for item in lead] == ["big", "learned"]
+    assert [item.why for item in lead] == [
+        "Shown because it is one of the biggest stories today, "
+        "covered by 9 sources. It is outside your topics.",
+        "Shown because it is one of the biggest stories today, "
+        "covered by 2 sources. It is outside your topics.",
+    ]
+
+
+def test_explicit_affinity_still_gates_the_lead_with_a_learned_signal_on_top():
+    result = select_briefing(
+        [
+            cand("big", importance=1.0, publishers=9),
+            cand(
+                "followed",
+                affinity=0.4,
+                explicit_affinity=0.1,
+                importance=0.5,
+                publishers=2,
+            ),
+        ]
+    )
+
+    lead = [item for item in result if item.tier == BriefingTier.LEAD]
+    assert [item.candidate_id for item in lead] == ["followed"]
+    assert lead[0].affinity == 0.4
+    assert lead[0].why == "Picked by what you follow."
 
 
 def test_lead_fallback_still_needs_importance_of_at_least_half():
@@ -271,6 +321,15 @@ def test_why_for_a_lead_picked_by_affinity_with_nothing_matched():
 
     assert explain_selection(candidate, BriefingTier.LEAD) == (
         "Picked by what you follow."
+    )
+
+
+def test_why_for_a_lead_with_only_a_learned_signal_is_the_big_story_sentence():
+    candidate = cand("c", affinity=0.3, explicit_affinity=0.0, publishers=2)
+
+    assert explain_selection(candidate, BriefingTier.LEAD) == (
+        "Shown because it is one of the biggest stories today, "
+        "covered by 2 sources. It is outside your topics."
     )
 
 

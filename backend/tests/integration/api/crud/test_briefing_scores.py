@@ -174,6 +174,7 @@ async def test_entry_affinities_include_the_entity_weight(db_session, test_user)
     [row] = await select_candidate_entry_affinities(test_user.id, db_session)
 
     assert row.affinity == 1.0
+    assert row.explicit_affinity == 1.0
 
 
 async def test_candidate_item_ids_with_entities_cover_groups_and_standalone_stories(
@@ -228,4 +229,5 @@ async def test_a_learned_signal_raises_affinity_but_never_says_you_follow(
     facts = await select_entry_match_facts([entry], test_user.id, db_session)
 
     assert row.affinity == pytest.approx(0.1)
+    assert row.explicit_affinity == pytest.approx(0.0)
     assert facts[entry].entities == []
