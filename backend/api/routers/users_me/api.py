@@ -15,6 +15,7 @@ from api.routers.users_me.schemas import (
     NewsletterPreferenceOut,
     RegionPreferencesIn,
     RegionsOut,
+    SeenOut,
     TagPreferencesIn,
     TagsOut,
 )
@@ -40,6 +41,7 @@ from api.services.users import (
     UnknownTagsError,
     complete_onboarding,
     list_tag_preferences,
+    mark_news_seen,
     set_tag_preferences,
 )
 from infrastructure.models.user import User
@@ -234,3 +236,18 @@ async def complete_my_onboarding(
     db: AsyncSession = Depends(get_db),
 ) -> None:
     await complete_onboarding(user.id, db)
+
+
+@router.post(
+    "/seen",
+    status_code=200,
+    response_model=SeenOut,
+    operation_id="markNewsSeen",
+)
+async def create_my_seen_stamp(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Stamps the reader's visit to News and returns their previous visit,
+    or null on the first."""
+    return SeenOut(previous_seen_at=await mark_news_seen(user.id, db))

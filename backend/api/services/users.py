@@ -1,5 +1,6 @@
 import logging
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,6 +9,7 @@ from api.crud.users import (
     replace_user_tag_preferences,
     select_user_tag_preferences,
     set_user_onboarding_completed,
+    update_user_last_seen_at,
 )
 from api.services.briefings import refresh_rankings_after_settings_change
 from infrastructure.models.user import TagPreference
@@ -84,3 +86,12 @@ async def set_tag_preferences(
     await replace_user_tag_preferences(user_id, dict(requested), db)
     await refresh_rankings_after_settings_change(user_id, db)
     return await list_tag_preferences(user_id, db)
+
+
+async def mark_news_seen(
+    user_id: uuid.UUID, db: AsyncSession, now: datetime | None = None
+) -> datetime | None:
+    """Stamps the reader's visit to News and returns their previous visit,
+    or None on their first. Top stories compares stories against it to mark
+    them New or Updated."""
+    return await update_user_last_seen_at(user_id, now or datetime.now(UTC), db)

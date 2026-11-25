@@ -28,6 +28,7 @@ from infrastructure.models.news import FeedType, RegionKind
 TAGS_URL = "/users/me/tags"
 ONBOARDING_URL = "/users/me/onboarding"
 REGIONS_URL = "/users/me/regions"
+SEEN_URL = "/users/me/seen"
 
 
 async def get_tags() -> httpx.Response:
@@ -381,3 +382,30 @@ async def test_put_regions_immediately_refreshes_the_feed_cache(
     assert response.status_code == 200
     cached = await select_user_feed_cache_page(authenticated_user.id, 20, 0, db_session)
     assert cached == [entry_id]
+
+
+async def post_seen() -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.post(SEEN_URL)
+
+
+async def test_post_seen_requires_authentication():
+    assert (await post_seen()).status_code == 401
+
+
+async def test_post_seen_returns_null_first_then_the_time_of_the_first_call(
+    authenticated_user,
+):
+    before = datetime.now(UTC)
+    first = await post_seen()
+    after = datetime.now(UTC)
+
+    assert first.status_code == 200
+    assert first.json() == {"previous_seen_at": None}
+
+    second = await post_seen()
+
+    assert second.status_code == 200
+    previous = datetime.fromisoformat(second.json()["previous_seen_at"])
+    assert before <= previous <= after
