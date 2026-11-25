@@ -44,7 +44,7 @@ export const EntityRuleGroups = ({
         </p>
         <p className="mt-1 text-muted-foreground">
           {
-            "Entities are the people, organisations and places stories are about. Soon you'll be able to follow one, see less of it or mute it right from a story in your feed."
+            'Entities are the people, organisations and places stories are about. Search above to follow one, or use the chips on any story in your feed to follow, see less of or mute it.'
           }
         </p>
       </div>

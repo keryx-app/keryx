@@ -7,22 +7,30 @@ export type EntityRuleGroup = {
   rules: EntityRuleOut[]
 }
 
+// The reader-facing name of each rule, shared by the groups and the search
+// suggestions.
+export const ENTITY_RULE_TITLES = {
+  follow: 'Following',
+  less: 'Less',
+  mute: 'Muted',
+} as const satisfies Record<EntityRule, string>
+
 // Mirrors the scoring in docs/architecture/c4.md (Follow +1, Less −0.5,
 // Mute removes the story).
 const GROUPS: Omit<EntityRuleGroup, 'rules'>[] = [
   {
     rule: 'follow',
-    title: 'Following',
+    title: ENTITY_RULE_TITLES.follow,
     description: 'Stories about these rank higher in your feed and Briefing.',
   },
   {
     rule: 'less',
-    title: 'Less',
+    title: ENTITY_RULE_TITLES.less,
     description: 'Stories about these rank lower.',
   },
   {
     rule: 'mute',
-    title: 'Muted',
+    title: ENTITY_RULE_TITLES.mute,
     description: 'Stories about these are hidden from your feed and Briefing.',
   },
 ]

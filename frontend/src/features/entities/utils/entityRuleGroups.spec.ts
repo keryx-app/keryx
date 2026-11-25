@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { EntityRule, EntityRuleOut } from '@/api/openapi'
 
-import { groupEntityRules } from './entityRuleGroups'
+import { ENTITY_RULE_TITLES, groupEntityRules } from './entityRuleGroups'
 
 const rule = (id: string, name: string, r: EntityRule): EntityRuleOut => ({
   entity: { id, name },
@@ -46,5 +46,15 @@ describe('groupEntityRules', () => {
 
   it('returns no groups for no rules', () => {
     expect(groupEntityRules([])).toEqual([])
+  })
+})
+
+describe('ENTITY_RULE_TITLES', () => {
+  it('matches the group titles', () => {
+    expect(ENTITY_RULE_TITLES).toEqual({
+      follow: 'Following',
+      less: 'Less',
+      mute: 'Muted',
+    })
   })
 })

@@ -2,6 +2,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeftIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { EntitySearch } from '@/features/entities/components/EntitySearch'
 import { EntityRuleGroups } from '@/features/entities/components/EntityRuleGroups'
 import { useEntityRules } from '@/features/entities/hooks/useEntityRules'
 import { NewsletterPreferencesFields } from '@/features/newsletter/components/NewsletterPreferencesFields'
@@ -151,8 +152,10 @@ function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
             <>
               <h2 className="text-xl font-semibold">Entities</h2>
               <p className="mt-1 mb-6 text-sm text-muted-foreground">
-                Remove an entity to rank its stories normally again.
+                Search for an entity to follow it. Remove one to rank its
+                stories normally again.
               </p>
+              <EntitySearch />
               <EntityRuleGroups
                 groups={entityRules.groups}
                 isLoading={entityRules.isLoading}
