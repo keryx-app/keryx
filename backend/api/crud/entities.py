@@ -3,7 +3,7 @@ import uuid
 from collections import defaultdict
 
 from pydantic import BaseModel
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, literal, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,6 +30,15 @@ class EntryEntityItem(BaseModel):
     rule: EntityRule | None
 
 
+class EntitySearchItem(BaseModel):
+    """An entity matched by a name search, with how many news entries it is
+    linked to."""
+
+    id: str
+    name: str
+    article_count: int
+
+
 async def select_entity_names_by_link_count(limit: int, db: AsyncSession) -> list[str]:
     """The `limit` entity names linked to the most news entries, most-linked
     first (ties broken by name). Fed to the LLM as a canonical vocabulary so
@@ -46,6 +55,44 @@ async def select_entity_names_by_link_count(limit: int, db: AsyncSession) -> lis
     )
     result = await db.execute(stmt)
     return [name for (name,) in result.all()]
+
+
+def _escape_like(value: str) -> str:
+    """Escapes LIKE's wildcards (and the escape character itself) so `value`
+    matches literally. Postgres's default LIKE escape is a backslash."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+async def select_entities_by_name_prefix(
+    prefix: str, limit: int, db: AsyncSession
+) -> list[EntitySearchItem]:
+    """Up to `limit` entities whose name starts with `prefix`, ignoring case,
+    each with its count of linked news entries. Most-linked first, then by
+    name (case-insensitively), then id. Entities with zero links are included
+    and sort last.
+
+    The match is `lower(name) LIKE lower('<prefix>%')`, which the
+    `ix_entities_lower_name_pattern` (`text_pattern_ops`) index serves. The
+    plain `uq_entities_lower_name` index can't, because the database
+    collation isn't C."""
+    # Postgres lowercases the pattern too, so it agrees with `lower(name)` on
+    # non-ASCII input (Python's str.lower() differs, e.g. Greek final sigma).
+    # Escaping first is safe: `\ % _` are ASCII and unaffected by lowering.
+    pattern = func.lower(literal(f"{_escape_like(prefix)}%"))
+    link_count = func.count(news_entry_entities.c.news_entry_id)
+    stmt = (
+        select(Entity.id, Entity.name, link_count.label("article_count"))
+        .outerjoin(news_entry_entities, news_entry_entities.c.entity_id == Entity.id)
+        .where(func.lower(Entity.name).like(pattern))
+        .group_by(Entity.id, Entity.name)
+        .order_by(link_count.desc(), func.lower(Entity.name), Entity.id)
+        .limit(limit)
+    )
+    result = await db.execute(stmt)
+    return [
+        EntitySearchItem(id=id_, name=name, article_count=count)
+        for id_, name, count in result.all()
+    ]
 
 
 async def select_entity_exists(entity_id: str, db: AsyncSession) -> bool:

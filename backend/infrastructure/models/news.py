@@ -165,6 +165,9 @@ class Entity(Base):
     __tablename__ = "entities"
     __table_args__ = (
         Index("uq_entities_lower_name", text("lower(name)"), unique=True),
+        # Serves the case-insensitive prefix search (`GET /entities?q=`); see
+        # migration `a7c3e1f9d2b4`.
+        Index("ix_entities_lower_name_pattern", text("lower(name) text_pattern_ops")),
     )
 
     id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
