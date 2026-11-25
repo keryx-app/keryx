@@ -5,6 +5,8 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { RegionOut, RegionPreference, TagPreference } from '@/api/openapi'
+import { useEntityRules } from '@/features/entities/hooks/useEntityRules'
+import { groupEntityRules } from '@/features/entities/utils/entityRuleGroups'
 import { useNewsletterPreferences } from '@/features/newsletter/hooks/useNewsletterPreferences'
 import { useRegionPreferences } from '@/features/regions/hooks/useRegionPreferences'
 import {
@@ -23,6 +25,10 @@ vi.mock(
     return { ...actual, useTopicPreferences: vi.fn() }
   },
 )
+
+vi.mock('@/features/entities/hooks/useEntityRules', () => ({
+  useEntityRules: vi.fn(),
+}))
 
 vi.mock('@/features/regions/hooks/useRegionPreferences', () => ({
   useRegionPreferences: vi.fn(),
@@ -64,7 +70,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 })
 
 // Renders the route's component as the router would for ?tab=<tab>.
-const renderPage = (tab: 'topics' | 'regions' | 'newsletter') => {
+const renderPage = (tab: 'topics' | 'regions' | 'entities' | 'newsletter') => {
   vi.spyOn(Route, 'useSearch').mockReturnValue({ tab })
   const Page = Route.options.component!
   return render(<Page />)
@@ -73,6 +79,18 @@ const renderPage = (tab: 'topics' | 'regions' | 'newsletter') => {
 const useTopicPreferencesMock = vi.mocked(useTopicPreferences)
 const useRegionPreferencesMock = vi.mocked(useRegionPreferences)
 const useNewsletterPreferencesMock = vi.mocked(useNewsletterPreferences)
+
+const useEntityRulesMock = vi.mocked(useEntityRules)
+
+const baseEntityReturn = {
+  groups: [] as ReturnType<typeof groupEntityRules>,
+  isLoading: false,
+  isError: false,
+  retry: vi.fn(),
+  remove: vi.fn(),
+  removingId: null as string | null,
+  removeFailed: false,
+}
 
 const baseNewsletterReturn = {
   form: {} as ReturnType<typeof useNewsletterPreferences>['form'],
@@ -134,6 +152,8 @@ const withRegions = (overrides: Partial<typeof baseRegionReturn> = {}) => ({
 
 describe('PreferencesPage', () => {
   beforeEach(() => {
+    useEntityRulesMock.mockReset()
+    useEntityRulesMock.mockReturnValue(baseEntityReturn)
     useTopicPreferencesMock.mockReset()
     useRegionPreferencesMock.mockReset()
     useTopicPreferencesMock.mockReturnValue(baseTopicReturn)
@@ -337,5 +357,67 @@ describe('PreferencesPage', () => {
 
     expect(validate({ tab: 'newsletter' })).toEqual({ tab: 'newsletter' })
     expect(validate({ tab: 'nope' })).toEqual({ tab: 'topics' })
+  })
+
+  it('renders the Entities tab with its groups and no Save or Discard', () => {
+    useEntityRulesMock.mockReturnValue({
+      ...baseEntityReturn,
+      groups: groupEntityRules([
+        {
+          entity: { id: 'e-nato', name: 'NATO' },
+          rule: 'follow',
+          updated_at: '2026-11-24T10:00:00Z',
+        },
+      ]),
+    })
+    renderPage('entities')
+
+    expect(
+      screen.getByRole('heading', { name: 'Entities', level: 2 }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Following' })).toHaveTextContent(
+      'NATO',
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Save' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Discard' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('wires the remove button to useEntityRules', async () => {
+    const remove = vi.fn()
+    useEntityRulesMock.mockReturnValue({
+      ...baseEntityReturn,
+      remove,
+      groups: groupEntityRules([
+        {
+          entity: { id: 'e-nato', name: 'NATO' },
+          rule: 'mute',
+          updated_at: '2026-11-24T10:00:00Z',
+        },
+      ]),
+    })
+    renderPage('entities')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove NATO' }))
+    expect(remove).toHaveBeenCalledWith('e-nato')
+  })
+
+  it('only fetches entity rules on their own tab', () => {
+    renderPage('topics')
+    expect(useEntityRulesMock).toHaveBeenCalledWith({ enabled: false })
+
+    renderPage('entities')
+    expect(useEntityRulesMock).toHaveBeenLastCalledWith({ enabled: true })
+  })
+
+  it('accepts tab=entities from the URL', () => {
+    const validate = Route.options.validateSearch as (
+      s: Record<string, unknown>,
+    ) => { tab: string }
+
+    expect(validate({ tab: 'entities' })).toEqual({ tab: 'entities' })
   })
 })
