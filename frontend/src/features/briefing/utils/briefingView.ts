@@ -1,4 +1,4 @@
-import type { BriefingArticleOut, BriefingItemOut } from '@/api/openapi'
+import type { BriefingItemOut } from '@/api/openapi'
 
 export type Tier = BriefingItemOut['tier']
 
@@ -56,26 +56,6 @@ export const groupIntoTiers = (items: BriefingItemOut[]): TierGroup[] => {
       }),
   })).filter((tier) => tier.items.length > 0)
 }
-
-export const representativeArticle = (
-  item: BriefingItemOut,
-): BriefingArticleOut | undefined =>
-  item.articles.find(
-    (article) => article.id === item.representative_entry_id,
-  ) ?? item.articles[0]
-
-/** Each listed publisher linked to its newest article (articles come newest
- * first from the API). */
-export const publisherLinks = (
-  item: BriefingItemOut,
-): { name: string; url: string; entryId: string }[] =>
-  item.publishers.flatMap((name) => {
-    const article = item.articles.find((a) => a.publisher === name)
-    return article ? [{ name, url: article.url, entryId: article.id }] : []
-  })
-
-export const sourcesLabel = (count: number): string =>
-  `${count} ${count === 1 ? 'source' : 'sources'}`
 
 export const newArticlesLabel = (count: number | null): string | null => {
   if (!count) return null
