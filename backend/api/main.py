@@ -7,6 +7,7 @@ from api.logger import configure_logging
 from api.routers.admin import api as admin
 from api.routers.auth import api as auth
 from api.routers.briefings import api as briefings
+from api.routers.entities import api as entities
 from api.routers.inngest import mount_inngest
 from api.routers.news import api as news
 from api.routers.news_feeds import api as news_feeds
@@ -55,6 +56,7 @@ app.include_router(news.router, prefix="/news", tags=["News"])
 app.include_router(briefings.router, prefix="/briefings", tags=["Briefings"])
 app.include_router(stories.router, prefix="/stories", tags=["Stories"])
 app.include_router(tags.router, prefix="/tags", tags=["Tags"])
+app.include_router(entities.router, prefix="/entities", tags=["Entities"])
 app.include_router(newsletter.router, prefix="/newsletter", tags=["Newsletter"])
 app.include_router(auth.router)
 app.include_router(users_me.router, prefix="/users/me", tags=["Users"])
