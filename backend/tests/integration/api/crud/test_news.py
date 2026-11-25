@@ -15,6 +15,7 @@ from sqlalchemy import select, update
 
 from api.crud.news import (
     NewsItem,
+    count_entries_published_since,
     count_news_entries_by_classification_status,
     count_news_entries_filtered,
     insert_news_entries,
@@ -685,3 +686,31 @@ async def test_select_all_news_feed_item_ids_keeps_everything_without_muted_enti
     item_ids = await select_all_news_feed_item_ids([], test_user.id, db_session)
 
     assert item_ids == [entry]
+
+
+async def test_count_entries_published_since_counts_by_publish_date(db_session):
+    source = await insert_news_source("Count Source", False, db_session)
+    feed = await insert_news_feed(
+        "Count Feed",
+        "https://example.com/count.xml",
+        FeedType.RSS,
+        source.id,
+        db_session,
+    )
+    since = datetime(2026, 11, 1, tzinfo=UTC)
+    items = [
+        NewsItem(
+            title=external_id,
+            link=f"https://example.com/{external_id}",
+            pub_date=published,
+            external_id=external_id,
+        )
+        for external_id, published in [
+            ("in-1", since),
+            ("in-2", since + timedelta(days=5)),
+            ("out", since - timedelta(seconds=1)),
+        ]
+    ]
+    await insert_news_entries(items, feed.id, db_session)
+
+    assert await count_entries_published_since(since, db_session) == 2
