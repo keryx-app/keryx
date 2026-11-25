@@ -260,6 +260,12 @@ export type ItemsInner =
   | ({ type: 'group' } & NewsGroupOut)
 
 export interface LocationInner {}
+export interface NewsEntryEntityOut {
+  id: string
+  name: string
+  rule: EntityRule | null
+}
+
 export interface NewsEntryFeedItemOut {
   id: string
   title: string
@@ -270,6 +276,7 @@ export interface NewsEntryFeedItemOut {
   is_paywalled: boolean
   tag: NewsEntryTagOut | null
   bookmarked?: boolean
+  entities?: Array<NewsEntryEntityOut>
   type?: NewsEntryFeedItemOutTypeEnum
 }
 
@@ -290,6 +297,7 @@ export interface NewsEntryOut {
   is_paywalled: boolean
   tag: NewsEntryTagOut | null
   bookmarked?: boolean
+  entities?: Array<NewsEntryEntityOut>
 }
 export interface NewsEntryTagCategoryOut {
   id: string
