@@ -1,13 +1,16 @@
 """SQL expressions for the personalized news-entry score and its affinity part.
 
-    affinity = tag_weight + region_weight + entity_weight
-    score    = affinity
-             + RECENCY_WEIGHT * (0.5 ** (hours_old / HALF_LIFE_HOURS))
+    explicit_affinity = tag_weight + region_weight + entity_weight
+    affinity          = explicit_affinity + entity_signal_weight
+    score             = affinity
+                      + RECENCY_WEIGHT * (0.5 ** (hours_old / HALF_LIFE_HOURS))
 
 `build_affinity_expression` returns `affinity`: how well an entry matches the
 user, with no recency term, for rankings that must not favour fresh entries
 (the Briefing). `build_news_score_expression` returns `score`, which the feed
-ranks by.
+ranks by. `build_explicit_affinity_expression` returns `explicit_affinity`,
+only what the reader set themselves: the Briefing gates its lead and its
+"why" line on it, so the learned signal never reads as "you follow".
 
 - `tag_weight`: `1.0` when the user's stored preference for the entry's tag
   is `priority` (`infrastructure.models.user.TagPreference`, via the
@@ -44,6 +47,15 @@ ranks by.
   stories with a muted entity are dropped before scoring, by
   `select_all_news_feed_item_ids` (api/crud/news.py) for the feed and by
   `build_pool` (api/services/briefing_pool.py) for the Briefing.
+- `entity_signal_weight` (KER-197): the sum of the reader's learned
+  `user_entity_signals` weights (`infrastructure.models.user.
+  UserEntitySignal`) for the entities on the entry, capped at
+  `_ENTITY_SIGNAL_CAP = 0.3` so an explicit follow (+1) always outweighs
+  it. `0.0` via `coalesce` when no entity on the entry has a signal. An
+  entity the reader set to `mute` or `less` contributes nothing, whatever
+  its stored weight, so a rule change takes effect without waiting for
+  the daily `learn-entity-signals` job. How weights are learned lives in
+  `api/services/entity_signal_rules.py`.
 - `hours_old`: `(now() - NewsEntryModel.date) / 1 hour`. Exponential decay:
   `RECENCY_WEIGHT` at `hours_old` = 0, half that every `HALF_LIFE_HOURS`.
 - The decay exponent (`hours_old / HALF_LIFE_HOURS`) is clamped to
@@ -59,8 +71,8 @@ ranks by.
   `date` (a negative `hours_old`, driving `POWER` the other way) can't
   trigger the mirror-image overflow error either.
 
-Both `build_affinity_expression` and `build_news_score_expression` return a
-*correlated* scalar SQL expression:
+`build_explicit_affinity_expression`, `build_affinity_expression` and
+`build_news_score_expression` each return a *correlated* scalar SQL expression:
 each inner subquery has a `WHERE ... = NewsEntryModel.id` correlated to
 whichever `NewsEntryModel` row the enclosing query is iterating over. That
 makes it a drop-in for `.order_by(...)` on a query that already selects from
@@ -92,6 +104,7 @@ from infrastructure.models.user import (
     RegionPreference,
     TagPreference,
     UserEntityPreference,
+    UserEntitySignal,
     selected_regions,
     selected_tags,
 )
@@ -237,16 +250,57 @@ def _build_entity_weight_expression(user_id: uuid.UUID) -> ColumnElement:
     )
 
 
-def build_affinity_expression(user_id: uuid.UUID) -> ColumnElement:
-    """How well an entry matches `user_id`, with no recency term:
-    `tag_weight + region_weight + entity_weight`. Use it for rankings that
-    must not favour fresh entries (the Briefing). See the module docstring
-    for each term."""
+_ENTITY_SIGNAL_CAP = 0.3
+
+
+def _build_entity_signal_expression(user_id: uuid.UUID) -> ColumnElement:
+    """The `entity_signal_weight` term: the reader's learned signal weights
+    for the entry's entities, skipping muted and `less` entities, summed and
+    capped at `_ENTITY_SIGNAL_CAP`. See the module docstring."""
+    ruled_out = select(UserEntityPreference.entity_id).where(
+        UserEntityPreference.user_id == user_id,
+        UserEntityPreference.rule.in_([EntityRule.MUTE, EntityRule.LESS]),
+    )
+    total = (
+        select(func.sum(UserEntitySignal.weight))
+        .select_from(news_entry_entities)
+        .join(
+            UserEntitySignal,
+            (UserEntitySignal.entity_id == news_entry_entities.c.entity_id)
+            & (UserEntitySignal.user_id == user_id),
+        )
+        .where(
+            news_entry_entities.c.news_entry_id == NewsEntryModel.id,
+            UserEntitySignal.entity_id.not_in(ruled_out),
+        )
+        .correlate(NewsEntryModel)
+        .scalar_subquery()
+    )
+    return func.least(
+        cast(_ENTITY_SIGNAL_CAP, Float), func.coalesce(total, cast(0.0, Float))
+    )
+
+
+def build_explicit_affinity_expression(user_id: uuid.UUID) -> ColumnElement:
+    """The part of the affinity the reader set themselves:
+    `tag_weight + region_weight + entity_weight`, without the learned
+    `entity_signal_weight`. The Briefing uses it to decide whether a lead
+    story was picked by what the reader follows. See the module docstring."""
     return (
         _build_tag_weight_expression(user_id)
         + _build_region_weight_expression(user_id)
         + _build_entity_weight_expression(user_id)
     )
+
+
+def build_affinity_expression(user_id: uuid.UUID) -> ColumnElement:
+    """How well an entry matches `user_id`, with no recency term:
+    `explicit_affinity + entity_signal_weight`. Use it for rankings that must
+    not favour fresh entries (the Briefing). See the module docstring for
+    each term."""
+    return build_explicit_affinity_expression(
+        user_id
+    ) + _build_entity_signal_expression(user_id)
 
 
 def build_news_score_expression(user_id: uuid.UUID) -> ColumnElement:

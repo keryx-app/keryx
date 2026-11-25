@@ -11,6 +11,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -199,9 +200,10 @@ class ReaderEvent(Base):
     At most one row per (user, kind, target, UTC day of `occurred_at`): the
     `uq_reader_events_user_kind_target_day` expression index enforces it and
     the inserts in `api/crud/reader_events.py` use ON CONFLICT DO NOTHING,
-    so the first event of the day, and its source, is the one kept. Nothing
-    reads these rows yet; KER-197 will, via
-    `ix_reader_events_user_id_kind_occurred_at`.
+    so the first event of the day, and its source, is the one kept. The
+    daily `learn-entity-signals` job (KER-197) reads `open` rows via
+    `ix_reader_events_user_id_kind_occurred_at`; `expand` rows are not read
+    yet.
 
     `item_id` has no FK on purpose and can go stale: news groups are absorbed
     by `merge_news_groups` or deleted by `delete_news_groups_by_tag_id`
@@ -308,3 +310,36 @@ class UserEntityPreference(Base):
     updated_at = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class UserEntitySignal(Base):
+    """A learned, never-shown interest of a reader in one entity (KER-197).
+
+    Written only by the daily `learn-entity-signals` Inngest job
+    (`api/services/entity_signals.py`) from the articles the reader opened in
+    the last 30 days; the weight rules live in
+    `api/services/entity_signal_rules.py`. Each run replaces a reader's rows
+    and then deletes every row with an older `computed_at`, so a reader with
+    no opens in the window ends up with none. Scoring adds the weights,
+    capped (`api/crud/news_scoring.py`).
+
+    One row per (user, entity) via the composite primary key. Only positive
+    weights are stored (`ck_user_entity_signals_weight_positive`). Both
+    foreign keys cascade, and `ix_user_entity_signals_entity_id` keeps the
+    entity cascade from scanning the table.
+    """
+
+    __tablename__ = "user_entity_signals"
+    __table_args__ = (
+        CheckConstraint("weight > 0", name="ck_user_entity_signals_weight_positive"),
+        Index("ix_user_entity_signals_entity_id", "entity_id"),
+    )
+
+    user_id = mapped_column(
+        GUID, ForeignKey("users.id", ondelete="cascade"), primary_key=True
+    )
+    entity_id = mapped_column(
+        String(36), ForeignKey("entities.id", ondelete="cascade"), primary_key=True
+    )
+    weight = mapped_column(Float, nullable=False)
+    computed_at = mapped_column(DateTime(timezone=True), nullable=False)

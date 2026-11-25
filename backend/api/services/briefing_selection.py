@@ -10,16 +10,20 @@ with other `SelectionThresholds`).
 
     affinity   = the reader's best entry affinity over the candidate's
                  articles (api.crud.news_scoring.build_affinity_expression)
+    explicit   = that same article's affinity without the learned entity
+                 signal (build_explicit_affinity_expression): only what the
+                 reader set themselves
     importance = from distinct publishers (api.services.story_candidates)
     combined   = affinity + W_IMPORTANCE * importance
 
 Tiers are filled in this order, and a candidate lands in at most one:
 
     lead   = top LEAD_SIZE by combined,
-             where importance >= LEAD_MIN_IMPORTANCE and affinity > 0.
+             where importance >= LEAD_MIN_IMPORTANCE and explicit > 0.
              If that is empty: top LEAD_SIZE by importance,
              where importance >= LEAD_MIN_IMPORTANCE (covers new readers,
-             whose affinity is about 0 for everything).
+             whose explicit affinity is 0 for everything, whatever their
+             learned signal).
     topics = top TOPICS_SIZE of the rest by affinity,
              where affinity >= TOPICS_MIN_AFFINITY.
     world  = top WORLD_SIZE of the rest by importance,
@@ -41,8 +45,10 @@ Why lines (shown when a reader expands an item; also and none have none):
   "<tag> (Priority)", "<region> (a region you follow)", "you follow
   <entity>", in that order, ", and " before the last; plus
   " Only one source so far." for a single-source story.
-- lead with no matches but positive affinity: "Picked by what you follow."
-- lead with no matches and no affinity (the fallback for new readers):
+- lead with no matches but positive explicit affinity: "Picked by what you
+  follow."
+- lead with no matches and no explicit affinity (the fallback for new
+  readers):
   "Shown because it is one of the biggest stories today, covered by <n>
   sources. It is outside your topics."
 - topics with no matches: "Picked by what you follow."
@@ -83,6 +89,7 @@ class CandidateScore:
     candidate_id: str
     tag_id: str
     affinity: float
+    explicit_affinity: float
     importance: float
     publisher_count: int
     also_only: bool
@@ -152,7 +159,7 @@ def explain_selection(candidate: CandidateScore, tier: BriefingTier) -> str | No
             return _big_story_sentence(candidate)
         return f"{matched} It also ranks among the biggest stories today."
     if matched is None:
-        if tier == BriefingTier.LEAD and candidate.affinity <= 0:
+        if tier == BriefingTier.LEAD and candidate.explicit_affinity <= 0:
             return _big_story_sentence(candidate)
         return "Picked by what you follow."
     if candidate.publisher_count == 1:
@@ -235,7 +242,9 @@ def select_briefing(
         remaining,
         combined,
         lambda c: (
-            not c.also_only and c.importance >= t.lead_min_importance and c.affinity > 0
+            not c.also_only
+            and c.importance >= t.lead_min_importance
+            and c.explicit_affinity > 0
         ),
         t.lead_size,
     )
