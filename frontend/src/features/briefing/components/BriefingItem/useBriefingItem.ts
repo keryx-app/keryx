@@ -2,14 +2,16 @@ import { useState } from 'react'
 
 import type { BriefingItemOut } from '@/api/openapi'
 import { useTrackOpen } from '@/hooks/useTrackOpen'
+import {
+  publisherLinks,
+  representativeArticle,
+  sourcesLabel,
+} from '@/utils/storySources'
 
 import {
   HEADLINE_SIZE,
   isExpandable,
   newArticlesLabel,
-  publisherLinks,
-  representativeArticle,
-  sourcesLabel,
 } from '../../utils/briefingView'
 
 type UseBriefingItemArgs = {
