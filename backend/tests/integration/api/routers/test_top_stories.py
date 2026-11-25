@@ -1,0 +1,153 @@
+"""Integration tests for `GET /top-stories` (routers/top_stories). Real ASGI
+app and real Postgres; the ranking runs over real entries, groups and
+story texts."""
+
+from datetime import UTC, datetime
+
+import httpx
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from api.crud.story_texts import upsert_story_text
+from api.crud.users import replace_user_tag_preferences
+from api.main import app
+from infrastructure.models.user import TagPreference
+from tests.integration.api.briefing_helpers import BriefingWorld
+
+DAY = 24
+
+
+async def get_top(period: str | None = None) -> httpx.Response:
+    params = {"period": period} if period is not None else {}
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.get("/top-stories", params=params)
+
+
+@pytest.fixture
+async def world(db_session, test_user):
+    """Stories spread across the three windows:
+
+    - election: 3 publishers, latest article 1 h ago
+    - solo: 1 publisher, 2 h ago (day only: week and month need 2+)
+    - summit: 2 publishers, 3 days ago (week and month)
+    - strike: 2 publishers, 20 days ago (month only)
+    - football: 2 publishers, 2 h ago, under a topic the reader muted
+    """
+    w = BriefingWorld(db_session)
+    politics = await w.tag("Top Politics")
+    sport = await w.tag("Top Sport")
+    await replace_user_tag_preferences(
+        test_user.id, {sport: TagPreference.MUTED}, db_session
+    )
+
+    async def story(title, tag, sources, hours_old):
+        entries = [
+            await w.entry(tag, source=s, title=f"{title} {s}", hours_old=hours_old + i)
+            for i, s in enumerate(sources)
+        ]
+        if len(entries) == 1:
+            return entries[0]
+        return await w.group(title, tag, entries)
+
+    return {
+        "election": await story("Election", politics, ["A", "B", "C"], 1),
+        "solo": await story("Solo", politics, ["A"], 2),
+        "summit": await story("Summit", politics, ["A", "B"], 3 * DAY),
+        "strike": await story("Strike", politics, ["B", "C"], 20 * DAY),
+        "football": await story("Football", sport, ["A", "B"], 2),
+    }
+
+
+async def test_returns_401_when_unauthenticated():
+    response = await get_top("day")
+
+    assert response.status_code == 401
+
+
+async def test_an_unknown_period_returns_422(authenticated_user):
+    response = await get_top("year")
+
+    assert response.status_code == 422
+
+
+async def test_day_ranks_the_last_24_hours(authenticated_user, world):
+    response = await get_top("day")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["period"] == "day"
+    window_start = datetime.fromisoformat(body["window_start"])
+    window_end = datetime.fromisoformat(body["window_end"])
+    assert (window_end - window_start).total_seconds() == DAY * 3600
+    assert window_end <= datetime.now(UTC)
+    assert [(i["candidate_id"], i["rank"]) for i in body["items"]] == [
+        (world["election"], 1),
+        (world["solo"], 2),
+    ]
+
+
+async def test_period_defaults_to_day(authenticated_user, world):
+    response = await get_top()
+
+    assert response.json()["period"] == "day"
+
+
+async def test_week_keeps_multi_publisher_stories_from_the_past_7_days(
+    authenticated_user, world
+):
+    body = (await get_top("week")).json()
+
+    assert [i["candidate_id"] for i in body["items"]] == [
+        world["election"],
+        world["summit"],
+    ]
+
+
+async def test_month_reaches_back_30_days(authenticated_user, world):
+    body = (await get_top("month")).json()
+
+    assert [i["candidate_id"] for i in body["items"]] == [
+        world["election"],
+        world["summit"],
+        world["strike"],
+    ]
+
+
+async def test_an_item_has_the_full_shape(authenticated_user, world):
+    [election, _] = (await get_top("day")).json()["items"]
+
+    assert election["title"] == "Election"
+    assert election["publisher_count"] == 3
+    assert election["publishers"] == ["A", "B", "C"]
+    assert [a["title"] for a in election["articles"]] == [
+        "Election A",
+        "Election B",
+        "Election C",
+    ]
+    assert election["representative_entry_id"] == election["articles"][0]["id"]
+    assert [t["title"] for t in election["tags"]] == ["Top Politics"]
+    assert election["regions"] == []
+    assert election["matched"] == {"tags": [], "regions": [], "entities": []}
+    assert election["is_paywalled"] is False
+    assert election["first_seen_at"] < election["last_updated_at"]
+
+
+async def test_headline_and_summary_come_only_from_existing_story_texts(
+    authenticated_user, world, db_session
+):
+    await upsert_story_text(
+        world["election"],
+        "Snap election called",
+        "Parliament dissolved today.",
+        3,
+        datetime.now(UTC),
+        db_session,
+    )
+
+    election, solo = (await get_top("day")).json()["items"]
+
+    assert election["headline"] == "Snap election called"
+    assert election["summary"] == "Parliament dissolved today."
+    assert solo["headline"] is None
+    assert solo["summary"] is None
