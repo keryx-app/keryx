@@ -3,7 +3,7 @@
 
 Each test isolates one term of the formula
 
-    affinity = tag_weight + region_weight + entity_weight
+    affinity = tag_weight + region_weight + entity_weight + entity_signal_weight
     score    = affinity + 2.0 * (0.5 ** (hours_old / 12))
 
 by holding the other terms equal (or zero) between the entries under
@@ -65,6 +65,7 @@ from infrastructure.models.user import (
     RegionPreference,
     TagPreference,
     User,
+    UserEntitySignal,
     selected_regions,
 )
 from scripts.seed_regions import seed_regions
@@ -236,6 +237,26 @@ def set_entity_rule(db_session, test_user):
         )
 
     return _set_entity_rule
+
+
+@pytest.fixture
+def set_entity_signal(db_session, test_user):
+    """Factory: stores a learned signal (KER-197) for an entity by name,
+    for `test_user` unless `user_id` is given."""
+
+    async def _set_entity_signal(entity_name: str, weight: float, user_id=None) -> None:
+        entity_ids = await get_or_create_entities([entity_name], db_session)
+        db_session.add(
+            UserEntitySignal(
+                user_id=user_id or test_user.id,
+                entity_id=entity_ids[entity_name],
+                weight=weight,
+                computed_at=datetime.now(UTC),
+            )
+        )
+        await db_session.commit()
+
+    return _set_entity_signal
 
 
 @pytest.fixture
@@ -489,6 +510,97 @@ async def test_entity_weight_adds_to_the_tag_weight(
     await set_entity_rule("Formula 1", EntityRule.FOLLOW)
 
     assert await affinity_for(test_user.id, "ext-tag-and-entity", db_session) == 2.0
+
+
+async def test_a_learned_signal_adds_its_weight(
+    db_session, test_user, make_entry, link_entity, set_entity_signal
+):
+    entry_id = await make_entry("ext-signal", hours_old=100_000)
+    await link_entity(entry_id, "Rare Club")
+    await set_entity_signal("Rare Club", 0.1)
+
+    assert await affinity_for(test_user.id, "ext-signal", db_session) == pytest.approx(
+        0.1
+    )
+
+
+async def test_learned_signals_add_up_per_entity(
+    db_session, test_user, make_entry, link_entity, set_entity_signal
+):
+    entry_id = await make_entry("ext-signals", hours_old=100_000)
+    for name, weight in [("Signal A", 0.1), ("Signal B", 0.15)]:
+        await link_entity(entry_id, name)
+        await set_entity_signal(name, weight)
+
+    assert await affinity_for(test_user.id, "ext-signals", db_session) == pytest.approx(
+        0.25
+    )
+
+
+async def test_learned_signals_are_capped_at_point_three(
+    db_session, test_user, make_entry, link_entity, set_entity_signal
+):
+    entry_id = await make_entry("ext-signal-cap", hours_old=100_000)
+    for name in ("Signal A", "Signal B", "Signal C"):
+        await link_entity(entry_id, name)
+        await set_entity_signal(name, 0.15)
+
+    assert await affinity_for(
+        test_user.id, "ext-signal-cap", db_session
+    ) == pytest.approx(0.3)
+
+
+async def test_a_muted_entity_gets_no_signal(
+    db_session, test_user, make_entry, link_entity, set_entity_rule, set_entity_signal
+):
+    entry_id = await make_entry("ext-signal-muted", hours_old=100_000)
+    await link_entity(entry_id, "Muted Club")
+    await set_entity_signal("Muted Club", 0.1)
+    await set_entity_rule("Muted Club", EntityRule.MUTE)
+
+    assert await affinity_for(test_user.id, "ext-signal-muted", db_session) == 0.0
+
+
+async def test_a_less_entity_gets_no_signal(
+    db_session, test_user, make_entry, link_entity, set_entity_rule, set_entity_signal
+):
+    entry_id = await make_entry("ext-signal-less", hours_old=100_000)
+    await link_entity(entry_id, "Less Club")
+    await set_entity_signal("Less Club", 0.1)
+    await set_entity_rule("Less Club", EntityRule.LESS)
+
+    assert await affinity_for(test_user.id, "ext-signal-less", db_session) == -0.5
+
+
+async def test_a_follow_outweighs_the_largest_signal(
+    db_session, test_user, make_entry, link_entity, set_entity_rule, set_entity_signal
+):
+    followed = await make_entry("ext-followed", hours_old=100_000)
+    await link_entity(followed, "Followed Club")
+    await set_entity_rule("Followed Club", EntityRule.FOLLOW)
+    learned = await make_entry("ext-learned", hours_old=100_000)
+    for name in ("Signal A", "Signal B", "Signal C"):
+        await link_entity(learned, name)
+        await set_entity_signal(name, 0.15)
+
+    assert await ids_ordered_by_score(
+        test_user.id, ["ext-learned", "ext-followed"], db_session
+    ) == ["ext-followed", "ext-learned"]
+
+
+async def test_another_readers_signal_does_not_count(
+    db_session,
+    test_user,
+    second_user_id,
+    make_entry,
+    link_entity,
+    set_entity_signal,
+):
+    entry_id = await make_entry("ext-signal-other", hours_old=100_000)
+    await link_entity(entry_id, "Rare Club")
+    await set_entity_signal("Rare Club", 0.1)
+
+    assert await affinity_for(second_user_id, "ext-signal-other", db_session) == 0.0
 
 
 async def test_neutral_entry_scores_exactly_the_recency_term(

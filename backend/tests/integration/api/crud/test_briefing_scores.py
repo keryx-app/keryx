@@ -2,6 +2,9 @@
 api/crud/briefing_scores.py, the positive-weight queries in
 api/crud/news_scoring.py, and select_story_candidates."""
 
+from datetime import UTC, datetime
+
+import pytest
 from sqlalchemy import insert
 
 from api.crud.briefing_scores import (
@@ -21,6 +24,7 @@ from infrastructure.models.user import (
     EntityRule,
     RegionPreference,
     TagPreference,
+    UserEntitySignal,
     selected_regions,
 )
 from tests.integration.api.briefing_helpers import BriefingWorld, candidate_row
@@ -198,3 +202,30 @@ async def test_candidate_item_ids_with_entities_cover_groups_and_standalone_stor
 
     assert item_ids == {group_id, standalone}
     assert await select_candidate_item_ids_with_entities([], db_session) == set()
+
+
+async def test_a_learned_signal_raises_affinity_but_never_says_you_follow(
+    db_session, test_user
+):
+    """KER-197: the signal nudges ranking quietly. It must never show up as
+    "you follow X" in the Briefing's Matched line."""
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Signal Facts")
+    entry = await world.entry(tag)
+    entity = await world.link_entity(entry, "Rare Club")
+    db_session.add(
+        UserEntitySignal(
+            user_id=test_user.id,
+            entity_id=entity,
+            weight=0.1,
+            computed_at=datetime.now(UTC),
+        )
+    )
+    await db_session.commit()
+    await world.candidates([candidate_row(entry, tag)])
+
+    [row] = await select_candidate_entry_affinities(test_user.id, db_session)
+    facts = await select_entry_match_facts([entry], test_user.id, db_session)
+
+    assert row.affinity == pytest.approx(0.1)
+    assert facts[entry].entities == []
