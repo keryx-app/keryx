@@ -15,9 +15,11 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
 from api.crud.entities import (
+    EntitySearchItem,
     EntryEntityItem,
     get_or_create_entities,
     link_entities_to_news_entry,
+    select_entities_by_name_prefix,
     select_entities_with_rules_for_entries,
     select_entity_exists,
     select_entity_names_by_link_count,
@@ -304,3 +306,104 @@ async def test_entities_with_rules_groups_several_entries_in_one_call(
         ],
         second_id: [EntryEntityItem(id=second_ids["NATO"], name="NATO", rule=None)],
     }
+
+
+# --- select_entities_by_name_prefix --------------------------------------
+
+
+async def _entities_with_article_counts(
+    db_session, feed_id: str, counts: dict[str, int]
+) -> dict[str, str]:
+    """Creates one entity per name in `counts` and links it to that many news
+    entries. Returns {name: entity id}."""
+    ids = await get_or_create_entities(list(counts), db_session)
+    for name, count in counts.items():
+        for n in range(count):
+            entry_id = await _make_news_entry(db_session, feed_id, f"{name}-{n}")
+            await link_entities_to_news_entry(entry_id, [ids[name]], db_session)
+    return ids
+
+
+async def test_select_entities_by_name_prefix_matches_only_names_starting_with_it(
+    db_session, feed_id
+):
+    ids = await _entities_with_article_counts(
+        db_session, feed_id, {"NATO": 1, "Nature": 1, "Senate": 1}
+    )
+
+    result = await select_entities_by_name_prefix("nat", 10, db_session)
+
+    assert {item.id for item in result} == {ids["NATO"], ids["Nature"]}
+
+
+async def test_select_entities_by_name_prefix_ignores_case(db_session, feed_id):
+    ids = await _entities_with_article_counts(db_session, feed_id, {"NATO": 1})
+
+    for prefix in ("nat", "NAT", "nAt"):
+        result = await select_entities_by_name_prefix(prefix, 10, db_session)
+        assert [item.id for item in result] == [ids["NATO"]], prefix
+
+
+async def test_select_entities_by_name_prefix_returns_name_and_article_count(
+    db_session, feed_id
+):
+    ids = await _entities_with_article_counts(db_session, feed_id, {"NATO": 3})
+
+    result = await select_entities_by_name_prefix("na", 10, db_session)
+
+    assert result == [EntitySearchItem(id=ids["NATO"], name="NATO", article_count=3)]
+
+
+async def test_select_entities_by_name_prefix_orders_by_article_count_then_name(
+    db_session, feed_id
+):
+    await _entities_with_article_counts(
+        db_session,
+        feed_id,
+        {"Nato summit": 1, "NATO": 3, "nation": 1, "National Guard": 2},
+    )
+
+    result = await select_entities_by_name_prefix("nat", 10, db_session)
+
+    assert [(item.name, item.article_count) for item in result] == [
+        ("NATO", 3),
+        ("National Guard", 2),
+        ("nation", 1),
+        ("Nato summit", 1),
+    ]
+
+
+async def test_select_entities_by_name_prefix_includes_entities_without_articles_last(
+    db_session, feed_id
+):
+    await _entities_with_article_counts(db_session, feed_id, {"Nature": 1})
+    await get_or_create_entities(["NATO"], db_session)
+
+    result = await select_entities_by_name_prefix("na", 10, db_session)
+
+    assert [(item.name, item.article_count) for item in result] == [
+        ("Nature", 1),
+        ("NATO", 0),
+    ]
+
+
+async def test_select_entities_by_name_prefix_applies_the_limit(db_session):
+    await get_or_create_entities([f"Name {n:02d}" for n in range(12)], db_session)
+
+    result = await select_entities_by_name_prefix("name", 5, db_session)
+
+    assert [item.name for item in result] == [f"Name {n:02d}" for n in range(5)]
+
+
+async def test_select_entities_by_name_prefix_treats_like_wildcards_literally(
+    db_session,
+):
+    ids = await get_or_create_entities(
+        ["100% Renewable", "1000 Islands", "A_B", "AXB"], db_session
+    )
+
+    percent = await select_entities_by_name_prefix("100%", 10, db_session)
+    underscore = await select_entities_by_name_prefix("a_", 10, db_session)
+
+    assert [item.id for item in percent] == [ids["100% Renewable"]]
+    assert [item.id for item in underscore] == [ids["A_B"]]
