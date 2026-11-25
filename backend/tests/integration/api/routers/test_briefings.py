@@ -262,3 +262,10 @@ async def test_subscribe_returns_db_connection_to_the_pool_while_streaming(
     finally:
         server.should_exit = True
         await server_task
+
+
+def test_briefing_items_carry_no_entities():
+    schemas = app.openapi()["components"]["schemas"]
+
+    for name in ("BriefingItemOut", "BriefingArticleOut"):
+        assert "entities" not in schemas[name]["properties"]

@@ -19,8 +19,11 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import event
 
 from api.crud.bookmarks import insert_bookmark
+from api.crud.entities import get_or_create_entities, link_entities_to_news_entry
+from api.crud.entity_preferences import upsert_entity_preference
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
@@ -31,11 +34,11 @@ from api.crud.news import (
 from api.crud.news_groups import create_news_group
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.users import replace_user_tag_preferences
-from api.database import SessionLocal
+from api.database import SessionLocal, engine
 from api.main import app
 from api.services.news import refresh_feed_cache_for_user
 from infrastructure.models.news import FeedType
-from infrastructure.models.user import TagPreference, User
+from infrastructure.models.user import EntityRule, TagPreference, User
 
 NEWS_URL = "/news"
 FEED_TAGS_URL = "/news/tags"
@@ -1072,3 +1075,164 @@ async def test_get_news_includes_paywalled_content_by_default(
     assert response.status_code == 200
     body = response.json()
     assert [item["external_id"] for item in body["items"]] == ["ext-paywalled"]
+
+
+@pytest.fixture
+def link_entities(db_session):
+    """Factory: link the entry (looked up by `external_id`) to entities with
+    these names, creating them as needed. Returns {name: entity id}."""
+
+    async def _link_entities(external_id: str, names: list[str]) -> dict[str, str]:
+        [entry_id] = await select_news_entry_ids_by_external_ids(
+            [external_id], db_session
+        )
+        ids = await get_or_create_entities(names, db_session)
+        await link_entities_to_news_entry(entry_id, list(ids.values()), db_session)
+        return ids
+
+    return _link_entities
+
+
+@pytest.fixture
+def set_entity_rule(db_session, authenticated_user):
+    """Factory: store `authenticated_user`'s rule for an entity."""
+
+    async def _set_entity_rule(entity_id: str, rule: EntityRule) -> None:
+        await upsert_entity_preference(
+            authenticated_user.id, entity_id, rule, db_session
+        )
+
+    return _set_entity_rule
+
+
+async def test_get_news_returns_empty_entities_for_an_entry_without_entities(
+    authenticated_user, reuters_source, create_news_entry, tag_news_entry, football_tag
+):
+    await create_news_entry(reuters_source.id, "ext-1")
+    await tag_news_entry("ext-1", football_tag.id)
+
+    response = await get_news(user=authenticated_user)
+
+    [item] = response.json()["items"]
+    assert item["entities"] == []
+
+
+async def test_get_news_returns_entities_sorted_by_name_with_null_rules(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    link_entities,
+    football_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-1")
+    await tag_news_entry("ext-1", football_tag.id)
+    ids = await link_entities("ext-1", ["NATO", "Brexit"])
+
+    response = await get_news(user=authenticated_user)
+
+    [item] = response.json()["items"]
+    assert item["entities"] == [
+        {"id": ids["Brexit"], "name": "Brexit", "rule": None},
+        {"id": ids["NATO"], "name": "NATO", "rule": None},
+    ]
+
+
+@pytest.mark.parametrize("rule", [EntityRule.FOLLOW, EntityRule.LESS])
+async def test_get_news_returns_the_readers_rule_for_each_entity(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    link_entities,
+    set_entity_rule,
+    football_tag,
+    rule,
+):
+    await create_news_entry(reuters_source.id, "ext-1")
+    await tag_news_entry("ext-1", football_tag.id)
+    ids = await link_entities("ext-1", ["NATO", "Brexit"])
+    await set_entity_rule(ids["NATO"], rule)
+
+    response = await get_news(user=authenticated_user)
+
+    [item] = response.json()["items"]
+    rules = {entity["name"]: entity["rule"] for entity in item["entities"]}
+    assert rules == {"Brexit": None, "NATO": rule.value}
+
+
+async def test_get_news_returns_entities_for_entries_within_a_group(
+    authenticated_user,
+    reuters_source,
+    ap_source,
+    create_news_entry,
+    tag_news_entry,
+    group_news_entries,
+    link_entities,
+    set_entity_rule,
+    football_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-1")
+    await create_news_entry(ap_source.id, "ext-2")
+    await tag_news_entry("ext-1", football_tag.id)
+    await tag_news_entry("ext-2", football_tag.id)
+    await group_news_entries("A story", football_tag.id, ["ext-1", "ext-2"])
+    ids = await link_entities("ext-1", ["NATO"])
+    await set_entity_rule(ids["NATO"], EntityRule.FOLLOW)
+
+    response = await get_news(user=authenticated_user)
+
+    [group] = response.json()["items"]
+    entities_by_entry = {
+        entry["external_id"]: entry["entities"] for entry in group["entries"]
+    }
+    assert entities_by_entry == {
+        "ext-1": [{"id": ids["NATO"], "name": "NATO", "rule": "follow"}],
+        "ext-2": [],
+    }
+
+
+async def _count_queries_for_get_news(user: User) -> int:
+    """Statements the app runs to serve one `GET /news`. The cache refresh
+    and a warm-up request happen first, outside the count, so connection
+    setup never lands in it."""
+    async with SessionLocal() as db:
+        await refresh_feed_cache_for_user(user.id, db)
+    await get_news()
+
+    statements: list[str] = []
+
+    def _record(_conn, _cursor, statement, *_args):
+        statements.append(statement)
+
+    event.listen(engine.sync_engine, "before_cursor_execute", _record)
+    try:
+        response = await get_news()
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", _record)
+    assert response.status_code == 200
+    return len(statements)
+
+
+async def test_get_news_loads_entities_without_a_query_per_item(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    link_entities,
+    set_entity_rule,
+    football_tag,
+):
+    await create_news_entry(reuters_source.id, "ext-1")
+    await tag_news_entry("ext-1", football_tag.id)
+    ids = await link_entities("ext-1", ["NATO"])
+    await set_entity_rule(ids["NATO"], EntityRule.FOLLOW)
+    one_item = await _count_queries_for_get_news(authenticated_user)
+
+    for external_id in ("ext-2", "ext-3", "ext-4"):
+        await create_news_entry(reuters_source.id, external_id)
+        await tag_news_entry(external_id, football_tag.id)
+        await link_entities(external_id, ["NATO", f"Entity {external_id}"])
+    four_items = await _count_queries_for_get_news(authenticated_user)
+
+    assert four_items == one_item
