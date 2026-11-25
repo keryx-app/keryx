@@ -406,3 +406,84 @@ def test_generate_story_texts_is_idempotent_on_the_event_key_and_runs_one_at_a_t
     opts = generate_story_texts._opts
     assert opts.idempotency == "event.data.key"
     assert [c.limit for c in opts.concurrency] == [1]
+
+
+def _signal_run(user_count):
+    from api.services.entity_signals import EntitySignalRun
+
+    return EntitySignalRun(
+        computed_at="2026-11-25T03:00:00Z",
+        since="2026-10-26T03:00:00Z",
+        total_articles=1000,
+        user_ids=[f"00000000-0000-0000-0000-{i:012d}" for i in range(user_count)],
+    )
+
+
+async def _run_learn_entity_signals(run, learn=None):
+    from api.inngest.functions import learn_entity_signals
+
+    ctx = _StubContext()
+    learn = learn or AsyncMock(return_value=1)
+    prune = AsyncMock(return_value=0)
+    with (
+        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
+        patch(
+            "api.inngest.functions.prepare_entity_signal_run",
+            AsyncMock(return_value=run),
+        ),
+        patch("api.inngest.functions.learn_entity_signals_for_user", learn),
+        patch("api.inngest.functions.prune_entity_signals", prune),
+        patch("api.inngest.functions.asyncio.sleep", AsyncMock()),
+    ):
+        await learn_entity_signals._handler(ctx)
+    return ctx, learn, prune
+
+
+async def test_learn_entity_signals_learns_in_chunks_then_prunes():
+    run = _signal_run(30)
+
+    ctx, learn, prune = await _run_learn_entity_signals(run)
+
+    assert ctx.step.ran == [
+        "prepare-run",
+        "learn-chunk-0",
+        "learn-chunk-1",
+        "prune-stale-signals",
+    ]
+    assert [c.args[0] for c in learn.await_args_list] == run.user_ids
+    assert all(c.args[1] == run for c in learn.await_args_list)
+    assert prune.await_args.args[0] == run
+
+
+async def test_learn_entity_signals_still_prunes_with_no_readers():
+    ctx, learn, prune = await _run_learn_entity_signals(_signal_run(0))
+
+    assert ctx.step.ran == ["prepare-run", "prune-stale-signals"]
+    learn.assert_not_awaited()
+    prune.assert_awaited_once()
+
+
+async def test_learn_entity_signals_skips_a_failing_reader():
+    run = _signal_run(2)
+    learn = AsyncMock(side_effect=[RuntimeError("boom")] * 3 + [1])
+
+    ctx, learn, prune = await _run_learn_entity_signals(run, learn)
+
+    assert learn.await_count == 4  # 3 attempts for the first, 1 for the second
+    prune.assert_awaited_once()
+
+
+async def test_learn_entity_signals_fails_the_step_when_every_reader_fails():
+    import pytest
+
+    run = _signal_run(1)
+    learn = AsyncMock(side_effect=RuntimeError("db down"))
+
+    with pytest.raises(RuntimeError, match="Every entry in this step failed"):
+        await _run_learn_entity_signals(run, learn)
+
+
+def test_learn_entity_signals_runs_daily():
+    from api.inngest.functions import learn_entity_signals
+
+    assert [t.cron for t in learn_entity_signals._triggers] == ["0 3 * * *"]
