@@ -47,6 +47,7 @@ export const EntitySearch = () => {
           onBlur={close}
           onKeyDown={(event) => {
             if (event.key === 'Escape') close()
+            if (event.key === 'ArrowDown') open()
           }}
         />
         {isOpen && (
@@ -57,11 +58,14 @@ export const EntitySearch = () => {
             className="absolute top-full left-0 z-10 mt-1 w-full rounded-md border bg-popover p-1 shadow-md"
           >
             {isError ? (
-              <p className="px-2 py-3 text-sm text-destructive">
+              <p role="status" className="px-2 py-3 text-sm text-destructive">
                 {"Couldn't search entities."}
               </p>
             ) : results.length === 0 ? (
-              <p className="px-2 py-3 text-sm text-muted-foreground">
+              <p
+                role="status"
+                className="px-2 py-3 text-sm text-muted-foreground"
+              >
                 {isSearching
                   ? 'Searching…'
                   : `No matches for “${query.trim()}”.`}

@@ -147,4 +147,56 @@ describe('useEntitySearch', () => {
     act(() => result.current.setQuery('ada'))
     expect(result.current.isOpen).toBe(true)
   })
+
+  it('hides stale suggestions that no longer match the typed text', async () => {
+    const { result } = renderHook(() => useEntitySearch(), { wrapper })
+    act(() => result.current.setQuery('ad'))
+    await waitFor(() => expect(result.current.results).toHaveLength(2))
+
+    act(() => result.current.setQuery('al'))
+
+    expect(result.current.results).toEqual([])
+    expect(result.current.isSearching).toBe(true)
+  })
+
+  it('keeps only the stale suggestions that still match the typed text', async () => {
+    const { result } = renderHook(() => useEntitySearch(), { wrapper })
+    act(() => result.current.setQuery('ad'))
+    await waitFor(() => expect(result.current.results).toHaveLength(2))
+
+    act(() => result.current.setQuery('adam'))
+
+    expect(result.current.results.map((r) => r.id)).toEqual(['e-adam'])
+  })
+
+  it('matches stale suggestions across the Greek final sigma', async () => {
+    searchEntitiesMock.mockResolvedValue({
+      // @ts-expect-error only the fields the hook reads matter here
+      data: {
+        entities: [{ id: 'e-k', name: 'Κωσταντίνος', article_count: 1 }],
+      },
+    })
+    const { result } = renderHook(() => useEntitySearch(), { wrapper })
+    act(() => result.current.setQuery('κω'))
+    await waitFor(() => expect(result.current.results).toHaveLength(1))
+
+    act(() => result.current.setQuery('ΚΩΣ'))
+
+    expect(result.current.results.map((r) => r.id)).toEqual(['e-k'])
+  })
+
+  it('clears a follow error when the reader types again', async () => {
+    updateMyEntityMock.mockRejectedValue(new Error('boom'))
+    const { result } = renderHook(() => useEntitySearch(), { wrapper })
+    act(() => result.current.setQuery('ad'))
+    await waitFor(() => expect(result.current.results).toHaveLength(2))
+    act(() => result.current.follow(result.current.results[0]))
+    await waitFor(() =>
+      expect(result.current.followFailedFor).toBe('Ada Lovelace'),
+    )
+
+    act(() => result.current.setQuery('a'))
+
+    await waitFor(() => expect(result.current.followFailedFor).toBeNull())
+  })
 })

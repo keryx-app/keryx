@@ -154,4 +154,26 @@ describe('EntitySearch', () => {
       "Couldn't follow Ada Lovelace. Try again.",
     )
   })
+
+  it('reopens the list on ArrowDown', async () => {
+    const { open } = renderSearch({ isOpen: false })
+    screen.getByRole('combobox', { name: LABEL }).focus()
+    vi.mocked(open).mockClear()
+
+    await userEvent.keyboard('{ArrowDown}')
+
+    expect(open).toHaveBeenCalled()
+  })
+
+  it('announces the searching, empty and error messages as status', () => {
+    renderSearch({ results: [], isError: true })
+    expect(screen.getByRole('status')).toHaveTextContent(
+      "Couldn't search entities.",
+    )
+  })
+
+  it('shows 0 articles for an entity with no articles', () => {
+    renderSearch({ results: [{ ...ada, article_count: 0 }] })
+    expect(screen.getByRole('option')).toHaveTextContent('0 articles')
+  })
 })

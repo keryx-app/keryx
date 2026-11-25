@@ -16,6 +16,10 @@ export type EntitySearchResult = EntitySearchResultOut & {
 export const MIN_QUERY_LENGTH = 2
 export const SEARCH_DEBOUNCE_MS = 300
 
+// Lowercases and folds Greek final sigma (JS turns a word-final 'Σ' into 'ς',
+// Postgres lower() gives 'σ') so stale-result matching agrees with the server.
+const normalise = (text: string) => text.toLowerCase().replaceAll('ς', 'σ')
+
 // The search field on the Entities settings tab: suggests entities as the
 // reader types, labels each with the rule already set, and follows the one
 // they pick. The shared mutation refetches the rules list, the feed and the
@@ -37,16 +41,24 @@ export const useEntitySearch = () => {
   const ruleById = new Map(
     (rules.data ?? []).map((r) => [r.entity.id, r.rule] as const),
   )
-  const results: EntitySearchResult[] = (search.data ?? []).map((entity) => ({
-    ...entity,
-    rule: ruleById.get(entity.id) ?? null,
-  }))
+  // Fresh results are the server's answer and are shown as-is. While the
+  // debounce or the next request is pending the previous query's results
+  // linger, so only those that still match the typed text may be picked.
+  const isFresh = term === trimmed && !search.isPlaceholderData
+  const typed = normalise(trimmed)
+  const results: EntitySearchResult[] = (search.data ?? [])
+    .filter((entity) => isFresh || normalise(entity.name).startsWith(typed))
+    .map((entity) => ({
+      ...entity,
+      rule: ruleById.get(entity.id) ?? null,
+    }))
 
   return {
     query,
     setQuery: (value: string) => {
       setQueryState(value)
       setIsListOpen(true)
+      setRule.reset()
     },
     open: () => setIsListOpen(true),
     close: () => setIsListOpen(false),
