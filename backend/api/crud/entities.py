@@ -3,7 +3,7 @@ import uuid
 from collections import defaultdict
 
 from pydantic import BaseModel
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, literal, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -71,11 +71,14 @@ async def select_entities_by_name_prefix(
     name (case-insensitively), then id. Entities with zero links are included
     and sort last.
 
-    The match is `lower(name) LIKE '<prefix>%'`, which the
+    The match is `lower(name) LIKE lower('<prefix>%')`, which the
     `ix_entities_lower_name_pattern` (`text_pattern_ops`) index serves. The
     plain `uq_entities_lower_name` index can't, because the database
     collation isn't C."""
-    pattern = f"{_escape_like(prefix.lower())}%"
+    # Postgres lowercases the pattern too, so it agrees with `lower(name)` on
+    # non-ASCII input (Python's str.lower() differs, e.g. Greek final sigma).
+    # Escaping first is safe: `\ % _` are ASCII and unaffected by lowering.
+    pattern = func.lower(literal(f"{_escape_like(prefix)}%"))
     link_count = func.count(news_entry_entities.c.news_entry_id)
     stmt = (
         select(Entity.id, Entity.name, link_count.label("article_count"))

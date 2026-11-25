@@ -82,8 +82,8 @@ async def test_search_returns_401_when_unauthenticated(db_session):
 # --- validation -------------------------------------------------------------
 
 
-@pytest.mark.parametrize("params", [None, {"q": ""}, {"q": "n"}])
-async def test_search_returns_422_without_at_least_two_characters(
+@pytest.mark.parametrize("params", [None, {"q": ""}, {"q": "n"}, {"q": "x" * 101}])
+async def test_search_returns_422_for_a_q_outside_2_to_100_characters(
     authenticated_user, params
 ):
     assert (await search(params)).status_code == 422

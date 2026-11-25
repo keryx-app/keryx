@@ -407,3 +407,18 @@ async def test_select_entities_by_name_prefix_treats_like_wildcards_literally(
 
     assert [item.id for item in percent] == [ids["100% Renewable"]]
     assert [item.id for item in underscore] == [ids["A_B"]]
+
+
+async def test_select_entities_by_name_prefix_lowercases_greek_like_postgres(
+    db_session,
+):
+    # Python's "ΚΩΣ".lower() gives "κως" (final sigma); Postgres gives "κωσ".
+    # Inserted directly: get_or_create_entities casefolds the trailing "ς" to
+    # "σ" and so can't read this name back.
+    entity = Entity(name="Κωσταντίνος")
+    db_session.add(entity)
+    await db_session.commit()
+
+    for prefix in ("ΚΩΣ", "κωσ"):
+        result = await select_entities_by_name_prefix(prefix, 10, db_session)
+        assert [item.id for item in result] == [entity.id], prefix
