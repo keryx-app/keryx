@@ -38,7 +38,7 @@ async def test_prepare_looks_back_thirty_days():
         run = await prepare_entity_signal_run(NOW, "db")
 
     assert run == RUN
-    count.assert_awaited_once_with(NOW - timedelta(days=30), "db")
+    count.assert_awaited_once_with(NOW - timedelta(days=30), NOW, "db")
     users.assert_awaited_once_with(NOW - timedelta(days=30), "db")
 
 
@@ -70,7 +70,7 @@ async def test_learn_stores_the_weights_of_entities_that_qualify():
         patch(
             "api.services.entity_signals.select_entity_open_stats",
             AsyncMock(return_value=stats),
-        ),
+        ) as select_stats,
         patch(
             "api.services.entity_signals.replace_user_entity_signals", AsyncMock()
         ) as replace,
@@ -78,6 +78,7 @@ async def test_learn_stores_the_weights_of_entities_that_qualify():
         stored = await learn_entity_signals_for_user(USER, RUN, "db")
 
     assert stored == 1
+    select_stats.assert_awaited_once_with(USER, RUN.since, NOW, "db")
     user_id, weights, computed_at, db = replace.await_args.args
     assert (user_id, computed_at, db) == (USER, NOW, "db")
     assert list(weights) == ["nato"]

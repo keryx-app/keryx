@@ -147,13 +147,13 @@ async def count_opened_entries_since(
 
 
 async def select_entity_open_stats(
-    user_id: uuid.UUID, since: datetime, db: AsyncSession
+    user_id: uuid.UUID, since: datetime, until: datetime, db: AsyncSession
 ) -> list[EntityOpenStatsRow]:
     """For every entity on an article the reader opened at or after `since`:
     how many distinct articles they opened with it, across how many stories
     (the entry's news group, or the entry itself when ungrouped), their
     first and last open, and how many articles published at or after
-    `since` mention it. Sorted by entity id."""
+    `since` and before `until` mention it. Sorted by entity id."""
     opens = _opens_since(user_id, since)
     story_key = func.coalesce(news_group_entries.c.news_group_id, opens.c.entry_id)
     per_entity = (
@@ -185,6 +185,7 @@ async def select_entity_open_stats(
         .join(NewsEntryModel, NewsEntryModel.id == published_links.c.news_entry_id)
         .where(
             NewsEntryModel.date >= since,
+            NewsEntryModel.date < until,
             published_links.c.entity_id.in_(select(per_entity.c.entity_id)),
         )
         .group_by(published_links.c.entity_id)

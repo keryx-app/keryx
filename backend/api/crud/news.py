@@ -499,11 +499,14 @@ async def select_all_news_feed_item_ids(
     return [row.item_key for row in result.all()]
 
 
-async def count_entries_published_since(since: datetime, db: AsyncSession) -> int:
-    """How many articles have a published `date` at or after `since`."""
+async def count_entries_published_since(
+    since: datetime, until: datetime, db: AsyncSession
+) -> int:
+    """How many articles have a published `date` at or after `since` and
+    before `until`."""
     stmt = (
         select(func.count())
         .select_from(NewsEntryModel)
-        .where(NewsEntryModel.date >= since)
+        .where(NewsEntryModel.date >= since, NewsEntryModel.date < until)
     )
     return (await db.execute(stmt)).scalar_one()

@@ -408,6 +408,12 @@ def test_generate_story_texts_is_idempotent_on_the_event_key_and_runs_one_at_a_t
     assert [c.limit for c in opts.concurrency] == [1]
 
 
+def test_learn_entity_signals_runs_one_at_a_time():
+    from api.inngest.functions import learn_entity_signals
+
+    assert [c.limit for c in learn_entity_signals._opts.concurrency] == [1]
+
+
 def _signal_run(user_count):
     from api.services.entity_signals import EntitySignalRun
 

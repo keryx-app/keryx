@@ -689,6 +689,8 @@ async def test_select_all_news_feed_item_ids_keeps_everything_without_muted_enti
 
 
 async def test_count_entries_published_since_counts_by_publish_date(db_session):
+    """Counts `since <= date < until`: an article dated at or after `until`
+    (arrived mid-run, or future-dated) is left out."""
     source = await insert_news_source("Count Source", False, db_session)
     feed = await insert_news_feed(
         "Count Feed",
@@ -698,6 +700,7 @@ async def test_count_entries_published_since_counts_by_publish_date(db_session):
         db_session,
     )
     since = datetime(2026, 11, 1, tzinfo=UTC)
+    until = since + timedelta(days=10)
     items = [
         NewsItem(
             title=external_id,
@@ -709,8 +712,10 @@ async def test_count_entries_published_since_counts_by_publish_date(db_session):
             ("in-1", since),
             ("in-2", since + timedelta(days=5)),
             ("out", since - timedelta(seconds=1)),
+            ("at-until", until),
+            ("after-until", until + timedelta(days=1)),
         ]
     ]
     await insert_news_entries(items, feed.id, db_session)
 
-    assert await count_entries_published_since(since, db_session) == 2
+    assert await count_entries_published_since(since, until, db_session) == 2

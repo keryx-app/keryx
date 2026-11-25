@@ -38,6 +38,7 @@ than the run.
 
 import asyncio
 import logging
+import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from itertools import batched
@@ -391,6 +392,7 @@ async def deliver_newsletter(ctx: inngest.Context) -> None:
     fn_id="learn-entity-signals",
     trigger=inngest.TriggerCron(cron="0 3 * * *"),
     retries=_INGESTION_RETRIES,
+    concurrency=[inngest.Concurrency(limit=1)],
 )
 async def learn_entity_signals(ctx: inngest.Context) -> None:
     async def prepare() -> dict:
@@ -400,7 +402,7 @@ async def learn_entity_signals(ctx: inngest.Context) -> None:
 
     run = EntitySignalRun.model_validate(await ctx.step.run("prepare-run", prepare))
 
-    async def learn_one(user_id) -> None:
+    async def learn_one(user_id: uuid.UUID) -> None:
         async with SessionLocal() as db:
             await learn_entity_signals_for_user(user_id, run, db)
 

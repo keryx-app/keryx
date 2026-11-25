@@ -215,6 +215,7 @@ async def test_a_naive_occurred_at_is_rejected(db_session, test_user, entry_id):
 # --- KER-197 reads ----------------------------------------------------------
 
 WINDOW_START = datetime(2026, 11, 1, tzinfo=UTC)
+RUN_AT = WINDOW_START + timedelta(days=30)
 
 
 @pytest.fixture
@@ -296,7 +297,8 @@ async def test_entity_open_stats_count_opens_stories_span_and_published(
 ):
     """Two grouped entries count as one story; a standalone entry is its own
     story. `published_entries` counts every article in the window that
-    mentions the entity, opened or not, and ignores older ones."""
+    mentions the entity, opened or not, and ignores older ones and ones
+    dated at or after the run time."""
     category = await insert_tag_category("Stats", db_session)
     tag = await insert_tag("Stats", category.id, db_session)
     g1 = await make_entry("g-1", WINDOW_START, ["NATO"])
@@ -305,6 +307,8 @@ async def test_entity_open_stats_count_opens_stories_span_and_published(
     solo = await make_entry("solo", WINDOW_START + timedelta(days=3), ["NATO", "EU"])
     await make_entry("unopened", WINDOW_START + timedelta(days=4), ["NATO"])
     await make_entry("too-old", WINDOW_START - timedelta(days=1), ["NATO"])
+    await make_entry("at-run-time", RUN_AT, ["NATO"])
+    await make_entry("future", RUN_AT + timedelta(days=1), ["NATO"])
 
     first = WINDOW_START + timedelta(days=1)
     last = WINDOW_START + timedelta(days=16)
@@ -312,7 +316,9 @@ async def test_entity_open_stats_count_opens_stories_span_and_published(
     await _open(db_session, test_user.id, g2, first + timedelta(hours=1))
     await _open(db_session, test_user.id, solo, last)
 
-    stats = await select_entity_open_stats(test_user.id, WINDOW_START, db_session)
+    stats = await select_entity_open_stats(
+        test_user.id, WINDOW_START, RUN_AT, db_session
+    )
 
     by_name = {row.entity_id: row for row in stats}
     ids = await get_or_create_entities(["NATO", "EU"], db_session)
@@ -328,4 +334,7 @@ async def test_entity_open_stats_count_opens_stories_span_and_published(
 
 
 async def test_entity_open_stats_are_empty_without_opens(db_session, test_user):
-    assert await select_entity_open_stats(test_user.id, WINDOW_START, db_session) == []
+    assert (
+        await select_entity_open_stats(test_user.id, WINDOW_START, RUN_AT, db_session)
+        == []
+    )
