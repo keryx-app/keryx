@@ -31,6 +31,8 @@ picks or orders stories. The rules:
 """
 
 import asyncio
+import logging
+import time
 import uuid
 from collections import Counter
 from collections.abc import Sequence
@@ -81,6 +83,8 @@ from api.services.story_candidates import (
     build_story_candidates,
     compute_importance_reference,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class Period(StrEnum):
@@ -315,8 +319,22 @@ async def get_top_stories(
     now: datetime | None = None,
 ) -> TopStories:
     """The reader's top stories for `period`, in a window ending `now`. See
-    the module docstring."""
-    now = now or datetime.now(UTC)
+    the module docstring. Logs how long it took, by period, so a slow Month
+    shows up in production."""
+    started = time.perf_counter()
+    try:
+        return await _compute_top_stories(user_id, period, db, now or datetime.now(UTC))
+    finally:
+        logger.info(
+            "Top stories computed (period=%s) in %d ms",
+            period.value,
+            round((time.perf_counter() - started) * 1000),
+        )
+
+
+async def _compute_top_stories(
+    user_id: uuid.UUID, period: Period, db: AsyncSession, now: datetime
+) -> TopStories:
     window_start = now - PERIOD_WINDOWS[period]
 
     reference = compute_importance_reference(

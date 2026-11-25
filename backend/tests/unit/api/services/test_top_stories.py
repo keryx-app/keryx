@@ -565,3 +565,11 @@ async def test_get_top_stories_with_an_empty_window_returns_no_items(crud):
     result = await get_top_stories("user-id", Period.MONTH, "db", now=NOW)
 
     assert result.items == []
+
+
+async def test_get_top_stories_logs_its_duration_by_period(crud, caplog):
+    caplog.set_level("INFO", logger="api.services.top_stories")
+
+    await get_top_stories("user-id", Period.MONTH, "db", now=NOW)
+
+    assert "Top stories computed (period=month) in" in caplog.text

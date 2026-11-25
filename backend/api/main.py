@@ -15,6 +15,7 @@ from api.routers.newsletter import api as newsletter
 from api.routers.stories import api as stories
 from api.routers.tags import api as tags
 from api.routers.testing import api as testing
+from api.routers.top_stories import api as top_stories
 from api.routers.users_me import api as users_me
 from api.settings import get_app_settings
 from api.version import get_app_version
@@ -55,6 +56,7 @@ app.include_router(news_feeds.router, prefix="/news-feeds", tags=["News Feeds"])
 app.include_router(news.router, prefix="/news", tags=["News"])
 app.include_router(briefings.router, prefix="/briefings", tags=["Briefings"])
 app.include_router(stories.router, prefix="/stories", tags=["Stories"])
+app.include_router(top_stories.router, prefix="/top-stories", tags=["Top Stories"])
 app.include_router(tags.router, prefix="/tags", tags=["Tags"])
 app.include_router(entities.router, prefix="/entities", tags=["Entities"])
 app.include_router(newsletter.router, prefix="/newsletter", tags=["Newsletter"])
