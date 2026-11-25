@@ -22,6 +22,7 @@ from api.crud.users import (
     select_tag_preferences_for_tags,
     select_user_tag_preferences,
     set_user_onboarding_completed,
+    update_user_last_seen_at,
     upsert_tag_preference,
 )
 from api.services.tags import register_tag, register_tag_category
@@ -334,3 +335,20 @@ async def test_select_active_user_ids_returns_users_with_a_recent_login(
     user_ids = await select_active_user_ids(now - timedelta(days=14), db_session)
 
     assert user_ids == [test_user.id]
+
+
+async def test_update_last_seen_returns_the_previous_value_and_stores_the_new_one(
+    db_session, test_user
+):
+    first = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
+    second = first + timedelta(days=2)
+
+    assert await update_user_last_seen_at(test_user.id, first, db_session) is None
+    assert await update_user_last_seen_at(test_user.id, second, db_session) == first
+
+    stored = await db_session.scalar(
+        select(User.last_seen_at)
+        .where(User.id == test_user.id)
+        .execution_options(populate_existing=True)
+    )
+    assert stored == second

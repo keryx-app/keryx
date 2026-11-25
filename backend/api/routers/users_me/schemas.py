@@ -115,3 +115,7 @@ class EntityRuleOut(BaseModel):
 
 class EntityRulesOut(BaseModel):
     entities: list[EntityRuleOut]
+
+
+class SeenOut(BaseModel):
+    previous_seen_at: datetime | None

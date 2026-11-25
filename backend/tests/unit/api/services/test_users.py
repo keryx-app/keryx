@@ -6,6 +6,7 @@ validation logic (duplicate ids, unknown ids) so it is tested here with the
 crud layer mocked out.
 """
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -14,6 +15,7 @@ import pytest
 from api.services.users import (
     DuplicateTagIdsError,
     UnknownTagsError,
+    mark_news_seen,
     set_tag_preferences,
 )
 from infrastructure.models.user import TagPreference
@@ -139,3 +141,15 @@ async def test_set_tag_preferences_refreshes_the_feed_cache():
         await set_tag_preferences("user-id", [("football", TagPreference.MUTED)], "db")
 
     refresh_mock.assert_awaited_once_with("user-id", "db")
+
+
+async def test_mark_news_seen_stamps_now_and_returns_the_previous_visit():
+    now = datetime(2026, 11, 26, 9, 0, tzinfo=UTC)
+    previous = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
+    with patch(
+        "api.services.users.update_user_last_seen_at",
+        AsyncMock(return_value=previous),
+    ) as update:
+        assert await mark_news_seen("user-id", "db", now=now) == previous
+
+    update.assert_awaited_once_with("user-id", now, "db")

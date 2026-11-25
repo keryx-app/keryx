@@ -69,6 +69,31 @@ async def set_user_onboarding_completed(user_id: uuid.UUID, db: AsyncSession) ->
     await db.commit()
 
 
+async def update_user_last_seen_at(
+    user_id: uuid.UUID, now: datetime, db: AsyncSession
+) -> datetime | None:
+    """Sets the reader's `last_seen_at` to `now` and returns the value it
+    replaced (None on the first call), in one statement: an
+    `UPDATE ... FROM (SELECT ... FOR UPDATE) RETURNING` that reads the old
+    value under a row lock, so two concurrent calls each get a distinct
+    previous time. Commits."""
+    previous = (
+        select(User.id, User.last_seen_at)
+        .where(User.id == user_id)
+        .with_for_update()
+        .subquery()
+    )
+    result = await db.execute(
+        update(User)
+        .where(User.id == previous.c.id)
+        .values(last_seen_at=now)
+        .returning(previous.c.last_seen_at)
+    )
+    old = result.scalar_one_or_none()
+    await db.commit()
+    return old
+
+
 async def replace_user_tag_preferences(
     user_id: uuid.UUID,
     preferences: dict[str, TagPreference],
