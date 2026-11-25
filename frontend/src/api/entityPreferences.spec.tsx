@@ -60,7 +60,7 @@ const feedEntry: NewsEntryOut = {
 }
 
 const feedCache = (
-  rule: EntityRule | null,
+  chipRule: EntityRule | null,
 ): InfiniteData<PaginatedNewsOut> => ({
   pageParams: [0],
   pages: [
@@ -69,7 +69,7 @@ const feedCache = (
         {
           ...feedEntry,
           type: 'entry',
-          entities: [{ id: 'e-nato', name: 'NATO', rule }],
+          entities: [{ id: 'e-nato', name: 'NATO', rule: chipRule }],
         },
       ],
       pagination: { total: 1, limit: 10, offset: 0 },
@@ -86,9 +86,12 @@ const CHIP_LIST_KEYS: QueryKey[] = [
   [QueryKeys.Bookmarks],
 ]
 
-const seedChipLists = (queryClient: QueryClient, rule: EntityRule | null) => {
+const seedChipLists = (
+  queryClient: QueryClient,
+  chipRule: EntityRule | null,
+) => {
   for (const key of CHIP_LIST_KEYS) {
-    queryClient.setQueryData(key, feedCache(rule))
+    queryClient.setQueryData(key, feedCache(chipRule))
   }
 }
 
@@ -209,6 +212,40 @@ describe('entityPreferences', () => {
     )
     act(() => resolveUpdate())
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
+  })
+
+  it('runs rule changes one after another', async () => {
+    let resolveFirst: () => void = () => {}
+    updateMyEntityMock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveFirst = () =>
+          resolve({ data: rule } as Awaited<
+            ReturnType<typeof usersApi.updateMyEntity>
+          >)
+      }),
+    )
+    deleteMyEntityMock.mockResolvedValue({} as never)
+    const { wrapper } = createWrapper()
+    const { result } = renderHook(
+      () => ({
+        set: useSetEntityRuleMutation(),
+        remove: useRemoveEntityRuleMutation(),
+      }),
+      { wrapper },
+    )
+
+    act(() => result.current.set.mutate({ entityId: 'e-nato', rule: 'mute' }))
+    await waitFor(() => expect(updateMyEntityMock).toHaveBeenCalledTimes(1))
+    act(() => result.current.remove.mutate('e-nato'))
+
+    // Give the second mutation a chance to start; it must stay queued.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(deleteMyEntityMock).not.toHaveBeenCalled()
+
+    act(() => resolveFirst())
+    await waitFor(() =>
+      expect(deleteMyEntityMock).toHaveBeenCalledWith('e-nato'),
+    )
   })
 
   it('rolls every chip list back when saving a rule fails', async () => {

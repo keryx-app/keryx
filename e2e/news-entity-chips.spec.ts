@@ -113,18 +113,24 @@ test.describe('entity chips', () => {
     const entry = await openCricketEntry(page);
 
     await chip(entry, ADA.name).click();
-    await page.getByRole('menuitemradio', { name: 'Follow' }).click();
+    // The chip label changes optimistically, before the PUT finishes, so wait
+    // for the save itself before opening settings.
+    await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.url().includes('/users/me/entities/') &&
+          r.request().method() === 'PUT' &&
+          r.ok(),
+      ),
+      page.getByRole('menuitemradio', { name: 'Follow' }).click(),
+    ]);
 
-    // Bumped timeout: the feed refetches after the rule saves, and parallel
-    // workers slow that down (see news-topics.spec.ts).
-    await expect(chip(entry, `${ADA.name} (following)`)).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(chip(entry, `${ADA.name} (following)`)).toBeVisible();
 
     await openEntitiesTab(page);
     await expect(
       page.getByRole('region', { name: 'Following', exact: true }),
-    ).toContainText(ADA.name);
+    ).toContainText(ADA.name, { timeout: 15_000 });
   });
 
   test('a chip with a rule offers Remove rule, which clears it', async ({

@@ -83,6 +83,10 @@ const reloadUnloadedChipLists = (queryClient: QueryClient) => {
   }
 }
 
+// A shared scope makes TanStack Query run rule changes one after another, so
+// rapid taps on one entity cannot save out of order.
+const ENTITY_RULE_SCOPE = { id: 'entity-rules' }
+
 // Every entity rule the reader set, newest first (GET /users/me/entities).
 export const useEntityRulesQuery = ({
   enabled = true,
@@ -100,6 +104,7 @@ export const useEntityRulesQuery = ({
 export const useSetEntityRuleMutation = () => {
   const queryClient = useQueryClient()
   return useMutation({
+    scope: ENTITY_RULE_SCOPE,
     mutationFn: async ({
       entityId,
       rule,
@@ -122,6 +127,7 @@ export const useSetEntityRuleMutation = () => {
 export const useRemoveEntityRuleMutation = () => {
   const queryClient = useQueryClient()
   return useMutation({
+    scope: ENTITY_RULE_SCOPE,
     mutationFn: async (entityId: string) => {
       await usersApi.deleteMyEntity(entityId)
     },

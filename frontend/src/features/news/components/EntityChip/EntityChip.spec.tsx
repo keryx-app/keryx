@@ -76,6 +76,16 @@ describe('EntityChip', () => {
     expect(screen.queryByRole('menuitem', { name: 'Remove rule' })).toBeNull()
   })
 
+  it('names the rule menu after the entity', async () => {
+    renderChip(null)
+
+    await openMenu('Ada Lovelace')
+
+    expect(
+      screen.getByRole('group', { name: 'Rule for Ada Lovelace' }),
+    ).toBeInTheDocument()
+  })
+
   it('saves the chosen rule and closes the menu', async () => {
     renderChip(null)
     const trigger = await openMenu('Ada Lovelace')

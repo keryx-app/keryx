@@ -64,7 +64,10 @@ export const EntityChip = ({ entity }: EntityChipProps) => {
         <span className="truncate">{entity.name}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-auto">
-        <DropdownMenuRadioGroup value={rule ?? ''}>
+        <DropdownMenuRadioGroup
+          value={rule ?? ''}
+          aria-label={`Rule for ${entity.name}`}
+        >
           {RULE_OPTIONS.map((option) => (
             <DropdownMenuRadioItem
               key={option.rule}
