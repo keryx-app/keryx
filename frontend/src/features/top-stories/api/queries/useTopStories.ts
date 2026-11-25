@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { Period, TopStoriesOut } from '@/api/openapi'
 import { QueryKeys } from '@/lib/query-keys'
 
-import { topStoriesApi } from './topStoriesApi'
+import { topStoriesApi } from '../topStoriesApi'
 
 /** How long a period's ranking is reused before refetching. Rankings only
  * move when news is ingested (every 30 minutes), so a few minutes is safe. */

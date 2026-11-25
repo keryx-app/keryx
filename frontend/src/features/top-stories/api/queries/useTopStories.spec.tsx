@@ -7,10 +7,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Period, TopStoriesOut } from '@/api/openapi'
 import { QueryKeys } from '@/lib/query-keys'
 
-import { topStoriesApi } from './topStoriesApi'
+import { topStoriesApi } from '../topStoriesApi'
 import { TOP_STORIES_STALE_TIME_MS, useTopStories } from './useTopStories'
 
-vi.mock('./topStoriesApi', () => ({
+vi.mock('../topStoriesApi', () => ({
   topStoriesApi: { listTopStories: vi.fn() },
 }))
 
