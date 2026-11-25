@@ -396,6 +396,15 @@ export interface PaginationOut {
   limit: number
   offset: number
 }
+
+export const Period = {
+  Day: 'day',
+  Week: 'week',
+  Month: 'month',
+} as const
+
+export type Period = (typeof Period)[keyof typeof Period]
+
 /**
  * The surface the reader was on when the event happened.
  */
@@ -453,6 +462,9 @@ export interface RegionPreferencesIn {
 }
 export interface RegionsOut {
   regions: Array<RegionOut>
+}
+export interface SeenOut {
+  previous_seen_at: string | null
 }
 
 export const SortDirection = {
@@ -519,6 +531,39 @@ export interface TaggingHealthOut {
   end_date: string
   distribution: Array<TagDistributionEntryOut>
   uncategorized_count: number
+}
+export interface TopStoriesOut {
+  period: TopStoriesOutPeriodEnum
+  window_start: string
+  window_end: string
+  items: Array<TopStoryItemOut>
+}
+
+export const TopStoriesOutPeriodEnum = {
+  Day: 'day',
+  Week: 'week',
+  Month: 'month',
+} as const
+
+export type TopStoriesOutPeriodEnum =
+  (typeof TopStoriesOutPeriodEnum)[keyof typeof TopStoriesOutPeriodEnum]
+
+export interface TopStoryItemOut {
+  candidate_id: string
+  rank: number
+  title: string
+  headline: string | null
+  summary: string | null
+  first_seen_at: string
+  last_updated_at: string
+  tags: Array<BriefingTagOut>
+  regions: Array<BriefingRegionOut>
+  matched: BriefingMatchedOut
+  publishers: Array<string>
+  publisher_count: number
+  is_paywalled: boolean
+  representative_entry_id: string
+  articles: Array<BriefingArticleOut>
 }
 export interface UserCreate {
   email: string
@@ -5937,6 +5982,151 @@ export class TestingApi extends BaseAPI {
 }
 
 /**
+ * TopStoriesApi - axios parameter creator
+ */
+export const TopStoriesApiAxiosParamCreator = function (
+  configuration?: Configuration,
+) {
+  return {
+    /**
+     * The reader\'s ranked top stories for the past day, week or month.
+     * @summary List Top Stories
+     * @param {Period} [period]
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    listTopStories: async (
+      period?: Period,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/top-stories`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      if (period !== undefined) {
+        localVarQueryParameter['period'] = period
+      }
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+  }
+}
+
+/**
+ * TopStoriesApi - functional programming interface
+ */
+export const TopStoriesApiFp = function (configuration?: Configuration) {
+  const localVarAxiosParamCreator =
+    TopStoriesApiAxiosParamCreator(configuration)
+  return {
+    /**
+     * The reader\'s ranked top stories for the past day, week or month.
+     * @summary List Top Stories
+     * @param {Period} [period]
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async listTopStories(
+      period?: Period,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<TopStoriesOut>
+    > {
+      const localVarAxiosArgs = await localVarAxiosParamCreator.listTopStories(
+        period,
+        options,
+      )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['TopStoriesApi.listTopStories']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+  }
+}
+
+/**
+ * TopStoriesApi - factory interface
+ */
+export const TopStoriesApiFactory = function (
+  configuration?: Configuration,
+  basePath?: string,
+  axios?: AxiosInstance,
+) {
+  const localVarFp = TopStoriesApiFp(configuration)
+  return {
+    /**
+     * The reader\'s ranked top stories for the past day, week or month.
+     * @summary List Top Stories
+     * @param {Period} [period]
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    listTopStories(
+      period?: Period,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<TopStoriesOut> {
+      return localVarFp
+        .listTopStories(period, options)
+        .then((request) => request(axios, basePath))
+    },
+  }
+}
+
+/**
+ * TopStoriesApi - object-oriented interface
+ */
+export class TopStoriesApi extends BaseAPI {
+  /**
+   * The reader\'s ranked top stories for the past day, week or month.
+   * @summary List Top Stories
+   * @param {Period} [period]
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public listTopStories(period?: Period, options?: RawAxiosRequestConfig) {
+    return TopStoriesApiFp(this.configuration)
+      .listTopStories(period, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+}
+
+/**
  * UsersApi - axios parameter creator
  */
 export const UsersApiAxiosParamCreator = function (
@@ -6366,6 +6556,49 @@ export const UsersApiAxiosParamCreator = function (
 
       const localVarRequestOptions = {
         method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     * Stamps the reader\'s visit to News and returns their previous visit, or null on the first.
+     * @summary Create My Seen Stamp
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    markNewsSeen: async (
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/users/me/seen`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
         ...baseOptions,
         ...options,
       }
@@ -7017,6 +7250,32 @@ export const UsersApiFp = function (configuration?: Configuration) {
         )(axios, localVarOperationServerBasePath || basePath)
     },
     /**
+     * Stamps the reader\'s visit to News and returns their previous visit, or null on the first.
+     * @summary Create My Seen Stamp
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async markNewsSeen(
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<SeenOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.markNewsSeen(options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['UsersApi.markNewsSeen']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
      *
      * @summary Users:Patch Current User
      * @param {UserUpdate} userUpdate
@@ -7349,6 +7608,17 @@ export const UsersApiFactory = function (
         .then((request) => request(axios, basePath))
     },
     /**
+     * Stamps the reader\'s visit to News and returns their previous visit, or null on the first.
+     * @summary Create My Seen Stamp
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    markNewsSeen(options?: RawAxiosRequestConfig): AxiosPromise<SeenOut> {
+      return localVarFp
+        .markNewsSeen(options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
      *
      * @summary Users:Patch Current User
      * @param {UserUpdate} userUpdate
@@ -7569,6 +7839,18 @@ export class UsersApi extends BaseAPI {
   public listMyTags(options?: RawAxiosRequestConfig) {
     return UsersApiFp(this.configuration)
       .listMyTags(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   * Stamps the reader\'s visit to News and returns their previous visit, or null on the first.
+   * @summary Create My Seen Stamp
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public markNewsSeen(options?: RawAxiosRequestConfig) {
+    return UsersApiFp(this.configuration)
+      .markNewsSeen(options)
       .then((request) => request(this.axios, this.basePath))
   }
 
