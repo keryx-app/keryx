@@ -26,6 +26,11 @@ vi.mock(
   },
 )
 
+// EntitySearch fetches on its own; the page only places it.
+vi.mock('@/features/entities/components/EntitySearch', () => ({
+  EntitySearch: () => <div data-testid="entity-search" />,
+}))
+
 vi.mock('@/features/entities/hooks/useEntityRules', () => ({
   useEntityRules: vi.fn(),
 }))
@@ -403,6 +408,14 @@ describe('PreferencesPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove NATO' }))
     expect(remove).toHaveBeenCalledWith('e-nato')
+  })
+
+  it('shows the entity search on the Entities tab only', () => {
+    renderPage('topics')
+    expect(screen.queryByTestId('entity-search')).not.toBeInTheDocument()
+
+    renderPage('entities')
+    expect(screen.getByTestId('entity-search')).toBeInTheDocument()
   })
 
   it('only fetches entity rules on their own tab', () => {
