@@ -462,25 +462,31 @@ def build_item_ids_with_entities_query(entity_ids: Sequence[str]) -> Select:
     )
 
 
-async def select_all_news_feed_item_ids(
+def build_ranked_feed_query(
     muted_tag_ids: list[str],
     user_id: uuid.UUID,
-    db: AsyncSession,
     muted_entity_ids: Sequence[str] = (),
-) -> list[str]:
-    """Every feed-item key -- a `NewsGroup.id` for a grouped item, a
-    `NewsEntryModel.id` for a standalone one -- unbounded (no limit/offset),
-    ordered by the average entry score from `build_news_score_expression`
-    (highest first), then by the latest entry date. Stories with an article
-    carrying any of `muted_entity_ids` are left out entirely. Used by
-    `api.services.news.refresh_feed_cache_for_user`
-    to compute a user's complete ranked feed for the `user_feed_items`
-    cache table, which `GET /news` then reads a page of.
+    limit: int | None = None,
+) -> Select:
+    """The reader's ranked feed as `(item_key, rank)` rows, best first. An
+    `item_key` is a `NewsGroup.id` for a grouped item or a `NewsEntryModel.id`
+    for a standalone one. `rank` starts at 0 and follows the average entry
+    score from `build_news_score_expression`, then the latest entry date.
+    Stories with an article carrying any of `muted_entity_ids` are left out.
+    `limit` keeps only the top items. `api.crud.user_feed.rebuild_user_feed_cache`
+    inserts these rows straight into `user_feed_items` (KER-211), so the ids
+    never leave Postgres.
     """
     score = build_news_score_expression(user_id)
     item_key = func.coalesce(news_group_entries.c.news_group_id, NewsEntryModel.id)
+    rank = (
+        func.row_number().over(
+            order_by=(func.avg(score).desc(), func.max(NewsEntryModel.date).desc())
+        )
+        - 1
+    ).label("rank")
     stmt = (
-        select(item_key.label("item_key"))
+        select(item_key.label("item_key"), rank)
         .select_from(NewsEntryModel)
         .outerjoin(
             news_group_entries,
@@ -492,11 +498,10 @@ async def select_all_news_feed_item_ids(
         stmt = stmt.where(
             item_key.notin_(build_item_ids_with_entities_query(muted_entity_ids))
         )
-    stmt = stmt.group_by(item_key).order_by(
-        func.avg(score).desc(), func.max(NewsEntryModel.date).desc()
-    )
-    result = await db.execute(stmt)
-    return [row.item_key for row in result.all()]
+    stmt = stmt.group_by(item_key).order_by(rank)
+    if limit is not None:
+        stmt = stmt.limit(limit)
+    return stmt
 
 
 async def count_entries_published_since(

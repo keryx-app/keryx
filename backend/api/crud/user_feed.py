@@ -4,10 +4,11 @@
 
 import uuid
 
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import delete, func, insert, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from api.crud.news import build_ranked_feed_query
 from infrastructure.models.news import (
     NewsEntryModel,
     NewsFeed,
@@ -36,6 +37,34 @@ async def replace_user_feed_cache(
                 for rank, item_id in enumerate(item_ids)
             ],
         )
+    await db.commit()
+
+
+async def rebuild_user_feed_cache(
+    user_id: uuid.UUID,
+    muted_tag_ids: list[str],
+    muted_entity_ids: list[str],
+    limit: int,
+    db: AsyncSession,
+) -> None:
+    """Replaces the reader's cached feed with their top `limit` ranked items
+    (`build_ranked_feed_query`), in one transaction. Ranks and writes in a
+    single INSERT ... SELECT, so the ids never travel through Python
+    (KER-211)."""
+    ranked = build_ranked_feed_query(
+        muted_tag_ids, user_id, muted_entity_ids, limit
+    ).subquery()
+    await db.execute(delete(UserFeedItem).where(UserFeedItem.user_id == user_id))
+    await db.execute(
+        insert(UserFeedItem).from_select(
+            ["user_id", "rank", "item_id"],
+            select(
+                literal(user_id, UserFeedItem.user_id.type),
+                ranked.c.rank,
+                ranked.c.item_key,
+            ),
+        )
+    )
     await db.commit()
 
 

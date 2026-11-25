@@ -18,7 +18,6 @@ from api.crud.news import (
     insert_news_entries,
     insert_news_feed,
     insert_news_source,
-    select_all_news_feed_item_ids,
     select_news_entries_by_ids,
     select_news_entries_filtered,
     select_news_entry_ids_by_external_ids,
@@ -30,7 +29,7 @@ from api.crud.news import (
 from api.crud.news_groups import NewsGroupItem, select_news_groups_by_ids
 from api.crud.user_feed import (
     count_user_feed_cache,
-    replace_user_feed_cache,
+    rebuild_user_feed_cache,
     select_tag_counts_for_user_feed,
     select_user_feed_cache_page,
 )
@@ -189,6 +188,13 @@ async def list_feed_tags_for_user(user_id: uuid.UUID, db: AsyncSession) -> list[
     return [tag for tag, _count in tag_counts]
 
 
+FEED_CACHE_SIZE = 1000
+"""How many of the reader's top-ranked stories the feed cache keeps. Readers
+page down from the top and the tag pills read the first 500, so ranking
+and storing the whole archive (60k+ rows) on every settings change only
+made the request slow (KER-211)."""
+
+
 async def refresh_feed_cache_for_user(user_id: uuid.UUID, db: AsyncSession) -> None:
     """Recomputes `user_id`'s complete ranked feed and replaces their
     `user_feed_items` cache rows with it. Called synchronously after an
@@ -200,10 +206,9 @@ async def refresh_feed_cache_for_user(user_id: uuid.UUID, db: AsyncSession) -> N
     """
     muted_tag_ids = await select_muted_tag_ids(user_id, db)
     muted_entity_ids = await select_muted_entity_ids(user_id, db)
-    item_ids = await select_all_news_feed_item_ids(
-        muted_tag_ids, user_id, db, muted_entity_ids=muted_entity_ids
+    await rebuild_user_feed_cache(
+        user_id, muted_tag_ids, muted_entity_ids, FEED_CACHE_SIZE, db
     )
-    await replace_user_feed_cache(user_id, item_ids, db)
 
 
 async def list_news_entries_admin(

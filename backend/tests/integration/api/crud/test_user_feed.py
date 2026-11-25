@@ -5,7 +5,7 @@ Run against real Postgres (see tests/integration/conftest.py and
 tests/integration/api/conftest.py for the persisted `test_user` fixture).
 `item_id` carries no foreign key (it's a `NewsGroup.id` or
 `NewsEntryModel.id`, and the table doesn't care which -- same convention
-as `api.crud.news.select_all_news_feed_item_ids`'s `item_key`), so these
+as `api.crud.news.build_ranked_feed_query`'s `item_key`), so these
 tests use plain string ids rather than persisting real news entries.
 `test_user`'s own teardown deletes the `User` row, which cascades to
 `user_feed_items` via its foreign key, so no extra cleanup is needed here.
@@ -23,10 +23,12 @@ from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.user_feed import (
     count_user_feed_cache,
     count_user_feed_items_excluding,
+    rebuild_user_feed_cache,
     replace_user_feed_cache,
     select_user_feed_cache_page,
 )
 from infrastructure.models.news import FeedType
+from tests.integration.api.briefing_helpers import BriefingWorld
 
 _PUB_DATE = "2024-01-01T10:00:00Z"
 
@@ -461,3 +463,58 @@ async def test_count_user_feed_items_excluding(db_session, test_user):
     assert (
         await count_user_feed_items_excluding(test_user.id, ["a", "z"], db_session) == 2
     )
+
+
+async def test_rebuild_feed_cache_stores_the_ranked_items_in_order(
+    db_session, test_user
+):
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Cache Politics")
+    older = await world.entry(tag, hours_old=20)
+    newer = await world.entry(tag, hours_old=1)
+
+    await rebuild_user_feed_cache(test_user.id, [], [], 10, db_session)
+
+    assert await select_user_feed_cache_page(test_user.id, 10, 0, db_session) == [
+        newer,
+        older,
+    ]
+
+
+async def test_rebuild_feed_cache_keeps_only_the_top_limit_items(db_session, test_user):
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Cache Politics")
+    await world.entry(tag, hours_old=30)
+    middle = await world.entry(tag, hours_old=10)
+    newest = await world.entry(tag, hours_old=1)
+
+    await rebuild_user_feed_cache(test_user.id, [], [], 2, db_session)
+
+    assert await select_user_feed_cache_page(test_user.id, 10, 0, db_session) == [
+        newest,
+        middle,
+    ]
+    assert await count_user_feed_cache(test_user.id, db_session) == 2
+
+
+async def test_rebuild_feed_cache_replaces_the_old_rows(db_session, test_user):
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Cache Politics")
+    entry = await world.entry(tag)
+    await replace_user_feed_cache(test_user.id, ["stale-1", "stale-2"], db_session)
+
+    await rebuild_user_feed_cache(test_user.id, [], [], 10, db_session)
+
+    assert await select_user_feed_cache_page(test_user.id, 10, 0, db_session) == [entry]
+
+
+async def test_rebuild_feed_cache_leaves_out_muted_entities(db_session, test_user):
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Cache Politics")
+    muted = await world.entry(tag)
+    kept = await world.entry(tag)
+    entity_id = await world.link_entity(muted, "Muted Person")
+
+    await rebuild_user_feed_cache(test_user.id, [], [entity_id], 10, db_session)
+
+    assert await select_user_feed_cache_page(test_user.id, 10, 0, db_session) == [kept]
