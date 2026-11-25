@@ -2,15 +2,17 @@
 api/crud/briefing_scores.py, the positive-weight queries in
 api/crud/news_scoring.py, and select_story_candidates."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import insert
 
 from api.crud.briefing_scores import (
+    select_active_entry_affinities,
     select_candidate_entry_affinities,
     select_candidate_item_ids_with_entities,
     select_entry_match_facts,
+    select_item_ids_with_entities,
 )
 from api.crud.entity_preferences import upsert_entity_preference
 from api.crud.news_groups import create_news_group
@@ -231,3 +233,51 @@ async def test_a_learned_signal_raises_affinity_but_never_says_you_follow(
     assert row.affinity == pytest.approx(0.1)
     assert row.explicit_affinity == pytest.approx(0.0)
     assert facts[entry].entities == []
+
+
+async def test_active_entry_affinities_cover_stories_active_since_the_window_start(
+    db_session, test_user
+):
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Active Affinity")
+    await replace_user_tag_preferences(
+        test_user.id, {tag: TagPreference.PRIORITY}, db_session
+    )
+    # A group with one recent entry keeps its older entry too.
+    recent = await world.entry(tag, source="Source A", hours_old=2)
+    old_in_group = await world.entry(tag, source="Source B", hours_old=24 * 20)
+    group_id = await world.group("Long story", tag, [recent, old_in_group])
+    week_old = await world.entry(tag, hours_old=24 * 6)
+    month_old = await world.entry(tag, hours_old=24 * 40)
+    # No story_candidates rows: unlike the candidate query, this one doesn't
+    # need the shared table.
+
+    since = datetime.now(UTC) - timedelta(days=7)
+    rows = await select_active_entry_affinities(since, test_user.id, db_session)
+
+    by_entry = {row.entry_id: row for row in rows}
+    assert set(by_entry) == {recent, old_in_group, week_old}
+    assert by_entry[old_in_group].item_id == group_id
+    assert by_entry[week_old].item_id == week_old
+    assert month_old not in by_entry
+    assert by_entry[recent].affinity == 1.0
+
+
+async def test_item_ids_with_entities_cover_any_story_not_just_candidates(
+    db_session, test_user
+):
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Entity Items Any")
+    grouped = await world.entry(tag, source="Source A")
+    other = await world.entry(tag, source="Source B")
+    group_id = await world.group("Story", tag, [grouped, other])
+    standalone = await world.entry(tag)
+    await world.entry(tag)
+    muted = await world.link_entity(grouped, "Any Muted Person")
+    await world.link_entity(standalone, "Any Muted Person")
+
+    assert await select_item_ids_with_entities([muted], db_session) == {
+        group_id,
+        standalone,
+    }
+    assert await select_item_ids_with_entities([], db_session) == set()

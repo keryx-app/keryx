@@ -10,7 +10,7 @@ same rule the feed applies.
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import delete, func, insert, or_, select, text
+from sqlalchemy import ColumnElement, delete, func, insert, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -51,14 +51,11 @@ def _item_key():
     return func.coalesce(news_group_entries.c.news_group_id, NewsEntryModel.id)
 
 
-async def select_story_entries(
-    since: datetime, db: AsyncSession
-) -> list[StoryEntryRow]:
-    """Every tagged entry of every story that has at least one tagged entry
-    dated at or after `since` -- including that story's older entries, so a
-    long-running group keeps all its publishers and embeddings. A grouped
-    entry's tag is its group's tag. `has_content` is true when the extracted
-    text is non-blank; the text itself isn't loaded."""
+def build_active_story_filter(since: datetime) -> ColumnElement[bool]:
+    """A WHERE clause matching every entry of every story that has at least
+    one tagged entry dated at or after `since`, including that story's older
+    entries. The outer query must select from `NewsEntryModel` outer-joined
+    to `news_group_entries`."""
     # The "which stories are active" subqueries use their own aliases: they
     # sit in the outer query's WHERE, and SQLAlchemy would otherwise
     # auto-correlate its tables to the outer ones and silently break it.
@@ -84,6 +81,20 @@ async def select_story_entries(
         .where(active_entry.date >= since, active_groups.c.news_group_id.is_(None))
         .distinct()
     )
+    return or_(
+        news_group_entries.c.news_group_id.in_(active_group_ids),
+        NewsEntryModel.id.in_(active_entry_ids),
+    )
+
+
+async def select_story_entries(
+    since: datetime, db: AsyncSession
+) -> list[StoryEntryRow]:
+    """Every tagged entry of every story that has at least one tagged entry
+    dated at or after `since` -- including that story's older entries, so a
+    long-running group keeps all its publishers and embeddings. A grouped
+    entry's tag is its group's tag. `has_content` is true when the extracted
+    text is non-blank; the text itself isn't loaded."""
     item_key = _item_key()
     has_content = func.length(func.btrim(func.coalesce(NewsEntryModel.content, ""))) > 0
     stmt = (
@@ -106,12 +117,7 @@ async def select_story_entries(
         .outerjoin(NewsGroup, NewsGroup.id == news_group_entries.c.news_group_id)
         .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
         .join(NewsSource, NewsSource.id == NewsFeed.news_source_id)
-        .where(
-            or_(
-                news_group_entries.c.news_group_id.in_(active_group_ids),
-                NewsEntryModel.id.in_(active_entry_ids),
-            )
-        )
+        .where(build_active_story_filter(since))
         .order_by(NewsEntryModel.id)
     )
     result = await db.execute(stmt)
