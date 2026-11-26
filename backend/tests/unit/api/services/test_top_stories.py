@@ -8,7 +8,7 @@ import pytest
 
 from api.crud.briefing_articles import RegionChipRow, StoryArticleRow
 from api.crud.briefing_scores import EntryAffinityRow, EntryMatchRow
-from api.crud.story_candidates import StoryEntryRow
+from api.crud.story_candidates import StoryCandidateRow, StoryEntryRow
 from api.crud.story_texts import StoryTextRow
 from api.services.briefing_pool import CandidateGroup
 from api.services.briefing_selection import CandidateScore, Matched
@@ -20,8 +20,10 @@ from api.services.top_stories import (
     TopStoryCandidate,
     assemble_top_story_items,
     build_top_story_candidates,
+    compute_top_story_candidates,
     get_top_stories,
     rank_top_stories,
+    split_entries_by_period,
 )
 
 NOW = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)
@@ -461,7 +463,7 @@ def test_a_story_without_articles_is_left_out():
     assert [i.candidate_id for i in items] == ["a"]
 
 
-# --- get_top_stories ---------------------------------------------------------
+# --- Splitting entries by period -------------------------------------------
 
 
 def candidate_entry(item_id: str, source: str, hours_old: float):
@@ -477,20 +479,93 @@ def candidate_entry(item_id: str, source: str, hours_old: float):
     )
 
 
+def test_split_keeps_each_story_whose_latest_entry_is_in_the_window():
+    entries = [
+        candidate_entry("today", "bbc", 2),
+        candidate_entry("this-week", "bbc", 3 * 24),
+        candidate_entry("this-month", "bbc", 20 * 24),
+    ]
+
+    split = split_entries_by_period(entries, NOW)
+
+    items = {p: {e.item_id for e in rows} for p, rows in split.items()}
+    assert items == {
+        Period.DAY: {"today"},
+        Period.WEEK: {"today", "this-week"},
+        Period.MONTH: {"today", "this-week", "this-month"},
+    }
+
+
+def test_split_keeps_a_stories_older_entries_with_it():
+    entries = [
+        candidate_entry("long", "bbc", 2),
+        candidate_entry("long", "reuters", 10 * 24),
+    ]
+
+    split = split_entries_by_period(entries, NOW)
+
+    assert [e.entry_id for e in split[Period.DAY]] == ["long-bbc", "long-reuters"]
+
+
+# --- compute_top_story_candidates --------------------------------------------
+
+
+async def test_compute_writes_one_set_per_period_from_one_load():
+    entries = [
+        candidate_entry("big", "bbc", 2),
+        candidate_entry("big", "reuters", 3),
+        candidate_entry("old", "bbc", 10 * 24),
+    ]
+    module = "api.services.top_stories"
+    with (
+        patch(f"{module}.select_story_publisher_counts", AsyncMock(return_value=[])),
+        patch(
+            f"{module}.select_story_entries", AsyncMock(return_value=entries)
+        ) as load,
+        patch(f"{module}.replace_top_story_candidates", AsyncMock()) as replace,
+    ):
+        written = await compute_top_story_candidates(NOW, "db")
+
+    load.assert_awaited_once_with(NOW - timedelta(days=30), "db")
+    sets, computed_at, _ = replace.await_args.args
+    assert computed_at == NOW
+    assert {p: [r.item_id for r in rows] for p, rows in sets.items()} == {
+        "day": ["big"],
+        "week": ["big"],
+        "month": ["big", "old"],
+    }
+    assert sets["day"][0].publisher_count == 2
+    assert written == 4
+
+
+# --- get_top_stories ---------------------------------------------------------
+
+
+def stored(item_id: str, publishers: int, importance: float, hours_old: float):
+    return StoryCandidateRow(
+        item_id=item_id,
+        candidate_id=item_id,
+        tag_id="politics",
+        publisher_count=publishers,
+        importance=importance,
+        also_only=False,
+        earliest_entry_at=NOW - timedelta(hours=hours_old + 2),
+        latest_entry_at=NOW - timedelta(hours=hours_old),
+    )
+
+
+COMPUTED_AT = NOW - timedelta(minutes=10)
+
+
 @pytest.fixture
 def crud():
     module = "api.services.top_stories"
     mocks = {
-        "select_story_publisher_counts": AsyncMock(return_value=[1, 2, 3]),
-        "select_story_entries": AsyncMock(
-            return_value=[
-                candidate_entry("big", "bbc", 2),
-                candidate_entry("big", "reuters", 3),
-                candidate_entry("big", "ap", 4),
-                candidate_entry("small", "bbc", 1),
-            ]
+        "select_top_candidates_computed_at": AsyncMock(return_value=COMPUTED_AT),
+        "select_top_story_candidates": AsyncMock(
+            return_value=[stored("big", 3, 0.9, 2), stored("small", 1, 0.3, 1)]
         ),
-        "select_active_entry_affinities": AsyncMock(return_value=[]),
+        "select_top_candidate_entry_affinities": AsyncMock(return_value=[]),
         "select_muted_entity_ids": AsyncMock(return_value=[]),
         "select_item_ids_with_entities": AsyncMock(return_value=set()),
         "select_muted_tag_ids": AsyncMock(return_value=[]),
@@ -511,29 +586,37 @@ def crud():
         p.stop()
 
 
-async def test_get_top_stories_ranks_the_windows_candidates(crud):
+async def test_get_top_stories_ranks_the_periods_stored_set(crud):
     result = await get_top_stories("user-id", Period.DAY, "db", now=NOW)
 
     assert result.period == Period.DAY
-    assert result.window_end == NOW
-    assert result.window_start == NOW - timedelta(hours=24)
     assert [(i.candidate_id, i.rank) for i in result.items] == [
         ("big", 1),
         ("small", 2),
     ]
-    crud["select_story_entries"].assert_awaited_once_with(
-        NOW - timedelta(hours=24), "db"
-    )
-    crud["select_active_entry_affinities"].assert_awaited_once_with(
-        NOW - timedelta(hours=24), "user-id", "db"
+    crud["select_top_story_candidates"].assert_awaited_once_with("day", "db")
+    crud["select_top_candidate_entry_affinities"].assert_awaited_once_with(
+        "day", "user-id", "db"
     )
 
 
-async def test_get_top_stories_uses_the_periods_window_and_filter(crud):
+async def test_get_top_stories_window_ends_when_the_set_was_computed(crud):
     result = await get_top_stories("user-id", Period.WEEK, "db", now=NOW)
 
-    assert result.window_start == NOW - timedelta(days=7)
+    assert result.window_end == COMPUTED_AT
+    assert result.window_start == COMPUTED_AT - timedelta(days=7)
     assert [i.candidate_id for i in result.items] == ["big"]
+
+
+async def test_get_top_stories_before_any_set_is_computed_is_empty(crud):
+    crud["select_top_candidates_computed_at"].return_value = None
+    crud["select_top_story_candidates"].return_value = []
+
+    result = await get_top_stories("user-id", Period.MONTH, "db", now=NOW)
+
+    assert result.items == []
+    assert result.window_end == NOW
+    assert result.window_start == NOW - timedelta(days=30)
 
 
 async def test_get_top_stories_drops_muted_topics_and_entities(crud):
@@ -547,7 +630,7 @@ async def test_get_top_stories_drops_muted_topics_and_entities(crud):
 
 
 async def test_get_top_stories_loads_match_facts_only_for_the_winners(crud):
-    crud["select_active_entry_affinities"].return_value = [
+    crud["select_top_candidate_entry_affinities"].return_value = [
         affinity("big", "big-bbc", 1.0),
         affinity("small", "small-bbc", 0.5),
     ]
@@ -557,14 +640,6 @@ async def test_get_top_stories_loads_match_facts_only_for_the_winners(crud):
     crud["select_entry_match_facts"].assert_awaited_once_with(
         ["big-bbc"], "user-id", "db"
     )
-
-
-async def test_get_top_stories_with_an_empty_window_returns_no_items(crud):
-    crud["select_story_entries"].return_value = []
-
-    result = await get_top_stories("user-id", Period.MONTH, "db", now=NOW)
-
-    assert result.items == []
 
 
 async def test_get_top_stories_logs_its_duration_by_period(crud, caplog):

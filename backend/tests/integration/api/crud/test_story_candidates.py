@@ -21,10 +21,13 @@ from api.crud.news_groups import create_news_group, set_news_entry_embedding
 from api.crud.story_candidates import (
     StoryCandidateRow,
     replace_story_candidates,
+    replace_top_story_candidates,
     select_latest_candidates_computed_at,
     select_merged_item_ids,
     select_story_entries,
     select_story_publisher_counts,
+    select_top_candidates_computed_at,
+    select_top_story_candidates,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from infrastructure.models.news import FeedType, StoryCandidate
@@ -269,3 +272,37 @@ async def test_select_merged_item_ids_groups_items_by_candidate(db_session):
     merged = await select_merged_item_ids(["rep", "alone", "unknown"], db_session)
 
     assert merged == {"rep": ["merged", "rep"], "alone": ["alone"]}
+
+
+async def test_replace_top_story_candidates_replaces_every_period(db_session):
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Top Replace Tag")
+    first = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
+    second = first + timedelta(minutes=30)
+    await replace_top_story_candidates(
+        {"day": [candidate_row("stale", tag)], "month": [candidate_row("stale", tag)]},
+        first,
+        db_session,
+    )
+
+    await replace_top_story_candidates(
+        {
+            "day": [candidate_row("today", tag)],
+            "month": [candidate_row("today", tag), candidate_row("older", tag)],
+        },
+        second,
+        db_session,
+    )
+
+    day = await select_top_story_candidates("day", db_session)
+    month = await select_top_story_candidates("month", db_session)
+    assert [r.item_id for r in day] == ["today"]
+    assert [r.item_id for r in month] == ["older", "today"]
+    assert await select_top_story_candidates("week", db_session) == []
+    assert await select_top_candidates_computed_at(db_session) == second
+
+
+async def test_select_top_candidates_computed_at_is_none_when_empty(db_session):
+    await replace_top_story_candidates({}, datetime.now(UTC), db_session)
+
+    assert await select_top_candidates_computed_at(db_session) is None

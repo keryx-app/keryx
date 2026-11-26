@@ -2,24 +2,27 @@
 api/crud/briefing_scores.py, the positive-weight queries in
 api/crud/news_scoring.py, and select_story_candidates."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import insert
 
 from api.crud.briefing_scores import (
-    select_active_entry_affinities,
     select_candidate_entry_affinities,
     select_candidate_item_ids_with_entities,
     select_entry_match_facts,
     select_item_ids_with_entities,
+    select_top_candidate_entry_affinities,
 )
 from api.crud.entity_preferences import upsert_entity_preference
 from api.crud.news_groups import create_news_group
 from api.crud.news_scoring import (
     select_positive_region_ids,
 )
-from api.crud.story_candidates import select_story_candidates
+from api.crud.story_candidates import (
+    replace_top_story_candidates,
+    select_story_candidates,
+)
 from api.crud.users import replace_user_tag_preferences
 from infrastructure.models.news import RegionKind, RegionRole
 from infrastructure.models.user import (
@@ -235,31 +238,35 @@ async def test_a_learned_signal_raises_affinity_but_never_says_you_follow(
     assert facts[entry].entities == []
 
 
-async def test_active_entry_affinities_cover_stories_active_since_the_window_start(
+async def test_top_candidate_entry_affinities_cover_the_periods_stored_stories(
     db_session, test_user
 ):
     world = BriefingWorld(db_session)
-    tag = await world.tag("Active Affinity")
+    tag = await world.tag("Top Affinity")
     await replace_user_tag_preferences(
         test_user.id, {tag: TagPreference.PRIORITY}, db_session
     )
-    # A group with one recent entry keeps its older entry too.
+    # A stored group brings all its entries, old ones included.
     recent = await world.entry(tag, source="Source A", hours_old=2)
     old_in_group = await world.entry(tag, source="Source B", hours_old=24 * 20)
     group_id = await world.group("Long story", tag, [recent, old_in_group])
     week_old = await world.entry(tag, hours_old=24 * 6)
-    month_old = await world.entry(tag, hours_old=24 * 40)
-    # No story_candidates rows: unlike the candidate query, this one doesn't
-    # need the shared table.
+    month_old = await world.entry(tag, hours_old=24 * 20)
+    await replace_top_story_candidates(
+        {
+            "week": [candidate_row(group_id, tag), candidate_row(week_old, tag)],
+            "month": [candidate_row(month_old, tag)],
+        },
+        datetime.now(UTC),
+        db_session,
+    )
 
-    since = datetime.now(UTC) - timedelta(days=7)
-    rows = await select_active_entry_affinities(since, test_user.id, db_session)
+    rows = await select_top_candidate_entry_affinities("week", test_user.id, db_session)
 
     by_entry = {row.entry_id: row for row in rows}
     assert set(by_entry) == {recent, old_in_group, week_old}
     assert by_entry[old_in_group].item_id == group_id
     assert by_entry[week_old].item_id == week_old
-    assert month_old not in by_entry
     assert by_entry[recent].affinity == 1.0
 
 

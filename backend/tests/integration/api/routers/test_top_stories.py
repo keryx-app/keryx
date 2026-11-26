@@ -1,6 +1,7 @@
 """Integration tests for `GET /top-stories` (routers/top_stories). Real ASGI
-app and real Postgres; the ranking runs over real entries, groups and
-story texts."""
+app and real Postgres; the candidate sets are computed from real entries and
+groups as the ingest run computes them, and the ranking runs over them and
+real story texts."""
 
 from datetime import UTC, datetime
 
@@ -8,9 +9,11 @@ import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from api.crud.story_candidates import replace_top_story_candidates
 from api.crud.story_texts import upsert_story_text
 from api.crud.users import replace_user_tag_preferences
 from api.main import app
+from api.services.top_stories import compute_top_story_candidates
 from infrastructure.models.user import TagPreference
 from tests.integration.api.briefing_helpers import BriefingWorld
 
@@ -50,13 +53,16 @@ async def world(db_session, test_user):
             return entries[0]
         return await w.group(title, tag, entries)
 
-    return {
+    stories = {
         "election": await story("Election", politics, ["A", "B", "C"], 1),
         "solo": await story("Solo", politics, ["A"], 2),
         "summit": await story("Summit", politics, ["A", "B"], 3 * DAY),
         "strike": await story("Strike", politics, ["B", "C"], 20 * DAY),
         "football": await story("Football", sport, ["A", "B"], 2),
     }
+    # What the ingest run does after grouping.
+    await compute_top_story_candidates(datetime.now(UTC), db_session)
+    return stories
 
 
 async def test_returns_401_when_unauthenticated():
@@ -85,6 +91,14 @@ async def test_day_ranks_the_last_24_hours(authenticated_user, world):
         (world["election"], 1),
         (world["solo"], 2),
     ]
+
+
+async def test_no_computed_set_returns_no_items(authenticated_user, db_session):
+    await replace_top_story_candidates({}, datetime.now(UTC), db_session)
+
+    body = (await get_top("month")).json()
+
+    assert body["items"] == []
 
 
 async def test_period_defaults_to_day(authenticated_user, world):

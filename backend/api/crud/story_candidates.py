@@ -20,6 +20,7 @@ from infrastructure.models.news import (
     NewsGroup,
     NewsSource,
     StoryCandidate,
+    TopStoryCandidateModel,
     news_entry_tags,
     news_group_entries,
 )
@@ -216,3 +217,42 @@ async def select_merged_item_ids(
     for candidate_id, item_id in result.all():
         merged.setdefault(candidate_id, []).append(item_id)
     return merged
+
+
+async def replace_top_story_candidates(
+    sets: dict[str, list[StoryCandidateRow]], computed_at: datetime, db: AsyncSession
+) -> None:
+    """Replaces every period's set in `top_story_candidates` with `sets`
+    (rows by period), in one transaction, like `replace_story_candidates`."""
+    await db.execute(text("LOCK TABLE top_story_candidates IN EXCLUSIVE MODE"))
+    await db.execute(delete(TopStoryCandidateModel))
+    values = [
+        {**row.model_dump(), "period": period, "computed_at": computed_at}
+        for period, rows in sets.items()
+        for row in rows
+    ]
+    if values:
+        await db.execute(insert(TopStoryCandidateModel), values)
+    await db.commit()
+
+
+async def select_top_story_candidates(
+    period: str, db: AsyncSession
+) -> list[StoryCandidateRow]:
+    """Every row of `period`'s set in `top_story_candidates`, by `item_id`."""
+    result = await db.execute(
+        select(TopStoryCandidateModel)
+        .where(TopStoryCandidateModel.period == period)
+        .order_by(TopStoryCandidateModel.item_id)
+    )
+    return [
+        StoryCandidateRow.model_validate(row, from_attributes=True)
+        for row in result.scalars().all()
+    ]
+
+
+async def select_top_candidates_computed_at(db: AsyncSession) -> datetime | None:
+    """When the last ingest run replaced `top_story_candidates`, or `None` if
+    the table is empty."""
+    result = await db.execute(select(func.max(TopStoryCandidateModel.computed_at)))
+    return result.scalar_one()

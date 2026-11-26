@@ -226,6 +226,7 @@ def _pipeline_patches(
         "classify_and_tag_news_entries": AsyncMock(),
         "group_news_entry": group or AsyncMock(),
         "compute_story_candidates": AsyncMock(return_value=0),
+        "compute_top_story_candidates": AsyncMock(return_value=0),
         "select_active_user_ids": AsyncMock(return_value=list(user_ids)),
         "refresh_reader_rankings": AsyncMock(),
         "request_story_texts": AsyncMock(),
@@ -261,6 +262,7 @@ async def test_process_ingested_entries_runs_every_stage_in_one_run():
         "group-chunk-1",
         "group-chunk-2",
         "compute-story-candidates",
+        "compute-top-story-candidates",
         "load-active-user-ids",
         "refresh-user-1",
         "refresh-user-2",
@@ -318,8 +320,26 @@ async def test_process_ingested_entries_refreshes_feeds_when_candidates_fail():
     await _run_pipeline(ctx, mocks)
 
     mocks["compute_story_candidates"].assert_awaited_once()
-    assert ctx.step.ran[-5:] == [
+    assert ctx.step.ran[-6:] == [
         "compute-story-candidates",
+        "compute-top-story-candidates",
+        "load-active-user-ids",
+        "refresh-user-1",
+        "refresh-user-2",
+        "request-story-texts",
+    ]
+    assert mocks["refresh_reader_rankings"].await_count == 2
+
+
+async def test_process_ingested_entries_refreshes_feeds_when_top_candidates_fail():
+    ctx = _StubContext({"entry_ids": ["entry-0"]})
+    mocks = _pipeline_patches(["entry-0"])
+    mocks["compute_top_story_candidates"] = AsyncMock(side_effect=RuntimeError("boom"))
+
+    await _run_pipeline(ctx, mocks)
+
+    mocks["compute_top_story_candidates"].assert_awaited_once()
+    assert ctx.step.ran[-4:] == [
         "load-active-user-ids",
         "refresh-user-1",
         "refresh-user-2",
