@@ -10,7 +10,7 @@ same rule the feed applies.
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, delete, func, insert, or_, select, text
+from sqlalchemy import ColumnElement, delete, exists, func, insert, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -73,13 +73,13 @@ def build_active_story_filter(since: datetime) -> ColumnElement[bool]:
         .where(active_entry.date >= since)
         .distinct()
     )
-    active_entry_ids = (
-        select(active_entry.id)
-        .select_from(active_entry)
-        .join(active_tags, active_tags.c.news_entry_id == active_entry.id)
-        .outerjoin(active_groups, active_groups.c.news_entry_id == active_entry.id)
-        .where(active_entry.date >= since, active_groups.c.news_group_id.is_(None))
-        .distinct()
+    # EXISTS / NOT EXISTS, not JOIN + LEFT JOIN ... IS NULL: Postgres
+    # estimated that anti-join at 1 row and picked a nested loop over every
+    # tag row, which took minutes on a 30-day window.
+    active_entry_ids = select(active_entry.id).where(
+        active_entry.date >= since,
+        exists().where(active_tags.c.news_entry_id == active_entry.id),
+        ~exists().where(active_groups.c.news_entry_id == active_entry.id),
     )
     return or_(
         news_group_entries.c.news_group_id.in_(active_group_ids),
