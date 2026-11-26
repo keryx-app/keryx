@@ -1,0 +1,171 @@
+import { ChevronDown, ChevronRight, Lock } from 'lucide-react'
+
+import type { TopStoryItemOut } from '@/api/openapi'
+import { cn } from '@/lib/utils'
+
+import type { StoryStatus } from '../../utils/storyStatus'
+import { useTopStoryItem } from './useTopStoryItem'
+
+export type TopStoryItemProps = {
+  item: TopStoryItemOut
+  status: StoryStatus
+  isOpen: boolean
+  onToggle: () => void
+}
+
+const CHIP = 'rounded-full border border-border px-2.5 py-0.5'
+
+/** Seen stories get no chip. */
+const STATUS_CHIP: Record<
+  Exclude<StoryStatus, 'seen'>,
+  { label: string; className: string }
+> = {
+  new: { label: 'New', className: 'border-gold text-gold' },
+  updated: {
+    label: 'Updated',
+    className: 'border-dashed border-gold text-gold',
+  },
+}
+
+/** One story in the Top stories timeline. Display only, like the Briefing
+ * item: no bookmark or vote buttons, and tags are static chips. */
+export const TopStoryItem = ({
+  item,
+  status,
+  isOpen,
+  onToggle,
+}: TopStoryItemProps) => {
+  const {
+    title,
+    isLead,
+    publisherLinks,
+    sourcesLabel,
+    matchedLine,
+    toggle,
+    showSources,
+    toggleSources,
+    openLinkProps,
+  } = useTopStoryItem({ item, isOpen, onToggle })
+
+  return (
+    <article className="py-4">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={toggle}
+        className="flex w-full items-start gap-2.5 text-left"
+      >
+        <span className="mt-[0.4em] flex-none text-xs font-medium text-muted-foreground tabular-nums">
+          {`#${item.rank}`}
+        </span>
+        <span
+          className={cn(
+            'min-w-0 flex-1 font-semibold leading-snug tracking-tight text-foreground',
+            isLead ? 'text-2xl' : 'text-lg',
+          )}
+        >
+          {title}
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            'mt-[0.3em] size-5 flex-none text-muted-foreground transition-transform',
+            isOpen && 'rotate-180',
+          )}
+        />
+      </button>
+
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px]">
+        {item.tags.map((tag) => (
+          <span key={tag.id} className={cn(CHIP, 'text-foreground/80')}>
+            {tag.title}
+          </span>
+        ))}
+        {item.regions.map((region) => (
+          <span key={region.id} className={cn(CHIP, 'text-muted-foreground')}>
+            {region.name}
+          </span>
+        ))}
+        {status !== 'seen' && (
+          <span
+            className={cn(CHIP, 'font-medium', STATUS_CHIP[status].className)}
+          >
+            {STATUS_CHIP[status].label}
+          </span>
+        )}
+        {item.is_paywalled && (
+          <span
+            className={cn(
+              CHIP,
+              'inline-flex items-center gap-1 bg-muted font-medium text-foreground/80',
+            )}
+          >
+            <Lock aria-hidden="true" className="size-3" />
+            Paywall
+          </span>
+        )}
+      </div>
+
+      <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
+        {publisherLinks.map((publisher, index) => (
+          <span key={publisher.name}>
+            {index > 0 && ' · '}
+            <a
+              href={publisher.url}
+              target="_blank"
+              rel="noreferrer"
+              className="text-foreground/80 underline decoration-border underline-offset-[3px]"
+              {...openLinkProps(publisher.entryId)}
+            >
+              {publisher.name}
+            </a>
+          </span>
+        ))}
+        {` · ${sourcesLabel}`}
+      </p>
+
+      {isOpen && (
+        <div className="mt-4 border-t border-border pt-4">
+          {item.summary && (
+            <p className="text-base leading-relaxed text-foreground">
+              {item.summary}
+            </p>
+          )}
+          <p className="mt-2.5 text-[13px] leading-normal text-muted-foreground">
+            {matchedLine}
+          </p>
+          <button
+            type="button"
+            aria-expanded={showSources}
+            onClick={toggleSources}
+            className="mt-3.5 inline-flex items-center gap-1 text-sm font-medium text-foreground hover:underline"
+          >
+            {`See all ${sourcesLabel}`}
+            <ChevronRight aria-hidden="true" className="size-4" />
+          </button>
+          {showSources && (
+            <ul className="mt-3 space-y-2">
+              {item.articles.map((article) => (
+                <li key={article.id} className="text-sm">
+                  <a
+                    href={article.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-foreground hover:underline"
+                    {...openLinkProps(article.id)}
+                  >
+                    {article.title}
+                  </a>
+                  <span className="text-muted-foreground">
+                    {` · ${article.publisher}`}
+                    {article.is_paywalled && ' · Paywall'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </article>
+  )
+}
