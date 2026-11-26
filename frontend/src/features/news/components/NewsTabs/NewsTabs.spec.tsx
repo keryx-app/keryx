@@ -171,4 +171,39 @@ describe('NewsTabs', () => {
     await userEvent.click(screen.getByRole('tab', { name: /^Briefing/ }))
     expect(onBriefingTabClick).toHaveBeenCalledTimes(2)
   })
+
+  it('has no Top stories tab when no panel is given', () => {
+    render(<NewsTabs briefingPanel={<p>Briefing</p>} />)
+
+    expect(
+      screen.queryByRole('tab', { name: 'Top stories' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('orders the tabs Briefing, Top stories, All news, Bookmarked', () => {
+    render(
+      <NewsTabs
+        briefingPanel={<p>Briefing</p>}
+        topStoriesPanel={<p>Top stories panel</p>}
+      />,
+    )
+
+    expect(
+      screen.getAllByRole('tab').map((tab) => tab.textContent.trim()),
+    ).toEqual(['Briefing', 'Top stories', 'All news', 'Bookmarked'])
+  })
+
+  it('shows the Top stories panel when its tab is clicked', async () => {
+    render(
+      <NewsTabs
+        briefingPanel={<p>Briefing panel</p>}
+        topStoriesPanel={<p>Top stories panel</p>}
+      />,
+    )
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Top stories' }))
+
+    expect(screen.getByText('Top stories panel')).toBeInTheDocument()
+    expect(screen.queryByText('Briefing panel')).not.toBeInTheDocument()
+  })
 })

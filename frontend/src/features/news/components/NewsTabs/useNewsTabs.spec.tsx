@@ -22,9 +22,13 @@ describe('useNewsTabs', () => {
     useNavigateMock.mockReturnValue(navigateMock)
   })
 
-  const render = (tab: string | undefined, hasBriefing: boolean) => {
+  const render = (
+    tab: string | undefined,
+    hasBriefing: boolean,
+    hasTopStories = false,
+  ) => {
     useSearchMock.mockReturnValue({ tab })
-    return renderHook(() => useNewsTabs({ hasBriefing })).result
+    return renderHook(() => useNewsTabs({ hasBriefing, hasTopStories })).result
   }
 
   it('defaults to Recent news without a briefing panel', () => {
@@ -49,6 +53,14 @@ describe('useNewsTabs', () => {
 
   it('ignores ?tab=briefing when there is no briefing panel', () => {
     expect(render('briefing', false).current.activeTab).toBe('recent')
+  })
+
+  it('opens the Top stories tab when its panel is given', () => {
+    expect(render('top', true, true).current.activeTab).toBe('top')
+  })
+
+  it('ignores ?tab=top when there is no Top stories panel', () => {
+    expect(render('top', true, false).current.activeTab).toBe('briefing')
   })
 
   it('writes a non-default tab to the URL, keeping other params', () => {

@@ -1,6 +1,12 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
+import {
+  Link,
+  createFileRoute,
+  useNavigate,
+  useSearch,
+} from '@tanstack/react-router'
 import { Tags } from 'lucide-react'
 
+import type { Period } from '@/api/openapi'
 import { Button } from '@/components/ui/button'
 import { useBriefingEvents } from '@/features/briefing/api/useBriefingEvents'
 import { BriefingPage } from '@/features/briefing/components/BriefingPage'
@@ -8,11 +14,24 @@ import { useBriefingTab } from '@/features/briefing/hooks/useBriefingTab'
 import { RequireAuth } from '@/features/user/components/RequireAuth'
 import { HidePaywalledToggle } from '@/features/news/components/HidePaywalledToggle'
 import { NewsTabs } from '@/features/news/components/NewsTabs'
+import { useMarkSeen } from '@/features/top-stories/api/queries/useMarkSeen'
+import { TopStoriesPanel } from '@/features/top-stories/components/TopStoriesPanel'
+
+const PERIODS: readonly Period[] = ['day', 'week', 'month']
+const DEFAULT_PERIOD: Period = 'day'
+
+const isPeriod = (value: unknown): value is Period =>
+  typeof value === 'string' && (PERIODS as readonly string[]).includes(value)
 
 export const Route = createFileRoute('/news')({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { tag?: string; hidePaywalled?: boolean; tab?: string } => ({
+  ): {
+    tag?: string
+    hidePaywalled?: boolean
+    tab?: string
+    period?: Period
+  } => ({
     tag: typeof search.tag === 'string' ? search.tag : undefined,
     hidePaywalled:
       typeof search.hidePaywalled === 'boolean'
@@ -21,6 +40,9 @@ export const Route = createFileRoute('/news')({
     // Which tab is open (useNewsTabs). Any string passes here; NewsTabs
     // falls back to its default for a value it doesn't know.
     tab: typeof search.tab === 'string' ? search.tab : undefined,
+    // Top stories' period. Missing or unknown means Past day, which is left
+    // out of the URL.
+    period: isPeriod(search.period) ? search.period : undefined,
   }),
   component: NewsPage,
 })
@@ -38,9 +60,22 @@ function NewsPage() {
 function NewsContent() {
   useBriefingEvents()
   const { badge, showNextBriefing } = useBriefingTab()
+  // Stamped once per page load, on any tab, so Top stories' markers compare
+  // against the visit before this one.
+  const { previousSeenAt } = useMarkSeen()
+  const { period = DEFAULT_PERIOD } = useSearch({ from: '/news' })
+  const navigate = useNavigate({ from: '/news' })
+  const selectPeriod = (next: Period) =>
+    navigate({
+      search: (prev) => ({
+        ...prev,
+        period: next === DEFAULT_PERIOD ? undefined : next,
+      }),
+      replace: true,
+    })
   return (
     <div className="p-8">
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">News</h1>
         <div className="flex items-center gap-2">
           <HidePaywalledToggle />
@@ -60,6 +95,13 @@ function NewsContent() {
         briefingPanel={<BriefingPage />}
         briefingBadge={badge}
         onBriefingTabClick={showNextBriefing}
+        topStoriesPanel={
+          <TopStoriesPanel
+            period={period}
+            onPeriodChange={selectPeriod}
+            previousSeenAt={previousSeenAt}
+          />
+        }
       />
     </div>
   )
