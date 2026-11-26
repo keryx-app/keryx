@@ -7,6 +7,8 @@ import { useBriefingEvents } from '@/features/briefing/api/useBriefingEvents'
 import { BriefingPage } from '@/features/briefing/components/BriefingPage'
 import { useBriefingTab } from '@/features/briefing/hooks/useBriefingTab'
 import { NewsTabs } from '@/features/news/components/NewsTabs'
+import { useMarkSeen } from '@/features/top-stories/api/queries/useMarkSeen'
+import { TopStoriesPanel } from '@/features/top-stories/components/TopStoriesPanel'
 
 import { Route } from './news'
 
@@ -29,10 +31,22 @@ vi.mock('@/features/briefing/hooks/useBriefingTab', () => ({
   useBriefingTab: vi.fn(),
 }))
 
+vi.mock('@/features/top-stories/api/queries/useMarkSeen', () => ({
+  useMarkSeen: vi.fn(),
+}))
+vi.mock('@/features/top-stories/components/TopStoriesPanel', () => ({
+  TopStoriesPanel: vi.fn(() => null),
+}))
+
+const navigate = vi.fn()
+const useSearchMock = vi.fn()
+
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactRouter>()
   return {
     ...actual,
+    useSearch: (...args: unknown[]) => useSearchMock(...args),
+    useNavigate: () => navigate,
     Link: ({ to, children }: { to: string; children?: ReactNode }) => (
       <a href={to}>{children}</a>
     ),
@@ -45,6 +59,61 @@ describe('/news route', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(useBriefingTab).mockReturnValue({ badge: 3, showNextBriefing })
+    vi.mocked(useMarkSeen).mockReturnValue({
+      previousSeenAt: '2026-11-20T12:00:00Z',
+      isLoading: false,
+    })
+    useSearchMock.mockReturnValue({})
+  })
+
+  const topStoriesProps = () => {
+    const News = Route.options.component!
+    render(<News />)
+    const { topStoriesPanel } = vi.mocked(NewsTabs).mock.calls[0][0]
+    render(<>{topStoriesPanel}</>)
+    return vi.mocked(TopStoriesPanel).mock.calls[0][0]
+  }
+
+  it('stamps the visit and fills the Top stories slot with the previous one', () => {
+    const props = topStoriesProps()
+
+    expect(vi.mocked(useMarkSeen)).toHaveBeenCalled()
+    expect(props.previousSeenAt).toBe('2026-11-20T12:00:00Z')
+  })
+
+  it('defaults Top stories to Past day', () => {
+    expect(topStoriesProps().period).toBe('day')
+  })
+
+  it('reads the period from the URL', () => {
+    useSearchMock.mockReturnValue({ period: 'week' })
+    expect(topStoriesProps().period).toBe('week')
+  })
+
+  it('writes a period to the URL, leaving Past day out', () => {
+    const { onPeriodChange } = topStoriesProps()
+    type Search = { tab?: string; period?: string }
+
+    onPeriodChange('month')
+    const toMonth = navigate.mock.calls[0][0].search as (s: Search) => Search
+    expect(toMonth({ tab: 'top' })).toEqual({ tab: 'top', period: 'month' })
+
+    onPeriodChange('day')
+    const toDay = navigate.mock.calls[1][0].search as (s: Search) => Search
+    expect(toDay({ tab: 'top', period: 'month' })).toEqual({
+      tab: 'top',
+      period: undefined,
+    })
+  })
+
+  it('validates the period, dropping unknown values', () => {
+    const validate = Route.options.validateSearch as (
+      search: Record<string, unknown>,
+    ) => { period?: string }
+
+    expect(validate({ period: 'week' }).period).toBe('week')
+    expect(validate({ period: 'year' }).period).toBeUndefined()
+    expect(validate({}).period).toBeUndefined()
   })
 
   it('fills the Briefing slot, badges it and loads the next briefing on tap', () => {

@@ -7,6 +7,8 @@ mounted when `AppSettings.enable_test_endpoints` is true
 (api/dependencies.py) -- unreachable in any environment twice over unless
 both are explicitly set."""
 
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi_users import exceptions
 from fastapi_users.jwt import generate_jwt
@@ -17,6 +19,7 @@ from api.auth import UserManager, get_user_manager
 from api.database import get_db
 from api.dependencies import verify_test_api_key
 from api.services.story_texts import record_story_text
+from api.services.users import mark_news_seen
 
 router = APIRouter(dependencies=[Depends(verify_test_api_key)])
 
@@ -57,6 +60,32 @@ async def generate_verification_token(
         user_manager.verification_token_lifetime_seconds,
     )
     return VerificationTokenOut(token=token)
+
+
+class LastSeenIn(BaseModel):
+    email: EmailStr
+    last_seen_at: datetime
+
+
+@router.post(
+    "/users/last-seen",
+    status_code=204,
+    operation_id="testingSetLastSeen",
+)
+async def set_last_seen(
+    body: LastSeenIn,
+    user_manager: UserManager = Depends(get_user_manager),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Sets when the reader last opened News, so e2e can place their
+    previous visit between seeded articles and see Top stories' New and
+    Updated markers (KER-210) without waiting for real news to arrive."""
+    try:
+        user = await user_manager.get_by_email(body.email)
+    except exceptions.UserNotExists:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    await mark_news_seen(user.id, db, now=body.last_seen_at)
 
 
 class StoryTextIn(BaseModel):

@@ -10,6 +10,8 @@ this covers the real verify flow end to end. Gated by `verify_test_api_key`
 test env sets ENABLE_TEST_ENDPOINTS=true (see tests/integration/conftest.py).
 """
 
+from datetime import UTC, datetime
+
 import httpx
 import pytest
 from fastapi_users.password import PasswordHelper
@@ -127,6 +129,47 @@ async def test_story_text_endpoint_stores_the_text(
 async def test_story_text_endpoint_rejects_a_missing_api_key():
     response = await post_story_text(
         {"item_id": "story-e2e", "headline": "H", "summary": "S."}, headers={}
+    )
+
+    assert response.status_code == 401
+
+
+async def post_last_seen(
+    body: dict, headers: dict[str, str] | None = None
+) -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.post(
+            "/testing/users/last-seen",
+            json=body,
+            headers={"X-API-Key": ADMIN_API_KEY} if headers is None else headers,
+        )
+
+
+async def test_last_seen_endpoint_sets_the_previous_visit(
+    db_session: AsyncSession, unverified_user
+):
+    response = await post_last_seen(
+        {"email": unverified_user.email, "last_seen_at": "2026-11-20T12:00:00Z"}
+    )
+
+    assert response.status_code == 204
+    await db_session.refresh(unverified_user)
+    assert unverified_user.last_seen_at == datetime(2026, 11, 20, 12, tzinfo=UTC)
+
+
+async def test_last_seen_endpoint_returns_404_for_an_unknown_email():
+    response = await post_last_seen(
+        {"email": "no-such-user@example.com", "last_seen_at": "2026-11-20T12:00:00Z"}
+    )
+
+    assert response.status_code == 404
+
+
+async def test_last_seen_endpoint_rejects_a_missing_api_key(unverified_user):
+    response = await post_last_seen(
+        {"email": unverified_user.email, "last_seen_at": "2026-11-20T12:00:00Z"},
+        headers={},
     )
 
     assert response.status_code == 401

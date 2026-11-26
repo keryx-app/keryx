@@ -18,20 +18,27 @@ export type NewsTabsProps = {
   /** Called on every click of the Briefing tab, even when it's already
    * active, so the route can load the next briefing while the badge shows. */
   onBriefingTabClick?: () => void
+  /** The Top stories panel, composed by the route so this feature never
+   * imports `features/top-stories`. When given, its tab follows Briefing. */
+  topStoriesPanel?: ReactNode
 }
 
 export const NewsTabs = ({
   briefingPanel,
   briefingBadge,
   onBriefingTabClick,
+  topStoriesPanel,
 }: NewsTabsProps) => {
   const { total } = useBookmarkedNews()
   const hasBriefing = briefingPanel !== undefined
-  const { activeTab, selectTab } = useNewsTabs({ hasBriefing })
+  const hasTopStories = topStoriesPanel !== undefined
+  const { activeTab, selectTab } = useNewsTabs({ hasBriefing, hasTopStories })
 
   return (
     <Tabs value={activeTab} onValueChange={(value) => selectTab(String(value))}>
-      <TabsList>
+      {/* Four tabs don't fit a 375 px screen at the desktop gap: tighten it
+          and let the tab row scroll on its own rather than the page. */}
+      <TabsList className="gap-4 overflow-x-auto sm:gap-6">
         {hasBriefing && (
           <TabsTab
             value="briefing"
@@ -44,6 +51,11 @@ export const NewsTabs = ({
                 {briefingBadge}
               </span>
             )}
+          </TabsTab>
+        )}
+        {hasTopStories && (
+          <TabsTab value="top" className="whitespace-nowrap">
+            Top stories
           </TabsTab>
         )}
         <TabsTab value="recent" className="whitespace-nowrap">
@@ -59,6 +71,11 @@ export const NewsTabs = ({
         </TabsTab>
       </TabsList>
       {hasBriefing && <TabsPanel value="briefing">{briefingPanel}</TabsPanel>}
+      {hasTopStories && (
+        <TabsPanel value="top" className="pt-4 sm:pt-6">
+          {topStoriesPanel}
+        </TabsPanel>
+      )}
       <TabsPanel value="recent" className="pt-4 sm:pt-6">
         <TagPills />
         <NewsList />
