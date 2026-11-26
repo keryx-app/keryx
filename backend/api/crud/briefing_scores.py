@@ -14,7 +14,6 @@ from api.crud.news_scoring import (
     build_explicit_affinity_expression,
     select_positive_region_ids,
 )
-from api.crud.story_candidates import build_active_story_filter
 from infrastructure.models.news import (
     Entity,
     NewsEntryModel,
@@ -22,6 +21,7 @@ from infrastructure.models.news import (
     RegionRole,
     StoryCandidate,
     Tag,
+    TopStoryCandidateModel,
     news_entry_entities,
     news_entry_regions,
     news_entry_tags,
@@ -106,14 +106,17 @@ async def select_candidate_entry_affinities(
     return await _run_entry_affinities(stmt, db)
 
 
-async def select_active_entry_affinities(
-    since: datetime, user_id: uuid.UUID, db: AsyncSession
+async def select_top_candidate_entry_affinities(
+    period: str, user_id: uuid.UUID, db: AsyncSession
 ) -> list[EntryAffinityRow]:
-    """Like `select_candidate_entry_affinities`, but for every story active
-    since `since` (`build_active_story_filter`) instead of the shared
-    `story_candidates` table, which only covers the last 72 hours. Top
-    stories uses it for week and month windows."""
-    stmt = _entry_affinities_query(user_id).where(build_active_story_filter(since))
+    """Like `select_candidate_entry_affinities`, but for the stories in
+    `period`'s set of `top_story_candidates` instead of the Briefing's
+    72-hour `story_candidates`."""
+    stmt = _entry_affinities_query(user_id).join(
+        TopStoryCandidateModel,
+        (TopStoryCandidateModel.item_id == _item_key())
+        & (TopStoryCandidateModel.period == period),
+    )
     return await _run_entry_affinities(stmt, db)
 
 

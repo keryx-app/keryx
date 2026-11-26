@@ -5,7 +5,8 @@
 of four event-chained ones: it fetches and parses each entry's article page,
 classifies using the extracted content plus the title, clusters same-story
 entries via embedding similarity, recomputes the shared
-story candidates for the Briefing (api.services.story_candidates), then
+story candidates for the Briefing (api.services.story_candidates) and for
+Top stories (api.services.top_stories), then
 rebuilds the feed cache of every user who logged in within the last 14 days.
 Extraction and grouping run `_ENTRIES_PER_STEP` entries per step, each entry
 retried on its own inside the step, so a single blocked site or failed
@@ -72,6 +73,7 @@ from api.services.story_texts import (
     write_story_texts,
 )
 from api.services.tagging import classify_and_tag_news_entries
+from api.services.top_stories import compute_top_story_candidates
 
 logger = logging.getLogger(__name__)
 
@@ -153,6 +155,7 @@ async def process_ingested_entries(ctx: inngest.Context) -> None:
     await _tag(ctx, entry_ids)
     await _group(ctx, entry_ids)
     await _compute_story_candidates(ctx)
+    await _compute_top_story_candidates(ctx)
     user_ids = await _refresh_active_feed_caches(ctx)
     await _request_story_texts(ctx, user_ids)
 
@@ -229,6 +232,22 @@ async def _compute_story_candidates(ctx: inngest.Context) -> None:
             return 0
 
     await ctx.step.run("compute-story-candidates", compute)
+
+
+async def _compute_top_story_candidates(ctx: inngest.Context) -> None:
+    async def compute() -> int:
+        # A failed run leaves the previous sets in place, and Top stories
+        # keeps serving them, so it must not stop the feed rebuilds.
+        try:
+            async with SessionLocal() as db:
+                return await compute_top_story_candidates(datetime.now(UTC), db)
+        except Exception:
+            logger.exception(
+                "Failed to compute top story candidates; keeping the previous sets"
+            )
+            return 0
+
+    await ctx.step.run("compute-top-story-candidates", compute)
 
 
 async def _refresh_active_feed_caches(ctx: inngest.Context) -> list[str]:

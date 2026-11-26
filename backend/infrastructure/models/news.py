@@ -383,3 +383,26 @@ class StoryCandidate(Base):
     earliest_entry_at = mapped_column(DateTime(timezone=True), nullable=False)
     latest_entry_at = mapped_column(DateTime(timezone=True), nullable=False)
     computed_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class TopStoryCandidateModel(Base):
+    """The story candidates Top stories ranks from, one set per period
+    (`day`, `week`, `month`), recomputed for every user at once on each
+    ingest run by `api.services.top_stories.compute_top_story_candidates`.
+
+    A period's set holds every story with a tagged entry in its window, with
+    the same columns and merge rules as `StoryCandidate` (the Briefing's
+    72-hour set), merged within that window only."""
+
+    __tablename__ = "top_story_candidates"
+
+    period = mapped_column(String(8), primary_key=True)
+    item_id = mapped_column(String(36), primary_key=True)
+    candidate_id = mapped_column(String(36), nullable=False)
+    tag_id = mapped_column(ForeignKey("tags.id", ondelete="cascade"), nullable=False)
+    publisher_count = mapped_column(Integer, nullable=False)
+    importance = mapped_column(Float, nullable=False)
+    also_only = mapped_column(Boolean, nullable=False)
+    earliest_entry_at = mapped_column(DateTime(timezone=True), nullable=False)
+    latest_entry_at = mapped_column(DateTime(timezone=True), nullable=False)
+    computed_at = mapped_column(DateTime(timezone=True), nullable=False)

@@ -1,20 +1,27 @@
-"""Top stories: a reader's ranked stories for the past day, week or month,
-ranked from scratch for that window. Computed on request; no new tables or
-background jobs.
+"""Top stories: a reader's ranked stories for the past day, week or month.
 
-Pipeline (`get_top_stories`, KER-204):
+Candidates (KER-215): once per ingest run, `compute_top_story_candidates`
+builds one candidate set per period and stores it in `top_story_candidates`,
+shared by every reader. It loads the Month window's entries once
+(`select_story_entries`), takes Day and Week as the stories with an entry in
+their own window (`split_entries_by_period`), and merges each set across tags
+on its own with `build_story_candidates`, off the event loop. The importance
+reference is built as `compute_story_candidates` builds it.
 
-1. The importance reference, built as `compute_story_candidates` builds it.
-2. Every story active in the window (`select_story_entries`), merged across
-   tags into candidates with `build_story_candidates`, off the event loop.
-3. Each candidate's affinity: its best article's, as in the Briefing pool
+Per request (`get_top_stories`, KER-204), only the per-reader work runs:
+
+1. The period's stored set, grouped by candidate (`group_candidates`).
+2. Each candidate's affinity: its best article's, as in the Briefing pool
    (`best_entries`). A candidate with an article carrying an entity the
    reader muted is dropped, as in the Briefing.
-4. `rank_top_stories` (KER-202, rules below).
-5. The winners' articles, regions, texts and `Matched` facts are loaded and
+3. `rank_top_stories` (KER-202, rules below).
+4. The winners' articles, regions, texts and `Matched` facts are loaded and
    assembled into `TopStoryItem`s (`assemble_top_story_items`). `Matched`
    is loaded after ranking because ranking doesn't use it, and the window
    can hold far more candidates than are shown.
+
+The window ends when the set was computed. Before the first computation the
+result is empty.
 
 Ranking (KER-202) is a pure function over plain data. No I/O, and no LLM
 picks or orders stories. The rules:
@@ -52,16 +59,19 @@ from api.crud.briefing_articles import (
 from api.crud.briefing_scores import (
     EntryAffinityRow,
     EntryMatchRow,
-    select_active_entry_affinities,
     select_entry_match_facts,
     select_item_ids_with_entities,
+    select_top_candidate_entry_affinities,
 )
 from api.crud.entity_preferences import select_muted_entity_ids
 from api.crud.story_candidates import (
     StoryCandidateRow,
     StoryEntryRow,
+    replace_top_story_candidates,
     select_story_entries,
     select_story_publisher_counts,
+    select_top_candidates_computed_at,
+    select_top_story_candidates,
 )
 from api.crud.story_texts import StoryTextRow, select_story_texts
 from api.crud.users import select_muted_tag_ids
@@ -306,10 +316,45 @@ def assemble_top_story_items(
     return items
 
 
-def _build_candidate_rows(
-    entries: list[StoryEntryRow], reference: float
-) -> list[StoryCandidateRow]:
-    return build_story_candidates(build_stories(entries), reference)
+def split_entries_by_period(
+    entries: list[StoryEntryRow], now: datetime
+) -> dict[Period, list[StoryEntryRow]]:
+    """Each period's entries out of the longest window's: every entry of
+    each story with an entry dated at or after the period's window start,
+    `now - PERIOD_WINDOWS[period]`. The same rows `select_story_entries`
+    would return for that window, given `entries` covers the longest one."""
+    latest: dict[str, datetime] = {}
+    for e in entries:
+        if e.item_id not in latest or e.date > latest[e.item_id]:
+            latest[e.item_id] = e.date
+    return {
+        period: [e for e in entries if latest[e.item_id] >= now - window]
+        for period, window in PERIOD_WINDOWS.items()
+    }
+
+
+def _build_period_candidates(
+    entries: list[StoryEntryRow], now: datetime, reference: float
+) -> dict[str, list[StoryCandidateRow]]:
+    return {
+        period.value: build_story_candidates(build_stories(period_entries), reference)
+        for period, period_entries in split_entries_by_period(entries, now).items()
+    }
+
+
+async def compute_top_story_candidates(now: datetime, db: AsyncSession) -> int:
+    """Recomputes every period's set in `top_story_candidates` as of `now`.
+    Returns the number of rows written."""
+    reference = compute_importance_reference(
+        await select_story_publisher_counts(
+            now - timedelta(days=IMPORTANCE_WINDOW_DAYS), db
+        )
+    )
+    entries = await select_story_entries(now - max(PERIOD_WINDOWS.values()), db)
+    # CPU-bound (numpy over every active story): keep it off the event loop.
+    sets = await asyncio.to_thread(_build_period_candidates, entries, now, reference)
+    await replace_top_story_candidates(sets, now, db)
+    return sum(len(rows) for rows in sets.values())
 
 
 async def get_top_stories(
@@ -318,12 +363,12 @@ async def get_top_stories(
     db: AsyncSession,
     now: datetime | None = None,
 ) -> TopStories:
-    """The reader's top stories for `period`, in a window ending `now`. See
-    the module docstring. Logs how long it took, by period, so a slow Month
-    shows up in production."""
+    """The reader's top stories for `period`, from the set the last ingest
+    run stored. See the module docstring. `now` is the window's end only
+    when no set has been computed yet. Logs how long it took, by period."""
     started = time.perf_counter()
     try:
-        return await _compute_top_stories(user_id, period, db, now or datetime.now(UTC))
+        return await _rank_top_stories(user_id, period, db, now or datetime.now(UTC))
     finally:
         logger.info(
             "Top stories computed (period=%s) in %d ms",
@@ -332,23 +377,16 @@ async def get_top_stories(
         )
 
 
-async def _compute_top_stories(
+async def _rank_top_stories(
     user_id: uuid.UUID, period: Period, db: AsyncSession, now: datetime
 ) -> TopStories:
-    window_start = now - PERIOD_WINDOWS[period]
+    window_end = await select_top_candidates_computed_at(db) or now
+    window_start = window_end - PERIOD_WINDOWS[period]
 
-    reference = compute_importance_reference(
-        await select_story_publisher_counts(
-            now - timedelta(days=IMPORTANCE_WINDOW_DAYS), db
-        )
-    )
-    entries = await select_story_entries(window_start, db)
-    # CPU-bound (numpy over every active story): keep it off the event loop.
-    rows = await asyncio.to_thread(_build_candidate_rows, entries, reference)
-    groups = group_candidates(rows)
-
+    groups = group_candidates(await select_top_story_candidates(period.value, db))
     best = best_entries(
-        groups, await select_active_entry_affinities(window_start, user_id, db)
+        groups,
+        await select_top_candidate_entry_affinities(period.value, user_id, db),
     )
     muted_items = await select_item_ids_with_entities(
         await select_muted_entity_ids(user_id, db), db
@@ -370,7 +408,7 @@ async def _compute_top_stories(
     return TopStories(
         period=period,
         window_start=window_start,
-        window_end=now,
+        window_end=window_end,
         items=assemble_top_story_items(
             ranked, groups, best, matches, articles, regions, texts
         ),
