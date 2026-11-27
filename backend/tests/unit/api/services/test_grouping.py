@@ -7,6 +7,8 @@ which unit tests must never do.
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
+import pytest
+
 from api.crud.news_groups import EmbeddingCandidateItem, NewsEntryGroupingInfo
 from api.services.grouping import (
     _EMBEDDING_CONTENT_TRUNCATION_CHARS,
@@ -84,16 +86,48 @@ def patch_all(
     )
 
 
-async def test_group_news_entry_skips_entries_that_are_not_classified():
+@pytest.fixture(autouse=True)
+def story_mirror():
+    """Mocks the story/update mirror (api/crud/stories.py) for every test,
+    so tests that only enter some of `patch_all`'s patches never reach the
+    real data access."""
+    with (
+        patch(
+            "api.services.grouping.upsert_standalone_story_update", AsyncMock()
+        ) as standalone,
+        patch(
+            "api.services.grouping.sync_story_update_with_group", AsyncMock()
+        ) as sync,
+        patch(
+            "api.services.grouping.update_story_update_headline", AsyncMock()
+        ) as headline,
+    ):
+        yield {"standalone": standalone, "sync": sync, "headline": headline}
+
+
+async def test_group_news_entry_skips_entries_that_are_not_classified(story_mirror):
     info = make_info(status=ClassificationStatus.UNCATEGORIZED)
     patches = patch_all(info=info, candidates=[])
     with patches[0], patches[1] as mock_embed:
         await group_news_entry("entry-1", "db-session")
 
     mock_embed.assert_not_awaited()
+    story_mirror["standalone"].assert_not_awaited()
 
 
-async def test_group_news_entry_embeds_but_creates_no_group_when_no_matches():
+async def test_group_news_entry_skips_entries_without_a_tag(story_mirror):
+    info = make_info(tag_id=None)
+    patches = patch_all(info=info, candidates=[])
+    with patches[0], patches[1] as mock_embed:
+        await group_news_entry("entry-1", "db-session")
+
+    mock_embed.assert_not_awaited()
+    story_mirror["standalone"].assert_not_awaited()
+
+
+async def test_group_news_entry_embeds_but_creates_no_group_when_no_matches(
+    story_mirror,
+):
     info = make_info()
     candidates = [make_candidate("c1", "Unrelated story", [0.0, 1.0])]  # orthogonal
     patches = patch_all(info=info, candidates=candidates, embedding=[1.0, 0.0])
@@ -108,9 +142,13 @@ async def test_group_news_entry_embeds_but_creates_no_group_when_no_matches():
 
     mock_set_embedding.assert_awaited_once_with("entry-1", [1.0, 0.0], "db-session")
     mock_create.assert_not_awaited()
+    story_mirror["standalone"].assert_awaited_once_with(
+        "entry-1", "tag-1", "db-session"
+    )
+    story_mirror["sync"].assert_not_awaited()
 
 
-async def test_group_news_entry_creates_a_new_group_from_bare_matches():
+async def test_group_news_entry_creates_a_new_group_from_bare_matches(story_mirror):
     info = make_info()
     candidates = [
         make_candidate("c1", "EU chief backs Canada plan", [1.0, 0.0], group_id=None)
@@ -153,9 +191,13 @@ async def test_group_news_entry_creates_a_new_group_from_bare_matches():
     mock_update_title.assert_awaited_once_with(
         "group-new", "Synthesized title", "db-session"
     )
+    story_mirror["sync"].assert_awaited_once_with("group-new", "db-session")
+    story_mirror["headline"].assert_awaited_once_with(
+        "group-new", "Synthesized title", "db-session"
+    )
 
 
-async def test_group_news_entry_joins_a_single_existing_group():
+async def test_group_news_entry_joins_a_single_existing_group(story_mirror):
     info = make_info()
     candidates = [
         make_candidate(
@@ -191,9 +233,12 @@ async def test_group_news_entry_joins_a_single_existing_group():
     mock_merge.assert_not_awaited()
     mock_add.assert_awaited_once_with("group-a", ["entry-1"], "db-session")
     mock_update_title.assert_awaited_once()
+    story_mirror["sync"].assert_awaited_once_with("group-a", "db-session")
 
 
-async def test_group_news_entry_merges_two_matched_groups_into_the_oldest():
+async def test_group_news_entry_merges_two_matched_groups_into_the_oldest(
+    story_mirror,
+):
     info = make_info()
     candidates = [
         make_candidate("c1", "Title from group A", [1.0, 0.0], group_id="group-a"),
@@ -228,6 +273,7 @@ async def test_group_news_entry_merges_two_matched_groups_into_the_oldest():
     assert args[1] == "db-session"
     mock_merge.assert_awaited_once_with("group-a", ["group-b"], "db-session")
     mock_add.assert_awaited_once_with("group-a", ["entry-1"], "db-session")
+    story_mirror["sync"].assert_awaited_once_with("group-a", "db-session")
 
 
 def test_cosine_similarity_of_identical_vectors_is_one():

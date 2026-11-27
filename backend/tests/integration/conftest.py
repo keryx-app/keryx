@@ -75,6 +75,8 @@ from infrastructure.models.news import (
     NewsGroup,
     NewsSource,
     Region,
+    Story,
+    StoryUpdate,
     Tag,
     TagCategory,
     alliance_memberships,
@@ -114,7 +116,8 @@ async def db_session() -> AsyncSession:
     Clears `story_texts`, `news_entry_tags`, `news_entry_entities`,
     `news_entry_regions`, `bookmarks`, `reader_events`,
     `news_group_entries`, `news_entries`,
-    `selected_tags`, `selected_regions`, `news_groups`, `tags`,
+    `selected_tags`, `selected_regions`, `news_groups`, `story_updates`,
+    `stories`, `tags`,
     `alliance_memberships`, `regions`,
     `entities`, `news_feeds`, `news_sources`, and `tag_categories` before
     and after the test so tests never see rows left over from a previous
@@ -135,6 +138,8 @@ async def db_session() -> AsyncSession:
         await session.execute(delete(selected_tags))
         await session.execute(delete(selected_regions))
         await session.execute(delete(NewsGroup))
+        await session.execute(delete(StoryUpdate))
+        await session.execute(delete(Story))
         await session.execute(delete(Tag))
         await session.execute(delete(alliance_memberships))
         await session.execute(delete(Region))
@@ -158,6 +163,8 @@ async def db_session() -> AsyncSession:
             await session.execute(delete(selected_tags))
             await session.execute(delete(selected_regions))
             await session.execute(delete(NewsGroup))
+            await session.execute(delete(StoryUpdate))
+            await session.execute(delete(Story))
             await session.execute(delete(Tag))
             await session.execute(delete(alliance_memberships))
             await session.execute(delete(Region))

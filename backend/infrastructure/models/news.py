@@ -265,6 +265,63 @@ class NewsGroup(Base):
     )
 
 
+class Story(Base):
+    """The arc readers follow (KER-217): one or more `StoryUpdate`s about the
+    same underlying story.
+
+    Until story matching lands (KER-221), every story has exactly one update
+    and shares that update's id, mirrored 1:1 from a `NewsGroup` (same id) or
+    a standalone tagged entry (the entry's id). `title` stays NULL while the
+    story has a single update; readers show that update's headline instead.
+    """
+
+    __tablename__ = "stories"
+
+    id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    title = mapped_column(String, nullable=True)
+    tag_id = mapped_column(ForeignKey("tags.id"), nullable=False, index=True)
+    created_at = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    # Latest `date` of any article in the story; drives the activity window
+    # story matching compares against.
+    last_activity_at = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), index=True
+    )
+    updates = relationship("StoryUpdate", back_populates="story")
+
+
+class StoryUpdate(Base):
+    """One development within a `Story`. Articles point to it through
+    `NewsEntryModel.story_update_id`.
+
+    The id equals today's feed item key (a `NewsGroup.id`, or a standalone
+    entry's id), so every table keyed by that item id stays valid as
+    consumers move from groups to updates. `headline` mirrors the group's
+    title and is NULL for a standalone article, whose own title stands in.
+    """
+
+    __tablename__ = "story_updates"
+
+    id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    story_id = mapped_column(
+        ForeignKey("stories.id", ondelete="cascade"), nullable=False, index=True
+    )
+    story = relationship("Story", back_populates="updates")
+    tag_id = mapped_column(ForeignKey("tags.id"), nullable=False, index=True)
+    headline = mapped_column(String, nullable=True)
+    created_at = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    # Earliest and latest `date` of the update's articles.
+    first_entry_at = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    latest_entry_at = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class NewsEntryModel(Base):
     """Model representing a news entry."""
 
@@ -314,6 +371,11 @@ class NewsEntryModel(Base):
     # for `tags`/`tag` above.
     news_groups = relationship(
         "NewsGroup", secondary=news_group_entries, back_populates="entries"
+    )
+    # The story update this article belongs to (KER-217). NULL until
+    # grouping has run for a tagged entry, and for untagged entries.
+    story_update_id = mapped_column(
+        ForeignKey("story_updates.id", ondelete="set null"), nullable=True, index=True
     )
     # outcome of the most recent LLM classification attempt
     classification_status = mapped_column(
