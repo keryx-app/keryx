@@ -10,7 +10,7 @@ are exactly the tagged ones.
 
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 from sqlalchemy import ColumnElement, delete, func, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,22 +24,33 @@ from infrastructure.models.news import (
 )
 
 
+def _default_story_id(data):
+    """Rows without a story id are an update standing alone: its own id
+    stands in for the story."""
+    if isinstance(data, dict) and not data.get("story_id"):
+        return {**data, "story_id": data.get("item_id")}
+    return data
+
+
 class StoryEntryRow(BaseModel):
     entry_id: str
     item_id: str
+    story_id: str
     tag_id: str
+
+    _story_id = model_validator(mode="before")(_default_story_id)
     source_id: str
     is_paywalled: bool
     has_content: bool
     date: datetime
-    embedding: list[float] | None
 
 
 class StoryCandidateRow(BaseModel):
     """A candidate row; `item_id` is the row's story update id
-    (`story_update_id` in the table)."""
+    (`story_update_id` in the table) and `story_id` the story it's in."""
 
     item_id: str
+    story_id: str
     candidate_id: str
     tag_id: str
     publisher_count: int
@@ -47,6 +58,8 @@ class StoryCandidateRow(BaseModel):
     also_only: bool
     earliest_entry_at: datetime
     latest_entry_at: datetime
+
+    _story_id = model_validator(mode="before")(_default_story_id)
 
 
 def build_active_story_filter(since: datetime) -> ColumnElement[bool]:
@@ -79,12 +92,12 @@ async def select_story_entries(
         select(
             NewsEntryModel.id,
             NewsEntryModel.story_update_id,
+            StoryUpdate.story_id,
             StoryUpdate.tag_id,
             NewsSource.id,
             NewsSource.is_paywalled,
             has_content,
             NewsEntryModel.date,
-            NewsEntryModel.embedding,
         )
         .select_from(NewsEntryModel)
         .join(StoryUpdate, StoryUpdate.id == NewsEntryModel.story_update_id)
@@ -98,22 +111,22 @@ async def select_story_entries(
         StoryEntryRow(
             entry_id=entry_id,
             item_id=item_id,
+            story_id=story_id,
             tag_id=tag_id,
             source_id=source_id,
             is_paywalled=is_paywalled,
             has_content=content_present,
             date=date,
-            embedding=list(embedding) if embedding is not None else None,
         )
         for (
             entry_id,
             item_id,
+            story_id,
             tag_id,
             source_id,
             is_paywalled,
             content_present,
             date,
-            embedding,
         ) in result.all()
     ]
 
@@ -231,6 +244,7 @@ def _to_columns(row: StoryCandidateRow) -> dict:
 def _from_columns(row: StoryCandidate | TopStoryCandidateModel) -> StoryCandidateRow:
     return StoryCandidateRow(
         item_id=row.story_update_id,
+        story_id=row.story_id,
         candidate_id=row.candidate_id,
         tag_id=row.tag_id,
         publisher_count=row.publisher_count,
@@ -239,3 +253,27 @@ def _from_columns(row: StoryCandidate | TopStoryCandidateModel) -> StoryCandidat
         earliest_entry_at=row.earliest_entry_at,
         latest_entry_at=row.latest_entry_at,
     )
+
+
+async def select_story_sources(
+    story_ids: list[str], db: AsyncSession
+) -> dict[str, dict[str, frozenset[str]]]:
+    """For each story in `story_ids`: the distinct news sources of each of
+    its updates, over all their articles. Feeds the story boost in
+    `api.services.story_candidates`."""
+    if not story_ids:
+        return {}
+    stmt = (
+        select(StoryUpdate.story_id, StoryUpdate.id, NewsFeed.news_source_id)
+        .join(NewsEntryModel, NewsEntryModel.story_update_id == StoryUpdate.id)
+        .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
+        .where(StoryUpdate.story_id.in_(story_ids))
+        .distinct()
+    )
+    sources: dict[str, dict[str, set[str]]] = {}
+    for story_id, update_id, source_id in (await db.execute(stmt)).all():
+        sources.setdefault(story_id, {}).setdefault(update_id, set()).add(source_id)
+    return {
+        story_id: {update_id: frozenset(ids) for update_id, ids in updates.items()}
+        for story_id, updates in sources.items()
+    }

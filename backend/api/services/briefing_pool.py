@@ -10,11 +10,14 @@ no I/O; `api.services.briefings` loads the inputs and stores the result.
 - Candidate affinity is the max over its articles. Ties break on the newer
   article, then on the smaller `entry_id`. `matched` and `explicit_affinity`
   (the affinity without the learned signal) come from that same article.
-- Dropped: a candidate with any muted tag; a candidate with any story in
-  `muted_item_ids` (stories with an article carrying an entity the reader
-  muted); and a candidate sharing a story with an item shown in the
-  previous briefing, unless its publisher count is at least twice that
-  item's.
+- Dropped: a candidate with any muted tag; a candidate with any update in
+  `muted_item_ids` (updates with an article carrying an entity the reader
+  muted); and a candidate holding an update shown in the previous briefing
+  (KER-226). A story comes back only with a *new* update: more outlets
+  covering the same development never bring it back.
+- One item per story: of the candidates left for a story, the one with the
+  highest importance stays (ties: the newer latest article, then the
+  smaller `candidate_id`).
 - `is_new` (the dot): the candidate's earliest article is inside the window.
 """
 
@@ -49,6 +52,12 @@ class CandidateGroup:
     also_only: bool
     earliest_entry_at: datetime
     latest_entry_at: datetime
+    # The candidate's story; empty means the candidate stands alone.
+    story_id: str = ""
+
+    @property
+    def story_key(self) -> str:
+        return self.story_id or self.candidate_id
 
 
 def group_candidates(rows: list[StoryCandidateRow]) -> dict[str, CandidateGroup]:
@@ -66,6 +75,7 @@ def group_candidates(rows: list[StoryCandidateRow]) -> dict[str, CandidateGroup]
         rep = next((r for r in group_rows if r.item_id == candidate_id), group_rows[0])
         groups[candidate_id] = CandidateGroup(
             candidate_id=candidate_id,
+            story_id=rep.story_id,
             item_ids=tuple(sorted({r.item_id for r in group_rows})),
             tag_ids=frozenset(r.tag_id for r in group_rows),
             representative_tag_id=rep.tag_id,
@@ -110,7 +120,6 @@ def best_entries(
 @dataclass(frozen=True)
 class ShownItem:
     merged_item_ids: frozenset[str]
-    publisher_count: int
 
 
 @dataclass(frozen=True)
@@ -118,6 +127,12 @@ class PoolCandidate:
     score: CandidateScore
     merged_item_ids: tuple[str, ...]
     is_new: bool
+
+
+def _more_important(a: CandidateGroup, b: CandidateGroup) -> bool:
+    if (a.importance, a.latest_entry_at) != (b.importance, b.latest_entry_at):
+        return (a.importance, a.latest_entry_at) > (b.importance, b.latest_entry_at)
+    return a.candidate_id < b.candidate_id
 
 
 def _matched(facts: EntryMatchRow | None) -> Matched:
@@ -142,18 +157,23 @@ def build_pool(
     muted_item_ids: frozenset[str] | set[str] = frozenset(),
 ) -> list[PoolCandidate]:
     """See the module docstring. Sorted by `candidate_id`."""
-    pool = []
-    for group in sorted(groups.values(), key=lambda g: g.candidate_id):
+    shown_ids = frozenset().union(*(s.merged_item_ids for s in shown))
+    per_story: dict[str, CandidateGroup] = {}
+    for group in groups.values():
         if group.tag_ids & muted_tag_ids:
             continue
         if muted_item_ids.intersection(group.item_ids):
             continue
         if group.latest_entry_at < window_start or group.earliest_entry_at > window_end:
             continue
-        items = set(group.item_ids)
-        shown_counts = [s.publisher_count for s in shown if s.merged_item_ids & items]
-        if shown_counts and group.publisher_count < 2 * max(shown_counts):
+        if shown_ids.intersection(group.item_ids):
             continue
+        kept = per_story.get(group.story_key)
+        if kept is None or _more_important(group, kept):
+            per_story[group.story_key] = group
+
+    pool = []
+    for group in sorted(per_story.values(), key=lambda g: g.candidate_id):
         entry = best.get(group.candidate_id)
         pool.append(
             PoolCandidate(

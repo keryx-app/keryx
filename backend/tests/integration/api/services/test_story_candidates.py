@@ -3,6 +3,7 @@ against a real database."""
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 
 from api.crud.news import (
@@ -15,11 +16,16 @@ from api.crud.news import (
 )
 from api.crud.stories import (
     insert_story_update,
+    merge_stories,
     set_news_entry_embedding,
     upsert_standalone_story_update,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
-from api.services.story_candidates import compute_story_candidates
+from api.services.story_candidates import (
+    STORY_BOOST,
+    compute_importance,
+    compute_story_candidates,
+)
 from infrastructure.models.news import FeedType, StoryCandidate
 
 
@@ -41,37 +47,48 @@ async def _entry(
     return entry_id
 
 
-async def test_compute_story_candidates_merges_and_scores_recent_stories(db_session):
+async def test_compute_story_candidates_scores_each_update_with_its_story_boost(
+    db_session,
+):
     category = await insert_tag_category("Compute Category", db_session)
     politics = (await insert_tag("Compute Politics", category.id, db_session)).id
     economy = (await insert_tag("Compute Economy", category.id, db_session)).id
     feeds = []
-    for name in ("Src A", "Src B", "Src C"):
+    for name in ("Src A", "Src B", "Src C", "Src D"):
         source = await insert_news_source(name, False, db_session)
         feed = await insert_news_feed(
             name, f"https://example.com/{name}.xml", FeedType.RSS, source.id, db_session
         )
         feeds.append(feed.id)
 
-    same_event = [1.0, 0.0, 0.0]
-    p1 = await _entry(db_session, feeds[0], "c-p1", politics, 2, same_event)
-    p2 = await _entry(db_session, feeds[1], "c-p2", politics, 3, same_event)
-    group_id = await insert_story_update("Event", politics, [p1, p2], db_session)
-    economy_story = await _entry(db_session, feeds[2], "c-e1", economy, 1, same_event)
-    other = await _entry(db_session, feeds[0], "c-o1", economy, 1, [0.0, 1.0, 0.0])
-    await _entry(db_session, feeds[0], "c-old", politics, 100, [0.0, 0.0, 1.0])
+    vector = [1.0, 0.0, 0.0]
+    # One story: an old update (outside the 72 h window) and a fresh one.
+    old_a = await _entry(db_session, feeds[0], "c-old-a", politics, 100, vector)
+    old_b = await _entry(db_session, feeds[1], "c-old-b", politics, 100, vector)
+    resigns = await insert_story_update("Resigns", politics, [old_a, old_b], db_session)
+    new_c = await _entry(db_session, feeds[2], "c-new-c", economy, 2, vector)
+    new_d = await _entry(db_session, feeds[3], "c-new-d", economy, 3, vector)
+    rejoins = await insert_story_update("Rejoins", economy, [new_c, new_d], db_session)
+    await merge_stories(resigns, [rejoins], db_session)
+    lone = await _entry(db_session, feeds[0], "c-lone", economy, 1, [0.0, 1.0, 0.0])
 
     now = datetime.now(UTC)
     written = await compute_story_candidates(now, db_session)
 
     result = await db_session.execute(select(StoryCandidate))
     rows = {row.story_update_id: row for row in result.scalars().all()}
-    assert written == 3
-    assert set(rows) == {group_id, economy_story, other}
-    assert rows[group_id].candidate_id == rows[economy_story].candidate_id == group_id
-    assert rows[group_id].publisher_count == 3
-    assert rows[group_id].importance == 1.0
-    assert rows[other].candidate_id == other
-    assert rows[other].publisher_count == 1
-    assert rows[other].importance == 0.5
-    assert rows[other].computed_at == now
+    assert written == 2
+    assert set(rows) == {rejoins, lone}
+    assert rows[rejoins].candidate_id == rejoins
+    assert rows[rejoins].story_id == resigns
+    assert rows[rejoins].publisher_count == 2
+    # Its own 2 publishers plus a boost from the old update's 2.
+    reference = 3.0
+    expected = compute_importance(2, reference) + STORY_BOOST * compute_importance(
+        2, reference
+    )
+    assert rows[rejoins].importance == pytest.approx(min(1.0, expected))
+    assert rows[lone].story_id == lone
+    assert rows[lone].publisher_count == 1
+    assert rows[lone].importance == 0.5
+    assert rows[lone].computed_at == now

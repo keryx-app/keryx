@@ -1,44 +1,43 @@
-"""Shared story candidates for the Briefing (KER-173).
+"""Shared story candidates for the Briefing (KER-173, KER-226).
 
 Recomputed once per ingest run, for every user at once, by
 `compute_story_candidates` (called from `process-ingested-entries` in
 api.inngest.functions). This module is the source of truth for the rules
 below; the constants are starting values, to be tuned on real days.
 
-A *story* is a news group, or a standalone entry (a story of 1), with at
-least one entry dated in the last `CANDIDATE_WINDOW_HOURS`.
+A candidate is a story update with at least one entry dated in the last
+`CANDIDATE_WINDOW_HOURS`. Every update is its own candidate
+(`candidate_id` is its own id); the Briefing pool
+(`api.services.briefing_pool`) keeps one update per story.
 
 Importance:
 
-    importance = min(1, log2(1 + publishers) / log2(1 + Pq))
+    own        = importance(publishers of the update)
+    story      = importance(publishers of the story's *other* updates)
+    importance = min(1, own + STORY_BOOST * story)
 
-- `publishers`: distinct news sources across every entry of the candidate,
-  not articles.
-- `Pq`: the `IMPORTANCE_PERCENTILE`-th percentile of per-story publisher
+    importance(p) = min(1, log2(1 + p) / log2(1 + Pq))
+
+- `publishers`: distinct news sources, not articles. The update's own count
+  covers its entries in the candidate window's stories; the story's other
+  updates count all their articles, however old, so a small follow-up to a
+  big story still ranks. A story with one update gets no boost.
+- `Pq`: the `IMPORTANCE_PERCENTILE`-th percentile of per-update publisher
   counts over the last `IMPORTANCE_WINDOW_DAYS`, never below
   `MIN_IMPORTANCE_REFERENCE`, so a quiet fortnight can't make every
   2-source story "big".
 
-`Pq` comes from per-story publisher counts of entries in the
-`IMPORTANCE_WINDOW_DAYS` window, while a candidate's `publisher_count`
-covers all entries of its stories, merged across tags -- so a big merged
-candidate can exceed `Pq`, and is capped at importance 1.
-
-Cross-tag merge: grouping only compares entries that share a tag, so one
-event can become several groups (Politics, Economy, ...). Stories with
-*different* tags whose embedding centroids have cosine similarity
->= `MERGE_SIMILARITY_THRESHOLD` become one candidate. Merging is transitive
-(union-find), so a chain A~B~C is one candidate even if A and C aren't
-similar, and it can end up holding two same-tag stories through a third.
-Same-tag stories are never merged directly here -- that's grouping's job --
-and a story without any embedding is never merged. The representative is
-the member with the most publishers of its own, ties broken by `item_id`.
-
 A candidate is `also_only` when every entry is from a paywalled source, or
 no entry has readable text. The Briefing can then only show its headline.
+
+Top stories builds its period sets with `build_story_candidates`, which
+merges every story's updates into one candidate instead: the update with
+the most publishers of its own represents it (ties broken by `item_id`),
+and the candidate's publisher count, importance, `also_only` and date range
+cover all of them. Story matching (`api.services.grouping`) already joins
+the same event across tags, so there's no separate embedding merge.
 """
 
-import asyncio
 import math
 from collections import defaultdict
 from dataclasses import dataclass
@@ -53,60 +52,50 @@ from api.crud.story_candidates import (
     replace_story_candidates,
     select_story_entries,
     select_story_publisher_counts,
+    select_story_sources,
 )
 
 CANDIDATE_WINDOW_HOURS = 72
 IMPORTANCE_WINDOW_DAYS = 14
 IMPORTANCE_PERCENTILE = 99
 MIN_IMPORTANCE_REFERENCE = 3.0
-MERGE_SIMILARITY_THRESHOLD = 0.85
-# Rows of the similarity matrix computed at once, so the merge never holds
-# the full n x n matrix in memory.
-_MERGE_BLOCK_ROWS = 1024
+STORY_BOOST = 0.25
 
 
-# eq=False: numpy arrays break the generated __eq__.
-@dataclass(frozen=True, eq=False)
+@dataclass(frozen=True)
 class Story:
+    """One story update, aggregated from its entries."""
+
     item_id: str
+    story_id: str
     tag_id: str
     source_ids: frozenset[str]
     all_paywalled: bool
     any_content: bool
     earliest_entry_at: datetime
     latest_entry_at: datetime
-    centroid: np.ndarray | None  # float32, 1-D
 
 
 def build_stories(rows: list[StoryEntryRow]) -> list[Story]:
     """Aggregates per-entry rows into one `Story` per `item_id`, sorted by
-    `item_id`. The centroid is the mean of the entries' embeddings, or None
-    when no entry has one."""
+    `item_id`."""
     by_item: dict[str, list[StoryEntryRow]] = defaultdict(list)
     for row in rows:
         by_item[row.item_id].append(row)
 
-    stories = []
-    for item_id, entries in sorted(by_item.items()):
-        embeddings = [e.embedding for e in entries if e.embedding]
-        centroid = (
-            np.mean(np.asarray(embeddings, dtype=np.float32), axis=0)
-            if embeddings
-            else None
+    return [
+        Story(
+            item_id=item_id,
+            story_id=entries[0].story_id,
+            tag_id=entries[0].tag_id,
+            source_ids=frozenset(e.source_id for e in entries),
+            all_paywalled=all(e.is_paywalled for e in entries),
+            any_content=any(e.has_content for e in entries),
+            earliest_entry_at=min(e.date for e in entries),
+            latest_entry_at=max(e.date for e in entries),
         )
-        stories.append(
-            Story(
-                item_id=item_id,
-                tag_id=entries[0].tag_id,
-                source_ids=frozenset(e.source_id for e in entries),
-                all_paywalled=all(e.is_paywalled for e in entries),
-                any_content=any(e.has_content for e in entries),
-                earliest_entry_at=min(e.date for e in entries),
-                latest_entry_at=max(e.date for e in entries),
-                centroid=centroid,
-            )
-        )
-    return stories
+        for item_id, entries in sorted(by_item.items())
+    ]
 
 
 def compute_importance_reference(publisher_counts: list[int]) -> float:
@@ -122,48 +111,14 @@ def compute_importance(publishers: int, reference: float) -> float:
     return min(1.0, math.log2(1 + publishers) / math.log2(1 + reference))
 
 
-def merge_across_tags(stories: list[Story]) -> dict[str, str]:
-    """Maps every story's `item_id` to its candidate's representative
-    `item_id`. See the module docstring for the rules."""
-    parent = list(range(len(stories)))
-
-    def find(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    indexed = [i for i, s in enumerate(stories) if s.centroid is not None]
-    if len(indexed) > 1:
-        matrix = np.asarray([stories[i].centroid for i in indexed], dtype=np.float32)
-        norms = np.linalg.norm(matrix, axis=1, keepdims=True)
-        norms[norms == 0.0] = 1.0
-        unit = matrix / norms
-        _, tag_codes = np.unique(
-            [stories[i].tag_id for i in indexed], return_inverse=True
-        )
-        columns = np.arange(len(indexed))
-        # Row blocks keep memory at block x n instead of n x n.
-        for start in range(0, len(indexed), _MERGE_BLOCK_ROWS):
-            stop = min(start + _MERGE_BLOCK_ROWS, len(indexed))
-            sims = unit[start:stop] @ unit.T
-            mergeable = (
-                (sims >= MERGE_SIMILARITY_THRESHOLD)
-                & (tag_codes[start:stop, None] != tag_codes[None, :])
-                & (columns[None, :] > np.arange(start, stop)[:, None])
-            )
-            rows, cols = np.nonzero(mergeable)
-            for a, b in zip((rows + start).tolist(), cols.tolist(), strict=True):
-                root_a, root_b = find(indexed[a]), find(indexed[b])
-                if root_a != root_b:
-                    parent[root_b] = root_a
-
-    components: dict[int, list[Story]] = defaultdict(list)
-    for i, s in enumerate(stories):
-        components[find(i)].append(s)
-
+def merge_by_story(stories: list[Story]) -> dict[str, str]:
+    """Maps every update's `item_id` to its story's representative: the
+    update with the most publishers of its own, ties broken by `item_id`."""
+    by_story: dict[str, list[Story]] = defaultdict(list)
+    for s in stories:
+        by_story[s.story_id].append(s)
     mapping = {}
-    for members in components.values():
+    for members in by_story.values():
         representative = min(members, key=lambda s: (-len(s.source_ids), s.item_id))
         for s in members:
             mapping[s.item_id] = representative.item_id
@@ -173,9 +128,10 @@ def merge_across_tags(stories: list[Story]) -> dict[str, str]:
 def build_story_candidates(
     stories: list[Story], reference: float
 ) -> list[StoryCandidateRow]:
-    """One row per story, sorted by `item_id`, carrying its candidate's
-    shared publisher count, importance, `also_only` flag and date range."""
-    mapping = merge_across_tags(stories)
+    """Top stories' rows: one per update, sorted by `item_id`, carrying its
+    story candidate's shared publisher count, importance, `also_only` flag
+    and date range (`merge_by_story`)."""
+    mapping = merge_by_story(stories)
     members: dict[str, list[Story]] = defaultdict(list)
     for s in stories:
         members[mapping[s.item_id]].append(s)
@@ -192,6 +148,7 @@ def build_story_candidates(
         rows.extend(
             StoryCandidateRow(
                 item_id=s.item_id,
+                story_id=s.story_id,
                 candidate_id=candidate_id,
                 tag_id=s.tag_id,
                 publisher_count=publishers,
@@ -205,10 +162,48 @@ def build_story_candidates(
     return sorted(rows, key=lambda row: row.item_id)
 
 
-def _build_candidates(
-    entries: list[StoryEntryRow], reference: float
+def story_boost_publishers(
+    update: Story, story_sources: dict[str, dict[str, frozenset[str]]]
+) -> int:
+    """Distinct publishers of the update's story outside the update itself."""
+    others = [
+        sources
+        for update_id, sources in story_sources.get(update.story_id, {}).items()
+        if update_id != update.item_id
+    ]
+    return len(frozenset().union(*others) - update.source_ids) if others else 0
+
+
+def build_briefing_candidates(
+    stories: list[Story],
+    story_sources: dict[str, dict[str, frozenset[str]]],
+    reference: float,
 ) -> list[StoryCandidateRow]:
-    return build_story_candidates(build_stories(entries), reference)
+    """The Briefing's rows: one candidate per update, sorted by `item_id`.
+    See the module docstring for the importance."""
+    rows = []
+    for s in stories:
+        own = compute_importance(len(s.source_ids), reference)
+        boost_publishers = story_boost_publishers(s, story_sources)
+        boost = (
+            STORY_BOOST * compute_importance(boost_publishers, reference)
+            if boost_publishers
+            else 0.0
+        )
+        rows.append(
+            StoryCandidateRow(
+                item_id=s.item_id,
+                story_id=s.story_id,
+                candidate_id=s.item_id,
+                tag_id=s.tag_id,
+                publisher_count=len(s.source_ids),
+                importance=min(1.0, own + boost),
+                also_only=s.all_paywalled or not s.any_content,
+                earliest_entry_at=s.earliest_entry_at,
+                latest_entry_at=s.latest_entry_at,
+            )
+        )
+    return sorted(rows, key=lambda row: row.item_id)
 
 
 async def compute_story_candidates(now: datetime, db: AsyncSession) -> int:
@@ -221,7 +216,10 @@ async def compute_story_candidates(now: datetime, db: AsyncSession) -> int:
     entries = await select_story_entries(
         now - timedelta(hours=CANDIDATE_WINDOW_HOURS), db
     )
-    # CPU-bound (numpy over every active story): keep it off the event loop.
-    candidates = await asyncio.to_thread(_build_candidates, entries, reference)
+    stories = build_stories(entries)
+    story_sources = await select_story_sources(
+        sorted({s.story_id for s in stories}), db
+    )
+    candidates = build_briefing_candidates(stories, story_sources, reference)
     await replace_story_candidates(candidates, now, db)
     return len(candidates)

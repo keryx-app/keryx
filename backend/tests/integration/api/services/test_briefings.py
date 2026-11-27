@@ -178,26 +178,37 @@ async def test_a_rebuild_never_touches_an_opened_briefing(db_session, test_user,
     assert await tiers_of(db_session, draft.id) == {}
 
 
-async def test_a_shown_story_returns_once_its_publishers_double(
+async def test_a_shown_story_returns_only_with_a_new_update(
     db_session, test_user, news
 ):
     await rebuild_briefing_draft(test_user.id, db_session)
     [opened] = await briefings_of(db_session, test_user.id)
     await mark_opened(db_session, opened.id, datetime.now(UTC) - timedelta(minutes=5))
+    # Politics gets a new update in the same story; Weather only gets more
+    # outlets on the update the reader already saw.
+    pol_update = await news["world"].entry(news["politics"], source="Source C")
     await news["world"].candidates(
         [
             candidate_row(
                 news["pol"],
                 news["politics"],
-                publishers=6,
+                publishers=20,
                 importance=1.0,
+                latest_hours=0,
+            ),
+            candidate_row(
+                pol_update,
+                news["politics"],
+                story_id=news["pol"],
+                publishers=1,
+                importance=0.6,
                 latest_hours=0,
             ),
             candidate_row(
                 news["storm"],
                 news["weather"],
-                publishers=5,
-                importance=0.8,
+                publishers=10,
+                importance=1.0,
                 latest_hours=0,
             ),
         ]
@@ -208,7 +219,7 @@ async def test_a_shown_story_returns_once_its_publishers_double(
     draft = next(
         b for b in await briefings_of(db_session, test_user.id) if b.opened_at is None
     )
-    assert set(await tiers_of(db_session, draft.id)) == {news["pol"]}
+    assert set(await tiers_of(db_session, draft.id)) == {pol_update}
 
 
 async def test_muted_tags_are_left_out(db_session, test_user, news):
@@ -322,26 +333,28 @@ async def test_the_draft_stays_locked_while_a_rebuild_holds_it(
 async def test_an_earlier_opened_briefing_still_excludes_its_stories_from_the_current(
     db_session, test_user, news
 ):
-    # Briefing A shows both stories; B is opened later (after a doubling it
-    # shows Politics again); rebuilding B must still leave out Weather, which
-    # A showed and which hasn't doubled.
+    # Briefing A shows both stories; B is opened later and shows a new
+    # Politics update; rebuilding B must still leave out Weather's update,
+    # which A showed.
     await rebuild_briefing_draft(test_user.id, db_session)
     [first] = await briefings_of(db_session, test_user.id)
     first_opened = datetime.now(UTC) - timedelta(hours=2)
     await mark_opened(db_session, first.id, first_opened)
+    pol_update = await news["world"].entry(news["politics"], source="Source C")
     await news["world"].candidates(
         [
             candidate_row(
-                news["pol"],
+                pol_update,
                 news["politics"],
-                publishers=6,
+                story_id=news["pol"],
+                publishers=2,
                 importance=1.0,
                 latest_hours=0,
             ),
             candidate_row(
                 news["storm"],
                 news["weather"],
-                publishers=3,
+                publishers=6,
                 importance=0.8,
                 latest_hours=0,
             ),
@@ -353,11 +366,11 @@ async def test_an_earlier_opened_briefing_still_excludes_its_stories_from_the_cu
     )
     second_id = second.id
     await mark_opened(db_session, second_id, datetime.now(UTC) - timedelta(hours=1))
-    assert set(await tiers_of(db_session, second_id)) == {news["pol"]}
+    assert set(await tiers_of(db_session, second_id)) == {pol_update}
 
     await rebuild_current_briefing(test_user.id, db_session)
 
-    assert set(await tiers_of(db_session, second_id)) == {news["pol"]}
+    assert set(await tiers_of(db_session, second_id)) == {pol_update}
     assert news["storm"] not in await tiers_of(db_session, second_id)
 
 

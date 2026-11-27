@@ -9,12 +9,14 @@ import pytest
 from api.crud.story_candidates import StoryEntryRow
 from api.services.story_candidates import (
     MIN_IMPORTANCE_REFERENCE,
+    STORY_BOOST,
     Story,
+    build_briefing_candidates,
     build_stories,
     build_story_candidates,
     compute_importance,
     compute_importance_reference,
-    merge_across_tags,
+    merge_by_story,
 )
 
 NOW = datetime(2026, 11, 11, 12, 0, tzinfo=UTC)
@@ -29,17 +31,17 @@ def entry(
     is_paywalled: bool = False,
     has_content: bool = True,
     hours_old: float = 1,
-    embedding: list[float] | None = None,
+    story_id: str | None = None,
 ) -> StoryEntryRow:
     return StoryEntryRow(
         entry_id=entry_id,
         item_id=item_id,
+        story_id=story_id or item_id,
         tag_id=tag_id,
         source_id=source_id,
         is_paywalled=is_paywalled,
         has_content=has_content,
         date=NOW - timedelta(hours=hours_old),
-        embedding=embedding,
     )
 
 
@@ -48,20 +50,20 @@ def story(
     *,
     tag_id: str = "politics",
     sources: tuple[str, ...] = ("source-a",),
-    centroid: tuple[float, ...] | None = None,
     all_paywalled: bool = False,
     any_content: bool = True,
     hours_old: float = 1,
+    story_id: str | None = None,
 ) -> Story:
     return Story(
         item_id=item_id,
+        story_id=story_id or item_id,
         tag_id=tag_id,
         source_ids=frozenset(sources),
         all_paywalled=all_paywalled,
         any_content=any_content,
         earliest_entry_at=NOW - timedelta(hours=hours_old),
         latest_entry_at=NOW - timedelta(hours=hours_old),
-        centroid=centroid,
     )
 
 
@@ -101,9 +103,9 @@ def test_importance_of_a_single_source_story_with_reference_three_is_half():
 
 def test_build_stories_aggregates_entries_per_item():
     rows = [
-        entry("e1", "g1", source_id="a", hours_old=5, embedding=[1.0, 0.0]),
-        entry("e2", "g1", source_id="a", hours_old=1, embedding=[0.0, 1.0]),
-        entry("e3", "g1", source_id="b", hours_old=3),
+        entry("e1", "g1", source_id="a", hours_old=5, story_id="s1"),
+        entry("e2", "g1", source_id="a", hours_old=1, story_id="s1"),
+        entry("e3", "g1", source_id="b", hours_old=3, story_id="s1"),
         entry("e4", "solo", source_id="c"),
     ]
 
@@ -113,8 +115,8 @@ def test_build_stories_aggregates_entries_per_item():
     assert group.source_ids == frozenset({"a", "b"})
     assert group.earliest_entry_at == NOW - timedelta(hours=5)
     assert group.latest_entry_at == NOW - timedelta(hours=1)
-    assert group.centroid == pytest.approx((0.5, 0.5))
-    assert stories["solo"].centroid is None
+    assert group.story_id == "s1"
+    assert stories["solo"].story_id == "solo"
 
 
 def test_build_stories_flags_paywall_and_content_across_all_entries():
@@ -134,126 +136,30 @@ def test_build_stories_flags_paywall_and_content_across_all_entries():
     assert stories["mixed"].any_content is True
 
 
-# --- merge_across_tags ----------------------------------------------------------
+# --- merge_by_story (Top stories) ------------------------------------------
 
 
-def test_similar_stories_with_different_tags_merge():
+def test_updates_of_one_story_merge_into_the_one_with_most_publishers():
     stories = [
-        story("p", tag_id="politics", centroid=(1.0, 0.0)),
-        story("e", tag_id="economy", centroid=(0.99, 0.05)),
+        story("u1", story_id="s", sources=("a",), tag_id="politics"),
+        story("u2", story_id="s", sources=("a", "b"), tag_id="economy"),
+        story("other", sources=("c", "d", "e")),
     ]
 
-    mapping = merge_across_tags(stories)
-
-    assert mapping["p"] == mapping["e"]
-
-
-def test_similar_stories_with_the_same_tag_never_merge():
-    stories = [
-        story("p1", tag_id="politics", centroid=(1.0, 0.0)),
-        story("p2", tag_id="politics", centroid=(1.0, 0.0)),
-    ]
-
-    assert merge_across_tags(stories) == {"p1": "p1", "p2": "p2"}
-
-
-def test_stories_below_the_threshold_do_not_merge():
-    stories = [
-        story("p", tag_id="politics", centroid=(1.0, 0.0)),
-        story("e", tag_id="economy", centroid=(0.6, 0.8)),  # cosine 0.6
-    ]
-
-    assert merge_across_tags(stories) == {"p": "p", "e": "e"}
-
-
-def test_stories_without_embeddings_are_never_merged():
-    stories = [
-        story("p", tag_id="politics", centroid=None),
-        story("e", tag_id="economy", centroid=(1.0, 0.0)),
-    ]
-
-    assert merge_across_tags(stories) == {"p": "p", "e": "e"}
-
-
-def test_merging_is_transitive():
-    stories = [
-        story("p", tag_id="politics", centroid=(1.0, 0.0, 0.0)),
-        story("e", tag_id="economy", centroid=(0.9, 0.43589, 0.0)),  # 0.9 vs p
-        story(
-            "w", tag_id="world", centroid=(0.62, 0.78460, 0.0)
-        ),  # ~0.9 vs e, 0.62 vs p
-    ]
-
-    mapping = merge_across_tags(stories)
-
-    assert mapping["p"] == mapping["e"] == mapping["w"]
-
-
-def test_representative_is_the_story_with_the_most_publishers():
-    stories = [
-        story("p", tag_id="politics", sources=("a",), centroid=(1.0, 0.0)),
-        story("e", tag_id="economy", sources=("a", "b", "c"), centroid=(1.0, 0.0)),
-    ]
-
-    assert merge_across_tags(stories) == {"p": "e", "e": "e"}
+    assert merge_by_story(stories) == {"u1": "u2", "u2": "u2", "other": "other"}
 
 
 def test_representative_ties_break_on_item_id():
-    stories = [
-        story("zz", tag_id="politics", centroid=(1.0, 0.0)),
-        story("aa", tag_id="economy", centroid=(1.0, 0.0)),
-    ]
+    stories = [story("b", story_id="s"), story("a", story_id="s")]
 
-    assert merge_across_tags(stories) == {"zz": "aa", "aa": "aa"}
-
-
-def test_pairs_across_row_blocks_still_merge(monkeypatch):
-    monkeypatch.setattr("api.services.story_candidates._MERGE_BLOCK_ROWS", 2)
-    stories = [
-        story("s0", tag_id="politics", centroid=(1.0, 0.0, 0.0, 0.0)),
-        story("s1", tag_id="economy", centroid=(0.0, 1.0, 0.0, 0.0)),
-        story("s2", tag_id="world", centroid=(0.0, 0.0, 1.0, 0.0)),
-        story("s3", tag_id="science", centroid=(0.0, 1.0, 0.0, 0.0)),
-        story("s4", tag_id="economy", centroid=(1.0, 0.0, 0.0, 0.0)),
-    ]
-
-    assert merge_across_tags(stories) == {
-        "s0": "s0",  # merged with s4 (block 0 x block 2)
-        "s1": "s1",  # merged with s3 (block 0 x block 1)
-        "s2": "s2",
-        "s3": "s1",
-        "s4": "s0",
-    }
-
-
-def test_a_zero_vector_story_never_merges():
-    stories = [
-        story("z", tag_id="politics", centroid=(0.0, 0.0)),
-        story("e", tag_id="economy", centroid=(1.0, 0.0)),
-        story("w", tag_id="world", centroid=(0.0, 0.0)),
-    ]
-
-    assert merge_across_tags(stories) == {"z": "z", "e": "e", "w": "w"}
-
-
-# --- build_story_candidates -------------------------------------------------------
+    assert merge_by_story(stories) == {"a": "a", "b": "a"}
 
 
 def test_a_merged_candidate_shares_its_union_of_publishers_and_dates():
     stories = [
+        story("p", story_id="s", tag_id="politics", sources=("a", "b"), hours_old=10),
         story(
-            "p",
-            tag_id="politics",
-            sources=("a", "b"),
-            centroid=(1.0, 0.0),
-            hours_old=10,
-        ),
-        story(
-            "e",
-            tag_id="economy",
-            sources=("b", "c", "d"),
-            centroid=(1.0, 0.0),
-            hours_old=2,
+            "e", story_id="s", tag_id="economy", sources=("b", "c", "d"), hours_old=2
         ),
     ]
 
@@ -264,37 +170,89 @@ def test_a_merged_candidate_shares_its_union_of_publishers_and_dates():
     assert rows["p"].importance == rows["e"].importance == 1.0
     assert rows["p"].tag_id == "politics"
     assert rows["e"].tag_id == "economy"
+    assert rows["p"].story_id == "s"
     assert rows["p"].earliest_entry_at == NOW - timedelta(hours=10)
     assert rows["p"].latest_entry_at == NOW - timedelta(hours=2)
 
 
-def test_a_standalone_story_is_its_own_candidate():
-    [row] = build_story_candidates([story("solo")], reference=3.0)
+def test_different_stories_never_merge_however_similar():
+    rows = build_story_candidates([story("a"), story("b")], reference=3.0)
 
-    assert row.candidate_id == "solo"
-    assert row.publisher_count == 1
-    assert row.importance == pytest.approx(0.5)
-    assert row.also_only is False
+    assert [r.candidate_id for r in rows] == ["a", "b"]
 
 
-def test_a_candidate_is_also_only_when_every_source_is_paywalled():
-    [row] = build_story_candidates([story("s", all_paywalled=True)], reference=3.0)
-
-    assert row.also_only is True
-
-
-def test_a_candidate_is_also_only_when_no_entry_has_readable_text():
-    [row] = build_story_candidates([story("s", any_content=False)], reference=3.0)
-
-    assert row.also_only is True
-
-
-def test_one_free_readable_story_makes_a_merged_candidate_readable():
+def test_one_free_readable_update_makes_a_merged_candidate_readable():
     stories = [
-        story("p", tag_id="politics", all_paywalled=True, centroid=(1.0, 0.0)),
-        story("e", tag_id="economy", all_paywalled=False, centroid=(1.0, 0.0)),
+        story("p", story_id="s", all_paywalled=True),
+        story("e", story_id="s", all_paywalled=False),
     ]
 
     rows = build_story_candidates(stories, reference=3.0)
 
     assert all(row.also_only is False for row in rows)
+
+
+# --- build_briefing_candidates -----------------------------------------------
+
+
+def test_a_lone_update_is_its_own_candidate_without_a_boost():
+    [row] = build_briefing_candidates(
+        [story("solo")], {"solo": {"solo": frozenset({"source-a"})}}, reference=3.0
+    )
+
+    assert row.candidate_id == "solo"
+    assert row.story_id == "solo"
+    assert row.publisher_count == 1
+    assert row.importance == pytest.approx(0.5)
+    assert row.also_only is False
+
+
+def test_every_update_of_a_story_is_its_own_candidate():
+    stories = [
+        story("old", story_id="s", sources=("a", "b")),
+        story("new", story_id="s", sources=("c",)),
+    ]
+    sources = {"s": {"old": frozenset({"a", "b"}), "new": frozenset({"c"})}}
+
+    rows = {r.item_id: r for r in build_briefing_candidates(stories, sources, 3.0)}
+
+    assert rows["old"].candidate_id == "old"
+    assert rows["new"].candidate_id == "new"
+    assert rows["old"].publisher_count == 2
+    assert rows["new"].publisher_count == 1
+
+
+def test_a_follow_up_is_boosted_by_its_storys_other_publishers():
+    follow_up = story("follow-up", story_id="s", sources=("a",))
+    sources = {
+        "s": {
+            "follow-up": frozenset({"a"}),
+            # An older update outside the window; "a" is shared, so 20 count.
+            "resigns": frozenset({"a", *(f"p{i}" for i in range(20))}),
+        }
+    }
+
+    [row] = build_briefing_candidates([follow_up], sources, reference=3.0)
+
+    expected = compute_importance(1, 3.0) + STORY_BOOST * compute_importance(20, 3.0)
+    assert row.importance == pytest.approx(min(1.0, expected))
+    assert row.publisher_count == 1
+
+
+def test_the_boost_never_lifts_importance_above_one():
+    big = story("u", story_id="s", sources=("a", "b", "c", "d"))
+    sources = {"s": {"u": frozenset("abcd"), "other": frozenset("efgh")}}
+
+    [row] = build_briefing_candidates([big], sources, reference=3.0)
+
+    assert row.importance == 1.0
+
+
+def test_a_briefing_candidate_is_also_only_when_paywalled_or_unreadable():
+    rows = build_briefing_candidates(
+        [story("paywalled", all_paywalled=True), story("no-text", any_content=False)],
+        {},
+        reference=3.0,
+    )
+
+    assert all(row.also_only for row in rows)

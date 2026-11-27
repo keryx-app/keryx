@@ -98,7 +98,6 @@ async def _compute_items(
         [
             ShownItem(
                 merged_item_ids=frozenset(item.merged_item_ids),
-                publisher_count=item.publisher_count,
             )
             for item in await select_shown_briefing_items(previous.id, db)
         ]

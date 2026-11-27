@@ -29,9 +29,11 @@ def row(
     also_only: bool = False,
     earliest_hours: float = 5,
     latest_hours: float = 1,
+    story_id: str | None = None,
 ) -> StoryCandidateRow:
     return StoryCandidateRow(
         item_id=item_id,
+        story_id=story_id or item_id,
         candidate_id=candidate_id or item_id,
         tag_id=tag_id,
         publisher_count=publishers,
@@ -270,22 +272,69 @@ def test_a_candidate_starting_after_the_window_end_is_dropped():
     assert pool == []
 
 
-def test_a_shown_story_stays_out_until_its_publishers_double():
-    shown = [ShownItem(merged_item_ids=frozenset({"old-rep", "s"}), publisher_count=2)]
+def test_a_shown_update_stays_out_however_many_publishers_join():
+    shown = [ShownItem(merged_item_ids=frozenset({"old-rep", "s"}))]
 
-    not_yet = pool_for([row("s", publishers=3)], shown=shown)
-    doubled = pool_for([row("s", publishers=4)], shown=shown)
+    pool = pool_for([row("s", publishers=40)], shown=shown)
 
-    assert not_yet == []
-    assert [c.score.candidate_id for c in doubled] == ["s"]
+    assert pool == []
 
 
-def test_overlap_is_matched_on_any_story_not_just_the_representative():
-    shown = [ShownItem(merged_item_ids=frozenset({"econ"}), publisher_count=3)]
+def test_a_new_update_of_a_shown_story_comes_back():
+    shown = [ShownItem(merged_item_ids=frozenset({"resigns"}))]
+
+    pool = pool_for(
+        [
+            row("resigns", story_id="huang", publishers=20),
+            row("rejoins", story_id="huang", publishers=3),
+        ],
+        shown=shown,
+    )
+
+    assert [c.score.candidate_id for c in pool] == ["rejoins"]
+
+
+def test_overlap_is_matched_on_any_member_not_just_the_representative():
+    shown = [ShownItem(merged_item_ids=frozenset({"econ"}))]
 
     pool = pool_for([row("pol"), row("econ", candidate_id="pol")], shown=shown)
 
     assert pool == []
+
+
+def test_one_item_per_story_keeps_the_most_important_update():
+    pool = pool_for(
+        [
+            row("minor", story_id="huang", importance=0.4, latest_hours=1),
+            row("major", story_id="huang", importance=0.8, latest_hours=6),
+            row("other", importance=0.3),
+        ]
+    )
+
+    assert [c.score.candidate_id for c in pool] == ["major", "other"]
+
+
+def test_equally_important_updates_of_a_story_keep_the_newer_one():
+    pool = pool_for(
+        [
+            row("older", story_id="huang", latest_hours=6),
+            row("newer", story_id="huang", latest_hours=1),
+        ]
+    )
+
+    assert [c.score.candidate_id for c in pool] == ["newer"]
+
+
+def test_a_muted_update_leaves_the_storys_other_update_eligible():
+    pool = pool_for(
+        [
+            row("muted", story_id="huang", tag_id="sport", importance=0.9),
+            row("kept", story_id="huang", importance=0.2),
+        ],
+        muted={"sport"},
+    )
+
+    assert [c.score.candidate_id for c in pool] == ["kept"]
 
 
 def test_is_new_when_the_earliest_article_is_inside_the_window():
