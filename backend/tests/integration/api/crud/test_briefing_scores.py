@@ -15,7 +15,6 @@ from api.crud.briefing_scores import (
     select_top_candidate_entry_affinities,
 )
 from api.crud.entity_preferences import upsert_entity_preference
-from api.crud.news_groups import create_news_group
 from api.crud.news_scoring import (
     select_positive_region_ids,
 )
@@ -80,9 +79,7 @@ async def test_entry_affinities_cover_only_candidate_stories(db_session, test_us
     )
     grouped_a = await world.entry(politics, source="Source A")
     grouped_b = await world.entry(politics, source="Source B")
-    group_id = await create_news_group(
-        "Story", politics, [grouped_a, grouped_b], db_session
-    )
+    group_id = await world.group("Story", politics, [grouped_a, grouped_b])
     standalone = await world.entry(sport)
     await world.entry(sport)  # not a candidate
     await world.candidates(

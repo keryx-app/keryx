@@ -159,7 +159,7 @@ def assemble_briefing_items(
                 tier=item.tier,
                 position=item.position,
                 headline=(
-                    generated.headline if generated else rep.group_title or rep.title
+                    generated.headline if generated else rep.headline or rep.title
                 ),
                 summary=generated.summary if generated else None,
                 summary_pending=is_summary_pending(item.tier, text),

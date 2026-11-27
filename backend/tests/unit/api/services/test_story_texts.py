@@ -35,7 +35,7 @@ def article(
         source_id=f"src-{source}",
         source_name=source,
         is_paywalled=False,
-        group_title="Group title",
+        headline="Group title",
         tag_id="politics",
         tag_title="Politics",
     )

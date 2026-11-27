@@ -294,7 +294,7 @@ def article(
     hours_old: float = 1,
     source: str = "BBC",
     paywalled: bool = False,
-    group_title: str | None = "Group title",
+    headline: str | None = "Update headline",
 ) -> StoryArticleRow:
     return StoryArticleRow(
         entry_id=entry_id,
@@ -305,7 +305,7 @@ def article(
         source_id=f"src-{source}",
         source_name=source,
         is_paywalled=paywalled,
-        group_title=group_title,
+        headline=headline,
         tag_id="politics",
         tag_title="Politics",
     )
@@ -356,7 +356,7 @@ def test_an_item_carries_rank_title_dates_and_representative():
 
     assert item.candidate_id == "a"
     assert item.rank == 3
-    assert item.title == "Group title"
+    assert item.title == "Update headline"
     assert item.first_seen_at == NOW - timedelta(hours=30)
     assert item.last_updated_at == NOW - timedelta(hours=1)
     assert item.representative_entry_id == "e1"
@@ -365,9 +365,7 @@ def test_an_item_carries_rank_title_dates_and_representative():
 
 
 def test_a_standalone_story_is_titled_by_its_article():
-    [item] = assemble(
-        [ranked("a")], {"a": group("a")}, [article("e1", group_title=None)]
-    )
+    [item] = assemble([ranked("a")], {"a": group("a")}, [article("e1", headline=None)])
 
     assert item.title == "Title e1"
 

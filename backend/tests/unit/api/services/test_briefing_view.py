@@ -39,7 +39,7 @@ def article(
     hours_old: float = 1,
     source: str = "BBC",
     paywalled: bool = False,
-    group_title: str | None = "Group title",
+    headline: str | None = "Update headline",
     tag_id: str = "politics",
     tag_title: str = "Politics",
     title: str | None = None,
@@ -53,7 +53,7 @@ def article(
         source_id=f"src-{source}",
         source_name=source,
         is_paywalled=paywalled,
-        group_title=group_title,
+        headline=headline,
         tag_id=tag_id,
         tag_title=tag_title,
     )
@@ -91,11 +91,11 @@ def test_copies_the_stored_fields():
     assert view.matched.tags == ["Politics"]
 
 
-def test_headline_is_the_group_title_or_the_standalone_article_title():
-    [grouped] = assemble([item()], [article("e1", group_title="Election")])
+def test_headline_is_the_headline_or_the_standalone_article_title():
+    [grouped] = assemble([item()], [article("e1", headline="Election")])
     [standalone] = assemble(
         [item(candidate_id="e2")],
-        [article("e2", item_id="e2", group_title=None, title="Standalone")],
+        [article("e2", item_id="e2", headline=None, title="Standalone")],
     )
 
     assert grouped.headline == "Election"
@@ -233,7 +233,7 @@ def test_generated_text_replaces_the_title_and_is_not_pending():
 def test_a_lead_item_without_text_shows_the_title_and_is_pending():
     [view] = assemble([item()], [article("e1")])
 
-    assert view.headline == "Group title"
+    assert view.headline == "Update headline"
     assert view.summary is None
     assert view.summary_pending is True
 
@@ -243,7 +243,7 @@ def test_a_failed_first_attempt_shows_the_title_and_is_not_pending():
 
     [view] = assemble([item()], [article("e1")], texts=texts)
 
-    assert view.headline == "Group title"
+    assert view.headline == "Update headline"
     assert view.summary is None
     assert view.summary_pending is False
 

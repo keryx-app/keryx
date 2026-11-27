@@ -18,6 +18,10 @@ from api.crud.news import (
     set_news_entry_content,
 )
 from api.crud.news_groups import create_news_group, set_news_entry_embedding
+from api.crud.stories import (
+    sync_story_update_with_group,
+    upsert_standalone_story_update,
+)
 from api.crud.story_candidates import (
     StoryCandidateRow,
     replace_story_candidates,
@@ -82,6 +86,7 @@ def make_entry(db_session):
         )
         if tag_id is not None:
             await set_news_entry_tag(entry_id, tag_id, db_session)
+            await upsert_standalone_story_update(entry_id, tag_id, db_session)
         if content is not None:
             await set_news_entry_content(entry_id, content, db_session)
         if embedding is not None:
@@ -89,6 +94,14 @@ def make_entry(db_session):
         return entry_id
 
     return _make_entry
+
+
+async def _group(title: str, tag_id: str, entry_ids: list[str], db) -> str:
+    """Groups `entry_ids` and mirrors the group into its story update, as
+    `api.services.grouping` does."""
+    group_id = await create_news_group(title, tag_id, entry_ids, db)
+    await sync_story_update_with_group(group_id, db)
+    return group_id
 
 
 def _since(hours: float) -> datetime:
@@ -102,7 +115,7 @@ async def test_select_story_entries_keys_grouped_entries_by_group(
     a = await make_entry("Source A", politics, 2)
     b = await make_entry("Source B", politics, 3)
     standalone = await make_entry("Source A", politics, 4)
-    group_id = await create_news_group("A story", politics, [a, b], db_session)
+    group_id = await _group("A story", politics, [a, b], db_session)
 
     rows = await select_story_entries(_since(72), db_session)
 
@@ -116,7 +129,7 @@ async def test_select_story_entries_includes_older_entries_of_an_active_group(
     politics, _ = tag_ids
     old = await make_entry("Source A", politics, 100)
     recent = await make_entry("Source B", politics, 1)
-    await create_news_group("A story", politics, [old, recent], db_session)
+    await _group("A story", politics, [old, recent], db_session)
 
     rows = await select_story_entries(_since(72), db_session)
 
@@ -173,7 +186,7 @@ async def test_select_story_publisher_counts_counts_distinct_sources_per_story(
     a1 = await make_entry("Source A", politics, 1)
     a2 = await make_entry("Source A", politics, 2)
     b = await make_entry("Source B", politics, 3)
-    await create_news_group("A story", politics, [a1, a2, b], db_session)
+    await _group("A story", politics, [a1, a2, b], db_session)
     await make_entry("Source C", politics, 4)
     await make_entry("Source D", politics, 24 * 20)
 

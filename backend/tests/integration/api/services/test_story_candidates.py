@@ -14,6 +14,10 @@ from api.crud.news import (
     set_news_entry_content,
 )
 from api.crud.news_groups import create_news_group, set_news_entry_embedding
+from api.crud.stories import (
+    sync_story_update_with_group,
+    upsert_standalone_story_update,
+)
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.services.story_candidates import compute_story_candidates
 from infrastructure.models.news import FeedType, StoryCandidate
@@ -31,6 +35,7 @@ async def _entry(
     await insert_news_entries([item], feed_id, db)
     [entry_id] = await select_news_entry_ids_by_external_ids([external_id], db)
     await set_news_entry_tag(entry_id, tag_id, db)
+    await upsert_standalone_story_update(entry_id, tag_id, db)
     await set_news_entry_content(entry_id, "Body text", db)
     await set_news_entry_embedding(entry_id, embedding, db)
     return entry_id
@@ -52,6 +57,7 @@ async def test_compute_story_candidates_merges_and_scores_recent_stories(db_sess
     p1 = await _entry(db_session, feeds[0], "c-p1", politics, 2, same_event)
     p2 = await _entry(db_session, feeds[1], "c-p2", politics, 3, same_event)
     group_id = await create_news_group("Event", politics, [p1, p2], db_session)
+    await sync_story_update_with_group(group_id, db_session)
     economy_story = await _entry(db_session, feeds[2], "c-e1", economy, 1, same_event)
     other = await _entry(db_session, feeds[0], "c-o1", economy, 1, [0.0, 1.0, 0.0])
     await _entry(db_session, feeds[0], "c-old", politics, 100, [0.0, 0.0, 1.0])

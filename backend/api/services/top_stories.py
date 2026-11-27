@@ -288,7 +288,7 @@ def assemble_top_story_items(
             TopStoryItem(
                 candidate_id=story.candidate_id,
                 rank=story.rank,
-                title=rep.group_title or rep.title,
+                title=rep.headline or rep.title,
                 headline=generated.headline if generated else None,
                 summary=generated.summary if generated else None,
                 first_seen_at=group.earliest_entry_at,
