@@ -12,11 +12,9 @@ from api.crud.news import build_ranked_feed_query
 from infrastructure.models.news import (
     NewsEntryModel,
     NewsFeed,
-    NewsGroup,
     NewsSource,
+    StoryUpdate,
     Tag,
-    news_entry_tags,
-    news_group_entries,
 )
 from infrastructure.models.user import UserFeedItem
 
@@ -69,60 +67,34 @@ async def rebuild_user_feed_cache(
 
 
 def _item_ids_for_tag(user_id: uuid.UUID, tag_id: str):
-    """Cached item ids (for `user_id`) whose tag is `tag_id` -- the same
-    two-path resolution `select_tag_counts_for_user_feed` uses (`NewsGroup.
-    tag_id` directly for a grouped item, the `news_entry_tags` join table
-    for a standalone one), scoped to one tag instead of aggregated across
-    all of them. Returns a `Select`, meant to be used inside `.in_(...)`.
-    """
-    group_items = (
+    """Cached item ids (story update ids, for `user_id`) whose update is
+    tagged `tag_id`. Returns a `Select`, meant to be used inside
+    `.in_(...)`."""
+    return (
         select(UserFeedItem.item_id)
-        .join(NewsGroup, NewsGroup.id == UserFeedItem.item_id)
-        .where(UserFeedItem.user_id == user_id, NewsGroup.tag_id == tag_id)
+        .join(StoryUpdate, StoryUpdate.id == UserFeedItem.item_id)
+        .where(UserFeedItem.user_id == user_id, StoryUpdate.tag_id == tag_id)
     )
-    entry_items = (
-        select(UserFeedItem.item_id)
-        .join(
-            news_entry_tags,
-            news_entry_tags.c.news_entry_id == UserFeedItem.item_id,
-        )
-        .where(UserFeedItem.user_id == user_id, news_entry_tags.c.tag_id == tag_id)
-    )
-    return group_items.union_all(entry_items)
 
 
 def _fully_paywalled_item_ids(user_id: uuid.UUID):
-    """Cached item ids (for `user_id`) that are entirely paywalled -- a
-    standalone entry whose feed's source is paywalled, or a group where
-    every member entry's feed's source is paywalled. Returns a `Select`,
-    meant to be used inside `.notin_(...)`, mirroring `_item_ids_for_tag`
-    above. A mixed group (some paywalled, some free members) is
-    deliberately NOT included here -- it stays in the cache/pagination,
-    and `api.services.news.list_news_for_user` strips just its paywalled
-    entries out of `group.entries` afterwards.
+    """Cached item ids (story update ids, for `user_id`) whose every article
+    comes from a paywalled source. Returns a `Select`, meant to be used
+    inside `.notin_(...)`, mirroring `_item_ids_for_tag` above. A mixed
+    update (some paywalled, some free articles) is deliberately NOT included
+    here -- it stays in the cache/pagination, and
+    `api.services.news.list_news_for_user` strips just its paywalled
+    articles out afterwards.
     """
-    standalone_items = (
+    return (
         select(UserFeedItem.item_id)
-        .join(NewsEntryModel, NewsEntryModel.id == UserFeedItem.item_id)
-        .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
-        .join(NewsSource, NewsSource.id == NewsFeed.news_source_id)
-        .where(UserFeedItem.user_id == user_id, NewsSource.is_paywalled.is_(True))
-    )
-    group_items = (
-        select(UserFeedItem.item_id)
-        .join(NewsGroup, NewsGroup.id == UserFeedItem.item_id)
-        .join(news_group_entries, news_group_entries.c.news_group_id == NewsGroup.id)
-        .join(
-            NewsEntryModel,
-            NewsEntryModel.id == news_group_entries.c.news_entry_id,
-        )
+        .join(NewsEntryModel, NewsEntryModel.story_update_id == UserFeedItem.item_id)
         .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
         .join(NewsSource, NewsSource.id == NewsFeed.news_source_id)
         .where(UserFeedItem.user_id == user_id)
         .group_by(UserFeedItem.item_id)
         .having(func.bool_and(NewsSource.is_paywalled))
     )
-    return standalone_items.union_all(group_items)
 
 
 async def select_user_feed_cache_page(
@@ -194,32 +166,17 @@ async def select_tag_counts_for_user_feed(
     window: int = FEED_TAG_FREQUENCY_WINDOW,
 ) -> list[tuple[Tag, int]]:
     """Distinct tags present in the first `window` items (by `rank`) of
-    `user_id`'s feed cache, with how many of those items (groups or standalone
-    entries) carry each one. `UserFeedItem.item_id` is an untyped id (see
-    module docstring) -- a `NewsGroup.id` for a grouped item, a
-    `NewsEntryModel.id` for a standalone one -- so this resolves each one
-    against both tag sources (`NewsGroup.tag_id` directly, or the
-    `news_entry_tags` join table) via `UNION ALL`: the two id spaces never
-    overlap, so an item_id can only ever match one side. An untagged
-    standalone entry matches neither side and is silently excluded.
-    Ordered by count descending, then tag title ascending (so ties are
-    stable), so pill ordering can read straight off this list without any
-    extra sorting.
+    `user_id`'s feed cache, with how many of those items (story updates)
+    carry each one, read from the update's own tag. Ordered by count
+    descending, then tag title ascending (so ties are stable), so pill
+    ordering can read straight off this list without any extra sorting.
     """
-    group_tags_stmt = (
-        select(UserFeedItem.item_id, NewsGroup.tag_id.label("tag_id"))
-        .join(NewsGroup, NewsGroup.id == UserFeedItem.item_id)
+    item_tags = (
+        select(UserFeedItem.item_id, StoryUpdate.tag_id.label("tag_id"))
+        .join(StoryUpdate, StoryUpdate.id == UserFeedItem.item_id)
         .where(UserFeedItem.user_id == user_id, UserFeedItem.rank < window)
+        .subquery()
     )
-    entry_tags_stmt = (
-        select(UserFeedItem.item_id, news_entry_tags.c.tag_id.label("tag_id"))
-        .join(
-            news_entry_tags,
-            news_entry_tags.c.news_entry_id == UserFeedItem.item_id,
-        )
-        .where(UserFeedItem.user_id == user_id, UserFeedItem.rank < window)
-    )
-    item_tags = group_tags_stmt.union_all(entry_tags_stmt).subquery()
 
     counts_stmt = select(item_tags.c.tag_id, func.count().label("item_count")).group_by(
         item_tags.c.tag_id

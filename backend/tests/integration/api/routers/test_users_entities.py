@@ -17,6 +17,7 @@ from api.crud.entity_preferences import (
     select_entity_preferences,
     upsert_entity_preference,
 )
+from api.crud.stories import insert_missing_story_updates
 from api.main import app
 from infrastructure.models.user import EntityRule, UserFeedItem
 from tests.integration.api.briefing_helpers import BriefingWorld
@@ -154,6 +155,7 @@ async def test_put_mute_immediately_refreshes_the_feed(authenticated_user, db_se
     muted_story = await world.entry(tag)
     other_story = await world.entry(tag)
     entity_id = await world.link_entity(muted_story, "Muted Person")
+    await insert_missing_story_updates(db_session)
 
     response = await put_entity(entity_id, {"rule": "mute"})
 
