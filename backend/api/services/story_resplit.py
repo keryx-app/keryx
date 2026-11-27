@@ -24,7 +24,6 @@ import logging
 from datetime import datetime, timedelta
 from itertools import groupby
 
-import inngest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.stories import (
@@ -35,7 +34,6 @@ from api.crud.stories import (
     select_story_update_article_titles,
     update_story_update_headline,
 )
-from api.inngest.client import get_inngest_client
 from api.services.grouping import generate_group_title
 from api.services.story_updates import assign_story_updates
 
@@ -45,12 +43,8 @@ RESPLIT_WINDOW_DAYS = 30
 MAX_ARTICLES_PER_CALL = 15
 
 RESPLIT_EVENT = "stories/resplit.requested"
-
-
-async def request_story_resplit() -> None:
-    """Starts the backfill (`resplit-recent-stories`). Raises if the event
-    can't be sent."""
-    await get_inngest_client().send(inngest.Event(name=RESPLIT_EVENT, data={}))
+"""Starts `resplit-recent-stories`. There's no endpoint for it: send it (with
+`{}` as data), or invoke the function, from the Inngest dashboard."""
 
 
 async def find_stories_to_resplit(now: datetime, db: AsyncSession) -> list[str]:
