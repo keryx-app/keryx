@@ -29,10 +29,11 @@ async def test_writes_text_then_keeps_it_after_a_later_failure(db_session):
     assert "Source B: Rivers burst banks" in prompt
 
     text = (await select_story_texts([group], db_session))[group]
-    assert (text.headline, text.publisher_count) == ("Floods hit the north", 2)
+    # The update's grouping headline is kept; only the summary is new.
+    assert (text.headline, text.summary) == ("Floods", "Rain.")
 
-    # Force a rewrite (as if publishers had doubled) that fails: the old text
-    # must stay and the failure must be recorded.
+    # Force a rewrite that fails: the old text must stay and the failure
+    # must be recorded.
     later = now + timedelta(hours=2)
     with (
         patch(
@@ -43,6 +44,25 @@ async def test_writes_text_then_keeps_it_after_a_later_failure(db_session):
     ):
         assert await write_story_texts([group], db_session, later) == []
 
+    db_session.expire_all()
     text = (await select_story_texts([group], db_session))[group]
-    assert text.headline == "Floods hit the north"
+    assert (text.headline, text.summary) == ("Floods", "Rain.")
     assert text.failed_at == later
+
+
+async def test_a_standalone_article_gets_both_a_headline_and_a_summary(db_session):
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Story Text Standalone Tag")
+    entry = await world.entry(tag, source="Source A", title="Floods hit the north")
+    await world.candidates([candidate_row(entry, tag, publishers=1)])
+
+    generated = GeneratedStoryText(headline="Northern floods", summary="Rain.")
+    with patch(
+        "api.services.story_texts.generate_story_text",
+        AsyncMock(return_value=generated),
+    ):
+        assert await write_story_texts([entry], db_session) == [entry]
+
+    db_session.expire_all()
+    text = (await select_story_texts([entry], db_session))[entry]
+    assert (text.headline, text.summary) == ("Northern floods", "Rain.")

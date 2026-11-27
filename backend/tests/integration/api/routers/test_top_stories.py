@@ -154,9 +154,9 @@ async def test_headline_and_summary_come_only_from_existing_story_texts(
         world["election"],
         "Snap election called",
         "Parliament dissolved today.",
-        3,
         datetime.now(UTC),
         db_session,
+        replace_headline=True,
     )
 
     election, solo = (await get_top("day")).json()["items"]

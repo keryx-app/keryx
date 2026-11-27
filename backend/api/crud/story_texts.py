@@ -1,25 +1,21 @@
-"""Data access for generated story text (`story_texts`, KER-185) and the
-article bodies the prompt is built from. `api.services.story_text_rules` owns
-the rules."""
+"""Data access for a story update's generated text (KER-185, KER-224) and the
+article bodies the prompt is built from. The text lives on `story_updates`:
+its `headline`, `summary` and the summary's bookkeeping.
+`api.services.story_text_rules` owns the rules."""
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from pydantic import BaseModel
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from infrastructure.models.briefing import StoryText
-from infrastructure.models.news import NewsEntryModel
+from infrastructure.models.news import NewsEntryModel, StoryUpdate
 
 
 class StoryTextRow(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     item_id: str
     headline: str | None
     summary: str | None
-    publisher_count: int | None
     generated_at: datetime | None
     failed_at: datetime | None
 
@@ -27,37 +23,54 @@ class StoryTextRow(BaseModel):
 async def select_story_texts(
     item_ids: list[str], db: AsyncSession
 ) -> dict[str, StoryTextRow]:
+    """The text of each update in `item_ids`. Ids that aren't updates are
+    left out."""
     if not item_ids:
         return {}
     result = await db.execute(
-        select(StoryText)
-        .where(StoryText.item_id.in_(item_ids))
-        .execution_options(populate_existing=True)
+        select(
+            StoryUpdate.id,
+            StoryUpdate.headline,
+            StoryUpdate.summary,
+            StoryUpdate.summary_generated_at,
+            StoryUpdate.summary_failed_at,
+        ).where(StoryUpdate.id.in_(item_ids))
     )
-    return {row.item_id: StoryTextRow.model_validate(row) for row in result.scalars()}
+    return {
+        update_id: StoryTextRow(
+            item_id=update_id,
+            headline=headline,
+            summary=summary,
+            generated_at=generated_at,
+            failed_at=failed_at,
+        )
+        for update_id, headline, summary, generated_at, failed_at in result.all()
+    }
 
 
 async def upsert_story_text(
     item_id: str,
     headline: str,
     summary: str,
-    publisher_count: int,
     now: datetime,
     db: AsyncSession,
+    replace_headline: bool = False,
 ) -> None:
-    """Stores freshly generated text and clears any earlier failure, then
-    commits."""
-    values = {
-        "headline": headline,
-        "summary": summary,
-        "publisher_count": publisher_count,
-        "generated_at": now,
-        "failed_at": None,
-    }
+    """Stores a freshly written summary and clears any earlier failure, then
+    commits. `headline` is only used when the update has none, unless
+    `replace_headline`."""
+    new_headline = (
+        headline if replace_headline else func.coalesce(StoryUpdate.headline, headline)
+    )
     await db.execute(
-        pg_insert(StoryText)
-        .values(item_id=item_id, **values)
-        .on_conflict_do_update(index_elements=[StoryText.item_id], set_=values)
+        update(StoryUpdate)
+        .where(StoryUpdate.id == item_id)
+        .values(
+            headline=new_headline,
+            summary=summary,
+            summary_generated_at=now,
+            summary_failed_at=None,
+        )
     )
     await db.commit()
 
@@ -65,11 +78,9 @@ async def upsert_story_text(
 async def mark_story_text_failed(item_id: str, now: datetime, db: AsyncSession) -> None:
     """Records a failed attempt and commits. Existing text is kept."""
     await db.execute(
-        pg_insert(StoryText)
-        .values(item_id=item_id, failed_at=now)
-        .on_conflict_do_update(
-            index_elements=[StoryText.item_id], set_={"failed_at": now}
-        )
+        update(StoryUpdate)
+        .where(StoryUpdate.id == item_id)
+        .values(summary_failed_at=now)
     )
     await db.commit()
 

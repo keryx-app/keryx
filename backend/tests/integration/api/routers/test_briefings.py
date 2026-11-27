@@ -150,9 +150,9 @@ async def test_get_current_returns_the_generated_text(
         stories["group"],
         "Snap election called for March",
         "The prime minister called an early vote.",
-        2,
         datetime.now(UTC),
         db_session,
+        replace_headline=True,
     )
 
     response = await get_current()

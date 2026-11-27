@@ -21,8 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.story_texts import select_story_texts
 from api.main import app
-from infrastructure.models.briefing import StoryText
 from infrastructure.models.user import User
+from tests.integration.api.briefing_helpers import BriefingWorld
 
 ADMIN_API_KEY = "test-admin-api-key"
 _password_helper = PasswordHelper()
@@ -93,13 +93,6 @@ async def test_returns_404_for_an_unknown_email():
     assert response.status_code == 404
 
 
-@pytest.fixture
-async def _cleanup_story_texts(db_session: AsyncSession):
-    yield
-    await db_session.execute(delete(StoryText))
-    await db_session.commit()
-
-
 async def post_story_text(
     body: dict, headers: dict[str, str] | None = None
 ) -> httpx.Response:
@@ -112,18 +105,21 @@ async def post_story_text(
         )
 
 
-async def test_story_text_endpoint_stores_the_text(
-    db_session: AsyncSession, _cleanup_story_texts
-):
+async def test_story_text_endpoint_stores_the_text(db_session: AsyncSession):
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Testing Endpoint Tag")
+    entries = [await world.entry(tag), await world.entry(tag)]
+    update_id = await world.group("Grouping headline", tag, entries)
+
     response = await post_story_text(
-        {"item_id": "story-e2e", "headline": "Headline", "summary": "Summary."}
+        {"item_id": update_id, "headline": "Headline", "summary": "Summary."}
     )
 
     assert response.status_code == 204
-    texts = await select_story_texts(["story-e2e"], db_session)
-    assert texts["story-e2e"].headline == "Headline"
-    assert texts["story-e2e"].summary == "Summary."
-    assert texts["story-e2e"].publisher_count == 1
+    db_session.expire_all()
+    text = (await select_story_texts([update_id], db_session))[update_id]
+    # The testing endpoint replaces the headline, so e2e can watch it change.
+    assert (text.headline, text.summary) == ("Headline", "Summary.")
 
 
 async def test_story_text_endpoint_rejects_a_missing_api_key():

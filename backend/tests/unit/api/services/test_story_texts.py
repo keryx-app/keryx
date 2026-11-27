@@ -42,14 +42,16 @@ def article(
 
 
 def existing(
-    publisher_count: int | None = 2, failed_minutes_ago: float | None = None
+    item_id: str = "story-1",
+    summary: str | None = None,
+    failed_minutes_ago: float | None = None,
 ) -> StoryTextRow:
+    """The text columns of an existing update: no summary by default."""
     return StoryTextRow(
-        item_id="story-1",
-        headline="Old" if publisher_count else None,
-        summary="Old." if publisher_count else None,
-        publisher_count=publisher_count,
-        generated_at=NOW - timedelta(hours=5) if publisher_count else None,
+        item_id=item_id,
+        headline=None,
+        summary=summary,
+        generated_at=NOW - timedelta(hours=5) if summary else None,
         failed_at=(
             NOW - timedelta(minutes=failed_minutes_ago)
             if failed_minutes_ago is not None
@@ -62,8 +64,13 @@ GENERATED = GeneratedStoryText(headline="New headline", summary="New summary.")
 
 
 def patches(articles, texts=None, merged=None, contents=None, generate=None):
+    if texts is None:
+        texts = {
+            item_id: existing(item_id)
+            for item_id in {a.item_id for a in articles} | set(merged or {})
+        }
     return {
-        "select_story_texts": AsyncMock(return_value=texts or {}),
+        "select_story_texts": AsyncMock(return_value=texts),
         "select_merged_item_ids": AsyncMock(return_value=merged or {}),
         "select_story_articles": AsyncMock(return_value=articles),
         "select_entry_contents": AsyncMock(return_value=contents or {}),
@@ -128,14 +135,14 @@ def test_the_prompt_is_capped_at_eight_articles():
     assert "Title e8" not in prompt
 
 
-async def test_a_story_without_text_is_written_with_its_publisher_count():
+async def test_an_update_without_a_summary_gets_one():
     mocks = patches([article("e1", source="BBC"), article("e2", source="AP")])
 
     ready = await run(["story-1"], mocks)
 
     assert ready == ["story-1"]
     mocks["upsert_story_text"].assert_awaited_once_with(
-        "story-1", "New headline", "New summary.", 2, NOW, "db"
+        "story-1", "New headline", "New summary.", NOW, "db"
     )
 
 
@@ -154,26 +161,27 @@ async def test_articles_of_merged_stories_go_into_the_prompt():
     assert "Title e1" in prompt and "Title e2" in prompt
 
 
-async def test_a_story_whose_text_is_fresh_is_skipped():
-    mocks = patches([article("e1")], texts={"story-1": existing(publisher_count=1)})
+async def test_an_update_with_a_summary_is_never_rewritten():
+    mocks = patches(
+        [article("e1", source="A"), article("e2", source="B")],
+        texts={"story-1": existing(summary="Old.")},
+    )
 
     assert await run(["story-1"], mocks) == []
     mocks["generate_story_text"].assert_not_awaited()
 
 
-async def test_a_story_whose_publishers_doubled_is_rewritten():
-    mocks = patches(
-        [article("e1", source="A"), article("e2", source="B")],
-        texts={"story-1": existing(publisher_count=1)},
-    )
-    # Fresh at 1 publisher; 2 publishers is double.
-    assert await run(["story-1"], mocks) == ["story-1"]
+async def test_an_id_that_is_no_longer_an_update_is_skipped():
+    mocks = patches([article("e1")], texts={})
+
+    assert await run(["story-1"], mocks) == []
+    mocks["generate_story_text"].assert_not_awaited()
 
 
 async def test_a_story_that_failed_recently_is_skipped():
     mocks = patches(
         [article("e1")],
-        texts={"story-1": existing(publisher_count=None, failed_minutes_ago=30)},
+        texts={"story-1": existing(failed_minutes_ago=30)},
     )
 
     assert await run(["story-1"], mocks) == []
@@ -236,10 +244,9 @@ async def test_find_keeps_only_stories_that_need_text():
         TierItemRow(candidate_id="doubled", publisher_count=4),
     ]
     texts = {
-        "fresh": existing(publisher_count=2).model_copy(update={"item_id": "fresh"}),
-        "doubled": existing(publisher_count=2).model_copy(
-            update={"item_id": "doubled"}
-        ),
+        "new": existing("new"),
+        "fresh": existing("fresh", summary="Done."),
+        "doubled": existing("doubled", summary="Done."),
     }
     with (
         patch(
@@ -253,7 +260,8 @@ async def test_find_keeps_only_stories_that_need_text():
     ):
         ids = await find_story_ids_needing_text(["user-1"], "db", NOW)
 
-    assert ids == ["doubled", "new"]
+    # A summary is written once, however many publishers join later.
+    assert ids == ["new"]
     tiers = visible.await_args.args[1]
     assert set(tiers) == {"lead", "topics", "world"}
 
@@ -331,7 +339,8 @@ async def test_notify_publishes_nothing_when_no_reader_shows_the_stories():
 async def test_record_story_text_stores_the_text_then_notifies_readers():
     calls = []
 
-    async def upsert(*args):
+    async def upsert(*args, **kwargs):
+        assert kwargs == {"replace_headline": True}
         calls.append(("upsert", args))
 
     async def notify(*args):
@@ -341,9 +350,9 @@ async def test_record_story_text_stores_the_text_then_notifies_readers():
         patch("api.services.story_texts.upsert_story_text", upsert),
         patch("api.services.story_texts.notify_story_texts_ready", notify),
     ):
-        await record_story_text("story-1", "Headline", "Summary.", 1, "db", NOW)
+        await record_story_text("story-1", "Headline", "Summary.", "db", NOW)
 
     assert calls == [
-        ("upsert", ("story-1", "Headline", "Summary.", 1, NOW, "db")),
+        ("upsert", ("story-1", "Headline", "Summary.", NOW, "db")),
         ("notify", (["story-1"], "db")),
     ]

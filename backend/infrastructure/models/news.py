@@ -264,9 +264,9 @@ class StoryUpdate(Base):
     `NewsEntryModel.story_update_id`.
 
     Its id is the item key the feed, story candidates, the Briefing and
-    reader events use. `headline` is written by grouping for an update with
-    several articles and is NULL for a standalone article, whose own title
-    stands in.
+    reader events use. `headline` is written by grouping and update
+    assignment, or by the story text step for an update that has none; while
+    it's NULL the update's own article title stands in.
     """
 
     __tablename__ = "story_updates"
@@ -289,6 +289,13 @@ class StoryUpdate(Base):
     latest_entry_at = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    # 1-2 sentence summary for the Briefing and Top stories (KER-224),
+    # written by `generate-story-texts` and shared by every reader. A failed
+    # attempt sets `summary_failed_at` and is retried after an hour
+    # (`api.services.story_text_rules`).
+    summary = mapped_column(Text, nullable=True)
+    summary_generated_at = mapped_column(DateTime(timezone=True), nullable=True)
+    summary_failed_at = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class NewsEntryModel(Base):
