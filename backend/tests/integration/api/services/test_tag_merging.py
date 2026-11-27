@@ -23,6 +23,7 @@ from api.crud.news import (
     set_news_entries_classification_status,
 )
 from api.crud.news_groups import create_news_group, select_news_groups_by_ids
+from api.crud.stories import sync_story_update_with_group
 from api.crud.summaries import insert_summary, insert_summary_topics
 from api.crud.tags import (
     insert_tag,
@@ -40,7 +41,13 @@ from api.services.tag_merging import (
     merge_tag_group,
     remove_tag_entirely,
 )
-from infrastructure.models.news import ClassificationStatus, FeedType, NewsEntryModel
+from infrastructure.models.news import (
+    ClassificationStatus,
+    FeedType,
+    NewsEntryModel,
+    Story,
+    StoryUpdate,
+)
 from infrastructure.models.summary import SummaryTopic
 from infrastructure.models.user import TagPreference, User
 
@@ -281,6 +288,7 @@ async def test_merge_tag_group_repoints_entries_groups_and_preferences_then_dele
     group_id = await create_news_group(
         "Election fallout", uk_politics.id, [entry_id], db_session
     )
+    await sync_story_update_with_group(group_id, db_session)
     await replace_user_tag_preferences(
         test_user.id, {europe_politics.id: TagPreference.PRIORITY}, db_session
     )
@@ -304,6 +312,12 @@ async def test_merge_tag_group_repoints_entries_groups_and_preferences_then_dele
         [group_id], _UNUSED_USER_ID, db_session
     )
     assert persisted_group.tag.id == target.id
+    story_tag_ids = await db_session.execute(
+        select(Story.tag_id, StoryUpdate.tag_id).join(
+            StoryUpdate, StoryUpdate.story_id == Story.id
+        )
+    )
+    assert story_tag_ids.all() == [(target.id, target.id)]
     prefs = await select_tag_preferences_for_tags([target.id], db_session)
     assert prefs == [(test_user.id, target.id, TagPreference.PRIORITY)]
     # "Immigration And Borders" is untouched -- it isn't part of this group.
@@ -387,6 +401,7 @@ async def test_remove_tag_entirely_untags_entries_marks_uncategorized_and_cleans
         [entry_id], ClassificationStatus.CLASSIFIED, "claude-haiku-4-5", db_session
     )
     group_id = await create_news_group("NFL recap", tag.id, [entry_id], db_session)
+    await sync_story_update_with_group(group_id, db_session)
     await replace_user_tag_preferences(
         test_user.id, {tag.id: TagPreference.MUTED}, db_session
     )
@@ -404,6 +419,7 @@ async def test_remove_tag_entirely_untags_entries_marks_uncategorized_and_cleans
         )
     )
     assert entry_row.scalar_one() == ClassificationStatus.UNCATEGORIZED
+    assert (await db_session.execute(select(Story.id))).all() == []
 
 
 async def test_remove_tag_entirely_is_idempotent_when_already_removed(db_session):

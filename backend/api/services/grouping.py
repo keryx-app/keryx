@@ -28,6 +28,11 @@ from api.crud.news_groups import (
     set_news_entry_embedding,
     update_news_group_title,
 )
+from api.crud.stories import (
+    sync_story_update_with_group,
+    update_story_update_headline,
+    upsert_standalone_story_update,
+)
 from api.services.embeddings import generate_embedding
 from api.settings import get_anthropic_settings
 from infrastructure.models.news import ClassificationStatus
@@ -111,6 +116,11 @@ async def group_news_entry(entry_id: str, db: AsyncSession) -> None:
 
     Whenever group membership changes, the group's title is regenerated
     from every current member's headline.
+
+    Each decision is mirrored into stories and updates (KER-217): the entry
+    first becomes a one-update story of its own, before the embedding call
+    can fail, and a group it joins or forms is then synced into a story with
+    the group's id, which absorbs the members' previous updates.
     """
     info = await select_news_entry_grouping_info(entry_id, db)
     if info is None:
@@ -119,6 +129,8 @@ async def group_news_entry(entry_id: str, db: AsyncSession) -> None:
         return
     if info.tag_id is None:
         return
+
+    await upsert_standalone_story_update(entry_id, info.tag_id, db)
 
     embedding = await generate_embedding(_embedding_text(info.title, info.content))
     await set_news_entry_embedding(entry_id, embedding, db)
@@ -147,7 +159,9 @@ async def group_news_entry(entry_id: str, db: AsyncSession) -> None:
         if absorbed_ids:
             await merge_news_groups(target_group_id, absorbed_ids, db)
         await add_entries_to_group(target_group_id, [entry_id, *matched_bare_ids], db)
+    await sync_story_update_with_group(target_group_id, db)
 
     member_titles = await select_news_group_member_titles(target_group_id, db)
     new_title = await generate_group_title(member_titles)
     await update_news_group_title(target_group_id, new_title, db)
+    await update_story_update_headline(target_group_id, new_title, db)
