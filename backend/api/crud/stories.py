@@ -2,9 +2,10 @@
 per-entry embeddings that group articles into them. Called from
 `api.services.grouping` and the feed.
 
-Until story matching lands (KER-221), every story has exactly one update and
-the two share an id. A tagged article starts as a story of its own (keyed by
-the article's id); grouping moves similar articles into a shared update.
+A tagged article starts as a story of its own, keyed by the article's id.
+Story matching (KER-221) then joins similar articles, across tags, into the
+latest update of the story they match, and merges stories an article
+bridges, keeping their updates.
 """
 
 import uuid
@@ -13,7 +14,7 @@ from collections.abc import Iterable
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import case, delete, exists, func, or_, select, update
+from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -138,49 +139,124 @@ async def set_news_entry_embedding(
     await db.commit()
 
 
-class EmbeddingCandidateItem(BaseModel):
+class PoolEntryItem(BaseModel):
     id: str
-    title: str
     embedding: list[float]
-    # The shared update the candidate is in, or None while it's still a
-    # story of its own (its update is keyed by its own id).
-    update_id: str | None
 
 
-async def select_embedding_candidates(
-    tag_id: str, exclude_entry_id: str, since: datetime, db: AsyncSession
-) -> list[EmbeddingCandidateItem]:
-    """Every other CLASSIFIED-and-embedded entry sharing `tag_id`, ingested
-    at or after `since` -- the candidate pool for `api.services.grouping`'s
-    join/merge decision."""
-    shared_update_id = case(
-        (
-            NewsEntryModel.story_update_id == NewsEntryModel.id,
-            None,
-        ),
-        else_=NewsEntryModel.story_update_id,
-    )
-    stmt = (
-        select(
-            NewsEntryModel.id,
-            NewsEntryModel.title,
-            NewsEntryModel.embedding,
-            shared_update_id,
-        )
-        .join(news_entry_tags, news_entry_tags.c.news_entry_id == NewsEntryModel.id)
-        .where(
-            news_entry_tags.c.tag_id == tag_id,
-            NewsEntryModel.id != exclude_entry_id,
-            NewsEntryModel.ingested_at >= since,
-            NewsEntryModel.embedding.is_not(None),
-        )
+async def select_grouping_pool(
+    since: datetime, db: AsyncSession
+) -> list[PoolEntryItem]:
+    """Every embedded article ingested at or after `since` that belongs to a
+    story, whatever its tag -- what `api.services.grouping` compares new
+    articles against. Loaded once per grouping step."""
+    stmt = select(NewsEntryModel.id, NewsEntryModel.embedding).where(
+        NewsEntryModel.ingested_at >= since,
+        NewsEntryModel.embedding.is_not(None),
+        NewsEntryModel.story_update_id.is_not(None),
     )
     return [
-        EmbeddingCandidateItem(
-            id=entry_id, title=title, embedding=embedding, update_id=update_id
-        )
-        for entry_id, title, embedding, update_id in (await db.execute(stmt)).all()
+        PoolEntryItem(id=entry_id, embedding=embedding)
+        for entry_id, embedding in (await db.execute(stmt)).all()
     ]
+
+
+class MatchedStoryItem(BaseModel):
+    id: str
+    created_at: datetime
+    article_count: int
+    # The matched articles that are in this story.
+    matched_entry_ids: list[str]
+
+
+async def select_stories_of_entries(
+    entry_ids: list[str], db: AsyncSession
+) -> list[MatchedStoryItem]:
+    """The stories `entry_ids` currently belong to, each with its total
+    article count and which of `entry_ids` it holds. Articles without an
+    update are skipped."""
+    if not entry_ids:
+        return []
+    matched = (
+        await db.execute(
+            select(NewsEntryModel.id, StoryUpdate.story_id)
+            .join(StoryUpdate, StoryUpdate.id == NewsEntryModel.story_update_id)
+            .where(NewsEntryModel.id.in_(entry_ids))
+        )
+    ).all()
+    by_story: dict[str, list[str]] = defaultdict(list)
+    for entry_id, story_id in matched:
+        by_story[story_id].append(entry_id)
+    if not by_story:
+        return []
+    stories = (
+        await db.execute(
+            select(Story.id, Story.created_at, func.count(NewsEntryModel.id))
+            .join(StoryUpdate, StoryUpdate.story_id == Story.id)
+            .join(NewsEntryModel, NewsEntryModel.story_update_id == StoryUpdate.id)
+            .where(Story.id.in_(by_story))
+            .group_by(Story.id, Story.created_at)
+        )
+    ).all()
+    return [
+        MatchedStoryItem(
+            id=story_id,
+            created_at=created_at,
+            article_count=count,
+            matched_entry_ids=sorted(by_story[story_id]),
+        )
+        for story_id, created_at, count in stories
+    ]
+
+
+class LatestStoryUpdateItem(BaseModel):
+    id: str
+    headline: str | None
+    article_count: int
+
+
+async def select_latest_story_update(
+    story_id: str, db: AsyncSession
+) -> LatestStoryUpdateItem:
+    """The story's most recent update (by its latest article), which a newly
+    matched article joins."""
+    stmt = (
+        select(StoryUpdate.id, StoryUpdate.headline, func.count(NewsEntryModel.id))
+        .outerjoin(NewsEntryModel, NewsEntryModel.story_update_id == StoryUpdate.id)
+        .where(StoryUpdate.story_id == story_id)
+        .group_by(StoryUpdate.id)
+        .order_by(StoryUpdate.latest_entry_at.desc(), StoryUpdate.id)
+        .limit(1)
+    )
+    update_id, headline, count = (await db.execute(stmt)).one()
+    return LatestStoryUpdateItem(id=update_id, headline=headline, article_count=count)
+
+
+async def merge_stories(
+    surviving_story_id: str, absorbed_story_ids: list[str], db: AsyncSession
+) -> None:
+    """Moves every update of `absorbed_story_ids` into `surviving_story_id`
+    (the updates keep their ids), deletes the absorbed stories, and
+    refreshes the surviving story's activity."""
+    if not absorbed_story_ids:
+        return
+    await db.execute(
+        update(StoryUpdate)
+        .where(StoryUpdate.story_id.in_(absorbed_story_ids))
+        .values(story_id=surviving_story_id)
+    )
+    await db.execute(delete(Story).where(Story.id.in_(absorbed_story_ids)))
+    update_ids = (
+        (
+            await db.execute(
+                select(StoryUpdate.id).where(StoryUpdate.story_id == surviving_story_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    await _refresh_update_bounds(list(update_ids), db)
+    await db.commit()
 
 
 async def upsert_standalone_story_update(
@@ -253,39 +329,6 @@ async def add_entries_to_story_update(
     retried grouping step converges."""
     await _move_entries(update_id, entry_ids, db)
     await db.commit()
-
-
-async def merge_story_updates(
-    surviving_update_id: str, absorbed_update_ids: list[str], db: AsyncSession
-) -> None:
-    """Moves every article of `absorbed_update_ids` into
-    `surviving_update_id`, then deletes the emptied updates and stories."""
-    if not absorbed_update_ids:
-        return
-    entry_ids = (
-        (
-            await db.execute(
-                select(NewsEntryModel.id).where(
-                    NewsEntryModel.story_update_id.in_(absorbed_update_ids)
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    await _move_entries(surviving_update_id, list(entry_ids), db)
-    await _delete_empty_updates(absorbed_update_ids, db)
-    await db.commit()
-
-
-async def select_oldest_story_update_id(update_ids: list[str], db: AsyncSession) -> str:
-    stmt = (
-        select(StoryUpdate.id)
-        .where(StoryUpdate.id.in_(update_ids))
-        .order_by(StoryUpdate.created_at.asc(), StoryUpdate.id)
-        .limit(1)
-    )
-    return (await db.execute(stmt)).scalar_one()
 
 
 async def select_story_update_article_titles(

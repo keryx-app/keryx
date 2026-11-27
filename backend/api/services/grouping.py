@@ -1,16 +1,34 @@
-"""Similarity-based news-story grouping for newly-classified entries.
+"""Similarity-based story matching for newly-classified entries (KER-221).
 
 Called once per entry from the Inngest function in `api.inngest.functions`
 (`process_ingested_entries`) -- each entry is retried on its own inside its
 step, so a slow embedding call or an unlucky match never affects the rest
-of the batch.
+of the batch. The step loads one `CandidatePool` and shares it across its
+entries, so the candidates' embeddings are read once per step, not once per
+entry.
+
+Rules, for a CLASSIFIED entry with a tag:
+
+1. It becomes a story of its own (one update, keyed by its id) before the
+   embedding call, so it's never left without an update.
+2. Its embedding is compared with every embedded article ingested in the
+   last `_STORY_ACTIVITY_WINDOW_DAYS` days, whatever their tag. Cosine
+   similarity >= `_SIMILARITY_THRESHOLD` is a match.
+3. No match -> it stays a story of its own.
+4. Otherwise the target is the oldest matched story with more than one
+   article, or, when every matched story is a lone article, the oldest of
+   those. Other matched stories with several articles are merged into it,
+   keeping their updates. The entry and the other lone matched articles
+   join the target's latest update.
+5. When that update has just gained its second article and has no headline
+   yet, one is written from its articles' titles. Joins don't rewrite it.
 """
 
 import logging
-import math
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 
+import numpy as np
 from pydantic import BaseModel
 from pydantic_ai import Agent
 from pydantic_ai.models.anthropic import AnthropicModel
@@ -19,11 +37,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.stories import (
     add_entries_to_story_update,
-    insert_story_update,
-    merge_story_updates,
-    select_embedding_candidates,
+    merge_stories,
+    select_grouping_pool,
+    select_latest_story_update,
     select_news_entry_grouping_info,
-    select_oldest_story_update_id,
+    select_stories_of_entries,
     select_story_update_article_titles,
     set_news_entry_embedding,
     update_story_update_headline,
@@ -35,10 +53,10 @@ from infrastructure.models.news import ClassificationStatus
 
 logger = logging.getLogger(__name__)
 
-_GROUPING_WINDOW_DAYS = 5
-"""How far back (by ingested_at) a candidate can be and still be compared
-against a newly-classified entry. Bounds both the candidate pool size and
-how far a chained group can drift topically over time."""
+_STORY_ACTIVITY_WINDOW_DAYS = 14
+"""How far back (by ingested_at) an article can be and still be matched by
+a newly-classified entry. A story stays open while it keeps getting
+articles; after this many quiet days a revival starts a new story."""
 
 _SIMILARITY_THRESHOLD = 0.85
 """Cosine similarity floor for two entries to be considered the same story.
@@ -85,13 +103,58 @@ async def generate_group_title(member_titles: list[str]) -> str:
     return agent_result.output.title
 
 
-def _cosine_similarity(a: list[float], b: list[float]) -> float:
-    dot = sum(x * y for x, y in zip(a, b, strict=True))
-    norm_a = math.sqrt(sum(x * x for x in a))
-    norm_b = math.sqrt(sum(y * y for y in b))
-    if norm_a == 0.0 or norm_b == 0.0:
-        return 0.0
-    return dot / (norm_a * norm_b)
+class CandidatePool:
+    """Unit-normalised embeddings of the articles a grouping step compares
+    against, as one float32 matrix. Entries embedded during the step are
+    added, so two same-story entries in one step still find each other."""
+
+    def __init__(self, entries: list[tuple[str, list[float]]]):
+        self._ids: list[str] = []
+        self._rows: list[np.ndarray] = []
+        self._matrix: np.ndarray | None = None
+        for entry_id, embedding in entries:
+            self.add(entry_id, embedding)
+
+    def add(self, entry_id: str, embedding: list[float]) -> None:
+        vector = _normalised(embedding)
+        if vector is None:
+            return
+        if entry_id in self._ids:
+            self._rows[self._ids.index(entry_id)] = vector
+        else:
+            self._ids.append(entry_id)
+            self._rows.append(vector)
+        self._matrix = None
+
+    def matches(self, embedding: list[float], exclude_entry_id: str) -> list[str]:
+        """Ids of the articles at or above `_SIMILARITY_THRESHOLD`."""
+        vector = _normalised(embedding)
+        if vector is None or not self._rows:
+            return []
+        if self._matrix is None:
+            self._matrix = np.vstack(self._rows)
+        similarities = self._matrix @ vector
+        return [
+            self._ids[i]
+            for i in np.flatnonzero(similarities >= _SIMILARITY_THRESHOLD)
+            if self._ids[i] != exclude_entry_id
+        ]
+
+
+def _normalised(embedding: list[float]) -> np.ndarray | None:
+    vector = np.asarray(embedding, dtype=np.float32)
+    norm = float(np.linalg.norm(vector))
+    if norm == 0.0:
+        return None
+    return vector / norm
+
+
+async def load_candidate_pool(db: AsyncSession) -> CandidatePool:
+    """The pool one grouping step shares: every embedded article from the
+    last `_STORY_ACTIVITY_WINDOW_DAYS` days."""
+    since = datetime.now(UTC) - timedelta(days=_STORY_ACTIVITY_WINDOW_DAYS)
+    entries = await select_grouping_pool(since, db)
+    return CandidatePool([(entry.id, entry.embedding) for entry in entries])
 
 
 def _embedding_text(title: str, content: str | None) -> str:
@@ -100,22 +163,12 @@ def _embedding_text(title: str, content: str | None) -> str:
     return title
 
 
-async def group_news_entry(entry_id: str, db: AsyncSession) -> None:
-    """Embeds `entry_id` (if it's CLASSIFIED) and applies the join/merge
-    decision against same-tag/recent-window candidates. The entry first
-    becomes a story of its own with one update, before the embedding call can
-    fail, so it's never left without an update. Then:
-
-    - No match above `_SIMILARITY_THRESHOLD` -> it stays a story of its own.
-    - Matches only articles that are stories of their own -> a new shared
-      update (and story) is created holding all of them.
-    - Matches touch exactly one shared update -> joins it.
-    - Matches touch 2+ shared updates -> they're merged into the oldest,
-      which this entry then joins.
-
-    Whenever a shared update's articles change, its headline is regenerated
-    from every article's title.
-    """
+async def group_news_entry(
+    entry_id: str, db: AsyncSession, pool: CandidatePool | None = None
+) -> None:
+    """Embeds `entry_id` and matches it to a story. See the module docstring
+    for the rules. `pool` is the step's shared `CandidatePool`; without one,
+    a fresh pool is loaded for this entry alone."""
     info = await select_news_entry_grouping_info(entry_id, db)
     if info is None:
         return
@@ -129,30 +182,33 @@ async def group_news_entry(entry_id: str, db: AsyncSession) -> None:
     embedding = await generate_embedding(_embedding_text(info.title, info.content))
     await set_news_entry_embedding(entry_id, embedding, db)
 
-    since = info.ingested_at - timedelta(days=_GROUPING_WINDOW_DAYS)
-    candidates = await select_embedding_candidates(info.tag_id, entry_id, since, db)
-
-    matches = [
-        candidate
-        for candidate in candidates
-        if _cosine_similarity(embedding, candidate.embedding) >= _SIMILARITY_THRESHOLD
-    ]
-    if not matches:
+    if pool is None:
+        pool = await load_candidate_pool(db)
+    matched_entry_ids = pool.matches(embedding, entry_id)
+    pool.add(entry_id, embedding)
+    if not matched_entry_ids:
         return
 
-    matched_update_ids = {c.update_id for c in matches if c.update_id is not None}
-    matched_standalone_ids = [c.id for c in matches if c.update_id is None]
-    entry_ids = [entry_id, *matched_standalone_ids]
+    stories = await select_stories_of_entries(matched_entry_ids, db)
+    if not stories:
+        return
+    multi = [story for story in stories if story.article_count > 1]
+    target = min(multi or stories, key=lambda story: (story.created_at, story.id))
 
-    if not matched_update_ids:
-        target_id = await insert_story_update(info.title, info.tag_id, entry_ids, db)
-    else:
-        target_id = await select_oldest_story_update_id(list(matched_update_ids), db)
-        absorbed_ids = [uid for uid in matched_update_ids if uid != target_id]
-        if absorbed_ids:
-            await merge_story_updates(target_id, absorbed_ids, db)
-        await add_entries_to_story_update(target_id, entry_ids, db)
+    absorbed_ids = [story.id for story in multi if story.id != target.id]
+    await merge_stories(target.id, absorbed_ids, db)
 
-    titles = await select_story_update_article_titles(target_id, db)
-    headline = await generate_group_title(titles)
-    await update_story_update_headline(target_id, headline, db)
+    lone_entry_ids = [
+        entry
+        for story in stories
+        if story.article_count == 1 and story.id != target.id
+        for entry in story.matched_entry_ids
+    ]
+    latest = await select_latest_story_update(target.id, db)
+    await add_entries_to_story_update(latest.id, [entry_id, *lone_entry_ids], db)
+
+    if latest.headline is None:
+        titles = await select_story_update_article_titles(latest.id, db)
+        if len(titles) > 1:
+            headline = await generate_group_title(titles)
+            await update_story_update_headline(latest.id, headline, db)
