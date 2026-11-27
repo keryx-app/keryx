@@ -3,8 +3,10 @@
 `process_ingested_entries` runs the whole pipeline for one ingestion batch
 (`news/entries.ingested`) in a single run, so an ingest costs one run instead
 of four event-chained ones: it fetches and parses each entry's article page,
-classifies using the extracted content plus the title, clusters same-story
-entries via embedding similarity, recomputes the shared
+classifies using the extracted content plus the title, matches each entry to
+a story via embedding similarity, splits the stories it touched into updates
+by development (one Claude call per story, api.services.story_updates),
+recomputes the shared
 story candidates for the Briefing (api.services.story_candidates) and for
 Top stories (api.services.top_stories), then
 rebuilds the feed cache of every user who logged in within the last 14 days.
@@ -20,7 +22,8 @@ tells the affected readers over SSE (`briefing.updated`).
 
 Kept intentionally thin -- the real logic lives in
 `api.services.content_extraction`, `api.services.tagging`,
-`api.services.grouping`, and `api.services.story_candidates`, which is what
+`api.services.grouping`, `api.services.story_updates` and
+`api.services.story_candidates`, which is what
 gets unit tested. The tests in
 `backend/tests/unit/api/inngest/test_functions.py` only check how steps are
 wired together.
@@ -76,6 +79,7 @@ from api.services.story_texts import (
     request_story_texts,
     write_story_texts,
 )
+from api.services.story_updates import assign_story_updates, find_stories_to_assign
 from api.services.tagging import classify_and_tag_news_entries
 from api.services.top_stories import compute_top_story_candidates
 
@@ -110,6 +114,12 @@ _ATTEMPTS_PER_ENTRY = 3
 for the per-entry Inngest retries a single-entry step used to get."""
 
 _EXTRACTION_PARALLELISM_PER_STEP = 5
+
+_STORIES_PER_STEP = 10
+"""How many stories one update-assignment step handles (one Claude call
+each), run `_ASSIGNMENT_PARALLELISM_PER_STEP` at a time."""
+
+_ASSIGNMENT_PARALLELISM_PER_STEP = 5
 """Caps how many article fetches run at once inside one extraction step."""
 
 _ACTIVE_USER_WINDOW_DAYS = 14
@@ -158,6 +168,7 @@ async def process_ingested_entries(ctx: inngest.Context) -> None:
     await _extract_content(ctx, entry_ids)
     await _tag(ctx, entry_ids)
     await _group(ctx, entry_ids)
+    await _assign_story_updates(ctx, entry_ids)
     await _compute_story_candidates(ctx)
     await _compute_top_story_candidates(ctx)
     user_ids = await _refresh_active_feed_caches(ctx)
@@ -223,6 +234,42 @@ async def _group(ctx: inngest.Context, entry_ids: list[str]) -> None:
             _raise_if_all_failed(succeeded, "group")
 
         await ctx.step.run(f"group-chunk-{index}", group_chunk)
+
+
+async def _assign_story_updates(ctx: inngest.Context, entry_ids: list[str]) -> None:
+    """Splits the stories the run's articles joined into updates. Never
+    fails the run: a story whose call keeps failing keeps its articles where
+    story matching put them."""
+
+    async def find() -> dict[str, list[str]]:
+        try:
+            async with SessionLocal() as db:
+                return await find_stories_to_assign(entry_ids, db)
+        except Exception:
+            logger.exception("Failed to find stories to split into updates")
+            return {}
+
+    stories = await ctx.step.run("find-stories-to-assign", find)
+
+    async def assign_one(story_id: str, new_entry_ids: list[str]) -> None:
+        async with SessionLocal() as db:
+            await assign_story_updates(story_id, new_entry_ids, db)
+
+    for index, chunk in enumerate(batched(sorted(stories), _STORIES_PER_STEP)):
+
+        async def assign_chunk(chunk: tuple[str, ...] = chunk) -> None:
+            semaphore = asyncio.Semaphore(_ASSIGNMENT_PARALLELISM_PER_STEP)
+
+            async def bounded(story_id: str) -> bool:
+                async with semaphore:
+                    return await _attempt_entry(
+                        lambda: assign_one(story_id, stories[story_id]),
+                        f"assign updates in story {story_id}",
+                    )
+
+            await asyncio.gather(*(bounded(story_id) for story_id in chunk))
+
+        await ctx.step.run(f"assign-updates-chunk-{index}", assign_chunk)
 
 
 async def _compute_story_candidates(ctx: inngest.Context) -> None:

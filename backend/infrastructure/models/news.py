@@ -238,8 +238,9 @@ class Story(Base):
     one update. Story matching (`api.services.grouping`) joins matching
     articles of any tag into a story's latest update, and merges stories an
     article bridges, so a story can hold several updates. `last_activity_at`
-    is its latest article's date. `title` stays NULL until a story title is
-    written (KER-222); readers show the update's headline instead.
+    is its latest article's date. `title` is written once, when the
+    story first holds two updates (`api.services.story_updates`); until then
+    readers show the update's headline instead.
     """
 
     __tablename__ = "stories"
