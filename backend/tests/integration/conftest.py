@@ -72,7 +72,6 @@ from infrastructure.models.news import (
     Entity,
     NewsEntryModel,
     NewsFeed,
-    NewsGroup,
     NewsSource,
     Region,
     Story,
@@ -83,7 +82,6 @@ from infrastructure.models.news import (
     news_entry_entities,
     news_entry_regions,
     news_entry_tags,
-    news_group_entries,
 )
 from infrastructure.models.user import (
     Bookmark,
@@ -115,15 +113,15 @@ async def db_session() -> AsyncSession:
 
     Clears `story_texts`, `news_entry_tags`, `news_entry_entities`,
     `news_entry_regions`, `bookmarks`, `reader_events`,
-    `news_group_entries`, `news_entries`,
-    `selected_tags`, `selected_regions`, `news_groups`, `story_updates`,
+    `news_entries`,
+    `selected_tags`, `selected_regions`, `story_updates`,
     `stories`, `tags`,
     `alliance_memberships`, `regions`,
     `entities`, `news_feeds`, `news_sources`, and `tag_categories` before
     and after the test so tests never see rows left over from a previous
     run and never leave rows behind for the next one. Association tables
-    are cleared before the tables they reference; `news_groups` before
-    `tags` since it has a foreign key to it, and `news_sources` after
+    are cleared before the tables they reference; `story_updates` and
+    `stories` before `tags` since they have foreign keys to it, and `news_sources` after
     `news_feeds` since it has the new foreign key to it.
     """
     async with SessionLocal() as session:
@@ -133,11 +131,9 @@ async def db_session() -> AsyncSession:
         await session.execute(delete(news_entry_regions))
         await session.execute(delete(Bookmark))
         await session.execute(delete(ReaderEvent))
-        await session.execute(delete(news_group_entries))
         await session.execute(delete(NewsEntryModel))
         await session.execute(delete(selected_tags))
         await session.execute(delete(selected_regions))
-        await session.execute(delete(NewsGroup))
         await session.execute(delete(StoryUpdate))
         await session.execute(delete(Story))
         await session.execute(delete(Tag))
@@ -158,11 +154,9 @@ async def db_session() -> AsyncSession:
             await session.execute(delete(news_entry_regions))
             await session.execute(delete(Bookmark))
             await session.execute(delete(ReaderEvent))
-            await session.execute(delete(news_group_entries))
             await session.execute(delete(NewsEntryModel))
             await session.execute(delete(selected_tags))
             await session.execute(delete(selected_regions))
-            await session.execute(delete(NewsGroup))
             await session.execute(delete(StoryUpdate))
             await session.execute(delete(Story))
             await session.execute(delete(Tag))

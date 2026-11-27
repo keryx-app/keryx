@@ -1,19 +1,19 @@
-"""Data access for stories and their updates (`Story` / `StoryUpdate`).
+"""Data access for stories, their updates (`Story` / `StoryUpdate`) and the
+per-entry embeddings that group articles into them. Called from
+`api.services.grouping` and the feed.
 
-Until story matching replaces grouping (KER-221), these tables mirror
-`news_groups` 1:1: every group is one story with one update (all three share
-the group's id), and every tagged entry outside a group is one story with one
-update (sharing the entry's id). `api.services.grouping` keeps the mirror in
-step with each grouping decision, and `insert_missing_story_updates` fills in
-anything that was never mirrored (seeded data, rows from before KER-217).
+Until story matching lands (KER-221), every story has exactly one update and
+the two share an id. A tagged article starts as a story of its own (keyed by
+the article's id); grouping moves similar articles into a shared update.
 """
 
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable
+from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import delete, exists, func, or_, select, update
+from sqlalchemy import case, delete, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -21,14 +21,13 @@ from sqlalchemy.orm import selectinload
 from api.crud.news import NewsEntryItem, NewsEntryTagItem
 from api.crud.news_scoring import build_news_score_expression
 from infrastructure.models.news import (
+    ClassificationStatus,
     NewsEntryModel,
     NewsFeed,
-    NewsGroup,
     Story,
     StoryUpdate,
     Tag,
     news_entry_tags,
-    news_group_entries,
 )
 
 
@@ -94,6 +93,96 @@ async def select_story_updates_by_ids(
     ]
 
 
+class NewsEntryGroupingInfo(BaseModel):
+    id: str
+    title: str
+    content: str | None
+    ingested_at: datetime
+    classification_status: ClassificationStatus
+    tag_id: str | None
+
+
+async def select_news_entry_grouping_info(
+    entry_id: str, db: AsyncSession
+) -> NewsEntryGroupingInfo | None:
+    """The subset of an entry's state `api.services.grouping` needs: whether
+    it's CLASSIFIED, its tag (grouping's candidate-scoping key), and the
+    text used to build its embedding."""
+    stmt = (
+        select(NewsEntryModel)
+        .options(selectinload(NewsEntryModel.tags))
+        .where(NewsEntryModel.id == entry_id)
+    )
+    entry = (await db.execute(stmt)).scalar_one_or_none()
+    if entry is None:
+        return None
+    return NewsEntryGroupingInfo(
+        id=entry.id,
+        title=entry.title,
+        content=entry.content,
+        ingested_at=entry.ingested_at,
+        classification_status=entry.classification_status,
+        tag_id=entry.tag.id if entry.tag else None,
+    )
+
+
+async def set_news_entry_embedding(
+    entry_id: str, embedding: list[float], db: AsyncSession
+) -> None:
+    """Sets `embedding` for a single entry, one commit per entry."""
+    await db.execute(
+        update(NewsEntryModel)
+        .where(NewsEntryModel.id == entry_id)
+        .values(embedding=embedding)
+    )
+    await db.commit()
+
+
+class EmbeddingCandidateItem(BaseModel):
+    id: str
+    title: str
+    embedding: list[float]
+    # The shared update the candidate is in, or None while it's still a
+    # story of its own (its update is keyed by its own id).
+    update_id: str | None
+
+
+async def select_embedding_candidates(
+    tag_id: str, exclude_entry_id: str, since: datetime, db: AsyncSession
+) -> list[EmbeddingCandidateItem]:
+    """Every other CLASSIFIED-and-embedded entry sharing `tag_id`, ingested
+    at or after `since` -- the candidate pool for `api.services.grouping`'s
+    join/merge decision."""
+    shared_update_id = case(
+        (
+            NewsEntryModel.story_update_id == NewsEntryModel.id,
+            None,
+        ),
+        else_=NewsEntryModel.story_update_id,
+    )
+    stmt = (
+        select(
+            NewsEntryModel.id,
+            NewsEntryModel.title,
+            NewsEntryModel.embedding,
+            shared_update_id,
+        )
+        .join(news_entry_tags, news_entry_tags.c.news_entry_id == NewsEntryModel.id)
+        .where(
+            news_entry_tags.c.tag_id == tag_id,
+            NewsEntryModel.id != exclude_entry_id,
+            NewsEntryModel.ingested_at >= since,
+            NewsEntryModel.embedding.is_not(None),
+        )
+    )
+    return [
+        EmbeddingCandidateItem(
+            id=entry_id, title=title, embedding=embedding, update_id=update_id
+        )
+        for entry_id, title, embedding, update_id in (await db.execute(stmt)).all()
+    ]
+
+
 async def upsert_standalone_story_update(
     entry_id: str, tag_id: str, db: AsyncSession
 ) -> None:
@@ -138,70 +227,81 @@ async def upsert_standalone_story_update(
     await db.commit()
 
 
-async def sync_story_update_with_group(group_id: str, db: AsyncSession) -> None:
-    """Mirrors `group_id` into a story and update with the same id: copies
-    the group's tag and title (as the update's headline), points every
-    member at the update, and deletes the updates and stories its members
-    left behind once they're empty (their standalone updates, or the
-    updates of groups merged into this one). Idempotent, so it converges
-    after a partial failure or a retried grouping step."""
-    group = (
-        await db.execute(
-            select(NewsGroup.tag_id, NewsGroup.title, NewsGroup.created_at).where(
-                NewsGroup.id == group_id
-            )
+async def insert_story_update(
+    headline: str, tag_id: str, entry_ids: list[str], db: AsyncSession
+) -> str:
+    """Creates a story with one update holding `entry_ids` (both share a new
+    id), moving those articles out of the updates they were in and deleting
+    the ones left empty. Returns the new update's id."""
+    update_id = str(uuid.uuid4())
+    await db.execute(pg_insert(Story).values(id=update_id, tag_id=tag_id))
+    await db.execute(
+        pg_insert(StoryUpdate).values(
+            id=update_id, story_id=update_id, tag_id=tag_id, headline=headline
         )
-    ).one_or_none()
-    if group is None:
-        return
-    tag_id, title, created_at = group
-
-    member_ids = select(news_group_entries.c.news_entry_id).where(
-        news_group_entries.c.news_group_id == group_id
     )
-    previous_update_ids = (
+    await _move_entries(update_id, entry_ids, db)
+    await db.commit()
+    return update_id
+
+
+async def add_entries_to_story_update(
+    update_id: str, entry_ids: list[str], db: AsyncSession
+) -> None:
+    """Moves `entry_ids` into `update_id`, deleting the updates and stories
+    they leave empty. Articles already in it are left as they are, so a
+    retried grouping step converges."""
+    await _move_entries(update_id, entry_ids, db)
+    await db.commit()
+
+
+async def merge_story_updates(
+    surviving_update_id: str, absorbed_update_ids: list[str], db: AsyncSession
+) -> None:
+    """Moves every article of `absorbed_update_ids` into
+    `surviving_update_id`, then deletes the emptied updates and stories."""
+    if not absorbed_update_ids:
+        return
+    entry_ids = (
         (
             await db.execute(
-                select(NewsEntryModel.story_update_id)
-                .where(
-                    NewsEntryModel.id.in_(member_ids),
-                    NewsEntryModel.story_update_id.is_not(None),
-                    NewsEntryModel.story_update_id != group_id,
+                select(NewsEntryModel.id).where(
+                    NewsEntryModel.story_update_id.in_(absorbed_update_ids)
                 )
-                .distinct()
             )
         )
         .scalars()
         .all()
     )
-
-    await db.execute(
-        pg_insert(Story)
-        .values(id=group_id, tag_id=tag_id, created_at=created_at)
-        .on_conflict_do_update(index_elements=[Story.id], set_={"tag_id": tag_id})
-    )
-    await db.execute(
-        pg_insert(StoryUpdate)
-        .values(
-            id=group_id,
-            story_id=group_id,
-            tag_id=tag_id,
-            headline=title,
-            created_at=created_at,
-        )
-        .on_conflict_do_update(
-            index_elements=[StoryUpdate.id],
-            set_={"tag_id": tag_id, "headline": title},
-        )
-    )
-    await db.execute(
-        update(NewsEntryModel)
-        .where(NewsEntryModel.id.in_(member_ids))
-        .values(story_update_id=group_id)
-    )
-    await _delete_empty_updates(previous_update_ids, db)
-    await _refresh_update_bounds([group_id], db)
+    await _move_entries(surviving_update_id, list(entry_ids), db)
+    await _delete_empty_updates(absorbed_update_ids, db)
     await db.commit()
+
+
+async def select_oldest_story_update_id(update_ids: list[str], db: AsyncSession) -> str:
+    stmt = (
+        select(StoryUpdate.id)
+        .where(StoryUpdate.id.in_(update_ids))
+        .order_by(StoryUpdate.created_at.asc(), StoryUpdate.id)
+        .limit(1)
+    )
+    return (await db.execute(stmt)).scalar_one()
+
+
+async def select_story_update_article_titles(
+    update_id: str, db: AsyncSession
+) -> list[str]:
+    stmt = select(NewsEntryModel.title).where(
+        NewsEntryModel.story_update_id == update_id
+    )
+    return list((await db.execute(stmt)).scalars().all())
+
+
+async def select_story_update_id_by_headline(
+    headline: str, db: AsyncSession
+) -> str | None:
+    stmt = select(StoryUpdate.id).where(StoryUpdate.headline == headline).limit(1)
+    return (await db.execute(stmt)).scalar_one_or_none()
 
 
 async def update_story_update_headline(
@@ -250,38 +350,48 @@ async def delete_stories_by_tag_id(tag_id: str, db: AsyncSession) -> int:
 
 
 async def insert_missing_story_updates(db: AsyncSession) -> None:
-    """Mirrors every group, and every tagged entry outside a group, that
-    has no story update yet, the same 1:1 way grouping does. Used by the
-    e2e seed, whose groups and entries never pass through grouping. Safe to
-    run repeatedly."""
-    group_ids = (
-        (
-            await db.execute(
-                select(NewsGroup.id).where(
-                    ~exists().where(StoryUpdate.id == NewsGroup.id)
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    for group_id in group_ids:
-        await sync_story_update_with_group(group_id, db)
-
+    """Makes every tagged entry that has no story update yet a story of its
+    own, the way grouping does before it embeds an entry. Used by the e2e
+    seed, whose entries are tagged directly and never pass through grouping.
+    Safe to run repeatedly."""
     standalone = (
         await db.execute(
             select(NewsEntryModel.id, news_entry_tags.c.tag_id)
             .join(news_entry_tags, news_entry_tags.c.news_entry_id == NewsEntryModel.id)
-            .where(
-                NewsEntryModel.story_update_id.is_(None),
-                ~exists().where(
-                    news_group_entries.c.news_entry_id == NewsEntryModel.id
-                ),
-            )
+            .where(NewsEntryModel.story_update_id.is_(None))
         )
     ).all()
     for entry_id, tag_id in standalone:
         await upsert_standalone_story_update(entry_id, tag_id, db)
+
+
+async def _move_entries(update_id: str, entry_ids: list[str], db: AsyncSession) -> None:
+    """Points `entry_ids` at `update_id`, deletes the updates and stories
+    they leave empty, and refreshes the update's date bounds. Doesn't
+    commit."""
+    if entry_ids:
+        previous_update_ids = (
+            (
+                await db.execute(
+                    select(NewsEntryModel.story_update_id)
+                    .where(
+                        NewsEntryModel.id.in_(entry_ids),
+                        NewsEntryModel.story_update_id.is_not(None),
+                        NewsEntryModel.story_update_id != update_id,
+                    )
+                    .distinct()
+                )
+            )
+            .scalars()
+            .all()
+        )
+        await db.execute(
+            update(NewsEntryModel)
+            .where(NewsEntryModel.id.in_(entry_ids))
+            .values(story_update_id=update_id)
+        )
+        await _delete_empty_updates(previous_update_ids, db)
+    await _refresh_update_bounds([update_id], db)
 
 
 async def _delete_empty_updates(update_ids: Iterable[str], db: AsyncSession) -> None:

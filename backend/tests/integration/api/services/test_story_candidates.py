@@ -13,9 +13,9 @@ from api.crud.news import (
     select_news_entry_ids_by_external_ids,
     set_news_entry_content,
 )
-from api.crud.news_groups import create_news_group, set_news_entry_embedding
 from api.crud.stories import (
-    sync_story_update_with_group,
+    insert_story_update,
+    set_news_entry_embedding,
     upsert_standalone_story_update,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
@@ -56,8 +56,7 @@ async def test_compute_story_candidates_merges_and_scores_recent_stories(db_sess
     same_event = [1.0, 0.0, 0.0]
     p1 = await _entry(db_session, feeds[0], "c-p1", politics, 2, same_event)
     p2 = await _entry(db_session, feeds[1], "c-p2", politics, 3, same_event)
-    group_id = await create_news_group("Event", politics, [p1, p2], db_session)
-    await sync_story_update_with_group(group_id, db_session)
+    group_id = await insert_story_update("Event", politics, [p1, p2], db_session)
     economy_story = await _entry(db_session, feeds[2], "c-e1", economy, 1, same_event)
     other = await _entry(db_session, feeds[0], "c-o1", economy, 1, [0.0, 1.0, 0.0])
     await _entry(db_session, feeds[0], "c-old", politics, 100, [0.0, 0.0, 1.0])
@@ -66,7 +65,7 @@ async def test_compute_story_candidates_merges_and_scores_recent_stories(db_sess
     written = await compute_story_candidates(now, db_session)
 
     result = await db_session.execute(select(StoryCandidate))
-    rows = {row.item_id: row for row in result.scalars().all()}
+    rows = {row.story_update_id: row for row in result.scalars().all()}
     assert written == 3
     assert set(rows) == {group_id, economy_story, other}
     assert rows[group_id].candidate_id == rows[economy_story].candidate_id == group_id

@@ -22,8 +22,7 @@ from api.crud.news import (
     select_news_entry_ids_by_external_ids,
     set_news_entries_classification_status,
 )
-from api.crud.news_groups import create_news_group, select_news_groups_by_ids
-from api.crud.stories import sync_story_update_with_group
+from api.crud.stories import insert_story_update
 from api.crud.summaries import insert_summary, insert_summary_topics
 from api.crud.tags import (
     insert_tag,
@@ -50,12 +49,6 @@ from infrastructure.models.news import (
 )
 from infrastructure.models.summary import SummaryTopic
 from infrastructure.models.user import TagPreference, User
-
-_UNUSED_USER_ID = "00000000-0000-0000-0000-000000000000"
-"""select_news_groups_by_ids requires a user_id to compute personalized
-scores for member ordering, but these tests only check group identity and
-tag -- not ordering -- so any well-formed UUID works (same convention as
-tests/integration/api/crud/test_news_groups.py)."""
 
 
 async def test_ensure_target_category_id_creates_category_when_missing(db_session):
@@ -285,10 +278,9 @@ async def test_merge_tag_group_repoints_entries_groups_and_preferences_then_dele
     await set_news_entries_classification_status(
         [entry_id], ClassificationStatus.CLASSIFIED, "claude-haiku-4-5", db_session
     )
-    group_id = await create_news_group(
+    await insert_story_update(
         "Election fallout", uk_politics.id, [entry_id], db_session
     )
-    await sync_story_update_with_group(group_id, db_session)
     await replace_user_tag_preferences(
         test_user.id, {europe_politics.id: TagPreference.PRIORITY}, db_session
     )
@@ -308,10 +300,6 @@ async def test_merge_tag_group_repoints_entries_groups_and_preferences_then_dele
         )
         == []
     )
-    [persisted_group] = await select_news_groups_by_ids(
-        [group_id], _UNUSED_USER_ID, db_session
-    )
-    assert persisted_group.tag.id == target.id
     story_tag_ids = await db_session.execute(
         select(Story.tag_id, StoryUpdate.tag_id).join(
             StoryUpdate, StoryUpdate.story_id == Story.id
@@ -400,8 +388,7 @@ async def test_remove_tag_entirely_untags_entries_marks_uncategorized_and_cleans
     await set_news_entries_classification_status(
         [entry_id], ClassificationStatus.CLASSIFIED, "claude-haiku-4-5", db_session
     )
-    group_id = await create_news_group("NFL recap", tag.id, [entry_id], db_session)
-    await sync_story_update_with_group(group_id, db_session)
+    await insert_story_update("NFL recap", tag.id, [entry_id], db_session)
     await replace_user_tag_preferences(
         test_user.id, {tag.id: TagPreference.MUTED}, db_session
     )
@@ -409,9 +396,6 @@ async def test_remove_tag_entirely_untags_entries_marks_uncategorized_and_cleans
     await remove_tag_entirely("US Sports", db_session)
 
     assert await select_tags_by_titles(["US Sports"], db_session) == []
-    assert (
-        await select_news_groups_by_ids([group_id], _UNUSED_USER_ID, db_session) == []
-    )
     assert await select_tag_preferences_for_tags([tag.id], db_session) == []
     entry_row = await db_session.execute(
         select(NewsEntryModel.classification_status).where(

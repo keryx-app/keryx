@@ -1,7 +1,7 @@
-"""Integration tests for the story / story update mirror of news groups
-(api/crud/stories.py, KER-217)."""
+"""Integration tests for stories, story updates and the grouping data
+access in api/crud/stories.py."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
@@ -12,24 +12,31 @@ from api.crud.news import (
     insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
-from api.crud.news_groups import (
-    add_entries_to_group,
-    create_news_group,
-    delete_news_groups_by_tag_id,
-    merge_news_groups,
-    update_news_group_title,
-)
 from api.crud.stories import (
+    add_entries_to_story_update,
     delete_stories_by_tag_id,
     insert_missing_story_updates,
+    insert_story_update,
+    merge_story_updates,
     reassign_story_tag,
+    select_embedding_candidates,
+    select_news_entry_grouping_info,
+    select_oldest_story_update_id,
+    select_story_update_article_titles,
+    select_story_update_id_by_headline,
     select_story_updates_by_ids,
-    sync_story_update_with_group,
+    set_news_entry_embedding,
     update_story_update_headline,
     upsert_standalone_story_update,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
-from infrastructure.models.news import FeedType, NewsEntryModel, Story, StoryUpdate
+from infrastructure.models.news import (
+    ClassificationStatus,
+    FeedType,
+    NewsEntryModel,
+    Story,
+    StoryUpdate,
+)
 
 
 async def _seed_entries(db, days: list[int], tag_title: str = "Europe Politics"):
@@ -102,8 +109,7 @@ async def test_standalone_entry_becomes_a_story_with_one_update_sharing_its_id(
 
 async def test_standalone_upsert_leaves_an_entry_that_is_already_grouped(db_session):
     tag_id, entry_ids = await _seed_entries(db_session, [1, 2])
-    group_id = await create_news_group("Talks", tag_id, entry_ids, db_session)
-    await sync_story_update_with_group(group_id, db_session)
+    group_id = await insert_story_update("Talks", tag_id, entry_ids, db_session)
 
     await upsert_standalone_story_update(entry_ids[0], tag_id, db_session)
 
@@ -111,14 +117,16 @@ async def test_standalone_upsert_leaves_an_entry_that_is_already_grouped(db_sess
     assert await _story_ids(db_session) == {group_id}
 
 
-async def test_group_sync_absorbs_the_members_standalone_updates(db_session):
+async def test_insert_story_update_absorbs_the_articles_standalone_updates(
+    db_session,
+):
     tag_id, entry_ids = await _seed_entries(db_session, [1, 4])
     for entry_id in entry_ids:
         await upsert_standalone_story_update(entry_id, tag_id, db_session)
 
-    group_id = await create_news_group("Talks", tag_id, entry_ids, db_session)
-    await sync_story_update_with_group(group_id, db_session)
+    group_id = await insert_story_update("Talks", tag_id, entry_ids, db_session)
 
+    assert group_id not in entry_ids
     assert await _update_ids(db_session, entry_ids) == [group_id, group_id]
     assert await _story_ids(db_session) == {group_id}
     update = await _update(db_session, group_id)
@@ -133,14 +141,13 @@ async def test_group_sync_absorbs_the_members_standalone_updates(db_session):
     assert story.last_activity_at == datetime(2026, 11, 4, tzinfo=UTC)
 
 
-async def test_group_sync_after_a_join_moves_the_new_member(db_session):
+async def test_add_entries_to_story_update_moves_the_new_article(db_session):
     tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 6])
-    group_id = await create_news_group("Talks", tag_id, entry_ids[:2], db_session)
-    await sync_story_update_with_group(group_id, db_session)
+    group_id = await insert_story_update("Talks", tag_id, entry_ids[:2], db_session)
     await upsert_standalone_story_update(entry_ids[2], tag_id, db_session)
 
-    await add_entries_to_group(group_id, [entry_ids[2]], db_session)
-    await sync_story_update_with_group(group_id, db_session)
+    await add_entries_to_story_update(group_id, [entry_ids[2]], db_session)
+    await add_entries_to_story_update(group_id, [entry_ids[2]], db_session)
 
     assert await _update_ids(db_session, entry_ids) == [group_id] * 3
     assert await _story_ids(db_session) == {group_id}
@@ -148,30 +155,42 @@ async def test_group_sync_after_a_join_moves_the_new_member(db_session):
     assert update.latest_entry_at == datetime(2026, 11, 6, tzinfo=UTC)
 
 
-async def test_group_sync_after_a_merge_removes_the_absorbed_story(db_session):
+async def test_merge_story_updates_removes_the_absorbed_story(db_session):
     tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 3, 4])
-    surviving = await create_news_group("A", tag_id, entry_ids[:2], db_session)
-    absorbed = await create_news_group("B", tag_id, entry_ids[2:], db_session)
-    await sync_story_update_with_group(surviving, db_session)
-    await sync_story_update_with_group(absorbed, db_session)
+    surviving = await insert_story_update("A", tag_id, entry_ids[:2], db_session)
+    absorbed = await insert_story_update("B", tag_id, entry_ids[2:], db_session)
 
-    await merge_news_groups(surviving, [absorbed], db_session)
-    await sync_story_update_with_group(surviving, db_session)
+    await merge_story_updates(surviving, [absorbed], db_session)
 
     assert await _update_ids(db_session, entry_ids) == [surviving] * 4
     assert await _story_ids(db_session) == {surviving}
+    update = await _update(db_session, surviving)
+    assert update.latest_entry_at == datetime(2026, 11, 4, tzinfo=UTC)
 
 
-async def test_group_sync_is_idempotent(db_session):
+async def test_select_oldest_story_update_id_picks_the_earliest_created(db_session):
+    tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 3, 4])
+    older = await insert_story_update("A", tag_id, entry_ids[:2], db_session)
+    newer = await insert_story_update("B", tag_id, entry_ids[2:], db_session)
+    await db_session.execute(
+        StoryUpdate.__table__.update()
+        .where(StoryUpdate.id == newer)
+        .values(created_at=datetime(2026, 12, 1, tzinfo=UTC))
+    )
+    await db_session.commit()
+
+    assert await select_oldest_story_update_id([newer, older], db_session) == older
+
+
+async def test_select_story_update_article_titles_and_headline_lookup(db_session):
     tag_id, entry_ids = await _seed_entries(db_session, [1, 2])
-    group_id = await create_news_group("Talks", tag_id, entry_ids, db_session)
+    update_id = await insert_story_update("Talks", tag_id, entry_ids, db_session)
 
-    await sync_story_update_with_group(group_id, db_session)
-    await update_news_group_title(group_id, "Renamed talks", db_session)
-    await sync_story_update_with_group(group_id, db_session)
+    titles = await select_story_update_article_titles(update_id, db_session)
 
-    assert await _story_ids(db_session) == {group_id}
-    assert (await _update(db_session, group_id)).headline == "Renamed talks"
+    assert sorted(titles) == ["Article from day 1", "Article from day 2"]
+    assert await select_story_update_id_by_headline("Talks", db_session) == update_id
+    assert await select_story_update_id_by_headline("Nope", db_session) is None
 
 
 async def test_update_headline_changes_only_that_update(db_session):
@@ -199,10 +218,8 @@ async def test_reassign_story_tag_moves_stories_and_updates(db_session):
 
 async def test_delete_stories_by_tag_id_unlinks_their_entries(db_session):
     tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 3])
-    group_id = await create_news_group("Talks", tag_id, entry_ids[:2], db_session)
-    await sync_story_update_with_group(group_id, db_session)
+    await insert_story_update("Talks", tag_id, entry_ids[:2], db_session)
     await upsert_standalone_story_update(entry_ids[2], tag_id, db_session)
-    await delete_news_groups_by_tag_id(tag_id, db_session)
 
     deleted = await delete_stories_by_tag_id(tag_id, db_session)
 
@@ -212,11 +229,11 @@ async def test_delete_stories_by_tag_id_unlinks_their_entries(db_session):
     assert await _update_ids(db_session, entry_ids) == [None, None, None]
 
 
-async def test_insert_missing_story_updates_mirrors_groups_and_tagged_entries(
+async def test_insert_missing_story_updates_covers_tagged_entries_without_one(
     db_session,
 ):
     tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 3])
-    group_id = await create_news_group("Talks", tag_id, entry_ids[:2], db_session)
+    group_id = await insert_story_update("Talks", tag_id, entry_ids[:2], db_session)
 
     await insert_missing_story_updates(db_session)
     await insert_missing_story_updates(db_session)
@@ -233,7 +250,7 @@ async def test_select_story_updates_by_ids_loads_tag_and_articles(
     db_session, test_user
 ):
     tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 3])
-    group_id = await create_news_group("Talks", tag_id, entry_ids[:2], db_session)
+    group_id = await insert_story_update("Talks", tag_id, entry_ids[:2], db_session)
     await insert_missing_story_updates(db_session)
 
     updates = await select_story_updates_by_ids(
@@ -253,3 +270,37 @@ async def test_select_story_updates_by_ids_returns_nothing_for_no_ids(
     db_session, test_user
 ):
     assert await select_story_updates_by_ids([], test_user.id, db_session) == []
+
+
+async def test_select_news_entry_grouping_info_reports_tag_and_status(db_session):
+    tag_id, [entry_id] = await _seed_entries(db_session, [1])
+
+    info = await select_news_entry_grouping_info(entry_id, db_session)
+
+    assert info.id == entry_id
+    assert info.tag_id == tag_id
+    assert info.classification_status == ClassificationStatus.PENDING
+    assert await select_news_entry_grouping_info("missing", db_session) is None
+
+
+async def test_embedding_candidates_report_shared_updates_only(db_session):
+    tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 3, 4])
+    other_tag_id, [other_entry] = await _seed_entries(db_session, [5], "Other")
+    shared = await insert_story_update("Talks", tag_id, entry_ids[:2], db_session)
+    await upsert_standalone_story_update(entry_ids[2], tag_id, db_session)
+    for entry_id in [*entry_ids, other_entry]:
+        await set_news_entry_embedding(entry_id, [1.0, 0.0], db_session)
+    await db_session.execute(
+        NewsEntryModel.__table__.update()
+        .where(NewsEntryModel.id == entry_ids[3])
+        .values(embedding=None)
+    )
+    await db_session.commit()
+    since = datetime.now(UTC) - timedelta(days=1)
+
+    candidates = await select_embedding_candidates(
+        tag_id, entry_ids[0], since, db_session
+    )
+
+    by_id = {c.id: c.update_id for c in candidates}
+    assert by_id == {entry_ids[1]: shared, entry_ids[2]: None}

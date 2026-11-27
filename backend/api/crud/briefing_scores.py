@@ -91,7 +91,7 @@ async def select_candidate_entry_affinities(
     (`build_explicit_affinity_expression`). `item_id` is the article's story
     update."""
     stmt = _entry_affinities_query(user_id).join(
-        StoryCandidate, StoryCandidate.item_id == NewsEntryModel.story_update_id
+        StoryCandidate, StoryCandidate.story_update_id == NewsEntryModel.story_update_id
     )
     return await _run_entry_affinities(stmt, db)
 
@@ -104,7 +104,7 @@ async def select_top_candidate_entry_affinities(
     72-hour `story_candidates`."""
     stmt = _entry_affinities_query(user_id).join(
         TopStoryCandidateModel,
-        (TopStoryCandidateModel.item_id == NewsEntryModel.story_update_id)
+        (TopStoryCandidateModel.story_update_id == NewsEntryModel.story_update_id)
         & (TopStoryCandidateModel.period == period),
     )
     return await _run_entry_affinities(stmt, db)
@@ -198,8 +198,10 @@ async def select_candidate_item_ids_with_entities(
     is never filtered per reader."""
     if not entity_ids:
         return set()
-    stmt = select(StoryCandidate.item_id).where(
-        StoryCandidate.item_id.in_(build_item_ids_with_entities_query(entity_ids))
+    stmt = select(StoryCandidate.story_update_id).where(
+        StoryCandidate.story_update_id.in_(
+            build_item_ids_with_entities_query(entity_ids)
+        )
     )
     result = await db.execute(stmt)
     return {row[0] for row in result.all()}

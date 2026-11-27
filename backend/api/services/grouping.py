@@ -17,19 +17,15 @@ from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.providers.anthropic import AnthropicProvider
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.news_groups import (
-    add_entries_to_group,
-    create_news_group,
-    merge_news_groups,
+from api.crud.stories import (
+    add_entries_to_story_update,
+    insert_story_update,
+    merge_story_updates,
     select_embedding_candidates,
     select_news_entry_grouping_info,
-    select_news_group_member_titles,
-    select_oldest_group_id,
+    select_oldest_story_update_id,
+    select_story_update_article_titles,
     set_news_entry_embedding,
-    update_news_group_title,
-)
-from api.crud.stories import (
-    sync_story_update_with_group,
     update_story_update_headline,
     upsert_standalone_story_update,
 )
@@ -106,21 +102,19 @@ def _embedding_text(title: str, content: str | None) -> str:
 
 async def group_news_entry(entry_id: str, db: AsyncSession) -> None:
     """Embeds `entry_id` (if it's CLASSIFIED) and applies the join/merge
-    decision against same-tag/recent-window candidates:
+    decision against same-tag/recent-window candidates. The entry first
+    becomes a story of its own with one update, before the embedding call can
+    fail, so it's never left without an update. Then:
 
-    - No match above `_SIMILARITY_THRESHOLD` -> stays ungrouped.
-    - Matches only bare (ungrouped) entries -> a new group is created.
-    - Matches touch exactly one existing group -> joins it.
-    - Matches touch 2+ existing groups -> they're merged into the oldest,
+    - No match above `_SIMILARITY_THRESHOLD` -> it stays a story of its own.
+    - Matches only articles that are stories of their own -> a new shared
+      update (and story) is created holding all of them.
+    - Matches touch exactly one shared update -> joins it.
+    - Matches touch 2+ shared updates -> they're merged into the oldest,
       which this entry then joins.
 
-    Whenever group membership changes, the group's title is regenerated
-    from every current member's headline.
-
-    Each decision is mirrored into stories and updates (KER-217): the entry
-    first becomes a one-update story of its own, before the embedding call
-    can fail, and a group it joins or forms is then synced into a story with
-    the group's id, which absorbs the members' previous updates.
+    Whenever a shared update's articles change, its headline is regenerated
+    from every article's title.
     """
     info = await select_news_entry_grouping_info(entry_id, db)
     if info is None:
@@ -146,22 +140,19 @@ async def group_news_entry(entry_id: str, db: AsyncSession) -> None:
     if not matches:
         return
 
-    matched_group_ids = {c.group_id for c in matches if c.group_id is not None}
-    matched_bare_ids = [c.id for c in matches if c.group_id is None]
+    matched_update_ids = {c.update_id for c in matches if c.update_id is not None}
+    matched_standalone_ids = [c.id for c in matches if c.update_id is None]
+    entry_ids = [entry_id, *matched_standalone_ids]
 
-    if not matched_group_ids:
-        target_group_id = await create_news_group(
-            info.title, info.tag_id, [entry_id, *matched_bare_ids], db
-        )
+    if not matched_update_ids:
+        target_id = await insert_story_update(info.title, info.tag_id, entry_ids, db)
     else:
-        target_group_id = await select_oldest_group_id(list(matched_group_ids), db)
-        absorbed_ids = [gid for gid in matched_group_ids if gid != target_group_id]
+        target_id = await select_oldest_story_update_id(list(matched_update_ids), db)
+        absorbed_ids = [uid for uid in matched_update_ids if uid != target_id]
         if absorbed_ids:
-            await merge_news_groups(target_group_id, absorbed_ids, db)
-        await add_entries_to_group(target_group_id, [entry_id, *matched_bare_ids], db)
-    await sync_story_update_with_group(target_group_id, db)
+            await merge_story_updates(target_id, absorbed_ids, db)
+        await add_entries_to_story_update(target_id, entry_ids, db)
 
-    member_titles = await select_news_group_member_titles(target_group_id, db)
-    new_title = await generate_group_title(member_titles)
-    await update_news_group_title(target_group_id, new_title, db)
-    await update_story_update_headline(target_group_id, new_title, db)
+    titles = await select_story_update_article_titles(target_id, db)
+    headline = await generate_group_title(titles)
+    await update_story_update_headline(target_id, headline, db)

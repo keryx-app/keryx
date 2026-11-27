@@ -17,8 +17,7 @@ from api.crud.news import (
     insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
-from api.crud.news_groups import create_news_group
-from api.crud.stories import insert_missing_story_updates
+from api.crud.stories import insert_missing_story_updates, insert_story_update
 from api.crud.tags import insert_tag, insert_tag_category
 from api.crud.user_feed import replace_user_feed_cache
 from api.services.news import list_news_for_user
@@ -79,7 +78,7 @@ async def _make_mixed_group(db_session) -> tuple[str, str, str]:
     )
     paywalled_id = await _entry_id("ext-paywalled", db_session)
     free_id = await _entry_id("ext-free", db_session)
-    group_id = await create_news_group(
+    group_id = await insert_story_update(
         "Shared story", football_tag.id, [paywalled_id, free_id], db_session
     )
     await insert_missing_story_updates(db_session)

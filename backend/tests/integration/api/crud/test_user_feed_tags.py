@@ -5,8 +5,8 @@ pill row.
 Run against real Postgres (see tests/integration/conftest.py and
 tests/integration/api/conftest.py for the persisted `test_user` fixture).
 Unlike test_user_feed.py's plain-string-id tests, these need real
-`NewsGroup`/`NewsEntryModel`/`Tag` rows, since the function under test
-resolves each cached `item_id` against those tables to find its tag.
+`StoryUpdate`/`NewsEntryModel`/`Tag` rows, since the function under test
+resolves each cached `story_update_id` against those tables to find its tag.
 
 `insert_news_entries` returns the `NewsItem` objects it was given (no `.id`
 -- see its signature in api/crud/news.py), not DB rows, so every test here
@@ -24,8 +24,7 @@ from api.crud.news import (
     insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
-from api.crud.news_groups import create_news_group
-from api.crud.stories import insert_missing_story_updates
+from api.crud.stories import insert_missing_story_updates, insert_story_update
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.user_feed import replace_user_feed_cache, select_tag_counts_for_user_feed
 from infrastructure.models.news import FeedType
@@ -73,7 +72,7 @@ async def test_select_tag_counts_counts_a_group_item_as_one_item_for_its_tag(
     entry_2_id = await _entry_id("ext-2", db_session)
     await set_news_entry_tag(entry_1_id, football_tag.id, db_session)
     await set_news_entry_tag(entry_2_id, football_tag.id, db_session)
-    group_id = await create_news_group(
+    group_id = await insert_story_update(
         "Shared story", football_tag.id, [entry_1_id, entry_2_id], db_session
     )
     await insert_missing_story_updates(db_session)

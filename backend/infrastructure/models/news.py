@@ -60,20 +60,6 @@ news_entry_entities = Table(
 )
 
 
-news_group_entries = Table(
-    "news_group_entries",
-    Base.metadata,
-    Column("news_group_id", String(36), ForeignKey("news_groups.id"), primary_key=True),
-    Column(
-        "news_entry_id",
-        String(36),
-        ForeignKey("news_entries.id"),
-        primary_key=True,
-        index=True,
-    ),
-)
-
-
 class RegionKind(enum.StrEnum):
     """What a `Region` is. Only countries and alliances can carry a user
     preference or be tagged on a news entry; an area only groups countries
@@ -244,35 +230,15 @@ class NewsFeed(Base):
     news_entries = relationship("NewsEntryModel", back_populates="news_feed")
 
 
-class NewsGroup(Base):
-    """Model representing a cluster of news entries covering the same story
-    across different sources. Every member shares `tag_id` --
-    candidates are only ever compared within one tag, so a group's tag is
-    fixed at creation and never needs reconciling across members."""
-
-    __tablename__ = "news_groups"
-
-    id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
-    title = mapped_column(String, nullable=False)
-    tag_id = mapped_column(ForeignKey("tags.id"), nullable=False)
-    tag = relationship("Tag")
-    created_at = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
-    )
-    # relationship to the news entries that belong to this group
-    entries = relationship(
-        "NewsEntryModel", secondary=news_group_entries, back_populates="news_groups"
-    )
-
-
 class Story(Base):
     """The arc readers follow (KER-217): one or more `StoryUpdate`s about the
     same underlying story.
 
     Until story matching lands (KER-221), every story has exactly one update
-    and shares that update's id, mirrored 1:1 from a `NewsGroup` (same id) or
-    a standalone tagged entry (the entry's id). `title` stays NULL while the
-    story has a single update; readers show that update's headline instead.
+    and shares that update's id: a tagged article's own id while it stands
+    alone, or a new id once grouping puts similar articles in a shared
+    update. `title` stays NULL while the story has a single update; readers
+    show that update's headline instead.
     """
 
     __tablename__ = "stories"
@@ -295,10 +261,10 @@ class StoryUpdate(Base):
     """One development within a `Story`. Articles point to it through
     `NewsEntryModel.story_update_id`.
 
-    The id equals today's feed item key (a `NewsGroup.id`, or a standalone
-    entry's id), so every table keyed by that item id stays valid as
-    consumers move from groups to updates. `headline` mirrors the group's
-    title and is NULL for a standalone article, whose own title stands in.
+    Its id is the item key the feed, story candidates, the Briefing and
+    reader events use. `headline` is written by grouping for an update with
+    several articles and is NULL for a standalone article, whose own title
+    stands in.
     """
 
     __tablename__ = "story_updates"
@@ -366,13 +332,6 @@ class NewsEntryModel(Base):
     regions = relationship(
         "Region", secondary=news_entry_regions, back_populates="news_entries"
     )
-    # relationship to the group this entry has been clustered into, if any
-    # (api.services.grouping) -- at most one in practice, enforced at write
-    # time by api.crud.news_groups, same convention as the single-tag rule
-    # for `tags`/`tag` above.
-    news_groups = relationship(
-        "NewsGroup", secondary=news_group_entries, back_populates="entries"
-    )
     # The story update this article belongs to (KER-217). NULL until
     # grouping has run for a tagged entry, and for untagged entries.
     story_update_id = mapped_column(
@@ -424,20 +383,19 @@ class NewsEntryModel(Base):
 
 
 class StoryCandidate(Base):
-    """One row per story active in the last 72 h -- a `NewsGroup.id` or a
-    standalone `NewsEntryModel.id`, the same item-key convention as
-    `user_feed_items` -- recomputed for every user at once on each ingest
+    """One row per story update active in the last 72 h, the same item key
+    as `user_feed_items` -- recomputed for every user at once on each ingest
     run by `api.services.story_candidates`.
 
-    Stories merged across tags share a `candidate_id` (the representative
-    story's `item_id`) and the candidate-level `publisher_count`,
-    `importance`, `also_only` and entry date range. `tag_id` is the story's
-    own tag. `item_id` has no foreign key because it points at one of two
-    tables, like `UserFeedItem.item_id`."""
+    Updates merged across tags share a `candidate_id` (the representative
+    update's id) and the candidate-level `publisher_count`, `importance`,
+    `also_only` and entry date range. `tag_id` is the update's own tag.
+    `story_update_id` has no foreign key: the table is rebuilt every run,
+    like `UserFeedItem.story_update_id`."""
 
     __tablename__ = "story_candidates"
 
-    item_id = mapped_column(String(36), primary_key=True)
+    story_update_id = mapped_column(String(36), primary_key=True)
     candidate_id = mapped_column(String(36), nullable=False, index=True)
     tag_id = mapped_column(ForeignKey("tags.id", ondelete="cascade"), nullable=False)
     publisher_count = mapped_column(Integer, nullable=False)
@@ -460,7 +418,7 @@ class TopStoryCandidateModel(Base):
     __tablename__ = "top_story_candidates"
 
     period = mapped_column(String(8), primary_key=True)
-    item_id = mapped_column(String(36), primary_key=True)
+    story_update_id = mapped_column(String(36), primary_key=True)
     candidate_id = mapped_column(String(36), nullable=False)
     tag_id = mapped_column(ForeignKey("tags.id", ondelete="cascade"), nullable=False)
     publisher_count = mapped_column(Integer, nullable=False)

@@ -21,7 +21,7 @@ def no_story_text_requests():
 
 async def feed_of(db, user_id) -> list[str]:
     result = await db.execute(
-        select(UserFeedItem.item_id)
+        select(UserFeedItem.story_update_id)
         .where(UserFeedItem.user_id == user_id)
         .order_by(UserFeedItem.rank)
     )

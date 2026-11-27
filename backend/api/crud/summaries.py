@@ -17,10 +17,7 @@ from api.crud.news import NewsEntryTagItem
 from infrastructure.models.news import (
     NewsEntryModel,
     NewsFeed,
-    NewsGroup,
-    Tag,
-    news_entry_tags,
-    news_group_entries,
+    StoryUpdate,
 )
 from infrastructure.models.summary import (
     Summary,
@@ -34,10 +31,10 @@ logger = logging.getLogger(__name__)
 
 
 class SummaryCandidateItem(BaseModel):
-    """One candidate topic for a summary -- a `NewsGroup` or a standalone
-    `NewsEntryModel` -- scoped to whatever window it was queried for.
-    `entry_ids` are only the members whose `date` fell inside that window,
-    not a group's full historical membership; `source_count == len(entry_ids)`.
+    """One candidate topic for a summary -- a story update -- scoped to
+    whatever window it was queried for. `entry_ids` are only the articles
+    whose `date` fell inside that window, not the update's full history;
+    `source_count == len(entry_ids)`.
     """
 
     item_key: str
@@ -88,78 +85,40 @@ class SummaryItem(BaseModel):
     topics: list[SummaryTopicItem] = []
 
 
-async def select_group_candidates(
+async def select_story_update_candidates(
     muted_tag_ids: list[str],
     window_start: datetime,
     window_end: datetime,
     db: AsyncSession,
 ) -> list[SummaryCandidateItem]:
-    """NewsGroups with at least one member entry published inside the
-    window. `source_count`/`entry_ids` cover only those in-window members."""
+    """Story updates with at least one article published inside the window,
+    keyed by update id. `source_count`/`entry_ids` cover only those
+    in-window articles."""
     stmt = (
         select(
-            NewsGroup.id,
-            NewsGroup.tag_id,
+            StoryUpdate.id,
+            StoryUpdate.tag_id,
             func.count(NewsEntryModel.id),
             func.max(NewsEntryModel.date),
             func.array_agg(NewsEntryModel.id),
         )
-        .select_from(NewsGroup)
-        .join(news_group_entries, news_group_entries.c.news_group_id == NewsGroup.id)
-        .join(NewsEntryModel, NewsEntryModel.id == news_group_entries.c.news_entry_id)
+        .select_from(StoryUpdate)
+        .join(NewsEntryModel, NewsEntryModel.story_update_id == StoryUpdate.id)
         .where(NewsEntryModel.date >= window_start, NewsEntryModel.date <= window_end)
-        .group_by(NewsGroup.id, NewsGroup.tag_id)
+        .group_by(StoryUpdate.id, StoryUpdate.tag_id)
     )
     if muted_tag_ids:
-        stmt = stmt.where(NewsGroup.tag_id.notin_(muted_tag_ids))
+        stmt = stmt.where(StoryUpdate.tag_id.notin_(muted_tag_ids))
     result = await db.execute(stmt)
     return [
         SummaryCandidateItem(
-            item_key=group_id,
+            item_key=update_id,
             tag_id=tag_id,
             source_count=count,
             most_recent_date=most_recent,
             entry_ids=list(entry_ids),
         )
-        for group_id, tag_id, count, most_recent, entry_ids in result.all()
-    ]
-
-
-async def select_standalone_entry_candidates(
-    muted_tag_ids: list[str],
-    window_start: datetime,
-    window_end: datetime,
-    db: AsyncSession,
-) -> list[SummaryCandidateItem]:
-    """Tagged NewsEntryModel rows that belong to no NewsGroup, published
-    inside the window."""
-    stmt = (
-        select(NewsEntryModel.id, Tag.id, NewsEntryModel.date)
-        .select_from(NewsEntryModel)
-        .join(news_entry_tags, news_entry_tags.c.news_entry_id == NewsEntryModel.id)
-        .join(Tag, Tag.id == news_entry_tags.c.tag_id)
-        .outerjoin(
-            news_group_entries,
-            news_group_entries.c.news_entry_id == NewsEntryModel.id,
-        )
-        .where(
-            news_group_entries.c.news_entry_id.is_(None),
-            NewsEntryModel.date >= window_start,
-            NewsEntryModel.date <= window_end,
-        )
-    )
-    if muted_tag_ids:
-        stmt = stmt.where(Tag.id.notin_(muted_tag_ids))
-    result = await db.execute(stmt)
-    return [
-        SummaryCandidateItem(
-            item_key=entry_id,
-            tag_id=tag_id,
-            source_count=1,
-            most_recent_date=date,
-            entry_ids=[entry_id],
-        )
-        for entry_id, tag_id, date in result.all()
+        for update_id, tag_id, count, most_recent, entry_ids in result.all()
     ]
 
 
@@ -270,7 +229,7 @@ async def reassign_summary_topic_tag(
     source_tag_id: str, target_tag_id: str, db: AsyncSession
 ) -> None:
     """Repoints every `SummaryTopic` row from `source_tag_id` to
-    `target_tag_id`. Like `NewsGroup.tag_id`, `SummaryTopic.tag_id` isn't
+    `target_tag_id`. Like `StoryUpdate.tag_id`, `SummaryTopic.tag_id` isn't
     part of any composite key, so a plain UPDATE can't collide."""
     await db.execute(
         update(SummaryTopic)
@@ -283,9 +242,9 @@ async def reassign_summary_topic_tag(
 async def delete_summary_topics_by_tag_id(tag_id: str, db: AsyncSession) -> int:
     """Deletes every `SummaryTopic` row for `tag_id`. Its
     `summary_topic_entries` rows cascade automatically (`ondelete="cascade"`
-    on that FK), unlike `NewsGroup`'s `news_group_entries`, so no explicit
-    child cleanup is needed here. Used when a tag is being removed entirely
-    rather than merged (KER-145's US Sports removal) -- these historical
+    on that FK), so no explicit child cleanup is needed here. Used when a
+    tag is being removed entirely rather than merged (KER-145's US Sports
+    removal) -- these historical
     digest paragraphs have no surviving tag to reassign to. Returns the
     number of rows deleted.
     """

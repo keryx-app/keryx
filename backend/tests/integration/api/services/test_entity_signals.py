@@ -18,8 +18,8 @@ from api.crud.news import (
     insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
-from api.crud.news_groups import create_news_group
 from api.crud.reader_events import insert_entry_open
+from api.crud.stories import insert_story_update
 from api.crud.tags import insert_tag, insert_tag_category
 from api.services.entity_signals import (
     learn_entity_signals_for_user,
@@ -123,7 +123,7 @@ async def test_the_job_learns_only_entities_that_qualify(
     big = [
         await world(f"big-{i}", days_ago=21, entities=["Big Story"]) for i in range(3)
     ]
-    await create_news_group("Big Story", tag.id, big, db_session)
+    await insert_story_update("Big Story", tag.id, big, db_session)
     for entry_id, days_ago in zip(big, [20, 10, 2], strict=True):
         await _open(db_session, test_user.id, entry_id, days_ago)
 

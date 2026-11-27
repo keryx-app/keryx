@@ -15,14 +15,17 @@ from api.crud.news import (
     insert_news_feed,
     insert_news_source,
 )
-from api.crud.news_groups import add_entries_to_group, create_news_group
+from api.crud.stories import (
+    add_entries_to_story_update,
+    insert_story_update,
+    upsert_standalone_story_update,
+)
 from api.crud.summaries import (
     delete_summary_topics_by_tag_id,
     insert_summary,
     insert_summary_topics,
     reassign_summary_topic_tag,
-    select_group_candidates,
-    select_standalone_entry_candidates,
+    select_story_update_candidates,
     select_summary_status,
     select_summary_topics_with_sources,
     select_summary_window,
@@ -98,7 +101,7 @@ async def make_entry(db_session, external_id: str, pub_date: datetime) -> str:
     return result.scalar_one()
 
 
-async def test_select_group_candidates_counts_only_in_window_members(db_session):
+async def test_select_story_update_candidates_counts_only_in_window_members(db_session):
     tag_id = await make_tag(db_session)
     in_window_entry = await make_entry(
         db_session, "group-in-window", _NOW - timedelta(hours=1)
@@ -106,12 +109,14 @@ async def test_select_group_candidates_counts_only_in_window_members(db_session)
     out_of_window_entry = await make_entry(
         db_session, "group-out-of-window", _NOW - timedelta(days=10)
     )
-    group_id = await create_news_group(
+    group_id = await insert_story_update(
         "Norris takes pole", tag_id, [in_window_entry], db_session
     )
-    await add_entries_to_group(group_id, [out_of_window_entry], db_session)
+    await add_entries_to_story_update(group_id, [out_of_window_entry], db_session)
 
-    [candidate] = await select_group_candidates([], _WINDOW_START, _NOW, db_session)
+    [candidate] = await select_story_update_candidates(
+        [], _WINDOW_START, _NOW, db_session
+    )
 
     assert candidate.item_key == group_id
     assert candidate.tag_id == tag_id
@@ -119,38 +124,41 @@ async def test_select_group_candidates_counts_only_in_window_members(db_session)
     assert candidate.entry_ids == [in_window_entry]
 
 
-async def test_select_group_candidates_excludes_muted_tags(db_session):
+async def test_select_story_update_candidates_excludes_muted_tags(db_session):
     tag_id = await make_tag(db_session)
     entry_id = await make_entry(db_session, "muted-group", _NOW - timedelta(hours=1))
-    await create_news_group("Some story", tag_id, [entry_id], db_session)
+    await insert_story_update("Some story", tag_id, [entry_id], db_session)
 
-    candidates = await select_group_candidates(
+    candidates = await select_story_update_candidates(
         [tag_id], _WINDOW_START, _NOW, db_session
     )
 
     assert candidates == []
 
 
-async def test_select_group_candidates_excludes_groups_with_no_in_window_members(
+async def test_select_story_update_candidates_skips_updates_without_in_window_articles(
     db_session,
 ):
     tag_id = await make_tag(db_session)
     entry_id = await make_entry(db_session, "old-group", _NOW - timedelta(days=10))
-    await create_news_group("Old story", tag_id, [entry_id], db_session)
+    await insert_story_update("Old story", tag_id, [entry_id], db_session)
 
-    candidates = await select_group_candidates([], _WINDOW_START, _NOW, db_session)
+    candidates = await select_story_update_candidates(
+        [], _WINDOW_START, _NOW, db_session
+    )
 
     assert candidates == []
 
 
-async def test_select_standalone_entry_candidates_returns_tagged_ungrouped_entries(
+async def test_select_story_update_candidates_includes_standalone_entries(
     db_session,
 ):
     tag_id = await make_tag(db_session)
     entry_id = await make_entry(db_session, "standalone-1", _NOW - timedelta(hours=1))
     await set_news_entry_tag(entry_id, tag_id, db_session)
+    await upsert_standalone_story_update(entry_id, tag_id, db_session)
 
-    [candidate] = await select_standalone_entry_candidates(
+    [candidate] = await select_story_update_candidates(
         [], _WINDOW_START, _NOW, db_session
     )
 
@@ -158,57 +166,6 @@ async def test_select_standalone_entry_candidates_returns_tagged_ungrouped_entri
     assert candidate.tag_id == tag_id
     assert candidate.source_count == 1
     assert candidate.entry_ids == [entry_id]
-
-
-async def test_select_standalone_entry_candidates_excludes_grouped_entries(db_session):
-    tag_id = await make_tag(db_session)
-    entry_id = await make_entry(db_session, "grouped-entry", _NOW - timedelta(hours=1))
-    await set_news_entry_tag(entry_id, tag_id, db_session)
-    await create_news_group("A story", tag_id, [entry_id], db_session)
-
-    candidates = await select_standalone_entry_candidates(
-        [], _WINDOW_START, _NOW, db_session
-    )
-
-    assert candidates == []
-
-
-async def test_select_standalone_entry_candidates_excludes_untagged_entries(db_session):
-    await make_entry(db_session, "untagged", _NOW - timedelta(hours=1))
-
-    candidates = await select_standalone_entry_candidates(
-        [], _WINDOW_START, _NOW, db_session
-    )
-
-    assert candidates == []
-
-
-async def test_select_standalone_entry_candidates_excludes_muted_tags(db_session):
-    tag_id = await make_tag(db_session)
-    entry_id = await make_entry(
-        db_session, "muted-standalone", _NOW - timedelta(hours=1)
-    )
-    await set_news_entry_tag(entry_id, tag_id, db_session)
-
-    candidates = await select_standalone_entry_candidates(
-        [tag_id], _WINDOW_START, _NOW, db_session
-    )
-
-    assert candidates == []
-
-
-async def test_select_standalone_entry_candidates_excludes_out_of_window_entries(
-    db_session,
-):
-    tag_id = await make_tag(db_session)
-    entry_id = await make_entry(db_session, "old-standalone", _NOW - timedelta(days=10))
-    await set_news_entry_tag(entry_id, tag_id, db_session)
-
-    candidates = await select_standalone_entry_candidates(
-        [], _WINDOW_START, _NOW, db_session
-    )
-
-    assert candidates == []
 
 
 async def test_select_summary_status_returns_the_current_status(db_session, user_id):
