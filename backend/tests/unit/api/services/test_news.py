@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from api.crud.entities import EntryEntityItem
 from api.crud.news import NewsEntryItem, NewsFeedItem
-from api.crud.news_groups import NewsGroupItem
+from api.crud.stories import StoryUpdateItem
 from api.services.news import (
     FEED_CACHE_SIZE,
     attach_entities_to_entries,
@@ -111,24 +111,49 @@ async def test_attach_entities_to_entries_skips_the_query_for_no_entries():
     select_mock.assert_not_awaited()
 
 
+def _update(update_id: str, entries: list[NewsEntryItem]) -> StoryUpdateItem:
+    # model_construct skips validation, so the update needs no tag here.
+    return StoryUpdateItem.model_construct(id=update_id, headline="G", entries=entries)
+
+
+def _patch_page(item_ids: list[str], updates: list[StoryUpdateItem]):
+    return (
+        patch(
+            "api.services.news.count_user_feed_cache",
+            AsyncMock(return_value=len(item_ids)),
+        ),
+        patch(
+            "api.services.news.select_user_feed_cache_page",
+            AsyncMock(return_value=item_ids),
+        ),
+        patch(
+            "api.services.news.select_story_updates_by_ids",
+            AsyncMock(return_value=updates),
+        ),
+        patch(
+            "api.services.news.select_bookmarked_entry_ids_for_entries",
+            AsyncMock(return_value=set()),
+        ),
+        patch(
+            "api.services.news.select_entities_with_rules_for_entries",
+            AsyncMock(return_value={}),
+        ),
+    )
+
+
 async def test_list_news_for_user_loads_entities_once_for_the_whole_page():
     standalone = _entry("entry-1")
-    grouped = [_entry("entry-2"), _entry("entry-3")]
-    # model_construct skips validation, so the group needs no tag here.
-    group = NewsGroupItem.model_construct(id="group-1", title="G", entries=grouped)
+    group = _update("update-1", [_entry("entry-2"), _entry("entry-3")])
+    single = _update("entry-1", [standalone])
     with (
         patch("api.services.news.count_user_feed_cache", AsyncMock(return_value=2)),
         patch(
             "api.services.news.select_user_feed_cache_page",
-            AsyncMock(return_value=["group-1", "entry-1"]),
+            AsyncMock(return_value=["update-1", "entry-1"]),
         ),
         patch(
-            "api.services.news.select_news_groups_by_ids",
-            AsyncMock(return_value=[group]),
-        ),
-        patch(
-            "api.services.news.select_news_entries_by_ids",
-            AsyncMock(return_value=[standalone]),
+            "api.services.news.select_story_updates_by_ids",
+            AsyncMock(return_value=[single, group]),
         ),
         patch(
             "api.services.news.select_bookmarked_entry_ids_for_entries",
@@ -142,9 +167,41 @@ async def test_list_news_for_user_loads_entities_once_for_the_whole_page():
         items, total = await list_news_for_user(USER_ID, 20, 0, "db")
 
     select_mock.assert_awaited_once_with(
-        ["entry-1", "entry-2", "entry-3"], USER_ID, "db"
+        ["entry-2", "entry-3", "entry-1"], USER_ID, "db"
     )
     assert total == 2
     assert items == [group, standalone]
     assert standalone.entities_with_rules == [NATO]
     assert [entry.entities_with_rules for entry in group.entries] == [[], [NATO]]
+
+
+async def test_list_news_for_user_returns_a_single_article_update_as_its_article():
+    article = _entry("entry-1")
+    patches = _patch_page(["entry-1"], [_update("entry-1", [article])])
+    with patches[0], patches[1], patches[2], patches[3], patches[4]:
+        items, _total = await list_news_for_user(USER_ID, 20, 0, "db")
+
+    assert items == [article]
+
+
+async def test_list_news_for_user_skips_cached_ids_whose_update_is_gone():
+    group = _update("update-1", [_entry("entry-2"), _entry("entry-3")])
+    patches = _patch_page(["gone", "update-1"], [group])
+    with patches[0], patches[1], patches[2], patches[3], patches[4]:
+        items, _total = await list_news_for_user(USER_ID, 20, 0, "db")
+
+    assert items == [group]
+
+
+async def test_list_news_for_user_strips_paywalled_articles_from_a_mixed_update():
+    free = _entry("entry-2")
+    paywalled = _entry("entry-3").model_copy(update={"is_paywalled": True})
+    group = _update("update-1", [free, paywalled])
+    patches = _patch_page(["update-1"], [group])
+    with patches[0], patches[1], patches[2], patches[3], patches[4]:
+        items, _total = await list_news_for_user(
+            USER_ID, 20, 0, "db", hide_paywalled=True
+        )
+
+    assert items == [group]
+    assert group.entries == [free]

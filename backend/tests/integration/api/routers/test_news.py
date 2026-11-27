@@ -32,6 +32,7 @@ from api.crud.news import (
     select_news_entry_ids_by_external_ids,
 )
 from api.crud.news_groups import create_news_group
+from api.crud.stories import insert_missing_story_updates
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.users import replace_user_tag_preferences
 from api.database import SessionLocal, engine
@@ -56,6 +57,7 @@ async def get_news(
     suite uses already commits internally (see insert_news_entries et al.)."""
     if user is not None:
         async with SessionLocal() as db:
+            await insert_missing_story_updates(db)
             await refresh_feed_cache_for_user(user.id, db)
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -67,6 +69,7 @@ async def get_feed_tags(*, user: User | None = None) -> httpx.Response:
     /news/tags` reads the same `user_feed_items` cache `GET /news` does."""
     if user is not None:
         async with SessionLocal() as db:
+            await insert_missing_story_updates(db)
             await refresh_feed_cache_for_user(user.id, db)
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -1197,6 +1200,7 @@ async def _count_queries_for_get_news(user: User) -> int:
     and a warm-up request happen first, outside the count, so connection
     setup never lands in it."""
     async with SessionLocal() as db:
+        await insert_missing_story_updates(db)
         await refresh_feed_cache_for_user(user.id, db)
     await get_news()
 

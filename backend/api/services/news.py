@@ -18,7 +18,6 @@ from api.crud.news import (
     insert_news_entries,
     insert_news_feed,
     insert_news_source,
-    select_news_entries_by_ids,
     select_news_entries_filtered,
     select_news_entry_ids_by_external_ids,
     select_news_feed_stats,
@@ -26,7 +25,7 @@ from api.crud.news import (
     select_news_source_by_name,
     update_news_source_is_paywalled,
 )
-from api.crud.news_groups import NewsGroupItem, select_news_groups_by_ids
+from api.crud.stories import StoryUpdateItem, select_story_updates_by_ids
 from api.crud.user_feed import (
     count_user_feed_cache,
     rebuild_user_feed_cache,
@@ -139,7 +138,12 @@ async def list_news_for_user(
     db: AsyncSession,
     tag_id: str | None = None,
     hide_paywalled: bool = False,
-) -> tuple[list[NewsGroupItem | NewsEntryItem], int]:
+) -> tuple[list[StoryUpdateItem | NewsEntryItem], int]:
+    """A page of the reader's cached feed. Each item is a story update: one
+    with several articles comes back as a `StoryUpdateItem` (rendered as a
+    group), one with a single article as that article. With
+    `hide_paywalled`, fully paywalled updates are skipped by the cache query
+    and a mixed update loses just its paywalled articles."""
     total = await count_user_feed_cache(
         user_id, db, tag_id=tag_id, hide_paywalled=hide_paywalled
     )
@@ -147,19 +151,25 @@ async def list_news_for_user(
         user_id, limit, offset, db, tag_id=tag_id, hide_paywalled=hide_paywalled
     )
 
-    groups = await select_news_groups_by_ids(item_ids, user_id, db)
-    groups_by_id = {group.id: group for group in groups}
-    standalone_ids = [item_id for item_id in item_ids if item_id not in groups_by_id]
-    standalone_entries = await select_news_entries_by_ids(standalone_ids, db)
-    standalone_by_id = {entry.id: entry for entry in standalone_entries}
-
-    if hide_paywalled:
-        for group in groups:
-            group.entries = [entry for entry in group.entries if not entry.is_paywalled]
-
-    all_entries = list(standalone_entries)
-    for group in groups:
-        all_entries.extend(group.entries)
+    updates = await select_story_updates_by_ids(item_ids, user_id, db)
+    updates_by_id = {story_update.id: story_update for story_update in updates}
+    items: list[StoryUpdateItem | NewsEntryItem] = []
+    all_entries: list[NewsEntryItem] = []
+    for item_id in item_ids:
+        story_update = updates_by_id.get(item_id)
+        if story_update is None:
+            # A cached id whose update has gone (merged or deleted since the
+            # last rebuild): skip it rather than fail the page.
+            continue
+        if len(story_update.entries) == 1:
+            items.append(story_update.entries[0])
+        else:
+            if hide_paywalled:
+                story_update.entries = [
+                    entry for entry in story_update.entries if not entry.is_paywalled
+                ]
+            items.append(story_update)
+        all_entries.extend(story_update.entries)
 
     bookmarked_ids = await select_bookmarked_entry_ids_for_entries(
         user_id, [entry.id for entry in all_entries], db
@@ -168,11 +178,6 @@ async def list_news_for_user(
         entry.bookmarked = entry.id in bookmarked_ids
 
     await attach_entities_to_entries(all_entries, user_id, db)
-
-    items: list[NewsGroupItem | NewsEntryItem] = [
-        groups_by_id[item_id] if item_id in groups_by_id else standalone_by_id[item_id]
-        for item_id in item_ids
-    ]
     return items, total
 
 

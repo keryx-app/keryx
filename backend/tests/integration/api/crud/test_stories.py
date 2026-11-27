@@ -23,6 +23,7 @@ from api.crud.stories import (
     delete_stories_by_tag_id,
     insert_missing_story_updates,
     reassign_story_tag,
+    select_story_updates_by_ids,
     sync_story_update_with_group,
     update_story_update_headline,
     upsert_standalone_story_update,
@@ -226,3 +227,29 @@ async def test_insert_missing_story_updates_mirrors_groups_and_tagged_entries(
         entry_ids[2],
     ]
     assert await _story_ids(db_session) == {group_id, entry_ids[2]}
+
+
+async def test_select_story_updates_by_ids_loads_tag_and_articles(
+    db_session, test_user
+):
+    tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 3])
+    group_id = await create_news_group("Talks", tag_id, entry_ids[:2], db_session)
+    await insert_missing_story_updates(db_session)
+
+    updates = await select_story_updates_by_ids(
+        [group_id, entry_ids[2], "unknown"], test_user.id, db_session
+    )
+
+    by_id = {story_update.id: story_update for story_update in updates}
+    assert set(by_id) == {group_id, entry_ids[2]}
+    assert by_id[group_id].headline == "Talks"
+    assert by_id[group_id].tag.id == tag_id
+    assert {entry.id for entry in by_id[group_id].entries} == set(entry_ids[:2])
+    assert by_id[entry_ids[2]].headline is None
+    assert [entry.id for entry in by_id[entry_ids[2]].entries] == [entry_ids[2]]
+
+
+async def test_select_story_updates_by_ids_returns_nothing_for_no_ids(
+    db_session, test_user
+):
+    assert await select_story_updates_by_ids([], test_user.id, db_session) == []

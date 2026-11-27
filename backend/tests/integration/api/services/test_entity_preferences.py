@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from sqlalchemy import select
 
+from api.crud.stories import insert_missing_story_updates
 from api.services.entity_preferences import clear_entity_rule, set_entity_rule
 from infrastructure.models.user import EntityRule, UserFeedItem
 from tests.integration.api.briefing_helpers import BriefingWorld
@@ -33,6 +34,7 @@ async def test_muting_and_unmuting_an_entity_updates_the_feed(db_session, test_u
     muted_story = await world.entry(tag)
     other_story = await world.entry(tag)
     entity = await world.link_entity(muted_story, "Muted Person")
+    await insert_missing_story_updates(db_session)
 
     await set_entity_rule(test_user.id, entity, EntityRule.MUTE, db_session)
     assert await feed_of(db_session, test_user.id) == [other_story]
@@ -47,6 +49,7 @@ async def test_following_an_entity_moves_its_story_up(db_session, test_user):
     followed_story = await world.entry(tag, hours_old=10)
     fresher_story = await world.entry(tag, hours_old=1)
     entity = await world.link_entity(followed_story, "Formula 1")
+    await insert_missing_story_updates(db_session)
 
     await set_entity_rule(test_user.id, entity, EntityRule.FOLLOW, db_session)
 

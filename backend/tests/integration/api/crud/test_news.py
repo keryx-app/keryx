@@ -31,6 +31,7 @@ from api.crud.news import (
     story_exists,
 )
 from api.crud.news_groups import create_news_group
+from api.crud.stories import insert_missing_story_updates
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from infrastructure.models.news import ClassificationStatus, FeedType, NewsEntryModel
 from tests.integration.api.briefing_helpers import BriefingWorld
@@ -50,6 +51,7 @@ def make_news_item(
 
 
 async def ranked_feed_ids(db_session, user_id, muted_entity_ids=(), limit=None):
+    await insert_missing_story_updates(db_session)
     query = build_ranked_feed_query([], user_id, muted_entity_ids, limit)
     return [row.item_key for row in await db_session.execute(query)]
 
@@ -697,6 +699,7 @@ async def test_build_ranked_feed_query_ranks_from_zero_newest_first(
     middle = await world.entry(tag, hours_old=10)
     newest = await world.entry(tag, hours_old=1)
 
+    await insert_missing_story_updates(db_session)
     rows = (await db_session.execute(build_ranked_feed_query([], test_user.id))).all()
 
     assert [(row.item_key, row.rank) for row in rows] == [

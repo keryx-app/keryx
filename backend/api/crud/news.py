@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import Select, case, exists, func, literal_column, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import aliased, selectinload
 
 from api.crud.entities import EntryEntityItem
 from api.crud.news_scoring import build_news_score_expression
@@ -462,6 +462,25 @@ def build_item_ids_with_entities_query(entity_ids: Sequence[str]) -> Select:
     )
 
 
+def _update_ids_with_entities_query(entity_ids: Sequence[str]) -> Select:
+    """Story update ids of every update with an article linked to any of
+    `entity_ids`, for the feed. Articles not in an update yet are skipped, so
+    the result never holds a NULL that would turn a `NOT IN` into no rows.
+    Uses its own aliases so it never auto-correlates to the outer feed
+    query's `news_entries`."""
+    links = news_entry_entities.alias("muted_entity_links")
+    entries = aliased(NewsEntryModel, name="muted_entity_entries")
+    return (
+        select(entries.story_update_id)
+        .select_from(links)
+        .join(entries, entries.id == links.c.news_entry_id)
+        .where(
+            links.c.entity_id.in_(entity_ids),
+            entries.story_update_id.is_not(None),
+        )
+    )
+
+
 def build_ranked_feed_query(
     muted_tag_ids: list[str],
     user_id: uuid.UUID,
@@ -469,16 +488,16 @@ def build_ranked_feed_query(
     limit: int | None = None,
 ) -> Select:
     """The reader's ranked feed as `(item_key, rank)` rows, best first. An
-    `item_key` is a `NewsGroup.id` for a grouped item or a `NewsEntryModel.id`
-    for a standalone one. `rank` starts at 0 and follows the average entry
-    score from `build_news_score_expression`, then the latest entry date.
-    Stories with an article carrying any of `muted_entity_ids` are left out.
-    `limit` keeps only the top items. `api.crud.user_feed.rebuild_user_feed_cache`
-    inserts these rows straight into `user_feed_items` (KER-211), so the ids
-    never leave Postgres.
+    `item_key` is a `StoryUpdate.id`; articles not in an update yet are left
+    out until grouping gives them one. `rank` starts at 0 and follows the
+    average entry score from `build_news_score_expression`, then the latest
+    entry date. Updates with an article carrying any of `muted_entity_ids`
+    are left out. `limit` keeps only the top items.
+    `api.crud.user_feed.rebuild_user_feed_cache` inserts these rows straight
+    into `user_feed_items` (KER-211), so the ids never leave Postgres.
     """
     score = build_news_score_expression(user_id)
-    item_key = func.coalesce(news_group_entries.c.news_group_id, NewsEntryModel.id)
+    item_key = NewsEntryModel.story_update_id
     rank = (
         func.row_number().over(
             order_by=(func.avg(score).desc(), func.max(NewsEntryModel.date).desc())
@@ -488,15 +507,11 @@ def build_ranked_feed_query(
     stmt = (
         select(item_key.label("item_key"), rank)
         .select_from(NewsEntryModel)
-        .outerjoin(
-            news_group_entries,
-            news_group_entries.c.news_entry_id == NewsEntryModel.id,
-        )
-        .where(_has_non_muted_tag(muted_tag_ids))
+        .where(item_key.is_not(None), _has_non_muted_tag(muted_tag_ids))
     )
     if muted_entity_ids:
         stmt = stmt.where(
-            item_key.notin_(build_item_ids_with_entities_query(muted_entity_ids))
+            item_key.notin_(_update_ids_with_entities_query(muted_entity_ids))
         )
     stmt = stmt.group_by(item_key).order_by(rank)
     if limit is not None:

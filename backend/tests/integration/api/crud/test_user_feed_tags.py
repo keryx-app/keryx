@@ -25,6 +25,7 @@ from api.crud.news import (
     select_news_entry_ids_by_external_ids,
 )
 from api.crud.news_groups import create_news_group
+from api.crud.stories import insert_missing_story_updates
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.user_feed import replace_user_feed_cache, select_tag_counts_for_user_feed
 from infrastructure.models.news import FeedType
@@ -75,6 +76,7 @@ async def test_select_tag_counts_counts_a_group_item_as_one_item_for_its_tag(
     group_id = await create_news_group(
         "Shared story", football_tag.id, [entry_1_id, entry_2_id], db_session
     )
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(test_user.id, [group_id], db_session)
 
     result = await select_tag_counts_for_user_feed(test_user.id, db_session)
@@ -117,6 +119,7 @@ async def test_select_tag_counts_counts_standalone_entries_individually(
     entry_2_id = await _entry_id("ext-2", db_session)
     await set_news_entry_tag(entry_1_id, ai_tag.id, db_session)
     await set_news_entry_tag(entry_2_id, ai_tag.id, db_session)
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(test_user.id, [entry_1_id, entry_2_id], db_session)
 
     result = await select_tag_counts_for_user_feed(test_user.id, db_session)
@@ -146,6 +149,7 @@ async def test_select_tag_counts_excludes_untagged_entries(db_session, test_user
         db_session,
     )
     entry_id = await _entry_id("ext-untagged", db_session)
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(test_user.id, [entry_id], db_session)
 
     result = await select_tag_counts_for_user_feed(test_user.id, db_session)
@@ -196,6 +200,7 @@ async def test_select_tag_counts_orders_by_frequency_descending(db_session, test
     await set_news_entry_tag(football_entry_id, football_tag.id, db_session)
     await set_news_entry_tag(ai_entry_1_id, ai_tag.id, db_session)
     await set_news_entry_tag(ai_entry_2_id, ai_tag.id, db_session)
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(
         test_user.id, [football_entry_id, ai_entry_1_id, ai_entry_2_id], db_session
     )
@@ -233,6 +238,7 @@ async def test_select_tag_counts_eager_loads_category(db_session, test_user):
     )
     entry_id = await _entry_id("ext-a", db_session)
     await set_news_entry_tag(entry_id, football_tag.id, db_session)
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(test_user.id, [entry_id], db_session)
 
     [(tag, _count)] = await select_tag_counts_for_user_feed(test_user.id, db_session)
@@ -287,6 +293,7 @@ async def test_select_tag_counts_only_counts_items_within_the_rank_window(
     await set_news_entry_tag(ai_entry_2_id, ai_tag.id, db_session)
     # Ranks: football=0, ai=1, ai=2. A window of 2 sees football once and
     # AI once -- the AI entry at rank 2 falls outside it.
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(
         test_user.id, [football_entry_id, ai_entry_1_id, ai_entry_2_id], db_session
     )
@@ -336,6 +343,7 @@ async def test_select_tag_counts_excludes_tags_only_present_beyond_the_window(
     ai_entry_id = await _entry_id("ext-b", db_session)
     await set_news_entry_tag(football_entry_id, football_tag.id, db_session)
     await set_news_entry_tag(ai_entry_id, ai_tag.id, db_session)
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(
         test_user.id, [football_entry_id, ai_entry_id], db_session
     )
@@ -381,6 +389,7 @@ async def test_select_tag_counts_breaks_ties_by_title_ascending(db_session, test
     await set_news_entry_tag(basketball_entry_id, basketball_tag.id, db_session)
     # Tennis is ranked first in the feed, but both have count 1, so the
     # title tie-break puts Basketball first.
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(
         test_user.id, [tennis_entry_id, basketball_entry_id], db_session
     )
