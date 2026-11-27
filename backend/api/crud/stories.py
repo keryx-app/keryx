@@ -14,7 +14,7 @@ from collections.abc import Iterable
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import delete, exists, func, or_, select, update
+from sqlalchemy import delete, distinct, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
@@ -389,6 +389,54 @@ async def select_stories_to_assign(
     return {story_id: sorted(by_story[story_id]) for story_id in sorted(with_older)}
 
 
+async def select_stories_to_resplit(since: datetime, db: AsyncSession) -> list[str]:
+    """Stories active since `since` that still have a single update holding
+    two or more articles -- the ones the re-split backfill replays. Most
+    recently active first."""
+    counts = (
+        select(
+            StoryUpdate.story_id.label("story_id"),
+            func.count(distinct(StoryUpdate.id)).label("updates"),
+            func.count(NewsEntryModel.id).label("articles"),
+        )
+        .join(NewsEntryModel, NewsEntryModel.story_update_id == StoryUpdate.id)
+        .group_by(StoryUpdate.story_id)
+        .subquery()
+    )
+    stmt = (
+        select(Story.id)
+        .join(counts, counts.c.story_id == Story.id)
+        .where(
+            Story.last_activity_at >= since,
+            counts.c.updates == 1,
+            counts.c.articles >= 2,
+        )
+        .order_by(Story.last_activity_at.desc(), Story.id)
+    )
+    return list((await db.execute(stmt)).scalars().all())
+
+
+class StoryEntryDateItem(BaseModel):
+    id: str
+    date: datetime
+
+
+async def select_story_entry_dates(
+    story_id: str, db: AsyncSession
+) -> list[StoryEntryDateItem]:
+    """Every article in the story with its date, oldest first."""
+    stmt = (
+        select(NewsEntryModel.id, NewsEntryModel.date)
+        .join(StoryUpdate, StoryUpdate.id == NewsEntryModel.story_update_id)
+        .where(StoryUpdate.story_id == story_id)
+        .order_by(NewsEntryModel.date, NewsEntryModel.id)
+    )
+    return [
+        StoryEntryDateItem(id=entry_id, date=date)
+        for entry_id, date in (await db.execute(stmt)).all()
+    ]
+
+
 class ContextUpdateItem(BaseModel):
     """An update as the assignment sees it: dates and titles cover only its
     earlier articles, not the new ones."""
@@ -421,11 +469,16 @@ class StoryAssignmentContextItem(BaseModel):
 
 
 async def select_story_assignment_context(
-    story_id: str, new_entry_ids: list[str], db: AsyncSession
+    story_id: str,
+    new_entry_ids: list[str],
+    db: AsyncSession,
+    ignore_entry_ids: Iterable[str] = (),
 ) -> StoryAssignmentContextItem | None:
     """Everything the update assignment needs for one story: its title, its
     updates that hold earlier articles (with those articles' titles), and
-    the new articles. `None` when the story no longer exists."""
+    the new articles. Articles in `ignore_entry_ids` are left out entirely,
+    so a replay can hide articles it hasn't reached yet. `None` when the
+    story no longer exists."""
     story = (
         await db.execute(select(Story.title).where(Story.id == story_id))
     ).one_or_none()
@@ -453,9 +506,12 @@ async def select_story_assignment_context(
         )
     ).all()
     new_ids = set(new_entry_ids)
+    ignored = set(ignore_entry_ids)
     updates: dict[str, ContextUpdateItem] = {}
     articles: dict[str, ContextArticleItem] = {}
     for story_update, entry_id, title, date, content, tag_id, source in rows:
+        if entry_id in ignored:
+            continue
         if entry_id in new_ids:
             articles.setdefault(
                 entry_id,

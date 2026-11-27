@@ -25,7 +25,9 @@ from api.crud.stories import (
     select_news_entry_grouping_info,
     select_stories_of_entries,
     select_stories_to_assign,
+    select_stories_to_resplit,
     select_story_assignment_context,
+    select_story_entry_dates,
     select_story_update_article_titles,
     select_story_update_id_by_headline,
     select_story_updates_by_ids,
@@ -396,3 +398,46 @@ async def test_insert_update_into_story_and_title_it(db_session):
     ).scalar_one()
     assert story.title == "Jensen Huang scandal"
     assert story.last_activity_at == datetime(2026, 11, 9, tzinfo=UTC)
+
+
+async def test_select_stories_to_resplit_picks_recent_single_update_stories(
+    db_session,
+):
+    tag_id, entry_ids = await _seed_entries(db_session, [10, 11, 12, 13, 14, 15])
+    single = await insert_story_update("One", tag_id, entry_ids[:2], db_session)
+    split = await insert_story_update("Two", tag_id, entry_ids[2:4], db_session)
+    second = await insert_story_update("Three", tag_id, entry_ids[4:5], db_session)
+    await merge_stories(split, [second], db_session)
+    await upsert_standalone_story_update(entry_ids[5], tag_id, db_session)
+
+    recent = await select_stories_to_resplit(
+        datetime(2026, 11, 1, tzinfo=UTC), db_session
+    )
+    later = await select_stories_to_resplit(
+        datetime(2026, 11, 12, tzinfo=UTC), db_session
+    )
+
+    assert recent == [single]
+    assert later == []
+
+
+async def test_select_story_entry_dates_lists_articles_oldest_first(db_session):
+    tag_id, entry_ids = await _seed_entries(db_session, [12, 10, 11])
+    story_id = await insert_story_update("S", tag_id, entry_ids, db_session)
+
+    dates = await select_story_entry_dates(story_id, db_session)
+
+    assert [d.id for d in dates] == [entry_ids[1], entry_ids[2], entry_ids[0]]
+
+
+async def test_assignment_context_can_hide_articles_not_replayed_yet(db_session):
+    tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 3])
+    story_id = await insert_story_update("S", tag_id, entry_ids, db_session)
+
+    context = await select_story_assignment_context(
+        story_id, [entry_ids[1]], db_session, ignore_entry_ids=[entry_ids[2]]
+    )
+
+    [only_update] = context.updates
+    assert only_update.article_titles == ["Article from day 1"]
+    assert [a.id for a in context.articles] == [entry_ids[1]]

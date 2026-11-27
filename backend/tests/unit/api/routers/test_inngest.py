@@ -23,6 +23,7 @@ _FAKE_GENERATE_STORY_TEXTS_FUNCTION = Mock(name="generate_story_texts")
 _FAKE_SCHEDULE_NEWSLETTERS_FUNCTION = Mock(name="schedule_newsletters")
 _FAKE_DELIVER_NEWSLETTER_FUNCTION = Mock(name="deliver_newsletter")
 _FAKE_LEARN_ENTITY_SIGNALS_FUNCTION = Mock(name="learn_entity_signals")
+_FAKE_RESPLIT_STORIES_FUNCTION = Mock(name="resplit_recent_stories")
 
 
 def test_mount_inngest_sets_public_path_in_production_mode():
@@ -57,6 +58,10 @@ def test_mount_inngest_sets_public_path_in_production_mode():
             "api.routers.inngest.learn_entity_signals",
             _FAKE_LEARN_ENTITY_SIGNALS_FUNCTION,
         ),
+        patch(
+            "api.routers.inngest.resplit_recent_stories",
+            _FAKE_RESPLIT_STORIES_FUNCTION,
+        ),
         patch("api.routers.inngest.inngest.fast_api.serve") as mock_serve,
     ):
         mount_inngest(app="fake-app")
@@ -71,6 +76,7 @@ def test_mount_inngest_sets_public_path_in_production_mode():
             _FAKE_SCHEDULE_NEWSLETTERS_FUNCTION,
             _FAKE_DELIVER_NEWSLETTER_FUNCTION,
             _FAKE_LEARN_ENTITY_SIGNALS_FUNCTION,
+            _FAKE_RESPLIT_STORIES_FUNCTION,
         ],
         serve_path="/inngest",
         public_path="/api/inngest",
@@ -108,6 +114,10 @@ def test_mount_inngest_omits_public_path_outside_production():
             "api.routers.inngest.learn_entity_signals",
             _FAKE_LEARN_ENTITY_SIGNALS_FUNCTION,
         ),
+        patch(
+            "api.routers.inngest.resplit_recent_stories",
+            _FAKE_RESPLIT_STORIES_FUNCTION,
+        ),
         patch("api.routers.inngest.inngest.fast_api.serve") as mock_serve,
     ):
         mount_inngest(app="fake-app")
@@ -122,6 +132,7 @@ def test_mount_inngest_omits_public_path_outside_production():
             _FAKE_SCHEDULE_NEWSLETTERS_FUNCTION,
             _FAKE_DELIVER_NEWSLETTER_FUNCTION,
             _FAKE_LEARN_ENTITY_SIGNALS_FUNCTION,
+            _FAKE_RESPLIT_STORIES_FUNCTION,
         ],
         serve_path="/inngest",
         public_path=None,

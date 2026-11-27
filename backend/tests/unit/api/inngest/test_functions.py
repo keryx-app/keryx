@@ -561,3 +561,38 @@ async def test_a_failure_to_find_stories_to_split_never_stops_the_run():
 
     assert not any(step.startswith("assign-updates") for step in ctx.step.ran)
     assert ctx.step.ran[-1] == "request-story-texts"
+
+
+async def test_resplit_recent_stories_replays_stories_in_small_steps():
+    from api.inngest.functions import resplit_recent_stories
+
+    story_ids = [f"story-{i}" for i in range(7)]
+
+    async def resplit(story_id, db):
+        if story_id == "story-1":
+            raise RuntimeError("claude down")
+        return 2
+
+    ctx = _StubContext()
+    resplit_mock = AsyncMock(side_effect=resplit)
+    with (
+        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
+        patch(
+            "api.inngest.functions.find_stories_to_resplit",
+            AsyncMock(return_value=story_ids),
+        ),
+        patch("api.inngest.functions.resplit_story", resplit_mock),
+        patch("api.inngest.functions.asyncio.sleep", AsyncMock()),
+    ):
+        result = await resplit_recent_stories._handler(ctx)
+
+    assert ctx.step.ran == [
+        "find-stories-to-resplit",
+        "resplit-chunk-0",
+        "resplit-chunk-1",
+    ]
+    # Six stories succeed with 2 updates each; the failing one is retried
+    # and skipped without failing its step.
+    assert result == {"stories": 7, "updates_created": 12}
+    calls = [call.args[0] for call in resplit_mock.await_args_list]
+    assert calls.count("story-1") == 3
