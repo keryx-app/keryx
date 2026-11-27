@@ -74,7 +74,6 @@ def story_text(
         item_id=item_id,
         headline=headline,
         summary="Generated summary." if headline else None,
-        publisher_count=2 if headline else None,
         generated_at=NOW if headline else None,
         failed_at=NOW if failed else None,
     )
@@ -230,8 +229,10 @@ def test_generated_text_replaces_the_title_and_is_not_pending():
     assert view.summary_pending is False
 
 
-def test_a_lead_item_without_text_shows_the_title_and_is_pending():
-    [view] = assemble([item()], [article("e1")])
+def test_a_lead_item_without_a_summary_shows_the_title_and_is_pending():
+    texts = {"story-1": story_text(headline=None)}
+
+    [view] = assemble([item()], [article("e1")], texts=texts)
 
     assert view.headline == "Update headline"
     assert view.summary is None
@@ -260,4 +261,12 @@ def test_an_also_item_with_existing_text_shows_it_and_is_not_pending():
     )
 
     assert view.headline == "Generated headline"
+    assert view.summary_pending is False
+
+
+def test_an_item_whose_update_is_gone_shows_the_title_and_is_not_pending():
+    [view] = assemble([item()], [article("e1")])
+
+    assert view.headline == "Update headline"
+    assert view.summary is None
     assert view.summary_pending is False

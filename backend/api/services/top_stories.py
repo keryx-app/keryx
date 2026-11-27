@@ -282,15 +282,15 @@ def assemble_top_story_items(
         rep = representative_article(story.candidate_id, own)
         publishers, publisher_count = publisher_names(own)
         text = texts.get(story.candidate_id)
-        generated = text if text is not None and text.headline is not None else None
+        written = text if text is not None and text.summary is not None else None
         entry = best.get(story.candidate_id)
         items.append(
             TopStoryItem(
                 candidate_id=story.candidate_id,
                 rank=story.rank,
                 title=rep.headline or rep.title,
-                headline=generated.headline if generated else None,
-                summary=generated.summary if generated else None,
+                headline=written.headline if written else None,
+                summary=written.summary if written else None,
                 first_seen_at=group.earliest_entry_at,
                 last_updated_at=group.latest_entry_at,
                 tags=tag_chips(rep, own),

@@ -152,16 +152,13 @@ def assemble_briefing_items(
         rep = representative_article(item.candidate_id, own)
         publishers, publisher_count = publisher_names(own)
         text = texts.get(item.candidate_id)
-        generated = text if text is not None and text.headline is not None else None
         views.append(
             BriefingItemView(
                 candidate_id=item.candidate_id,
                 tier=item.tier,
                 position=item.position,
-                headline=(
-                    generated.headline if generated else rep.headline or rep.title
-                ),
-                summary=generated.summary if generated else None,
+                headline=(text.headline if text else None) or rep.headline or rep.title,
+                summary=text.summary if text else None,
                 summary_pending=is_summary_pending(item.tier, text),
                 tags=tag_chips(rep, own),
                 regions=region_chips(own, subject_regions),

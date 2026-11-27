@@ -67,7 +67,6 @@ from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.database import SessionLocal
-from infrastructure.models.briefing import StoryText
 from infrastructure.models.news import (
     Entity,
     NewsEntryModel,
@@ -111,7 +110,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 async def db_session() -> AsyncSession:
     """A real AsyncSession bound to the live test Postgres instance.
 
-    Clears `story_texts`, `news_entry_tags`, `news_entry_entities`,
+    Clears `news_entry_tags`, `news_entry_entities`,
     `news_entry_regions`, `bookmarks`, `reader_events`,
     `news_entries`,
     `selected_tags`, `selected_regions`, `story_updates`,
@@ -125,7 +124,6 @@ async def db_session() -> AsyncSession:
     `news_feeds` since it has the new foreign key to it.
     """
     async with SessionLocal() as session:
-        await session.execute(delete(StoryText))
         await session.execute(delete(news_entry_tags))
         await session.execute(delete(news_entry_entities))
         await session.execute(delete(news_entry_regions))
@@ -148,7 +146,6 @@ async def db_session() -> AsyncSession:
             yield session
         finally:
             await session.rollback()
-            await session.execute(delete(StoryText))
             await session.execute(delete(news_entry_tags))
             await session.execute(delete(news_entry_entities))
             await session.execute(delete(news_entry_regions))

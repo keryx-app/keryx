@@ -92,7 +92,6 @@ class StoryTextIn(BaseModel):
     item_id: str
     headline: str
     summary: str
-    publisher_count: int = 1
 
 
 @router.post(
@@ -106,6 +105,4 @@ async def write_story_text(
     """Writes a story's text and publishes `briefing.updated`, as
     `generate-story-texts` would, so e2e can watch a pending summary fill in
     without an LLM."""
-    await record_story_text(
-        body.item_id, body.headline, body.summary, body.publisher_count, db
-    )
+    await record_story_text(body.item_id, body.headline, body.summary, db)

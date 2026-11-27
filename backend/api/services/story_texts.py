@@ -7,9 +7,10 @@ every reader. The LLM only writes text. It never picks or orders stories.
 `write_story_texts` runs inside the `generate-story-texts` Inngest function.
 For each story it re-checks `needs_story_text` (another run may have written
 it already), builds the prompt from the story's articles (its own and those
-merged into it, newest first) and stores the result. A failed call is
-recorded with `failed_at`. It is retried on a later request after
-`RETRY_AFTER`.
+merged into it, newest first) and stores the result on the story update
+(KER-224): the summary always, the headline only when the update has none.
+A failed call is recorded with `summary_failed_at`. It is retried on a later
+request after `RETRY_AFTER`.
 
 Requesting: after any rebuild, `request_story_texts` looks at the given
 readers' draft and current briefings, keeps the lead/topics/world stories
@@ -155,36 +156,31 @@ async def write_story_texts(
     for article in articles:
         by_story.setdefault(article.item_id, []).append(article)
 
-    jobs: list[tuple[str, list[StoryArticleRow], int]] = []
+    jobs: list[tuple[str, list[StoryArticleRow]]] = []
     for item_id, stories in story_ids.items():
         own = _newest_first([a for story in stories for a in by_story.get(story, [])])
-        if not own:
-            continue
-        publisher_count = len({a.source_id for a in own})
-        if needs_story_text(publisher_count, texts.get(item_id), now):
-            jobs.append((item_id, own, publisher_count))
+        if own and needs_story_text(texts.get(item_id), now):
+            jobs.append((item_id, own))
     if not jobs:
         return []
 
     contents = await select_entry_contents(
-        [a.entry_id for _, own, _ in jobs for a in own[:_MAX_ARTICLES_IN_PROMPT]], db
+        [a.entry_id for _, own in jobs for a in own[:_MAX_ARTICLES_IN_PROMPT]], db
     )
     results = await asyncio.gather(
-        *(generate_story_text(build_story_prompt(own, contents)) for _, own, _ in jobs),
+        *(generate_story_text(build_story_prompt(own, contents)) for _, own in jobs),
         return_exceptions=True,
     )
 
     ready: list[str] = []
-    for (item_id, _, publisher_count), result in zip(jobs, results, strict=True):
+    for (item_id, _), result in zip(jobs, results, strict=True):
         if isinstance(result, BaseException):
             logger.error(
                 "Story text generation failed for %s", item_id, exc_info=result
             )
             await mark_story_text_failed(item_id, now, db)
             continue
-        await upsert_story_text(
-            item_id, result.headline, result.summary, publisher_count, now, db
-        )
+        await upsert_story_text(item_id, result.headline, result.summary, now, db)
         ready.append(item_id)
     return ready
 
@@ -210,7 +206,7 @@ async def find_story_ids_needing_text(
     return sorted(
         row.candidate_id
         for row in rows
-        if needs_story_text(row.publisher_count, texts.get(row.candidate_id), now)
+        if needs_story_text(texts.get(row.candidate_id), now)
     )
 
 
@@ -239,14 +235,19 @@ async def record_story_text(
     item_id: str,
     headline: str,
     summary: str,
-    publisher_count: int,
     db: AsyncSession,
     now: datetime | None = None,
 ) -> None:
     """Stores a story's text the way `write_story_texts` does, then tells the
     readers showing it. Only e2e uses this (through `/testing`), to watch a
-    pending summary fill in without a real LLM call."""
+    pending summary fill in without a real LLM call. Unlike a real run it
+    always replaces the headline, so the test can see it change."""
     await upsert_story_text(
-        item_id, headline, summary, publisher_count, now or datetime.now(UTC), db
+        item_id,
+        headline,
+        summary,
+        now or datetime.now(UTC),
+        db,
+        replace_headline=True,
     )
     await notify_story_texts_ready([item_id], db)
