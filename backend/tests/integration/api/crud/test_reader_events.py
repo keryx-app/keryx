@@ -17,7 +17,6 @@ from api.crud.news import (
     insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
-from api.crud.news_groups import create_news_group
 from api.crud.reader_events import (
     count_opened_entries_since,
     insert_entry_open,
@@ -25,6 +24,7 @@ from api.crud.reader_events import (
     select_entity_open_stats,
     select_user_ids_with_opens_since,
 )
+from api.crud.stories import insert_story_update
 from api.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import FeedType
 from infrastructure.models.user import (
@@ -76,7 +76,7 @@ async def test_insert_entry_open_records_the_open(db_session, test_user, entry_i
     assert event.kind == ReaderEventKind.OPEN
     assert event.source == ReaderEventSource.FEED
     assert event.entry_id == entry_id
-    assert event.item_id is None
+    assert event.story_update_id is None
     assert event.occurred_at == MORNING
 
 
@@ -148,7 +148,7 @@ async def test_insert_story_expand_records_the_expand(db_session, test_user):
     [event] = await _events(db_session, test_user.id)
     assert event.kind == ReaderEventKind.EXPAND
     assert event.source == ReaderEventSource.BRIEFING
-    assert event.item_id == "story-1"
+    assert event.story_update_id == "story-1"
     assert event.entry_id is None
 
 
@@ -303,7 +303,7 @@ async def test_entity_open_stats_count_opens_stories_span_and_published(
     tag = await insert_tag("Stats", category.id, db_session)
     g1 = await make_entry("g-1", WINDOW_START, ["NATO"])
     g2 = await make_entry("g-2", WINDOW_START, ["NATO"])
-    await create_news_group("NATO summit", tag.id, [g1, g2], db_session)
+    await insert_story_update("NATO summit", tag.id, [g1, g2], db_session)
     solo = await make_entry("solo", WINDOW_START + timedelta(days=3), ["NATO", "EU"])
     await make_entry("unopened", WINDOW_START + timedelta(days=4), ["NATO"])
     await make_entry("too-old", WINDOW_START - timedelta(days=1), ["NATO"])

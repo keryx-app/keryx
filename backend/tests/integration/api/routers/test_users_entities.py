@@ -161,7 +161,7 @@ async def test_put_mute_immediately_refreshes_the_feed(authenticated_user, db_se
 
     assert response.status_code == 200
     result = await db_session.execute(
-        select(UserFeedItem.item_id).where(
+        select(UserFeedItem.story_update_id).where(
             UserFeedItem.user_id == authenticated_user.id
         )
     )

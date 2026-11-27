@@ -17,9 +17,9 @@ from api.crud.news import (
     select_news_entry_ids_by_external_ids,
     set_news_entry_content,
 )
-from api.crud.news_groups import create_news_group, set_news_entry_embedding
 from api.crud.stories import (
-    sync_story_update_with_group,
+    insert_story_update,
+    set_news_entry_embedding,
     upsert_standalone_story_update,
 )
 from api.crud.story_candidates import (
@@ -97,11 +97,9 @@ def make_entry(db_session):
 
 
 async def _group(title: str, tag_id: str, entry_ids: list[str], db) -> str:
-    """Groups `entry_ids` and mirrors the group into its story update, as
-    `api.services.grouping` does."""
-    group_id = await create_news_group(title, tag_id, entry_ids, db)
-    await sync_story_update_with_group(group_id, db)
-    return group_id
+    """Puts `entry_ids` in a shared story update, as `api.services.grouping`
+    does."""
+    return await insert_story_update(title, tag_id, entry_ids, db)
 
 
 def _since(hours: float) -> datetime:
@@ -218,7 +216,7 @@ async def test_replace_story_candidates_replaces_the_whole_set(
         [row("second", politics), row("third", economy)], now, db_session
     )
 
-    result = await db_session.execute(select(StoryCandidate.item_id))
+    result = await db_session.execute(select(StoryCandidate.story_update_id))
     assert sorted(r[0] for r in result.all()) == ["second", "third"]
 
 
@@ -246,7 +244,7 @@ async def test_replace_story_candidates_with_no_rows_empties_the_table(
 
     await replace_story_candidates([], now, db_session)
 
-    result = await db_session.execute(select(StoryCandidate.item_id))
+    result = await db_session.execute(select(StoryCandidate.story_update_id))
     assert result.all() == []
 
 

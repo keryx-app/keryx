@@ -1,9 +1,9 @@
 """Integration tests for `POST /stories/{item_id}/expands` (routers/stories).
 
 Real ASGI app + real Postgres (see tests/integration/api/conftest.py for the
-`authenticated_user` fixture). A story id is a `NewsGroup.id` or a standalone
-`NewsEntryModel.id`; both are covered. Also covers auth, the once-a-day
-rule, the unknown-story 404 and the source 422.
+`authenticated_user` fixture). A story id is a story update id: a shared
+update, or a standalone article's own update; both are covered. Also covers
+auth, the once-a-day rule, the unknown-story 404 and the source 422.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -20,9 +20,9 @@ from api.crud.news import (
     insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
-from api.crud.news_groups import create_news_group
 from api.crud.reader_events import insert_story_expand
-from api.crud.tags import insert_tag, insert_tag_category
+from api.crud.stories import insert_story_update, upsert_standalone_story_update
+from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.main import app
 from infrastructure.models.news import FeedType
 from infrastructure.models.user import ReaderEvent, ReaderEventKind, ReaderEventSource
@@ -61,7 +61,16 @@ async def entry_id(db_session) -> str:
 async def group_id(db_session, entry_id) -> str:
     category = await insert_tag_category("Politics", db_session)
     tag = await insert_tag("Europe Politics", category.id, db_session)
-    return await create_news_group("A story", tag.id, [entry_id], db_session)
+    return await insert_story_update("A story", tag.id, [entry_id], db_session)
+
+
+@pytest.fixture
+async def standalone_id(db_session, entry_id) -> str:
+    category = await insert_tag_category("Politics", db_session)
+    tag = await insert_tag("Europe Politics", category.id, db_session)
+    await set_news_entry_tag(entry_id, tag.id, db_session)
+    await upsert_standalone_story_update(entry_id, tag.id, db_session)
+    return entry_id
 
 
 async def _events(db_session) -> list[ReaderEvent]:
@@ -78,7 +87,7 @@ async def test_returns_401_when_unauthenticated(db_session, group_id):
     assert await _events(db_session) == []
 
 
-async def test_records_an_expand_of_a_news_group(
+async def test_records_an_expand_of_a_shared_update(
     db_session, authenticated_user, group_id
 ):
     response = await post_expand(group_id, {"source": "briefing"})
@@ -89,18 +98,18 @@ async def test_records_an_expand_of_a_news_group(
     assert event.user_id == authenticated_user.id
     assert event.kind == ReaderEventKind.EXPAND
     assert event.source == ReaderEventSource.BRIEFING
-    assert event.item_id == group_id
+    assert event.story_update_id == group_id
     assert event.entry_id is None
 
 
 async def test_records_an_expand_of_a_standalone_entry(
-    db_session, authenticated_user, entry_id
+    db_session, authenticated_user, standalone_id
 ):
-    response = await post_expand(entry_id, {"source": "top_stories"})
+    response = await post_expand(standalone_id, {"source": "top_stories"})
 
     assert response.status_code == 204
     [event] = await _events(db_session)
-    assert event.item_id == entry_id
+    assert event.story_update_id == standalone_id
     assert event.source == ReaderEventSource.TOP_STORIES
 
 

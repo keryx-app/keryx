@@ -31,8 +31,7 @@ from api.crud.news import (
     insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
-from api.crud.news_groups import create_news_group
-from api.crud.stories import insert_missing_story_updates
+from api.crud.stories import insert_missing_story_updates, insert_story_update
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.users import replace_user_tag_preferences
 from api.database import SessionLocal, engine
@@ -534,7 +533,7 @@ def test_the_api_exposes_no_vote_endpoints():
 
 @pytest.fixture
 def group_news_entries(db_session):
-    """Factory: create a NewsGroup directly (bypassing the embedding
+    """Factory: create a shared story update directly (bypassing the embedding
     pipeline, which is tested separately) linking the given entries,
     looked up by the external_ids they were created with."""
 
@@ -544,7 +543,7 @@ def group_news_entries(db_session):
         entry_ids = await select_news_entry_ids_by_external_ids(
             external_ids, db_session
         )
-        return await create_news_group(title, tag_id, entry_ids, db_session)
+        return await insert_story_update(title, tag_id, entry_ids, db_session)
 
     return _group_news_entries
 

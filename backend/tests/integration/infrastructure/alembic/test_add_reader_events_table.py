@@ -102,7 +102,7 @@ async def test_an_open_without_an_entry_id_is_rejected(db_session, user_id):
             user_id=user_id,
             kind=ReaderEventKind.OPEN,
             source=ReaderEventSource.FEED,
-            item_id="some-story",
+            story_update_id="some-story",
             occurred_at=datetime(2026, 11, 23, 9, 0, tzinfo=UTC),
         )
     )
@@ -119,7 +119,7 @@ async def test_an_expand_with_an_entry_id_is_rejected(db_session, user_id):
             kind=ReaderEventKind.EXPAND,
             source=ReaderEventSource.BRIEFING,
             entry_id=entry_id,
-            item_id=entry_id,
+            story_update_id=entry_id,
             occurred_at=datetime(2026, 11, 23, 9, 0, tzinfo=UTC),
         )
     )

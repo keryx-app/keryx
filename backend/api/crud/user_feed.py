@@ -31,7 +31,7 @@ async def replace_user_feed_cache(
         await db.execute(
             insert(UserFeedItem),
             [
-                {"user_id": user_id, "rank": rank, "item_id": item_id}
+                {"user_id": user_id, "rank": rank, "story_update_id": item_id}
                 for rank, item_id in enumerate(item_ids)
             ],
         )
@@ -55,7 +55,7 @@ async def rebuild_user_feed_cache(
     await db.execute(delete(UserFeedItem).where(UserFeedItem.user_id == user_id))
     await db.execute(
         insert(UserFeedItem).from_select(
-            ["user_id", "rank", "item_id"],
+            ["user_id", "rank", "story_update_id"],
             select(
                 literal(user_id, UserFeedItem.user_id.type),
                 ranked.c.rank,
@@ -71,8 +71,8 @@ def _item_ids_for_tag(user_id: uuid.UUID, tag_id: str):
     tagged `tag_id`. Returns a `Select`, meant to be used inside
     `.in_(...)`."""
     return (
-        select(UserFeedItem.item_id)
-        .join(StoryUpdate, StoryUpdate.id == UserFeedItem.item_id)
+        select(UserFeedItem.story_update_id)
+        .join(StoryUpdate, StoryUpdate.id == UserFeedItem.story_update_id)
         .where(UserFeedItem.user_id == user_id, StoryUpdate.tag_id == tag_id)
     )
 
@@ -87,12 +87,15 @@ def _fully_paywalled_item_ids(user_id: uuid.UUID):
     articles out afterwards.
     """
     return (
-        select(UserFeedItem.item_id)
-        .join(NewsEntryModel, NewsEntryModel.story_update_id == UserFeedItem.item_id)
+        select(UserFeedItem.story_update_id)
+        .join(
+            NewsEntryModel,
+            NewsEntryModel.story_update_id == UserFeedItem.story_update_id,
+        )
         .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
         .join(NewsSource, NewsSource.id == NewsFeed.news_source_id)
         .where(UserFeedItem.user_id == user_id)
-        .group_by(UserFeedItem.item_id)
+        .group_by(UserFeedItem.story_update_id)
         .having(func.bool_and(NewsSource.is_paywalled))
     )
 
@@ -105,16 +108,18 @@ async def select_user_feed_cache_page(
     tag_id: str | None = None,
     hide_paywalled: bool = False,
 ) -> list[str]:
-    stmt = select(UserFeedItem.item_id).where(UserFeedItem.user_id == user_id)
+    stmt = select(UserFeedItem.story_update_id).where(UserFeedItem.user_id == user_id)
     if tag_id is not None:
-        stmt = stmt.where(UserFeedItem.item_id.in_(_item_ids_for_tag(user_id, tag_id)))
+        stmt = stmt.where(
+            UserFeedItem.story_update_id.in_(_item_ids_for_tag(user_id, tag_id))
+        )
     if hide_paywalled:
         stmt = stmt.where(
-            UserFeedItem.item_id.notin_(_fully_paywalled_item_ids(user_id))
+            UserFeedItem.story_update_id.notin_(_fully_paywalled_item_ids(user_id))
         )
     stmt = stmt.order_by(UserFeedItem.rank).limit(limit).offset(offset)
     result = await db.execute(stmt)
-    return [row.item_id for row in result.fetchall()]
+    return [row.story_update_id for row in result.fetchall()]
 
 
 async def count_user_feed_cache(
@@ -129,10 +134,12 @@ async def count_user_feed_cache(
         .where(UserFeedItem.user_id == user_id)
     )
     if tag_id is not None:
-        stmt = stmt.where(UserFeedItem.item_id.in_(_item_ids_for_tag(user_id, tag_id)))
+        stmt = stmt.where(
+            UserFeedItem.story_update_id.in_(_item_ids_for_tag(user_id, tag_id))
+        )
     if hide_paywalled:
         stmt = stmt.where(
-            UserFeedItem.item_id.notin_(_fully_paywalled_item_ids(user_id))
+            UserFeedItem.story_update_id.notin_(_fully_paywalled_item_ids(user_id))
         )
     result = await db.execute(stmt)
     return result.scalar_one()
@@ -149,7 +156,7 @@ async def count_user_feed_items_excluding(
         .where(UserFeedItem.user_id == user_id)
     )
     if item_ids:
-        stmt = stmt.where(UserFeedItem.item_id.notin_(item_ids))
+        stmt = stmt.where(UserFeedItem.story_update_id.notin_(item_ids))
     result = await db.execute(stmt)
     return result.scalar_one()
 
@@ -172,8 +179,8 @@ async def select_tag_counts_for_user_feed(
     ordering can read straight off this list without any extra sorting.
     """
     item_tags = (
-        select(UserFeedItem.item_id, StoryUpdate.tag_id.label("tag_id"))
-        .join(StoryUpdate, StoryUpdate.id == UserFeedItem.item_id)
+        select(UserFeedItem.story_update_id, StoryUpdate.tag_id.label("tag_id"))
+        .join(StoryUpdate, StoryUpdate.id == UserFeedItem.story_update_id)
         .where(UserFeedItem.user_id == user_id, UserFeedItem.rank < window)
         .subquery()
     )

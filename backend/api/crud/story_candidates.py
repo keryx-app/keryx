@@ -36,6 +36,9 @@ class StoryEntryRow(BaseModel):
 
 
 class StoryCandidateRow(BaseModel):
+    """A candidate row; `item_id` is the row's story update id
+    (`story_update_id` in the table)."""
+
     item_id: str
     candidate_id: str
     tag_id: str
@@ -145,18 +148,17 @@ async def replace_story_candidates(
     if rows:
         await db.execute(
             insert(StoryCandidate),
-            [{**row.model_dump(), "computed_at": computed_at} for row in rows],
+            [{**_to_columns(row), "computed_at": computed_at} for row in rows],
         )
     await db.commit()
 
 
 async def select_story_candidates(db: AsyncSession) -> list[StoryCandidateRow]:
-    """Every row of the shared `story_candidates` table, by `item_id`."""
-    result = await db.execute(select(StoryCandidate).order_by(StoryCandidate.item_id))
-    return [
-        StoryCandidateRow.model_validate(row, from_attributes=True)
-        for row in result.scalars().all()
-    ]
+    """Every row of the shared `story_candidates` table, by update id."""
+    result = await db.execute(
+        select(StoryCandidate).order_by(StoryCandidate.story_update_id)
+    )
+    return [_from_columns(row) for row in result.scalars().all()]
 
 
 async def select_latest_candidates_computed_at(db: AsyncSession) -> datetime | None:
@@ -175,9 +177,9 @@ async def select_merged_item_ids(
     if not candidate_ids:
         return {}
     result = await db.execute(
-        select(StoryCandidate.candidate_id, StoryCandidate.item_id)
+        select(StoryCandidate.candidate_id, StoryCandidate.story_update_id)
         .where(StoryCandidate.candidate_id.in_(candidate_ids))
-        .order_by(StoryCandidate.item_id)
+        .order_by(StoryCandidate.story_update_id)
     )
     merged: dict[str, list[str]] = {}
     for candidate_id, item_id in result.all():
@@ -193,7 +195,7 @@ async def replace_top_story_candidates(
     await db.execute(text("LOCK TABLE top_story_candidates IN EXCLUSIVE MODE"))
     await db.execute(delete(TopStoryCandidateModel))
     values = [
-        {**row.model_dump(), "period": period, "computed_at": computed_at}
+        {**_to_columns(row), "period": period, "computed_at": computed_at}
         for period, rows in sets.items()
         for row in rows
     ]
@@ -205,16 +207,13 @@ async def replace_top_story_candidates(
 async def select_top_story_candidates(
     period: str, db: AsyncSession
 ) -> list[StoryCandidateRow]:
-    """Every row of `period`'s set in `top_story_candidates`, by `item_id`."""
+    """Every row of `period`'s set in `top_story_candidates`, by update id."""
     result = await db.execute(
         select(TopStoryCandidateModel)
         .where(TopStoryCandidateModel.period == period)
-        .order_by(TopStoryCandidateModel.item_id)
+        .order_by(TopStoryCandidateModel.story_update_id)
     )
-    return [
-        StoryCandidateRow.model_validate(row, from_attributes=True)
-        for row in result.scalars().all()
-    ]
+    return [_from_columns(row) for row in result.scalars().all()]
 
 
 async def select_top_candidates_computed_at(db: AsyncSession) -> datetime | None:
@@ -222,3 +221,21 @@ async def select_top_candidates_computed_at(db: AsyncSession) -> datetime | None
     the table is empty."""
     result = await db.execute(select(func.max(TopStoryCandidateModel.computed_at)))
     return result.scalar_one()
+
+
+def _to_columns(row: StoryCandidateRow) -> dict:
+    values = row.model_dump(exclude={"item_id"})
+    return {"story_update_id": row.item_id, **values}
+
+
+def _from_columns(row: StoryCandidate | TopStoryCandidateModel) -> StoryCandidateRow:
+    return StoryCandidateRow(
+        item_id=row.story_update_id,
+        candidate_id=row.candidate_id,
+        tag_id=row.tag_id,
+        publisher_count=row.publisher_count,
+        importance=row.importance,
+        also_only=row.also_only,
+        earliest_entry_at=row.earliest_entry_at,
+        latest_entry_at=row.latest_entry_at,
+    )

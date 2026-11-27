@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import Select, case, exists, func, literal_column, or_, select, update
+from sqlalchemy import Select, case, exists, func, literal_column, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
@@ -17,11 +17,10 @@ from infrastructure.models.news import (
     FeedType,
     NewsEntryModel,
     NewsFeed,
-    NewsGroup,
     NewsSource,
+    StoryUpdate,
     Tag,
     news_entry_entities,
-    news_group_entries,
 )
 
 logger = logging.getLogger(__name__)
@@ -285,17 +284,11 @@ async def news_entry_exists(news_entry_id: str, db: AsyncSession) -> bool:
 
 
 async def story_exists(item_id: str, db: AsyncSession) -> bool:
-    """Whether `item_id` exists as a `news_groups` id or a `news_entries` id.
-    A standalone entry is its own story, but an id of an entry inside a group
-    also passes, so callers should send the group id for grouped stories.
-    Used by `api.services.reader_events.record_story_expand` for its 404.
+    """Whether `item_id` is a story update id -- the id a feed or Briefing
+    item carries. Used by `api.services.reader_events.record_story_expand`
+    for its 404.
     """
-    stmt = select(
-        or_(
-            exists().where(NewsGroup.id == item_id),
-            exists().where(NewsEntryModel.id == item_id),
-        )
-    )
+    stmt = select(exists().where(StoryUpdate.id == item_id))
     result = await db.execute(stmt)
     return result.scalar_one()
 
@@ -447,25 +440,10 @@ async def select_news_feed_stats(
 
 
 def build_item_ids_with_entities_query(entity_ids: Sequence[str]) -> Select:
-    """Item keys (the `NewsGroup.id` of a grouped entry, the entry's own id
-    otherwise) of every story with an article linked to any of
-    `entity_ids`. Meant for `.in_(...)` / `.notin_(...)`. Uses its own
-    aliases so it never auto-correlates to an outer query's
-    `news_group_entries`."""
-    links = news_entry_entities.alias("muted_entity_links")
-    groups = news_group_entries.alias("muted_entity_groups")
-    return (
-        select(func.coalesce(groups.c.news_group_id, links.c.news_entry_id))
-        .select_from(links)
-        .outerjoin(groups, groups.c.news_entry_id == links.c.news_entry_id)
-        .where(links.c.entity_id.in_(entity_ids))
-    )
-
-
-def _update_ids_with_entities_query(entity_ids: Sequence[str]) -> Select:
     """Story update ids of every update with an article linked to any of
-    `entity_ids`, for the feed. Articles not in an update yet are skipped, so
-    the result never holds a NULL that would turn a `NOT IN` into no rows.
+    `entity_ids`, for the feed and the Briefing. Articles not in an update
+    yet are skipped, so the result never holds a NULL that would turn a
+    `NOT IN` into no rows.
     Uses its own aliases so it never auto-correlates to the outer feed
     query's `news_entries`."""
     links = news_entry_entities.alias("muted_entity_links")
@@ -511,7 +489,7 @@ def build_ranked_feed_query(
     )
     if muted_entity_ids:
         stmt = stmt.where(
-            item_key.notin_(_update_ids_with_entities_query(muted_entity_ids))
+            item_key.notin_(build_item_ids_with_entities_query(muted_entity_ids))
         )
     stmt = stmt.group_by(item_key).order_by(rank)
     if limit is not None:

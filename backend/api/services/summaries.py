@@ -18,8 +18,7 @@ from api.crud.news import NewsEntryItem, select_news_entries_by_ids
 from api.crud.summaries import (
     SummaryCandidateItem,
     insert_summary_topics,
-    select_group_candidates,
-    select_standalone_entry_candidates,
+    select_story_update_candidates,
     set_summary_completed,
     set_summary_failed,
 )
@@ -65,11 +64,10 @@ async def select_ranked_topic_candidates(
     """The final, ranked, deduped, capped list of topics a summary for
     `user_id` should cover in [window_start, window_end]."""
     muted_tag_ids = await select_muted_tag_ids(user_id, db)
-    groups = await select_group_candidates(muted_tag_ids, window_start, window_end, db)
-    standalone = await select_standalone_entry_candidates(
+    candidates = await select_story_update_candidates(
         muted_tag_ids, window_start, window_end, db
     )
-    return _rank_and_dedupe_candidates(groups + standalone)
+    return _rank_and_dedupe_candidates(candidates)
 
 
 _MODEL_NAME = "claude-sonnet-4-5"

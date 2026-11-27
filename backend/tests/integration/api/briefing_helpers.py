@@ -12,11 +12,7 @@ from api.crud.news import (
     insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
-from api.crud.news_groups import create_news_group
-from api.crud.stories import (
-    sync_story_update_with_group,
-    upsert_standalone_story_update,
-)
+from api.crud.stories import insert_story_update, upsert_standalone_story_update
 from api.crud.story_candidates import StoryCandidateRow, replace_story_candidates
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from infrastructure.models.news import (
@@ -81,9 +77,7 @@ class BriefingWorld:
         return entry_id
 
     async def group(self, title: str, tag_id: str, entry_ids: list[str]) -> str:
-        group_id = await create_news_group(title, tag_id, entry_ids, self.db)
-        await sync_story_update_with_group(group_id, self.db)
-        return group_id
+        return await insert_story_update(title, tag_id, entry_ids, self.db)
 
     async def region(self, name: str, kind: RegionKind = RegionKind.COUNTRY) -> str:
         region = Region(name=name, kind=kind)

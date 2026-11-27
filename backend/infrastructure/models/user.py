@@ -154,10 +154,10 @@ class Bookmark(Base):
 
 
 class UserFeedItem(Base):
-    """One row per `(user_id, rank)`: the `rank`-th item (a `NewsGroup.id`
-    or standalone `NewsEntryModel.id` -- same "item key" convention as
-    `api.crud.news.build_ranked_feed_query`) in a user's precomputed,
-    ranked `/news` feed.
+    """One row per `(user_id, rank)`: the `rank`-th story update (the item
+    key `api.crud.news.build_ranked_feed_query` ranks by) in a user's
+    precomputed, ranked `/news` feed. No FK, so a rebuild never waits on
+    update deletes; the feed skips ids whose update is gone.
     """
 
     __tablename__ = "user_feed_items"
@@ -166,7 +166,7 @@ class UserFeedItem(Base):
         GUID, ForeignKey("users.id", ondelete="cascade"), primary_key=True
     )
     rank = mapped_column(Integer, primary_key=True)
-    item_id = mapped_column(String(36), nullable=False)
+    story_update_id = mapped_column(String(36), nullable=False)
     computed_at = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -192,8 +192,8 @@ class ReaderEvent(Base):
     """One reader event: a user opening an article or expanding a story.
 
     An `open` targets a news entry (`entry_id`, FK). An `expand` targets a
-    story key (`item_id`, no FK): a `NewsGroup.id` or a standalone
-    `NewsEntryModel.id`, the same convention as `user_feed_items.item_id`.
+    story update (`story_update_id`, no FK), the same id a feed or Briefing
+    item carries.
     `ck_reader_events_target_matches_kind` makes each kind set exactly its
     own target column.
 
@@ -205,26 +205,26 @@ class ReaderEvent(Base):
     `ix_reader_events_user_id_kind_occurred_at`; `expand` rows are not read
     yet.
 
-    `item_id` has no FK on purpose and can go stale: news groups are absorbed
-    by `merge_news_groups` or deleted by `delete_news_groups_by_tag_id`
-    (`api/crud/news_groups.py`), and a standalone entry's story key changes
-    once it joins a group. Readers of expand events (KER-197) must resolve
-    `item_id` tolerantly, as a group or an entry id and dropping misses, and
-    must not assume it joins to `news_groups` or `user_feed_items`.
+    `story_update_id` has no FK on purpose and can go stale: an update is
+    deleted when its articles move into another one (grouping, merges) or
+    its tag is removed. Readers of expand events (KER-197) must drop ids
+    that no longer resolve, and must not assume they join to `story_updates`
+    or `user_feed_items`.
     """
 
     __tablename__ = "reader_events"
     __table_args__ = (
         CheckConstraint(
-            "(kind = 'open' AND entry_id IS NOT NULL AND item_id IS NULL)"
-            " OR (kind = 'expand' AND item_id IS NOT NULL AND entry_id IS NULL)",
+            "(kind = 'open' AND entry_id IS NOT NULL AND story_update_id IS NULL)"
+            " OR (kind = 'expand' AND story_update_id IS NOT NULL"
+            " AND entry_id IS NULL)",
             name="ck_reader_events_target_matches_kind",
         ),
         Index(
             "uq_reader_events_user_kind_target_day",
             "user_id",
             "kind",
-            text("coalesce(entry_id, item_id)"),
+            text("coalesce(entry_id, story_update_id)"),
             text("((occurred_at AT TIME ZONE 'UTC')::date)"),
             unique=True,
         ),
@@ -261,7 +261,7 @@ class ReaderEvent(Base):
         ForeignKey("news_entries.id", ondelete="cascade"),
         nullable=True,
     )
-    item_id = mapped_column(String(36), nullable=True)
+    story_update_id = mapped_column(String(36), nullable=True)
     occurred_at = mapped_column(DateTime(timezone=True), nullable=False)
 
 

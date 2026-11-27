@@ -20,11 +20,11 @@ from pydantic import BaseModel
 from sqlalchemy import distinct, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from infrastructure.models.news import (
     NewsEntryModel,
     news_entry_entities,
-    news_group_entries,
 )
 from infrastructure.models.user import ReaderEvent, ReaderEventKind, ReaderEventSource
 
@@ -48,7 +48,7 @@ async def _insert_reader_event(
             kind=kind,
             source=source,
             entry_id=entry_id,
-            item_id=item_id,
+            story_update_id=item_id,
             occurred_at=occurred_at,
         )
         .on_conflict_do_nothing()
@@ -83,9 +83,8 @@ async def insert_story_expand(
     occurred_at: datetime,
     db: AsyncSession,
 ) -> None:
-    """Records that the user expanded the story (a `NewsGroup.id` or a
-    standalone `NewsEntryModel.id`), unless they already expanded it earlier
-    on the same UTC day."""
+    """Records that the user expanded the story (a `StoryUpdate.id`), unless
+    they already expanded it earlier on the same UTC day."""
     await _insert_reader_event(
         db,
         user_id=user_id,
@@ -151,11 +150,12 @@ async def select_entity_open_stats(
 ) -> list[EntityOpenStatsRow]:
     """For every entity on an article the reader opened at or after `since`:
     how many distinct articles they opened with it, across how many stories
-    (the entry's news group, or the entry itself when ungrouped), their
+    (the entry's story update, or the entry itself when it has none), their
     first and last open, and how many articles published at or after
     `since` and before `until` mention it. Sorted by entity id."""
     opens = _opens_since(user_id, since)
-    story_key = func.coalesce(news_group_entries.c.news_group_id, opens.c.entry_id)
+    opened = aliased(NewsEntryModel, name="opened_entries")
+    story_key = func.coalesce(opened.story_update_id, opens.c.entry_id)
     per_entity = (
         select(
             news_entry_entities.c.entity_id,
@@ -169,10 +169,7 @@ async def select_entity_open_stats(
             news_entry_entities,
             news_entry_entities.c.news_entry_id == opens.c.entry_id,
         )
-        .outerjoin(
-            news_group_entries,
-            news_group_entries.c.news_entry_id == opens.c.entry_id,
-        )
+        .join(opened, opened.id == opens.c.entry_id)
         .group_by(news_entry_entities.c.entity_id)
         .subquery("per_entity")
     )

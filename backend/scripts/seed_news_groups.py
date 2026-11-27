@@ -1,15 +1,16 @@
-"""Seed a single deterministic news group for e2e tests.
+"""Seed a single deterministic multi-article story update for e2e tests.
 
-Real groups only ever come from `api.services.grouping`'s async LLM
+Real shared updates only ever come from `api.services.grouping`'s async
 clustering pass over embeddings, triggered during ingestion -- the e2e
 stack doesn't run ingestion/clustering (no `inngest`/`cron-ingest` service
 in the e2e docker-compose profile), the same reason `seed_news.py` bypasses
 RSS ingestion for standalone entries. Without this script, `/news` never
-has a `group` feed item for `e2e/news-groups.spec.ts` to assert against.
+has a `group` feed item (a multi-article update) for
+`e2e/news-groups.spec.ts` to assert against.
 
 This groups the two oldest of `seed_news.py`'s seeded "AI" entries (`AI
 update 7` and `AI update 8`, external ids `e2e-seed:ai:7`/`:8`) directly via
-`api.crud.news_groups.create_news_group`, bypassing embeddings/clustering
+`api.crud.stories.insert_story_update`, bypassing embeddings/clustering
 entirely. Deliberately NOT the two newest (`update 1`/`update 2`): grouping
 those would remove `AI update 1` -- and one page-1 slot -- from the default,
 nothing-muted feed view that `e2e/news-topics.spec.ts` already asserts on.
@@ -23,8 +24,8 @@ paywalled (see seed_news.py's SEED_NEWS_ENTRIES comment), so this group
 comes out fully paywalled -- e2e/news-paywall.spec.ts relies on that to
 assert a fully-paywalled group disappears entirely under `hide_paywalled`.
 
-Guarded by `select_news_group_id_by_title` so re-seeding converges to the
-same state instead of creating a duplicate group every run, mirroring
+Guarded by `select_story_update_id_by_headline` so re-seeding converges to
+the same state instead of creating a duplicate update every run, mirroring
 `seed_tags.py`'s check-then-create pattern.
 """
 
@@ -32,7 +33,7 @@ import asyncio
 import logging
 
 from api.crud.news import select_news_entry_ids_by_external_ids
-from api.crud.news_groups import create_news_group, select_news_group_id_by_title
+from api.crud.stories import insert_story_update, select_story_update_id_by_headline
 from api.crud.tags import select_tag_by_title
 from api.database import SessionLocal
 
@@ -48,7 +49,7 @@ GROUP_TAG_TITLE = "AI"
 
 async def seed_news_groups() -> None:
     async with SessionLocal() as db:
-        existing_group_id = await select_news_group_id_by_title(GROUP_TITLE, db)
+        existing_group_id = await select_story_update_id_by_headline(GROUP_TITLE, db)
         if existing_group_id is not None:
             logger.info("Skipping existing news group: %s", GROUP_TITLE)
             return
@@ -73,7 +74,7 @@ async def seed_news_groups() -> None:
             )
             return
 
-        group_id = await create_news_group(GROUP_TITLE, tag.id, entry_ids, db)
+        group_id = await insert_story_update(GROUP_TITLE, tag.id, entry_ids, db)
         logger.info(
             "Seeded news group %s (%s) with %d entries",
             GROUP_TITLE,

@@ -3,9 +3,8 @@ cache table backing `GET /news`).
 
 Run against real Postgres (see tests/integration/conftest.py and
 tests/integration/api/conftest.py for the persisted `test_user` fixture).
-`item_id` carries no foreign key (it's a `NewsGroup.id` or
-`NewsEntryModel.id`, and the table doesn't care which -- same convention
-as `api.crud.news.build_ranked_feed_query`'s `item_key`), so these
+`story_update_id` carries no foreign key (the same story update id as
+`api.crud.news.build_ranked_feed_query`'s `item_key`), so these
 tests use plain string ids rather than persisting real news entries.
 `test_user`'s own teardown deletes the `User` row, which cascades to
 `user_feed_items` via its foreign key, so no extra cleanup is needed here.
@@ -18,8 +17,7 @@ from api.crud.news import (
     insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
-from api.crud.news_groups import create_news_group
-from api.crud.stories import insert_missing_story_updates
+from api.crud.stories import insert_missing_story_updates, insert_story_update
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.user_feed import (
     count_user_feed_cache,
@@ -236,7 +234,7 @@ async def test_select_user_feed_cache_page_filters_by_tag_id_for_grouped_entries
     entry_2_id = await _entry_id("ext-b", db_session)
     await set_news_entry_tag(entry_1_id, football_tag.id, db_session)
     await set_news_entry_tag(entry_2_id, football_tag.id, db_session)
-    group_id = await create_news_group(
+    group_id = await insert_story_update(
         "Shared story", football_tag.id, [entry_1_id, entry_2_id], db_session
     )
     await insert_missing_story_updates(db_session)
@@ -404,7 +402,7 @@ async def test_select_user_feed_cache_page_excludes_a_fully_paywalled_group(
     )
     entry_1_id = await _entry_id("ext-a", db_session)
     entry_2_id = await _entry_id("ext-b", db_session)
-    group_id = await create_news_group(
+    group_id = await insert_story_update(
         "Shared story", football_tag.id, [entry_1_id, entry_2_id], db_session
     )
     await insert_missing_story_updates(db_session)
@@ -465,7 +463,7 @@ async def test_select_user_feed_cache_page_keeps_a_mixed_group(db_session, test_
     )
     entry_1_id = await _entry_id("ext-a", db_session)
     entry_2_id = await _entry_id("ext-b", db_session)
-    group_id = await create_news_group(
+    group_id = await insert_story_update(
         "Shared story", football_tag.id, [entry_1_id, entry_2_id], db_session
     )
     await insert_missing_story_updates(db_session)
