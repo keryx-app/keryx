@@ -4,8 +4,9 @@ Candidates (KER-215): once per ingest run, `compute_top_story_candidates`
 builds one candidate set per period and stores it in `top_story_candidates`,
 shared by every reader. It loads the Month window's entries once
 (`select_story_entries`), takes Day and Week as the stories with an entry in
-their own window (`split_entries_by_period`), and merges each set across tags
-on its own with `build_story_candidates`, off the event loop. The importance
+their own window (`split_entries_by_period`), and merges each story's updates
+in each set into one candidate with `build_story_candidates`, off the event
+loop. The importance
 reference is built as `compute_story_candidates` builds it.
 
 Per request (`get_top_stories`, KER-204), only the per-reader work runs:

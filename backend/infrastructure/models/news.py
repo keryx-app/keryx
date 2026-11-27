@@ -396,15 +396,19 @@ class StoryCandidate(Base):
     as `user_feed_items` -- recomputed for every user at once on each ingest
     run by `api.services.story_candidates`.
 
-    Updates merged across tags share a `candidate_id` (the representative
-    update's id) and the candidate-level `publisher_count`, `importance`,
-    `also_only` and entry date range. `tag_id` is the update's own tag.
-    `story_update_id` has no foreign key: the table is rebuilt every run,
-    like `UserFeedItem.story_update_id`."""
+    Since KER-226 every update is its own candidate (`candidate_id` is its
+    own id) with its own `publisher_count`, `also_only` and entry date
+    range; `importance` adds a boost from the story's other updates. The
+    Briefing pool keeps one update per `story_id`. `tag_id` is the update's
+    own tag. `story_update_id` has no foreign key: the table is rebuilt
+    every run, like `UserFeedItem.story_update_id`."""
 
     __tablename__ = "story_candidates"
 
     story_update_id = mapped_column(String(36), primary_key=True)
+    # The update's story. Nullable only for rows from before KER-226; every
+    # ingest run rewrites the table.
+    story_id = mapped_column(String(36), nullable=True)
     candidate_id = mapped_column(String(36), nullable=False, index=True)
     tag_id = mapped_column(ForeignKey("tags.id", ondelete="cascade"), nullable=False)
     publisher_count = mapped_column(Integer, nullable=False)
@@ -420,14 +424,16 @@ class TopStoryCandidateModel(Base):
     (`day`, `week`, `month`), recomputed for every user at once on each
     ingest run by `api.services.top_stories.compute_top_story_candidates`.
 
-    A period's set holds every story with a tagged entry in its window, with
-    the same columns and merge rules as `StoryCandidate` (the Briefing's
-    72-hour set), merged within that window only."""
+    A period's set holds every story update with a tagged entry in its
+    window, with the same columns as `StoryCandidate`. Updates of one story
+    are merged into one candidate (the update with the most publishers
+    represents it), within that window only."""
 
     __tablename__ = "top_story_candidates"
 
     period = mapped_column(String(8), primary_key=True)
     story_update_id = mapped_column(String(36), primary_key=True)
+    story_id = mapped_column(String(36), nullable=True)
     candidate_id = mapped_column(String(36), nullable=False)
     tag_id = mapped_column(ForeignKey("tags.id", ondelete="cascade"), nullable=False)
     publisher_count = mapped_column(Integer, nullable=False)

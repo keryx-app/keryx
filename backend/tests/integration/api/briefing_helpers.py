@@ -114,10 +114,12 @@ def candidate_row(
     also_only: bool = False,
     earliest_hours: float = 2.0,
     latest_hours: float = 1.0,
+    story_id: str | None = None,
 ) -> StoryCandidateRow:
     now = datetime.now(UTC)
     return StoryCandidateRow(
         item_id=item_id,
+        story_id=story_id or item_id,
         candidate_id=candidate_id or item_id,
         tag_id=tag_id,
         publisher_count=publishers,

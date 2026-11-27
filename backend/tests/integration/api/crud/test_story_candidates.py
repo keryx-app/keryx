@@ -19,6 +19,7 @@ from api.crud.news import (
 )
 from api.crud.stories import (
     insert_story_update,
+    merge_stories,
     set_news_entry_embedding,
     upsert_standalone_story_update,
 )
@@ -30,11 +31,12 @@ from api.crud.story_candidates import (
     select_merged_item_ids,
     select_story_entries,
     select_story_publisher_counts,
+    select_story_sources,
     select_top_candidates_computed_at,
     select_top_story_candidates,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
-from infrastructure.models.news import FeedType, StoryCandidate
+from infrastructure.models.news import FeedType, NewsFeed, StoryCandidate
 from tests.integration.api.briefing_helpers import BriefingWorld, candidate_row
 
 
@@ -151,7 +153,7 @@ async def test_select_story_entries_skips_untagged_entries(
     assert await select_story_entries(_since(72), db_session) == []
 
 
-async def test_select_story_entries_reports_source_paywall_content_and_embedding(
+async def test_select_story_entries_reports_source_paywall_content_and_story(
     db_session, tag_ids, make_entry
 ):
     politics, _ = tag_ids
@@ -167,11 +169,10 @@ async def test_select_story_entries_reports_source_paywall_content_and_embedding
 
     assert rows[paywalled].is_paywalled is True
     assert rows[paywalled].has_content is False
-    assert rows[paywalled].embedding is None
     assert rows[blank].is_paywalled is False
     assert rows[blank].has_content is False
     assert rows[readable].has_content is True
-    assert rows[readable].embedding == [1.0, 0.0, 0.0]
+    assert rows[readable].story_id == rows[readable].item_id
     assert rows[blank].source_id == rows[readable].source_id
     assert rows[paywalled].source_id != rows[readable].source_id
     assert {row.tag_id for row in rows.values()} == {politics}
@@ -317,3 +318,31 @@ async def test_select_top_candidates_computed_at_is_none_when_empty(db_session):
     await replace_top_story_candidates({}, datetime.now(UTC), db_session)
 
     assert await select_top_candidates_computed_at(db_session) is None
+
+
+async def test_select_story_sources_lists_each_updates_publishers(db_session):
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Sources Tag")
+    a1 = await world.entry(tag, source="A", hours_old=200)
+    b1 = await world.entry(tag, source="B", hours_old=200)
+    old = await insert_story_update("Old", tag, [a1, b1], db_session)
+    a2 = await world.entry(tag, source="A")
+    c2 = await world.entry(tag, source="C")
+    new = await insert_story_update("New", tag, [a2, c2], db_session)
+    await merge_stories(old, [new], db_session)
+    lone = await world.entry(tag, source="D")
+
+    sources = await select_story_sources([old, lone, "missing"], db_session)
+
+    feed_sources = dict(
+        (await db_session.execute(select(NewsFeed.id, NewsFeed.news_source_id))).all()
+    )
+    ids = {name: feed_sources[feed_id] for name, feed_id in world._feeds.items()}
+    assert sources == {
+        old: {
+            old: frozenset({ids["A"], ids["B"]}),
+            new: frozenset({ids["A"], ids["C"]}),
+        },
+        lone: {lone: frozenset({ids["D"]})},
+    }
+    assert await select_story_sources([], db_session) == {}
