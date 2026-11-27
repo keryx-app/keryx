@@ -2,6 +2,7 @@
 (api/services/story_updates.py) against a real database. Only the Claude
 call is mocked."""
 
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 from sqlalchemy import select
@@ -119,3 +120,63 @@ async def test_more_coverage_of_an_older_development_moves_back_to_it(db_session
     assert "U1 (2026-11-20): Huang resigns" in prompt
     assert "U2 (2026-11-24): Senators react" in prompt
     assert "1. [Reuters, 2026-11-26] Nvidia story day 26" in prompt
+
+
+async def test_resplit_replays_a_story_day_by_day(db_session):
+    from api.services.story_resplit import find_stories_to_resplit, resplit_story
+
+    tag_id, ids = await _entries(db_session, [20, 21, 23, 24])
+    story_id = await insert_story_update("Everything", tag_id, ids, db_session)
+    prompts: list[str] = []
+
+    async def decide(prompt):
+        prompts.append(prompt)
+        # Day 21 is more coverage of day 20; day 23 is a new development;
+        # day 24 covers day 23's development.
+        if len(prompts) == 1:
+            return StoryUpdateDecision(
+                assignments=[ArticleAssignment(article=1, update="U1")]
+            )
+        if len(prompts) == 2:
+            return StoryUpdateDecision(
+                assignments=[ArticleAssignment(article=1, update="N1")],
+                new_updates=[NewUpdate(key="N1", headline="Huang rejoins")],
+                story_title="Jensen Huang scandal at Nvidia",
+            )
+        return StoryUpdateDecision(
+            assignments=[ArticleAssignment(article=1, update="U2")]
+        )
+
+    assert await find_stories_to_resplit(
+        datetime(2026, 12, 1, tzinfo=UTC), db_session
+    ) == [story_id]
+    with (
+        patch("api.services.story_updates.decide_story_updates", decide),
+        patch(
+            "api.services.story_resplit.generate_group_title",
+            AsyncMock(return_value="Huang resigns"),
+        ),
+    ):
+        created = await resplit_story(story_id, db_session)
+
+    assert created == 1
+    placed = await _updates_by_entry(db_session, ids)
+    assert placed[0] == placed[1] == story_id
+    assert placed[2] == placed[3] != story_id
+    # Each call only saw what had happened by then.
+    assert "day 23" not in prompts[0]
+    assert "day 24" not in prompts[1]
+    assert "U2 (2026-11-23): Huang rejoins" in prompts[2]
+    db_session.expire_all()
+    original = (
+        await db_session.execute(select(StoryUpdate).where(StoryUpdate.id == story_id))
+    ).scalar_one()
+    assert original.headline == "Huang resigns"
+    story = (
+        await db_session.execute(select(Story).where(Story.id == story_id))
+    ).scalar_one()
+    assert story.title == "Jensen Huang scandal at Nvidia"
+    assert (
+        await find_stories_to_resplit(datetime(2026, 12, 1, tzinfo=UTC), db_session)
+        == []
+    )

@@ -11,6 +11,7 @@ A failed call leaves the articles in the update story matching put them in.
 """
 
 import logging
+from collections.abc import Iterable
 from functools import lru_cache
 
 from pydantic_ai import Agent
@@ -82,12 +83,18 @@ async def find_stories_to_assign(
 
 
 async def assign_story_updates(
-    story_id: str, new_entry_ids: list[str], db: AsyncSession
+    story_id: str,
+    new_entry_ids: list[str],
+    db: AsyncSession,
+    ignore_entry_ids: Iterable[str] = (),
 ) -> AssignmentPlan:
     """Asks Claude where `new_entry_ids` belong in `story_id` and applies the
-    answer. Returns the plan it applied (empty when there was nothing to
-    decide)."""
-    context = await select_story_assignment_context(story_id, new_entry_ids, db)
+    answer. Articles in `ignore_entry_ids` are hidden from the call, which
+    the re-split backfill uses for articles it hasn't replayed yet. Returns
+    the plan it applied (empty when there was nothing to decide)."""
+    context = await select_story_assignment_context(
+        story_id, new_entry_ids, db, ignore_entry_ids
+    )
     if context is None or not context.updates or not context.articles:
         return AssignmentPlan()
 

@@ -18,6 +18,7 @@ from api.inngest.functions import (
     learn_entity_signals,
     process_ingested_entries,
     refresh_user_feed_cache_on_login,
+    resplit_recent_stories,
     schedule_newsletters,
 )
 
@@ -44,6 +45,7 @@ def mount_inngest(app: fastapi.FastAPI) -> None:
             schedule_newsletters,
             deliver_newsletter,
             learn_entity_signals,
+            resplit_recent_stories,
         ],
         serve_path="/inngest",
         public_path=public_path,
