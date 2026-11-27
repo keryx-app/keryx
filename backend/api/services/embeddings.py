@@ -1,8 +1,8 @@
 """Voyage AI embedding generation for similarity-based news grouping.
 
 Called from `api.services.grouping` -- one embedding per CLASSIFIED news
-entry, used for cosine-similarity comparison against same-tag/recent-window
-candidates. See docs/superpowers/specs/2026-09-16-news-grouping-design.md.
+entry, compared by cosine similarity with the recent articles of every tag
+(`api.services.grouping.CandidatePool`).
 """
 
 from functools import lru_cache

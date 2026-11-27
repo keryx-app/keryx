@@ -225,6 +225,7 @@ def _pipeline_patches(
         "extract_content_for_entry": extract or AsyncMock(),
         "classify_and_tag_news_entries": AsyncMock(),
         "group_news_entry": group or AsyncMock(),
+        "load_candidate_pool": AsyncMock(return_value="pool"),
         "compute_story_candidates": AsyncMock(return_value=0),
         "compute_top_story_candidates": AsyncMock(return_value=0),
         "select_active_user_ids": AsyncMock(return_value=list(user_ids)),
@@ -275,11 +276,16 @@ async def test_process_ingested_entries_runs_every_stage_in_one_run():
     assert mocks["classify_and_tag_news_entries"].await_args.args[0] == ids
     grouped = [call.args[0] for call in mocks["group_news_entry"].await_args_list]
     assert grouped == ids
+    # One shared candidate pool per grouping step, passed to every entry.
+    assert mocks["load_candidate_pool"].await_count == 3
+    assert {call.args[2] for call in mocks["group_news_entry"].await_args_list} == {
+        "pool"
+    }
     assert mocks["request_story_texts"].await_args.args[0] == ["user-1", "user-2"]
 
 
 async def test_process_ingested_entries_retries_a_failing_entry_in_its_step():
-    async def group(entry_id, db):
+    async def group(entry_id, db, pool):
         if entry_id == "entry-0":
             raise RuntimeError("voyage down")
 

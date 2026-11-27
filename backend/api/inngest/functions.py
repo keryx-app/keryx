@@ -57,7 +57,11 @@ from api.services.entity_signals import (
     prepare_entity_signal_run,
     prune_entity_signals,
 )
-from api.services.grouping import group_news_entry
+from api.services.grouping import (
+    CandidatePool,
+    group_news_entry,
+    load_candidate_pool,
+)
 from api.services.newsletters import (
     fail_newsletter_delivery,
     generate_newsletter,
@@ -198,17 +202,21 @@ async def _tag(ctx: inngest.Context, entry_ids: list[str]) -> None:
 
 
 async def _group(ctx: inngest.Context, entry_ids: list[str]) -> None:
-    async def group_one(entry_id: str) -> None:
+    async def group_one(entry_id: str, pool: CandidatePool) -> None:
         async with SessionLocal() as db:
-            await group_news_entry(entry_id, db)
+            await group_news_entry(entry_id, db, pool)
 
     for index, chunk in enumerate(batched(entry_ids, _ENTRIES_PER_STEP)):
         # Sequential on purpose: two same-story entries grouped concurrently
-        # could each miss the other and open two separate groups.
+        # could each miss the other and open two separate stories. The pool
+        # of candidate embeddings is read once per step and shared.
         async def group_chunk(chunk: tuple[str, ...] = chunk) -> None:
+            async with SessionLocal() as db:
+                pool = await load_candidate_pool(db)
             succeeded = [
                 await _attempt_entry(
-                    lambda entry_id=entry_id: group_one(entry_id), f"group {entry_id}"
+                    lambda entry_id=entry_id: group_one(entry_id, pool),
+                    f"group {entry_id}",
                 )
                 for entry_id in chunk
             ]

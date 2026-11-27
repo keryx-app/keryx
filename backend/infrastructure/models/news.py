@@ -234,11 +234,12 @@ class Story(Base):
     """The arc readers follow (KER-217): one or more `StoryUpdate`s about the
     same underlying story.
 
-    Until story matching lands (KER-221), every story has exactly one update
-    and shares that update's id: a tagged article's own id while it stands
-    alone, or a new id once grouping puts similar articles in a shared
-    update. `title` stays NULL while the story has a single update; readers
-    show that update's headline instead.
+    A tagged article starts as a story of its own, sharing its id with its
+    one update. Story matching (`api.services.grouping`) joins matching
+    articles of any tag into a story's latest update, and merges stories an
+    article bridges, so a story can hold several updates. `last_activity_at`
+    is its latest article's date. `title` stays NULL until a story title is
+    written (KER-222); readers show the update's headline instead.
     """
 
     __tablename__ = "stories"

@@ -1,275 +1,225 @@
-"""Unit tests for the news-grouping join/merge algorithm
-(api/services/grouping.py). All data access and the Voyage/Anthropic calls
-are mocked -- exercising them for real means calling live external APIs,
-which unit tests must never do.
+"""Unit tests for story matching (api/services/grouping.py). All data access
+and the Voyage/Anthropic calls are mocked -- exercising them for real means
+calling live external APIs, which unit tests must never do.
 """
 
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
-import pytest
-
-from api.crud.stories import EmbeddingCandidateItem, NewsEntryGroupingInfo
+from api.crud.stories import (
+    LatestStoryUpdateItem,
+    MatchedStoryItem,
+    NewsEntryGroupingInfo,
+    PoolEntryItem,
+)
 from api.services.grouping import (
     _EMBEDDING_CONTENT_TRUNCATION_CHARS,
-    _cosine_similarity,
+    CandidatePool,
     _embedding_text,
     group_news_entry,
+    load_candidate_pool,
 )
 from infrastructure.models.news import ClassificationStatus
+
+_DB = "db-session"
 
 
 def make_info(
     tag_id="tag-1",
     status=ClassificationStatus.CLASSIFIED,
-    title="EU offers Canada associate membership",
+    title="Huang resigns as Nvidia CEO",
     content=None,
 ) -> NewsEntryGroupingInfo:
     return NewsEntryGroupingInfo(
         id="entry-1",
         title=title,
         content=content,
-        ingested_at=datetime(2026, 1, 5, tzinfo=UTC),
+        ingested_at=datetime(2026, 11, 20, tzinfo=UTC),
         classification_status=status,
         tag_id=tag_id,
     )
 
 
-def make_candidate(id_, title, embedding, update_id=None) -> EmbeddingCandidateItem:
-    return EmbeddingCandidateItem(
-        id=id_, title=title, embedding=embedding, update_id=update_id
+def story(id_, day, article_count, matched) -> MatchedStoryItem:
+    return MatchedStoryItem(
+        id=id_,
+        created_at=datetime(2026, 11, day, tzinfo=UTC),
+        article_count=article_count,
+        matched_entry_ids=matched,
     )
 
 
-def patch_all(
-    *,
-    info,
-    candidates,
-    embedding=None,
-    oldest_group_id="group-oldest",
-    member_titles=None,
-    generated_title="Synthesized title",
-):
-    return (
-        patch(
-            "api.services.grouping.select_news_entry_grouping_info",
-            AsyncMock(return_value=info),
-        ),
-        patch(
-            "api.services.grouping.generate_embedding",
-            AsyncMock(return_value=embedding if embedding is not None else [1.0, 0.0]),
-        ),
-        patch("api.services.grouping.set_news_entry_embedding", AsyncMock()),
-        patch(
-            "api.services.grouping.select_embedding_candidates",
-            AsyncMock(return_value=candidates),
-        ),
-        patch(
-            "api.services.grouping.insert_story_update",
-            AsyncMock(return_value="group-new"),
-        ),
-        patch("api.services.grouping.add_entries_to_story_update", AsyncMock()),
-        patch("api.services.grouping.merge_story_updates", AsyncMock()),
-        patch(
-            "api.services.grouping.select_oldest_story_update_id",
-            AsyncMock(return_value=oldest_group_id),
-        ),
-        patch(
-            "api.services.grouping.select_story_update_article_titles",
-            AsyncMock(return_value=member_titles if member_titles is not None else []),
-        ),
-        patch("api.services.grouping.update_story_update_headline", AsyncMock()),
-        patch(
-            "api.services.grouping.generate_group_title",
-            AsyncMock(return_value=generated_title),
-        ),
-    )
+class Mocks:
+    """Patches every collaborator of `group_news_entry`; attributes are the
+    mocks, by the name they're patched under."""
 
-
-@pytest.fixture(autouse=True)
-def story_mirror():
-    """Mocks `upsert_standalone_story_update` for every test, so tests that
-    only enter some of `patch_all`'s patches never reach real data access."""
-    with patch(
-        "api.services.grouping.upsert_standalone_story_update", AsyncMock()
-    ) as standalone:
-        yield {"standalone": standalone}
-
-
-async def test_group_news_entry_skips_entries_that_are_not_classified(story_mirror):
-    info = make_info(status=ClassificationStatus.UNCATEGORIZED)
-    patches = patch_all(info=info, candidates=[])
-    with patches[0], patches[1] as mock_embed:
-        await group_news_entry("entry-1", "db-session")
-
-    mock_embed.assert_not_awaited()
-    story_mirror["standalone"].assert_not_awaited()
-
-
-async def test_group_news_entry_skips_entries_without_a_tag(story_mirror):
-    info = make_info(tag_id=None)
-    patches = patch_all(info=info, candidates=[])
-    with patches[0], patches[1] as mock_embed:
-        await group_news_entry("entry-1", "db-session")
-
-    mock_embed.assert_not_awaited()
-    story_mirror["standalone"].assert_not_awaited()
-
-
-async def test_group_news_entry_embeds_but_creates_no_group_when_no_matches(
-    story_mirror,
-):
-    info = make_info()
-    candidates = [make_candidate("c1", "Unrelated story", [0.0, 1.0])]  # orthogonal
-    patches = patch_all(info=info, candidates=candidates, embedding=[1.0, 0.0])
-    with (
-        patches[0],
-        patches[1],
-        patches[2] as mock_set_embedding,
-        patches[3],
-        patches[4] as mock_create,
-    ):
-        await group_news_entry("entry-1", "db-session")
-
-    mock_set_embedding.assert_awaited_once_with("entry-1", [1.0, 0.0], "db-session")
-    mock_create.assert_not_awaited()
-    story_mirror["standalone"].assert_awaited_once_with(
-        "entry-1", "tag-1", "db-session"
-    )
-
-
-async def test_group_news_entry_creates_a_new_group_from_bare_matches(story_mirror):
-    info = make_info()
-    candidates = [
-        make_candidate("c1", "EU chief backs Canada plan", [1.0, 0.0], update_id=None)
-    ]
-    patches = patch_all(
-        info=info,
-        candidates=candidates,
-        embedding=[1.0, 0.0],
-        member_titles=[
-            "EU offers Canada associate membership",
-            "EU chief backs Canada plan",
-        ],
-    )
-    with (
-        patches[0],
-        patches[1],
-        patches[2],
-        patches[3],
-        patches[4] as mock_create,
-        patches[5] as mock_add,
-        patches[6] as mock_merge,
-        patches[7],
-        patches[8],
-        patches[9] as mock_update_title,
-        patches[10] as mock_generate_title,
-    ):
-        await group_news_entry("entry-1", "db-session")
-
-    mock_create.assert_awaited_once_with(
-        "EU offers Canada associate membership",
-        "tag-1",
-        ["entry-1", "c1"],
-        "db-session",
-    )
-    mock_add.assert_not_awaited()
-    mock_merge.assert_not_awaited()
-    mock_generate_title.assert_awaited_once_with(
-        ["EU offers Canada associate membership", "EU chief backs Canada plan"]
-    )
-    mock_update_title.assert_awaited_once_with(
-        "group-new", "Synthesized title", "db-session"
-    )
-
-
-async def test_group_news_entry_joins_a_single_existing_group(story_mirror):
-    info = make_info()
-    candidates = [
-        make_candidate(
-            "c1", "EU chief backs Canada plan", [1.0, 0.0], update_id="group-a"
+    def __init__(self, info, stories=(), latest=None, titles=("A", "B")):
+        latest = latest or LatestStoryUpdateItem(
+            id="update-latest", headline=None, article_count=1
         )
-    ]
-    # oldest_group_id must resolve to the entry's one matched group ("group-a")
-    # -- otherwise the code would see a mismatch between the matched group
-    # and the "oldest" one and incorrectly treat it as a merge.
-    patches = patch_all(
-        info=info,
-        candidates=candidates,
-        embedding=[1.0, 0.0],
-        oldest_group_id="group-a",
+        self.targets = {
+            "select_news_entry_grouping_info": AsyncMock(return_value=info),
+            "upsert_standalone_story_update": AsyncMock(),
+            "generate_embedding": AsyncMock(return_value=[1.0, 0.0]),
+            "set_news_entry_embedding": AsyncMock(),
+            "select_stories_of_entries": AsyncMock(return_value=list(stories)),
+            "merge_stories": AsyncMock(),
+            "select_latest_story_update": AsyncMock(return_value=latest),
+            "add_entries_to_story_update": AsyncMock(),
+            "select_story_update_article_titles": AsyncMock(return_value=list(titles)),
+            "generate_group_title": AsyncMock(return_value="Huang scandal"),
+            "update_story_update_headline": AsyncMock(),
+            "select_grouping_pool": AsyncMock(return_value=[]),
+        }
+        self._patches = [
+            patch(f"api.services.grouping.{name}", mock)
+            for name, mock in self.targets.items()
+        ]
+
+    def __getattr__(self, name):
+        return self.targets[name]
+
+    def __enter__(self):
+        for p in self._patches:
+            p.start()
+        return self
+
+    def __exit__(self, *exc):
+        for p in self._patches:
+            p.stop()
+
+
+def pool_with(*entries) -> CandidatePool:
+    return CandidatePool(list(entries))
+
+
+async def test_ignores_unknown_entries():
+    with Mocks(None) as m:
+        await group_news_entry("entry-1", _DB, pool_with())
+
+    m.upsert_standalone_story_update.assert_not_awaited()
+
+
+async def test_skips_entries_that_are_not_classified():
+    with Mocks(make_info(status=ClassificationStatus.UNCATEGORIZED)) as m:
+        await group_news_entry("entry-1", _DB, pool_with())
+
+    m.upsert_standalone_story_update.assert_not_awaited()
+    m.generate_embedding.assert_not_awaited()
+
+
+async def test_skips_entries_without_a_tag():
+    with Mocks(make_info(tag_id=None)) as m:
+        await group_news_entry("entry-1", _DB, pool_with())
+
+    m.upsert_standalone_story_update.assert_not_awaited()
+    m.generate_embedding.assert_not_awaited()
+
+
+async def test_without_a_match_the_entry_stays_a_story_of_its_own():
+    pool = pool_with(("other", [0.0, 1.0]))
+    with Mocks(make_info()) as m:
+        await group_news_entry("entry-1", _DB, pool)
+
+    m.upsert_standalone_story_update.assert_awaited_once_with("entry-1", "tag-1", _DB)
+    m.set_news_entry_embedding.assert_awaited_once_with("entry-1", [1.0, 0.0], _DB)
+    m.select_stories_of_entries.assert_not_awaited()
+    m.add_entries_to_story_update.assert_not_awaited()
+    # The entry is now a candidate for the rest of the step.
+    assert pool.matches([1.0, 0.0], "someone-else") == ["entry-1"]
+
+
+async def test_matching_lone_articles_joins_the_oldest_ones_update():
+    stories = [story("story-new", 19, 1, ["c2"]), story("story-old", 18, 1, ["c1"])]
+    pool = pool_with(("c1", [1.0, 0.0]), ("c2", [1.0, 0.0]))
+    with Mocks(make_info(), stories=stories) as m:
+        await group_news_entry("entry-1", _DB, pool)
+
+    m.select_stories_of_entries.assert_awaited_once_with(["c1", "c2"], _DB)
+    m.merge_stories.assert_awaited_once_with("story-old", [], _DB)
+    m.select_latest_story_update.assert_awaited_once_with("story-old", _DB)
+    m.add_entries_to_story_update.assert_awaited_once_with(
+        "update-latest", ["entry-1", "c2"], _DB
     )
-    with (
-        patches[0],
-        patches[1],
-        patches[2],
-        patches[3],
-        patches[4] as mock_create,
-        patches[5] as mock_add,
-        patches[6] as mock_merge,
-        patches[7] as mock_oldest,
-        patches[8],
-        patches[9] as mock_update_title,
-        patches[10],
-    ):
-        await group_news_entry("entry-1", "db-session")
-
-    mock_create.assert_not_awaited()
-    mock_oldest.assert_awaited_once_with(["group-a"], "db-session")
-    mock_merge.assert_not_awaited()
-    mock_add.assert_awaited_once_with("group-a", ["entry-1"], "db-session")
-    mock_update_title.assert_awaited_once()
-
-
-async def test_group_news_entry_merges_two_matched_groups_into_the_oldest(
-    story_mirror,
-):
-    info = make_info()
-    candidates = [
-        make_candidate("c1", "Title from group A", [1.0, 0.0], update_id="group-a"),
-        make_candidate("c2", "Title from group B", [1.0, 0.0], update_id="group-b"),
-    ]
-    patches = patch_all(
-        info=info,
-        candidates=candidates,
-        embedding=[1.0, 0.0],
-        oldest_group_id="group-a",
+    m.generate_group_title.assert_awaited_once_with(["A", "B"])
+    m.update_story_update_headline.assert_awaited_once_with(
+        "update-latest", "Huang scandal", _DB
     )
-    with (
-        patches[0],
-        patches[1],
-        patches[2],
-        patches[3],
-        patches[4] as mock_create,
-        patches[5] as mock_add,
-        patches[6] as mock_merge,
-        patches[7] as mock_oldest,
-        patches[8],
-        patches[9],
-        patches[10],
-    ):
-        await group_news_entry("entry-1", "db-session")
-
-    mock_create.assert_not_awaited()
-    # select_oldest_group_id is called with the matched group ids (order not
-    # guaranteed from a set) and the db session.
-    args = mock_oldest.await_args.args
-    assert set(args[0]) == {"group-a", "group-b"}
-    assert args[1] == "db-session"
-    mock_merge.assert_awaited_once_with("group-a", ["group-b"], "db-session")
-    mock_add.assert_awaited_once_with("group-a", ["entry-1"], "db-session")
 
 
-def test_cosine_similarity_of_identical_vectors_is_one():
-    assert _cosine_similarity([1.0, 2.0, 3.0], [1.0, 2.0, 3.0]) == 1.0
+async def test_joining_a_story_matches_across_tags_and_keeps_its_headline():
+    stories = [story("story-a", 10, 5, ["c1"])]
+    latest = LatestStoryUpdateItem(id="update-a", headline="Existing", article_count=5)
+    pool = pool_with(("c1", [1.0, 0.0]))
+    with Mocks(make_info(tag_id="politics"), stories=stories, latest=latest) as m:
+        await group_news_entry("entry-1", _DB, pool)
+
+    m.add_entries_to_story_update.assert_awaited_once_with("update-a", ["entry-1"], _DB)
+    m.generate_group_title.assert_not_awaited()
+    m.update_story_update_headline.assert_not_awaited()
 
 
-def test_cosine_similarity_of_orthogonal_vectors_is_zero():
-    assert _cosine_similarity([1.0, 0.0], [0.0, 1.0]) == 0.0
+async def test_bridging_stories_merges_into_the_oldest_with_several_articles():
+    stories = [
+        story("story-lone-oldest", 1, 1, ["c3"]),
+        story("story-b", 12, 3, ["c2"]),
+        story("story-a", 10, 4, ["c1"]),
+    ]
+    latest = LatestStoryUpdateItem(id="update-a", headline="Existing", article_count=4)
+    pool = pool_with(("c1", [1.0, 0.0]), ("c2", [1.0, 0.0]), ("c3", [1.0, 0.0]))
+    with Mocks(make_info(), stories=stories, latest=latest) as m:
+        await group_news_entry("entry-1", _DB, pool)
+
+    m.merge_stories.assert_awaited_once_with("story-a", ["story-b"], _DB)
+    m.add_entries_to_story_update.assert_awaited_once_with(
+        "update-a", ["entry-1", "c3"], _DB
+    )
 
 
-def test_cosine_similarity_handles_a_zero_vector_without_dividing_by_zero():
-    assert _cosine_similarity([0.0, 0.0], [1.0, 0.0]) == 0.0
+async def test_loads_its_own_pool_when_none_is_given():
+    with Mocks(make_info()) as m:
+        m.select_grouping_pool.return_value = [
+            PoolEntryItem(id="c1", embedding=[0.0, 1.0])
+        ]
+        await group_news_entry("entry-1", _DB)
+
+    m.select_grouping_pool.assert_awaited_once()
+    m.select_stories_of_entries.assert_not_awaited()
+
+
+async def test_load_candidate_pool_reads_the_activity_window():
+    with Mocks(make_info()) as m:
+        m.select_grouping_pool.return_value = [
+            PoolEntryItem(id="c1", embedding=[1.0, 0.0])
+        ]
+        pool = await load_candidate_pool(_DB)
+
+    since = m.select_grouping_pool.await_args.args[0]
+    assert round((datetime.now(UTC) - since).total_seconds() / 86400) == 14
+    assert pool.matches([1.0, 0.0], "x") == ["c1"]
+
+
+def test_pool_matches_at_or_above_the_threshold_and_excludes_the_entry():
+    pool = pool_with(
+        ("same", [1.0, 0.0]),
+        ("close", [0.9, 0.3]),  # cosine ~0.949
+        ("far", [0.5, 0.866]),  # cosine 0.5
+        ("self", [1.0, 0.0]),
+    )
+
+    assert pool.matches([2.0, 0.0], "self") == ["same", "close"]
+
+
+def test_pool_ignores_zero_vectors_and_replaces_re_added_entries():
+    pool = pool_with(("zero", [0.0, 0.0]), ("moved", [0.0, 1.0]))
+    pool.add("moved", [1.0, 0.0])
+
+    assert pool.matches([1.0, 0.0], "x") == ["moved"]
+    assert pool.matches([0.0, 0.0], "x") == []
+
+
+def test_an_empty_pool_matches_nothing():
+    assert pool_with().matches([1.0, 0.0], "x") == []
 
 
 def test_embedding_text_appends_truncated_content_when_present():
