@@ -213,7 +213,12 @@ def _entry_ids(count):
 
 
 def _pipeline_patches(
-    entry_ids, group=None, user_ids=("user-1", "user-2"), extract=None
+    entry_ids,
+    group=None,
+    user_ids=("user-1", "user-2"),
+    extract=None,
+    stories=None,
+    assign=None,
 ):
     """Patches every service `process_ingested_entries` delegates to and
     returns them by name, so each test overrides only the one it cares
@@ -226,6 +231,8 @@ def _pipeline_patches(
         "classify_and_tag_news_entries": AsyncMock(),
         "group_news_entry": group or AsyncMock(),
         "load_candidate_pool": AsyncMock(return_value="pool"),
+        "find_stories_to_assign": AsyncMock(return_value=stories or {}),
+        "assign_story_updates": assign or AsyncMock(),
         "compute_story_candidates": AsyncMock(return_value=0),
         "compute_top_story_candidates": AsyncMock(return_value=0),
         "select_active_user_ids": AsyncMock(return_value=list(user_ids)),
@@ -262,6 +269,7 @@ async def test_process_ingested_entries_runs_every_stage_in_one_run():
         "group-chunk-0",
         "group-chunk-1",
         "group-chunk-2",
+        "find-stories-to-assign",
         "compute-story-candidates",
         "compute-top-story-candidates",
         "load-active-user-ids",
@@ -519,3 +527,37 @@ def test_learn_entity_signals_runs_daily():
     from api.inngest.functions import learn_entity_signals
 
     assert [t.cron for t in learn_entity_signals._triggers] == ["0 3 * * *"]
+
+
+async def test_process_ingested_entries_splits_touched_stories_into_updates():
+    stories = {f"story-{i}": [f"entry-{i}"] for i in range(12)}
+
+    async def assign(story_id, new_entry_ids, db):
+        if story_id == "story-0":
+            raise RuntimeError("claude down")
+
+    ctx = _StubContext({"entry_ids": ["entry-0"]})
+    mocks = _pipeline_patches(
+        ["entry-0"], stories=stories, assign=AsyncMock(side_effect=assign)
+    )
+
+    await _run_pipeline(ctx, mocks)
+
+    assert "assign-updates-chunk-0" in ctx.step.ran
+    assert "assign-updates-chunk-1" in ctx.step.ran
+    calls = [call.args for call in mocks["assign_story_updates"].await_args_list]
+    assert ("story-5", ["entry-5"]) in [(c[0], c[1]) for c in calls]
+    assert [c[0] for c in calls].count("story-0") == 3
+    # A story that keeps failing never stops the rest of the run.
+    assert ctx.step.ran[-1] == "request-story-texts"
+
+
+async def test_a_failure_to_find_stories_to_split_never_stops_the_run():
+    ctx = _StubContext({"entry_ids": ["entry-0"]})
+    mocks = _pipeline_patches(["entry-0"])
+    mocks["find_stories_to_assign"] = AsyncMock(side_effect=RuntimeError("db"))
+
+    await _run_pipeline(ctx, mocks)
+
+    assert not any(step.startswith("assign-updates") for step in ctx.step.ran)
+    assert ctx.step.ran[-1] == "request-story-texts"

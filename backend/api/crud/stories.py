@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import aliased, selectinload
 
 from api.crud.news import NewsEntryItem, NewsEntryTagItem
 from api.crud.news_scoring import build_news_score_expression
@@ -25,6 +25,7 @@ from infrastructure.models.news import (
     ClassificationStatus,
     NewsEntryModel,
     NewsFeed,
+    NewsSource,
     Story,
     StoryUpdate,
     Tag,
@@ -321,6 +322,177 @@ async def insert_story_update(
     return update_id
 
 
+async def insert_update_into_story(
+    story_id: str,
+    headline: str,
+    tag_id: str,
+    entry_ids: list[str],
+    db: AsyncSession,
+) -> str:
+    """Creates a new update in an existing story holding `entry_ids`, moving
+    them out of their updates and deleting the ones left empty. Returns the
+    new update's id."""
+    update_id = str(uuid.uuid4())
+    await db.execute(
+        pg_insert(StoryUpdate).values(
+            id=update_id, story_id=story_id, tag_id=tag_id, headline=headline
+        )
+    )
+    await _move_entries(update_id, entry_ids, db)
+    await db.commit()
+    return update_id
+
+
+async def update_story_title(story_id: str, title: str, db: AsyncSession) -> None:
+    await db.execute(update(Story).where(Story.id == story_id).values(title=title))
+    await db.commit()
+
+
+async def select_stories_to_assign(
+    entry_ids: list[str], db: AsyncSession
+) -> dict[str, list[str]]:
+    """The stories that `entry_ids` are in and that also hold at least one
+    article not in `entry_ids` -- the ones whose new articles may report a
+    new development. Maps each story id to its articles from `entry_ids`,
+    sorted."""
+    if not entry_ids:
+        return {}
+    rows = (
+        await db.execute(
+            select(StoryUpdate.story_id, NewsEntryModel.id)
+            .join(NewsEntryModel, NewsEntryModel.story_update_id == StoryUpdate.id)
+            .where(NewsEntryModel.id.in_(entry_ids))
+        )
+    ).all()
+    by_story: dict[str, list[str]] = defaultdict(list)
+    for story_id, entry_id in rows:
+        by_story[story_id].append(entry_id)
+    if not by_story:
+        return {}
+    other = aliased(NewsEntryModel, name="other_articles")
+    other_update = aliased(StoryUpdate, name="other_updates")
+    with_older = (
+        (
+            await db.execute(
+                select(other_update.story_id)
+                .join(other, other.story_update_id == other_update.id)
+                .where(
+                    other_update.story_id.in_(by_story),
+                    other.id.notin_(entry_ids),
+                )
+                .distinct()
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {story_id: sorted(by_story[story_id]) for story_id in sorted(with_older)}
+
+
+class ContextUpdateItem(BaseModel):
+    """An update as the assignment sees it: dates and titles cover only its
+    earlier articles, not the new ones."""
+
+    id: str
+    headline: str | None
+    first_entry_at: datetime
+    latest_entry_at: datetime
+    # Titles of the update's earlier articles (not the new ones), newest first.
+    article_titles: list[str]
+
+
+class ContextArticleItem(BaseModel):
+    id: str
+    title: str
+    source_name: str
+    date: datetime
+    content: str | None
+    tag_id: str | None
+    story_update_id: str
+
+
+class StoryAssignmentContextItem(BaseModel):
+    story_id: str
+    title: str | None
+    # The story's updates that hold earlier articles, oldest first.
+    updates: list[ContextUpdateItem]
+    # The new articles, oldest first.
+    articles: list[ContextArticleItem]
+
+
+async def select_story_assignment_context(
+    story_id: str, new_entry_ids: list[str], db: AsyncSession
+) -> StoryAssignmentContextItem | None:
+    """Everything the update assignment needs for one story: its title, its
+    updates that hold earlier articles (with those articles' titles), and
+    the new articles. `None` when the story no longer exists."""
+    story = (
+        await db.execute(select(Story.title).where(Story.id == story_id))
+    ).one_or_none()
+    if story is None:
+        return None
+    rows = (
+        await db.execute(
+            select(
+                StoryUpdate,
+                NewsEntryModel.id,
+                NewsEntryModel.title,
+                NewsEntryModel.date,
+                NewsEntryModel.content,
+                news_entry_tags.c.tag_id,
+                NewsSource.name,
+            )
+            .join(NewsEntryModel, NewsEntryModel.story_update_id == StoryUpdate.id)
+            .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
+            .join(NewsSource, NewsSource.id == NewsFeed.news_source_id)
+            .outerjoin(
+                news_entry_tags, news_entry_tags.c.news_entry_id == NewsEntryModel.id
+            )
+            .where(StoryUpdate.story_id == story_id)
+            .order_by(NewsEntryModel.date.desc(), NewsEntryModel.id)
+        )
+    ).all()
+    new_ids = set(new_entry_ids)
+    updates: dict[str, ContextUpdateItem] = {}
+    articles: dict[str, ContextArticleItem] = {}
+    for story_update, entry_id, title, date, content, tag_id, source in rows:
+        if entry_id in new_ids:
+            articles.setdefault(
+                entry_id,
+                ContextArticleItem(
+                    id=entry_id,
+                    title=title,
+                    source_name=source,
+                    date=date,
+                    content=content,
+                    tag_id=tag_id,
+                    story_update_id=story_update.id,
+                ),
+            )
+            continue
+        # Rows come newest first, so the first earlier article seen is the
+        # update's latest one and each later row can only be older.
+        context = updates.setdefault(
+            story_update.id,
+            ContextUpdateItem(
+                id=story_update.id,
+                headline=story_update.headline,
+                first_entry_at=date,
+                latest_entry_at=date,
+                article_titles=[],
+            ),
+        )
+        context.first_entry_at = date
+        if title not in context.article_titles:
+            context.article_titles.append(title)
+    return StoryAssignmentContextItem(
+        story_id=story_id,
+        title=story.title,
+        updates=sorted(updates.values(), key=lambda u: (u.first_entry_at, u.id)),
+        articles=sorted(articles.values(), key=lambda a: (a.date, a.id)),
+    )
+
+
 async def add_entries_to_story_update(
     update_id: str, entry_ids: list[str], db: AsyncSession
 ) -> None:
@@ -410,8 +582,9 @@ async def insert_missing_story_updates(db: AsyncSession) -> None:
 
 async def _move_entries(update_id: str, entry_ids: list[str], db: AsyncSession) -> None:
     """Points `entry_ids` at `update_id`, deletes the updates and stories
-    they leave empty, and refreshes the update's date bounds. Doesn't
-    commit."""
+    they leave empty, and refreshes the date bounds of `update_id` and of
+    the updates they left. Doesn't commit."""
+    previous_update_ids: list[str] = []
     if entry_ids:
         previous_update_ids = (
             (
@@ -428,13 +601,14 @@ async def _move_entries(update_id: str, entry_ids: list[str], db: AsyncSession) 
             .scalars()
             .all()
         )
+        previous_update_ids = list(previous_update_ids)
         await db.execute(
             update(NewsEntryModel)
             .where(NewsEntryModel.id.in_(entry_ids))
             .values(story_update_id=update_id)
         )
         await _delete_empty_updates(previous_update_ids, db)
-    await _refresh_update_bounds([update_id], db)
+    await _refresh_update_bounds([update_id, *previous_update_ids], db)
 
 
 async def _delete_empty_updates(update_ids: Iterable[str], db: AsyncSession) -> None:

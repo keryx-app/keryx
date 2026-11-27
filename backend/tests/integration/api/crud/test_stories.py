@@ -17,16 +17,20 @@ from api.crud.stories import (
     delete_stories_by_tag_id,
     insert_missing_story_updates,
     insert_story_update,
+    insert_update_into_story,
     merge_stories,
     reassign_story_tag,
     select_grouping_pool,
     select_latest_story_update,
     select_news_entry_grouping_info,
     select_stories_of_entries,
+    select_stories_to_assign,
+    select_story_assignment_context,
     select_story_update_article_titles,
     select_story_update_id_by_headline,
     select_story_updates_by_ids,
     set_news_entry_embedding,
+    update_story_title,
     update_story_update_headline,
     upsert_standalone_story_update,
 )
@@ -329,3 +333,66 @@ async def test_grouping_pool_holds_recent_embedded_articles_of_any_tag(
     )
 
     assert {entry.id for entry in pool} == {entry_ids[0], other_entry}
+
+
+async def test_select_stories_to_assign_needs_earlier_articles(db_session):
+    tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 3, 4, 5])
+    mixed = await insert_story_update("Old and new", tag_id, entry_ids[:2], db_session)
+    only_new = await insert_story_update("All new", tag_id, entry_ids[2:4], db_session)
+    await upsert_standalone_story_update(entry_ids[4], tag_id, db_session)
+
+    stories = await select_stories_to_assign(
+        [entry_ids[1], entry_ids[2], entry_ids[3], entry_ids[4]], db_session
+    )
+
+    assert stories == {mixed: [entry_ids[1]]}
+    assert only_new not in stories
+    assert await select_stories_to_assign([], db_session) == {}
+
+
+async def test_assignment_context_separates_earlier_updates_from_new_articles(
+    db_session,
+):
+    tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 6, 7])
+    first = await insert_story_update("Resigns", tag_id, entry_ids[:2], db_session)
+    second = await insert_story_update("Reacts", tag_id, entry_ids[2:], db_session)
+    await merge_stories(first, [second], db_session)
+
+    context = await select_story_assignment_context(first, [entry_ids[3]], db_session)
+
+    assert context.story_id == first
+    assert [u.id for u in context.updates] == [first, second]
+    assert context.updates[0].article_titles == [
+        "Article from day 2",
+        "Article from day 1",
+    ]
+    assert context.updates[1].article_titles == ["Article from day 6"]
+    assert context.updates[1].latest_entry_at == datetime(2026, 11, 6, tzinfo=UTC)
+    [new_article] = context.articles
+    assert new_article.id == entry_ids[3]
+    assert new_article.story_update_id == second
+    assert new_article.tag_id == tag_id
+    assert new_article.source_name == "Europe Politics source"
+    assert await select_story_assignment_context("gone", [], db_session) is None
+
+
+async def test_insert_update_into_story_and_title_it(db_session):
+    tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 9])
+    story_id = await insert_story_update("Resigns", tag_id, entry_ids, db_session)
+
+    new_id = await insert_update_into_story(
+        story_id, "Rejoins", tag_id, [entry_ids[2]], db_session
+    )
+    await update_story_title(story_id, "Jensen Huang scandal", db_session)
+
+    assert await _update_ids(db_session, entry_ids) == [story_id, story_id, new_id]
+    new_update = await _update(db_session, new_id)
+    assert (new_update.story_id, new_update.headline) == (story_id, "Rejoins")
+    assert new_update.first_entry_at == datetime(2026, 11, 9, tzinfo=UTC)
+    old_update = await _update(db_session, story_id)
+    assert old_update.latest_entry_at == datetime(2026, 11, 2, tzinfo=UTC)
+    story = (
+        await db_session.execute(select(Story).where(Story.id == story_id))
+    ).scalar_one()
+    assert story.title == "Jensen Huang scandal"
+    assert story.last_activity_at == datetime(2026, 11, 9, tzinfo=UTC)
