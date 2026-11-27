@@ -25,7 +25,6 @@ from infrastructure.models.news import (
     news_entry_entities,
     news_entry_regions,
     news_entry_tags,
-    news_group_entries,
 )
 from infrastructure.models.user import (
     EntityRule,
@@ -49,29 +48,20 @@ class EntryMatchRow(BaseModel):
     entities: list[str] = Field(default_factory=list)
 
 
-def _item_key():
-    return func.coalesce(news_group_entries.c.news_group_id, NewsEntryModel.id)
-
-
 def _entry_affinities_query(user_id: uuid.UUID) -> Select:
-    """Tagged articles with their affinity, explicit affinity and story key.
-    Callers narrow it to the stories they need."""
+    """Articles in a story update with their affinity, explicit affinity and
+    story key (the update id). Callers narrow it to the stories they need."""
     affinity = func.coalesce(build_affinity_expression(user_id), 0.0)
     explicit_affinity = func.coalesce(build_explicit_affinity_expression(user_id), 0.0)
     return (
         select(
             NewsEntryModel.id,
-            _item_key(),
+            NewsEntryModel.story_update_id,
             affinity,
             explicit_affinity,
             NewsEntryModel.date,
         )
         .select_from(NewsEntryModel)
-        .join(news_entry_tags, news_entry_tags.c.news_entry_id == NewsEntryModel.id)
-        .outerjoin(
-            news_group_entries,
-            news_group_entries.c.news_entry_id == NewsEntryModel.id,
-        )
         .order_by(NewsEntryModel.id)
     )
 
@@ -95,13 +85,13 @@ async def _run_entry_affinities(
 async def select_candidate_entry_affinities(
     user_id: uuid.UUID, db: AsyncSession
 ) -> list[EntryAffinityRow]:
-    """Affinity (no recency, see `build_affinity_expression`) of every tagged
+    """Affinity (no recency, see `build_affinity_expression`) of every
     article belonging to a story in `story_candidates`, for `user_id`, and its
     explicit part without the learned signal
-    (`build_explicit_affinity_expression`). `item_id` is the article's story:
-    its group, or itself."""
+    (`build_explicit_affinity_expression`). `item_id` is the article's story
+    update."""
     stmt = _entry_affinities_query(user_id).join(
-        StoryCandidate, StoryCandidate.item_id == _item_key()
+        StoryCandidate, StoryCandidate.item_id == NewsEntryModel.story_update_id
     )
     return await _run_entry_affinities(stmt, db)
 
@@ -114,7 +104,7 @@ async def select_top_candidate_entry_affinities(
     72-hour `story_candidates`."""
     stmt = _entry_affinities_query(user_id).join(
         TopStoryCandidateModel,
-        (TopStoryCandidateModel.item_id == _item_key())
+        (TopStoryCandidateModel.item_id == NewsEntryModel.story_update_id)
         & (TopStoryCandidateModel.period == period),
     )
     return await _run_entry_affinities(stmt, db)

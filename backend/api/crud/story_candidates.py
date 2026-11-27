@@ -2,27 +2,25 @@
 `infrastructure.models.news.StoryCandidate`) and the per-entry rows
 `api.services.story_candidates` builds it from.
 
-A story is keyed like a feed item: the `NewsGroup.id` for a grouped entry,
-the entry's own id for a standalone one. Only tagged entries count, the
-same rule the feed applies.
+A story is keyed by its story update (`news_entries.story_update_id`, KER-219),
+whose id equals the feed item key: the group's id for a grouped entry, the
+entry's own id for a standalone one. Only entries with an update count, which
+are exactly the tagged ones.
 """
 
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, delete, exists, func, insert, or_, select, text
+from sqlalchemy import ColumnElement, delete, func, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 
 from infrastructure.models.news import (
     NewsEntryModel,
     NewsFeed,
-    NewsGroup,
     NewsSource,
     StoryCandidate,
+    StoryUpdate,
     TopStoryCandidateModel,
-    news_entry_tags,
-    news_group_entries,
 )
 
 
@@ -48,61 +46,37 @@ class StoryCandidateRow(BaseModel):
     latest_entry_at: datetime
 
 
-def _item_key():
-    return func.coalesce(news_group_entries.c.news_group_id, NewsEntryModel.id)
-
-
 def build_active_story_filter(since: datetime) -> ColumnElement[bool]:
-    """A WHERE clause matching every entry of every story that has at least
-    one tagged entry dated at or after `since`, including that story's older
-    entries. The outer query must select from `NewsEntryModel` outer-joined
-    to `news_group_entries`."""
-    # The "which stories are active" subqueries use their own aliases: they
-    # sit in the outer query's WHERE, and SQLAlchemy would otherwise
-    # auto-correlate its tables to the outer ones and silently break it.
-    active_entry = aliased(NewsEntryModel)
-    active_tags = news_entry_tags.alias("active_tags")
-    active_groups = news_group_entries.alias("active_groups")
-    # A story is active when it has a tagged entry dated >= since: a group
-    # holding such an entry, or such an entry in no group. Matching on these
-    # two id sets keeps the outer query off the full entry history.
-    active_group_ids = (
-        select(active_groups.c.news_group_id)
-        .select_from(active_entry)
-        .join(active_tags, active_tags.c.news_entry_id == active_entry.id)
-        .join(active_groups, active_groups.c.news_entry_id == active_entry.id)
-        .where(active_entry.date >= since)
-        .distinct()
+    """A WHERE clause matching every entry of every story update that has an
+    entry dated at or after `since`, including that update's older entries.
+    The outer query must select from `NewsEntryModel`.
+
+    An update's `latest_entry_at` is its newest entry's date, kept current by
+    `api.crud.stories`, so the active set is one range lookup on
+    `story_updates` and the outer query only touches those updates' entries
+    through `ix_news_entries_story_update_id`, never the full entry history
+    (KER-214 was the slow version of this, over `news_entry_tags`).
+    """
+    active_update_ids = select(StoryUpdate.id).where(
+        StoryUpdate.latest_entry_at >= since
     )
-    # EXISTS / NOT EXISTS, not JOIN + LEFT JOIN ... IS NULL: Postgres
-    # estimated that anti-join at 1 row and picked a nested loop over every
-    # tag row, which took minutes on a 30-day window.
-    active_entry_ids = select(active_entry.id).where(
-        active_entry.date >= since,
-        exists().where(active_tags.c.news_entry_id == active_entry.id),
-        ~exists().where(active_groups.c.news_entry_id == active_entry.id),
-    )
-    return or_(
-        news_group_entries.c.news_group_id.in_(active_group_ids),
-        NewsEntryModel.id.in_(active_entry_ids),
-    )
+    return NewsEntryModel.story_update_id.in_(active_update_ids)
 
 
 async def select_story_entries(
     since: datetime, db: AsyncSession
 ) -> list[StoryEntryRow]:
-    """Every tagged entry of every story that has at least one tagged entry
-    dated at or after `since` -- including that story's older entries, so a
-    long-running group keeps all its publishers and embeddings. A grouped
-    entry's tag is its group's tag. `has_content` is true when the extracted
-    text is non-blank; the text itself isn't loaded."""
-    item_key = _item_key()
+    """Every entry of every story update that has at least one entry dated at
+    or after `since` -- including that update's older entries, so a
+    long-running story keeps all its publishers and embeddings. An entry's
+    tag is its update's tag. `has_content` is true when the extracted text is
+    non-blank; the text itself isn't loaded."""
     has_content = func.length(func.btrim(func.coalesce(NewsEntryModel.content, ""))) > 0
     stmt = (
         select(
             NewsEntryModel.id,
-            item_key,
-            func.coalesce(NewsGroup.tag_id, news_entry_tags.c.tag_id),
+            NewsEntryModel.story_update_id,
+            StoryUpdate.tag_id,
             NewsSource.id,
             NewsSource.is_paywalled,
             has_content,
@@ -110,12 +84,7 @@ async def select_story_entries(
             NewsEntryModel.embedding,
         )
         .select_from(NewsEntryModel)
-        .join(news_entry_tags, news_entry_tags.c.news_entry_id == NewsEntryModel.id)
-        .outerjoin(
-            news_group_entries,
-            news_group_entries.c.news_entry_id == NewsEntryModel.id,
-        )
-        .outerjoin(NewsGroup, NewsGroup.id == news_group_entries.c.news_group_id)
+        .join(StoryUpdate, StoryUpdate.id == NewsEntryModel.story_update_id)
         .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
         .join(NewsSource, NewsSource.id == NewsFeed.news_source_id)
         .where(build_active_story_filter(since))
@@ -147,21 +116,18 @@ async def select_story_entries(
 
 
 async def select_story_publisher_counts(since: datetime, db: AsyncSession) -> list[int]:
-    """The number of distinct news sources per story, counting only tagged
+    """The number of distinct news sources per story update, counting only
     entries dated at or after `since`. Feeds the importance percentile in
     `api.services.story_candidates`."""
-    item_key = _item_key()
     stmt = (
         select(func.count(func.distinct(NewsFeed.news_source_id)))
         .select_from(NewsEntryModel)
-        .join(news_entry_tags, news_entry_tags.c.news_entry_id == NewsEntryModel.id)
-        .outerjoin(
-            news_group_entries,
-            news_group_entries.c.news_entry_id == NewsEntryModel.id,
-        )
         .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
-        .where(NewsEntryModel.date >= since)
-        .group_by(item_key)
+        .where(
+            NewsEntryModel.date >= since,
+            NewsEntryModel.story_update_id.is_not(None),
+        )
+        .group_by(NewsEntryModel.story_update_id)
     )
     result = await db.execute(stmt)
     return [row[0] for row in result.all()]

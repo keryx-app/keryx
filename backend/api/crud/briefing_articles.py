@@ -1,29 +1,26 @@
 """Live data for the stories in a briefing (KER-177): their articles, with
-publisher, paywall, group title and tag, and their subject regions.
+publisher, paywall, update headline and tag, and their subject regions.
 `api.services.briefing_view` turns these into what the reader sees.
 
-A story is keyed like a feed item: the `NewsGroup.id` for a grouped entry,
-the entry's own id for a standalone one. Only tagged entries count, the
-same rule `story_candidates` uses.
+A story is keyed by its story update (KER-219), the same key
+`story_candidates` uses.
 """
 
 from datetime import datetime
 
 from pydantic import BaseModel
-from sqlalchemy import exists, func, null, select, union_all
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infrastructure.models.news import (
     NewsEntryModel,
     NewsFeed,
-    NewsGroup,
     NewsSource,
     Region,
     RegionRole,
+    StoryUpdate,
     Tag,
     news_entry_regions,
-    news_entry_tags,
-    news_group_entries,
 )
 
 
@@ -36,7 +33,7 @@ class StoryArticleRow(BaseModel):
     source_id: str
     source_name: str
     is_paywalled: bool
-    group_title: str | None
+    headline: str | None
     tag_id: str
     tag_title: str
 
@@ -49,68 +46,32 @@ class RegionChipRow(BaseModel):
 async def select_story_articles(
     item_ids: list[str], db: AsyncSession
 ) -> list[StoryArticleRow]:
-    """Every tagged article of the stories in `item_ids`. A grouped
-    article's tag is its group's tag. One row per article."""
+    """Every article of the story updates in `item_ids`, with the update's
+    headline (NULL for a single article, whose own title stands in) and tag.
+    One row per article."""
     if not item_ids:
         return []
-    # Two branches, each starting from an id lookup (group id on
-    # news_group_entries, entry id on news_entries) so neither scans history.
-    grouped = (
+    stmt = (
         select(
-            NewsEntryModel.id.label("entry_id"),
-            news_group_entries.c.news_group_id.label("item_id"),
-            NewsEntryModel.title.label("title"),
-            NewsEntryModel.url.label("url"),
-            NewsEntryModel.date.label("date"),
-            NewsSource.id.label("source_id"),
-            NewsSource.name.label("source_name"),
-            NewsSource.is_paywalled.label("is_paywalled"),
-            NewsGroup.title.label("group_title"),
-            Tag.id.label("tag_id"),
-            Tag.title.label("tag_title"),
-        )
-        .select_from(news_group_entries)
-        .join(NewsGroup, NewsGroup.id == news_group_entries.c.news_group_id)
-        .join(NewsEntryModel, NewsEntryModel.id == news_group_entries.c.news_entry_id)
-        .join(Tag, Tag.id == NewsGroup.tag_id)
-        .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
-        .join(NewsSource, NewsSource.id == NewsFeed.news_source_id)
-        .where(
-            news_group_entries.c.news_group_id.in_(item_ids),
-            exists().where(news_entry_tags.c.news_entry_id == NewsEntryModel.id),
-        )
-    )
-    # An entry with several tag rows appears once, under its lowest tag id.
-    lowest_tag_id = (
-        select(func.min(news_entry_tags.c.tag_id))
-        .where(news_entry_tags.c.news_entry_id == NewsEntryModel.id)
-        .correlate(NewsEntryModel)
-        .scalar_subquery()
-    )
-    standalone = (
-        select(
-            NewsEntryModel.id.label("entry_id"),
-            NewsEntryModel.id.label("item_id"),
-            NewsEntryModel.title.label("title"),
-            NewsEntryModel.url.label("url"),
-            NewsEntryModel.date.label("date"),
-            NewsSource.id.label("source_id"),
-            NewsSource.name.label("source_name"),
-            NewsSource.is_paywalled.label("is_paywalled"),
-            null().label("group_title"),
-            Tag.id.label("tag_id"),
-            Tag.title.label("tag_title"),
+            NewsEntryModel.id,
+            NewsEntryModel.story_update_id,
+            NewsEntryModel.title,
+            NewsEntryModel.url,
+            NewsEntryModel.date,
+            NewsSource.id,
+            NewsSource.name,
+            NewsSource.is_paywalled,
+            StoryUpdate.headline,
+            Tag.id,
+            Tag.title,
         )
         .select_from(NewsEntryModel)
-        .join(Tag, Tag.id == lowest_tag_id)
+        .join(StoryUpdate, StoryUpdate.id == NewsEntryModel.story_update_id)
+        .join(Tag, Tag.id == StoryUpdate.tag_id)
         .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
         .join(NewsSource, NewsSource.id == NewsFeed.news_source_id)
-        .where(
-            NewsEntryModel.id.in_(item_ids),
-            ~exists().where(news_group_entries.c.news_entry_id == NewsEntryModel.id),
-        )
+        .where(NewsEntryModel.story_update_id.in_(item_ids))
     )
-    stmt = union_all(grouped, standalone)
     result = await db.execute(stmt)
     return [
         StoryArticleRow(
@@ -122,7 +83,7 @@ async def select_story_articles(
             source_id=source_id,
             source_name=source_name,
             is_paywalled=is_paywalled,
-            group_title=group_title,
+            headline=headline,
             tag_id=tag,
             tag_title=tag_title,
         )
@@ -135,7 +96,7 @@ async def select_story_articles(
             source_id,
             source_name,
             is_paywalled,
-            group_title,
+            headline,
             tag,
             tag_title,
         ) in result.all()

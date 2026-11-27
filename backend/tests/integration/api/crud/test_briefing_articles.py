@@ -23,13 +23,13 @@ async def test_select_story_articles_returns_every_article_of_each_story(db_sess
     by_entry = {row.entry_id: row for row in rows}
     assert set(by_entry) == {a, b, alone}
     assert by_entry[a].item_id == group
-    assert by_entry[a].group_title == "Election group"
+    assert by_entry[a].headline == "Election group"
     assert by_entry[a].source_name == "Source A"
     assert by_entry[a].is_paywalled is False
     assert by_entry[b].is_paywalled is True
     assert by_entry[b].tag_title == "Briefing Politics"
     assert by_entry[alone].item_id == alone
-    assert by_entry[alone].group_title is None
+    assert by_entry[alone].headline is None
     assert by_entry[alone].title == "Standalone"
 
 
@@ -49,7 +49,7 @@ async def test_select_story_articles_ignores_a_grouped_articles_own_entry_id(
     assert await select_story_articles([a], db_session) == []
 
 
-async def test_select_story_articles_reports_the_groups_tag_not_the_entrys(
+async def test_select_story_articles_reports_the_updates_tag_not_the_entrys(
     db_session,
 ):
     world = BriefingWorld(db_session)
@@ -65,7 +65,9 @@ async def test_select_story_articles_reports_the_groups_tag_not_the_entrys(
     assert row.tag_title == "Briefing Politics"
 
 
-async def test_select_story_articles_returns_a_multi_tag_standalone_once(db_session):
+async def test_select_story_articles_lists_a_multi_tag_article_once_with_its_update_tag(
+    db_session,
+):
     world = BriefingWorld(db_session)
     first = await world.tag("Briefing Politics")
     second = await world.tag("Briefing Sport")
@@ -78,7 +80,7 @@ async def test_select_story_articles_returns_a_multi_tag_standalone_once(db_sess
     rows = await select_story_articles([entry], db_session)
 
     assert [r.entry_id for r in rows] == [entry]
-    assert rows[0].tag_id == min(first, second)
+    assert rows[0].tag_id == first
 
 
 async def test_select_subject_regions_returns_only_subject_regions(db_session):
