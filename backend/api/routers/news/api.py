@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.news import NewsEntryItem
-from api.crud.news_groups import NewsGroupItem
+from api.crud.stories import StoryUpdateItem
 from api.database import get_db
 from api.dependencies import PaginationParams, get_current_user
 from api.routers.news.schemas import (
@@ -13,6 +13,7 @@ from api.routers.news.schemas import (
     FeedItemOut,
     FeedTagsOut,
     NewsEntryFeedItemOut,
+    NewsEntryOut,
     NewsEntryTagOut,
     NewsGroupOut,
     PaginatedNewsOut,
@@ -42,9 +43,17 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _to_feed_item_out(item: NewsGroupItem | NewsEntryItem) -> FeedItemOut:
-    if isinstance(item, NewsGroupItem):
-        return NewsGroupOut.model_validate(item)
+def _to_feed_item_out(item: StoryUpdateItem | NewsEntryItem) -> FeedItemOut:
+    """A multi-article story update goes out as a `group` item, titled by
+    its headline (or its top article's title while it has none), and a
+    single-article one as an `entry` item."""
+    if isinstance(item, StoryUpdateItem):
+        return NewsGroupOut(
+            id=item.id,
+            title=item.headline or item.entries[0].title,
+            tag=NewsEntryTagOut.model_validate(item.tag),
+            entries=[NewsEntryOut.model_validate(entry) for entry in item.entries],
+        )
     return NewsEntryFeedItemOut.model_validate(item)
 
 

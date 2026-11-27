@@ -309,6 +309,7 @@ class StoryUpdate(Base):
     )
     story = relationship("Story", back_populates="updates")
     tag_id = mapped_column(ForeignKey("tags.id"), nullable=False, index=True)
+    tag = relationship("Tag")
     headline = mapped_column(String, nullable=True)
     created_at = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

@@ -19,6 +19,7 @@ from api.crud.news import (
     select_news_entry_ids_by_external_ids,
 )
 from api.crud.regions import insert_region
+from api.crud.stories import insert_missing_story_updates
 from api.crud.tags import select_tag_category_by_name, set_news_entry_tag
 from api.crud.user_feed import select_user_feed_cache_page
 from api.main import app
@@ -208,6 +209,7 @@ async def create_tagged_news_entry(db_session, tag_id: str) -> str:
     await insert_news_entries([item], source.id, db_session)
     [entry_id] = await select_news_entry_ids_by_external_ids(["ext-1"], db_session)
     await set_news_entry_tag(entry_id, tag_id, db_session)
+    await insert_missing_story_updates(db_session)
     return entry_id
 
 

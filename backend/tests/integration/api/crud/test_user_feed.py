@@ -19,6 +19,7 @@ from api.crud.news import (
     select_news_entry_ids_by_external_ids,
 )
 from api.crud.news_groups import create_news_group
+from api.crud.stories import insert_missing_story_updates
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.user_feed import (
     count_user_feed_cache,
@@ -83,10 +84,17 @@ async def _make_paywalled_and_free_entries(db_session) -> tuple[str, str]:
     )
     paywalled_id = await _entry_id("ext-paywalled", db_session)
     free_id = await _entry_id("ext-free", db_session)
+    # Only tagged entries ever reach the feed, and only they get a story
+    # update to be cached under.
+    category = await insert_tag_category("Paywall test", db_session)
+    tag = await insert_tag("Paywall test tag", category.id, db_session)
+    await set_news_entry_tag(paywalled_id, tag.id, db_session)
+    await set_news_entry_tag(free_id, tag.id, db_session)
     return paywalled_id, free_id
 
 
 async def test_replace_feed_cache_stores_items_in_rank_order(db_session, test_user):
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(
         test_user.id, ["item-a", "item-b", "item-c"], db_session
     )
@@ -97,8 +105,10 @@ async def test_replace_feed_cache_stores_items_in_rank_order(db_session, test_us
 
 
 async def test_replace_feed_cache_overwrites_previous_rows(db_session, test_user):
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(test_user.id, ["old-1", "old-2"], db_session)
 
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(test_user.id, ["new-1"], db_session)
 
     page = await select_user_feed_cache_page(test_user.id, 10, 0, db_session)
@@ -108,8 +118,10 @@ async def test_replace_feed_cache_overwrites_previous_rows(db_session, test_user
 async def test_replace_feed_cache_with_empty_list_clears_existing_rows(
     db_session, test_user
 ):
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(test_user.id, ["item-a"], db_session)
 
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(test_user.id, [], db_session)
 
     assert await select_user_feed_cache_page(test_user.id, 10, 0, db_session) == []
@@ -119,6 +131,7 @@ async def test_replace_feed_cache_with_empty_list_clears_existing_rows(
 async def test_select_user_feed_cache_page_respects_limit_and_offset(
     db_session, test_user
 ):
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(
         test_user.id, ["item-a", "item-b", "item-c"], db_session
     )
@@ -131,6 +144,7 @@ async def test_select_user_feed_cache_page_respects_limit_and_offset(
 async def test_count_user_feed_cache_counts_every_row_regardless_of_page_size(
     db_session, test_user
 ):
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(
         test_user.id, ["item-a", "item-b", "item-c"], db_session
     )
@@ -175,6 +189,7 @@ async def test_select_user_feed_cache_page_filters_by_tag_id_for_standalone_entr
     ai_entry_id = await _entry_id("ext-b", db_session)
     await set_news_entry_tag(football_entry_id, football_tag.id, db_session)
     await set_news_entry_tag(ai_entry_id, ai_tag.id, db_session)
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(
         test_user.id, [football_entry_id, ai_entry_id], db_session
     )
@@ -224,6 +239,7 @@ async def test_select_user_feed_cache_page_filters_by_tag_id_for_grouped_entries
     group_id = await create_news_group(
         "Shared story", football_tag.id, [entry_1_id, entry_2_id], db_session
     )
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(test_user.id, [group_id], db_session)
 
     page = await select_user_feed_cache_page(
@@ -260,6 +276,7 @@ async def test_select_user_feed_cache_page_with_tag_id_matching_nothing_returns_
     )
     entry_id = await _entry_id("ext-a", db_session)
     await set_news_entry_tag(entry_id, football_tag.id, db_session)
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(test_user.id, [entry_id], db_session)
 
     page = await select_user_feed_cache_page(
@@ -314,6 +331,7 @@ async def test_count_user_feed_cache_with_tag_id_counts_only_matching_items(
     await set_news_entry_tag(entry_1_id, football_tag.id, db_session)
     await set_news_entry_tag(entry_2_id, football_tag.id, db_session)
     await set_news_entry_tag(entry_3_id, ai_tag.id, db_session)
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(
         test_user.id, [entry_1_id, entry_2_id, entry_3_id], db_session
     )
@@ -330,6 +348,7 @@ async def test_select_user_feed_cache_page_excludes_fully_paywalled_standalone_e
     db_session, test_user
 ):
     paywalled_id, free_id = await _make_paywalled_and_free_entries(db_session)
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(test_user.id, [paywalled_id, free_id], db_session)
 
     page = await select_user_feed_cache_page(
@@ -343,6 +362,7 @@ async def test_count_user_feed_cache_excludes_fully_paywalled_standalone_entry(
     db_session, test_user
 ):
     paywalled_id, free_id = await _make_paywalled_and_free_entries(db_session)
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(test_user.id, [paywalled_id, free_id], db_session)
 
     assert (
@@ -387,6 +407,7 @@ async def test_select_user_feed_cache_page_excludes_a_fully_paywalled_group(
     group_id = await create_news_group(
         "Shared story", football_tag.id, [entry_1_id, entry_2_id], db_session
     )
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(test_user.id, [group_id], db_session)
 
     page = await select_user_feed_cache_page(
@@ -447,6 +468,7 @@ async def test_select_user_feed_cache_page_keeps_a_mixed_group(db_session, test_
     group_id = await create_news_group(
         "Shared story", football_tag.id, [entry_1_id, entry_2_id], db_session
     )
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(test_user.id, [group_id], db_session)
 
     page = await select_user_feed_cache_page(
@@ -457,6 +479,7 @@ async def test_select_user_feed_cache_page_keeps_a_mixed_group(db_session, test_
 
 
 async def test_count_user_feed_items_excluding(db_session, test_user):
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(test_user.id, ["a", "b", "c"], db_session)
 
     assert await count_user_feed_items_excluding(test_user.id, [], db_session) == 3
@@ -473,6 +496,8 @@ async def test_rebuild_feed_cache_stores_the_ranked_items_in_order(
     older = await world.entry(tag, hours_old=20)
     newer = await world.entry(tag, hours_old=1)
 
+    await insert_missing_story_updates(db_session)
+
     await rebuild_user_feed_cache(test_user.id, [], [], 10, db_session)
 
     assert await select_user_feed_cache_page(test_user.id, 10, 0, db_session) == [
@@ -488,6 +513,8 @@ async def test_rebuild_feed_cache_keeps_only_the_top_limit_items(db_session, tes
     middle = await world.entry(tag, hours_old=10)
     newest = await world.entry(tag, hours_old=1)
 
+    await insert_missing_story_updates(db_session)
+
     await rebuild_user_feed_cache(test_user.id, [], [], 2, db_session)
 
     assert await select_user_feed_cache_page(test_user.id, 10, 0, db_session) == [
@@ -501,7 +528,10 @@ async def test_rebuild_feed_cache_replaces_the_old_rows(db_session, test_user):
     world = BriefingWorld(db_session)
     tag = await world.tag("Cache Politics")
     entry = await world.entry(tag)
+    await insert_missing_story_updates(db_session)
     await replace_user_feed_cache(test_user.id, ["stale-1", "stale-2"], db_session)
+
+    await insert_missing_story_updates(db_session)
 
     await rebuild_user_feed_cache(test_user.id, [], [], 10, db_session)
 
@@ -514,6 +544,8 @@ async def test_rebuild_feed_cache_leaves_out_muted_entities(db_session, test_use
     muted = await world.entry(tag)
     kept = await world.entry(tag)
     entity_id = await world.link_entity(muted, "Muted Person")
+
+    await insert_missing_story_updates(db_session)
 
     await rebuild_user_feed_cache(test_user.id, [], [entity_id], 10, db_session)
 

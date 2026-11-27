@@ -12,6 +12,7 @@ from sqlalchemy.exc import DBAPIError
 from api.crud.bookmarks import insert_bookmark
 from api.crud.briefings import lock_or_create_draft
 from api.crud.entity_preferences import upsert_entity_preference
+from api.crud.stories import insert_missing_story_updates
 from api.crud.user_feed import count_user_feed_items_excluding
 from api.crud.users import replace_user_tag_preferences
 from api.database import SessionLocal
@@ -526,6 +527,7 @@ async def test_remaining_count_is_feed_items_outside_the_briefing(
 ):
     # A story that isn't a candidate is in All news but not in the briefing.
     await news["world"].entry(news["politics"], source="Source C")
+    await insert_missing_story_updates(db_session)
     await refresh_feed_cache_for_user(test_user.id, db_session)
 
     current = await get_current_briefing(test_user.id, db_session)
