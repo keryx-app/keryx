@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowDown, ChevronLeft } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
 
 import { LoadingIndicator } from '@/components/LoadingIndicator'
 import { Button } from '@/components/ui/button'
@@ -14,7 +14,7 @@ export type StoryPageProps = {
 
 const CHIP = 'rounded-full border border-border px-2.5 py-0.5'
 
-/** A story's landing page: its title, then every update oldest first, so
+/** A story's landing page: its title, then every update newest first, so
  * it reads as the story developed. */
 export const StoryPage = ({ storyId, timeZone }: StoryPageProps) => {
   const {
@@ -26,7 +26,6 @@ export const StoryPage = ({ storyId, timeZone }: StoryPageProps) => {
     meta,
     updates,
     latestId,
-    jumpHref,
     toggleBookmark,
   } = useStoryPage({ storyId })
 
@@ -83,17 +82,7 @@ export const StoryPage = ({ storyId, timeZone }: StoryPageProps) => {
             ))}
             <span className="text-muted-foreground">{meta}</span>
           </div>
-          {jumpHref && (
-            <a
-              href={jumpHref}
-              className="mt-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-foreground/80 hover:text-foreground"
-            >
-              Jump to the latest update
-              <ArrowDown aria-hidden="true" className="size-3.5" />
-            </a>
-          )}
-
-          <ol aria-label="Updates, oldest first" className="mt-8">
+          <ol aria-label="Updates, newest first" className="mt-8">
             {updates.map((update, index) => (
               <StoryUpdateItem
                 key={update.id}

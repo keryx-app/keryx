@@ -44,7 +44,7 @@ test.describe('story page', () => {
     await login(page, emailFor(testInfo));
   });
 
-  test('shows the story and its updates oldest first', async ({ page }) => {
+  test('shows the story and its updates newest first', async ({ page }) => {
     await page.goto(`/stories/${await seededStoryId(page)}`);
 
     await expect(
@@ -54,24 +54,20 @@ test.describe('story page', () => {
       page.getByText(/^3 updates · 2 sources · Last update /),
     ).toBeVisible();
 
-    const timeline = page.getByRole('list', { name: 'Updates, oldest first' });
+    const timeline = page.getByRole('list', { name: 'Updates, newest first' });
     const headlines = timeline.getByRole('heading', { level: 2 });
     await expect(headlines).toHaveCount(3);
-    // The two 6-hour-old updates come first, in either order, then the
-    // newest, marked Latest.
-    const firstTwo = await headlines.evaluateAll((nodes) =>
-      nodes.slice(0, 2).map((node) => node.textContent),
+    // The newest update first, marked Latest, then the two 6-hour-old
+    // updates in either order.
+    await expect(headlines.first()).toHaveText('Politics update 5');
+    await expect(timeline.getByText('Latest', { exact: true })).toBeVisible();
+    const lastTwo = await headlines.evaluateAll((nodes) =>
+      nodes.slice(1).map((node) => node.textContent),
     );
-    expect(firstTwo.sort()).toEqual([
+    expect(lastTwo.sort()).toEqual([
       'International Affairs update 6',
       'Politics update 6',
     ]);
-    await expect(headlines.last()).toHaveText('Politics update 5');
-    await expect(timeline.getByText('Latest', { exact: true })).toBeVisible();
-
-    await expect(
-      page.getByRole('link', { name: 'Jump to the latest update' }),
-    ).toHaveAttribute('href', /^#update-/);
   });
 
   test('bookmarks an article and goes back to News', async ({ page }) => {

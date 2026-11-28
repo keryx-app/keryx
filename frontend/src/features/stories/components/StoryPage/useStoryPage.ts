@@ -10,8 +10,9 @@ export const useStoryPage = ({ storyId }: UseStoryPageArgs) => {
   const { story, isLoading, isError, isNotFound, refetch } = useStory(storyId)
   const { toggleBookmark } = useStoryBookmark(storyId)
 
-  const updates = story?.updates ?? []
-  const latest = updates.at(-1)
+  // The API lists updates oldest first; the page shows the newest on top.
+  const updates = [...(story?.updates ?? [])].reverse()
+  const latest = updates.at(0)
   const meta = story
     ? [
         `${story.update_count} ${story.update_count === 1 ? 'update' : 'updates'}`,
@@ -32,8 +33,6 @@ export const useStoryPage = ({ storyId }: UseStoryPageArgs) => {
     meta,
     updates,
     latestId: latest?.id ?? null,
-    // A single-update story has nothing to jump to.
-    jumpHref: latest && updates.length > 1 ? `#update-${latest.id}` : null,
     toggleBookmark,
   }
 }

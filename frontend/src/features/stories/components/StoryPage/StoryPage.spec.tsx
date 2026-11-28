@@ -60,7 +60,7 @@ describe('StoryPage', () => {
     toggleBookmark.mockClear()
   })
 
-  it('shows the story header and its updates oldest first', () => {
+  it('shows the story header and its updates newest first', () => {
     respond({ story: makeStory() })
     render(<StoryPage storyId="story-1" timeZone="UTC" />)
 
@@ -73,11 +73,11 @@ describe('StoryPage', () => {
       screen.getByText(/^2 updates · 3 sources · Last update /),
     ).toBeInTheDocument()
     const updates = within(
-      screen.getByRole('list', { name: 'Updates, oldest first' }),
+      screen.getByRole('list', { name: 'Updates, newest first' }),
     ).getAllByRole('heading', { level: 2 })
     expect(updates.map((heading) => heading.textContent)).toEqual([
-      'Lisbon metro and bus workers announce a strike',
       'Unions accept 9% deal and end the Lisbon transit strike',
+      'Lisbon metro and bus workers announce a strike',
     ])
     expect(screen.getByText('Latest')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to News' })).toHaveAttribute(
@@ -86,24 +86,12 @@ describe('StoryPage', () => {
     )
   })
 
-  it('links to the latest update', () => {
-    respond({ story: makeStory() })
-    render(<StoryPage storyId="story-1" />)
-
-    expect(
-      screen.getByRole('link', { name: 'Jump to the latest update' }),
-    ).toHaveAttribute('href', '#update-update-1')
-  })
-
-  it('has no jump link or Latest chip for a single-update story', () => {
+  it('has no Latest chip for a single-update story', () => {
     respond({
       story: makeStory({ update_count: 1, updates: [makeUpdate()] }),
     })
     render(<StoryPage storyId="story-1" />)
 
-    expect(
-      screen.queryByRole('link', { name: 'Jump to the latest update' }),
-    ).not.toBeInTheDocument()
     expect(screen.queryByText('Latest')).not.toBeInTheDocument()
     expect(screen.getByText(/^1 update · /)).toBeInTheDocument()
   })
