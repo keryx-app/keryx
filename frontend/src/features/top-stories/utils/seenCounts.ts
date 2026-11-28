@@ -7,7 +7,7 @@ export type SeenCounts = { new: number; updated: number }
 /** How many of the period's stories are new and updated since the previous
  * visit, for the seen summary pill. */
 export const seenCounts = (
-  items: Pick<TopStoryItemOut, 'first_seen_at' | 'last_updated_at'>[],
+  items: Pick<TopStoryItemOut, 'first_seen_at' | 'period_updates'>[],
   previousSeenAt: string | null,
 ): SeenCounts =>
   items.reduce<SeenCounts>(

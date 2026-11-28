@@ -89,6 +89,7 @@ export const TopStoriesPanel = ({
               isOpen={isOpen}
               onToggle={toggle}
               timeZone={timeZone}
+              previousSeenAt={previousSeenAt}
             />
           ))}
         </div>

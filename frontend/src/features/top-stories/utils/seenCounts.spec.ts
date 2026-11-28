@@ -9,20 +9,56 @@ const items = [
   {
     first_seen_at: '2026-11-21T08:00:00Z',
     last_updated_at: '2026-11-21T09:00:00Z',
+    period_updates: [
+      {
+        id: 'u-2026-11-21T09:00:00Z',
+        headline: 'Update',
+        summary: null,
+        date: '2026-11-21T09:00:00Z',
+        publisher_count: 1,
+      },
+    ],
   },
   {
     first_seen_at: '2026-11-22T08:00:00Z',
     last_updated_at: '2026-11-22T09:00:00Z',
+    period_updates: [
+      {
+        id: 'u-2026-11-22T09:00:00Z',
+        headline: 'Update',
+        summary: null,
+        date: '2026-11-22T09:00:00Z',
+        publisher_count: 1,
+      },
+    ],
   },
   // updated
   {
     first_seen_at: '2026-11-19T08:00:00Z',
     last_updated_at: '2026-11-22T09:00:00Z',
+    period_updates: [
+      {
+        id: 'u-2026-11-22T09:00:00Z',
+        headline: 'Update',
+        summary: null,
+        date: '2026-11-22T09:00:00Z',
+        publisher_count: 1,
+      },
+    ],
   },
   // seen
   {
     first_seen_at: '2026-11-17T08:00:00Z',
     last_updated_at: '2026-11-18T09:00:00Z',
+    period_updates: [
+      {
+        id: 'u-2026-11-18T09:00:00Z',
+        headline: 'Update',
+        summary: null,
+        date: '2026-11-18T09:00:00Z',
+        publisher_count: 1,
+      },
+    ],
   },
 ]
 
