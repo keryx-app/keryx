@@ -18,6 +18,7 @@ from infrastructure.models.news import (
     NewsEntryModel,
     NewsFeed,
     NewsSource,
+    Story,
     StoryCandidate,
     StoryUpdate,
     TopStoryCandidateModel,
@@ -276,4 +277,65 @@ async def select_story_sources(
     return {
         story_id: {update_id: frozenset(ids) for update_id, ids in updates.items()}
         for story_id, updates in sources.items()
+    }
+
+
+class StoryTimelineUpdateRow(BaseModel):
+    id: str
+    # The update's headline, or its newest article's title when it has none.
+    headline: str
+    first_entry_at: datetime
+
+
+class StoryTimelineRow(BaseModel):
+    story_id: str
+    title: str | None
+    # Every update of the story that has articles, oldest first.
+    updates: list[StoryTimelineUpdateRow]
+
+
+async def select_story_timelines(
+    story_ids: list[str], db: AsyncSession
+) -> dict[str, StoryTimelineRow]:
+    """Each story's title and all its updates, for Top stories' period and
+    earlier updates (KER-225). Stories without articles are left out."""
+    if not story_ids:
+        return {}
+    titles = dict(
+        (
+            await db.execute(
+                select(Story.id, Story.title).where(Story.id.in_(story_ids))
+            )
+        ).all()
+    )
+    rows = (
+        await db.execute(
+            select(
+                StoryUpdate.story_id,
+                StoryUpdate.id,
+                StoryUpdate.headline,
+                StoryUpdate.first_entry_at,
+                NewsEntryModel.title,
+            )
+            .join(NewsEntryModel, NewsEntryModel.story_update_id == StoryUpdate.id)
+            .where(StoryUpdate.story_id.in_(story_ids))
+            .order_by(NewsEntryModel.date.desc(), NewsEntryModel.id)
+        )
+    ).all()
+    updates: dict[str, dict[str, StoryTimelineUpdateRow]] = {}
+    for story_id, update_id, headline, first_entry_at, title in rows:
+        # Newest article first, so the first title seen is the update's newest.
+        updates.setdefault(story_id, {}).setdefault(
+            update_id,
+            StoryTimelineUpdateRow(
+                id=update_id, headline=headline or title, first_entry_at=first_entry_at
+            ),
+        )
+    return {
+        story_id: StoryTimelineRow(
+            story_id=story_id,
+            title=titles.get(story_id),
+            updates=sorted(by_id.values(), key=lambda u: (u.first_entry_at, u.id)),
+        )
+        for story_id, by_id in updates.items()
     }

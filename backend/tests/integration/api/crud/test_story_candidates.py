@@ -21,6 +21,7 @@ from api.crud.stories import (
     insert_story_update,
     merge_stories,
     set_news_entry_embedding,
+    update_story_title,
     upsert_standalone_story_update,
 )
 from api.crud.story_candidates import (
@@ -32,6 +33,7 @@ from api.crud.story_candidates import (
     select_story_entries,
     select_story_publisher_counts,
     select_story_sources,
+    select_story_timelines,
     select_top_candidates_computed_at,
     select_top_story_candidates,
 )
@@ -346,3 +348,27 @@ async def test_select_story_sources_lists_each_updates_publishers(db_session):
         lone: {lone: frozenset({ids["D"]})},
     }
     assert await select_story_sources([], db_session) == {}
+
+
+async def test_select_story_timelines_lists_updates_oldest_first(db_session):
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Timeline Tag")
+    a1 = await world.entry(tag, source="A", hours_old=200)
+    old = await insert_story_update("Resigns", tag, [a1], db_session)
+    b1 = await world.entry(tag, source="B", hours_old=2, title="Huang is back")
+    new = await world.group("Returns", tag, [b1])
+    await merge_stories(old, [new], db_session)
+    await update_story_title(old, "Huang scandal", db_session)
+    lone = await world.entry(tag, source="C", title="A lone article")
+
+    timelines = await select_story_timelines([old, lone, "missing"], db_session)
+
+    assert timelines[old].title == "Huang scandal"
+    assert [(u.id, u.headline) for u in timelines[old].updates] == [
+        (old, "Resigns"),
+        (new, "Returns"),
+    ]
+    assert timelines[lone].title is None
+    assert [u.headline for u in timelines[lone].updates] == ["A lone article"]
+    assert "missing" not in timelines
+    assert await select_story_timelines([], db_session) == {}
