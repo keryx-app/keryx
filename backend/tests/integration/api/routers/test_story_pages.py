@@ -75,6 +75,10 @@ async def test_returns_the_story_with_its_updates_oldest_first(
     assert body["id"] == strike["story"]
     assert body["title"] == "Lisbon transit strike"
     assert body["update_count"] == 3
+    assert body["publisher_count"] == 3
+    assert [t["name"] for t in body["tags"]] == ["Story Page Politics"]
+    assert body["regions"] == []
+    assert body["latest_entry_at"] is not None
     assert [u["id"] for u in body["updates"]] == strike["updates"]
     assert [u["headline"] for u in body["updates"]] == [
         "Unions call a strike",

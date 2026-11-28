@@ -820,6 +820,8 @@ class StoryPageArticleItem(BaseModel):
 
 class StoryPageUpdateItem(BaseModel):
     id: str
+    tag_id: str
+    tag_title: str
     headline: str | None
     summary: str | None
     summary_generated_at: datetime | None
@@ -849,6 +851,7 @@ async def select_story_page(story_id: str, db: AsyncSession) -> StoryPageItem | 
         await db.execute(
             select(
                 StoryUpdate,
+                Tag.title,
                 NewsEntryModel.id,
                 NewsEntryModel.title,
                 NewsEntryModel.url,
@@ -856,6 +859,7 @@ async def select_story_page(story_id: str, db: AsyncSession) -> StoryPageItem | 
                 NewsSource.name,
                 NewsSource.is_paywalled,
             )
+            .join(Tag, Tag.id == StoryUpdate.tag_id)
             .join(NewsEntryModel, NewsEntryModel.story_update_id == StoryUpdate.id)
             .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
             .join(NewsSource, NewsSource.id == NewsFeed.news_source_id)
@@ -864,11 +868,22 @@ async def select_story_page(story_id: str, db: AsyncSession) -> StoryPageItem | 
         )
     ).all()
     updates: dict[str, StoryPageUpdateItem] = {}
-    for story_update, entry_id, title, url, date, publisher, paywalled in rows:
+    for (
+        story_update,
+        tag_title,
+        entry_id,
+        title,
+        url,
+        date,
+        publisher,
+        paywalled,
+    ) in rows:
         page_update = updates.setdefault(
             story_update.id,
             StoryPageUpdateItem(
                 id=story_update.id,
+                tag_id=story_update.tag_id,
+                tag_title=tag_title,
                 headline=story_update.headline,
                 summary=story_update.summary,
                 summary_generated_at=story_update.summary_generated_at,

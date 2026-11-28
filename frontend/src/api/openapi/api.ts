@@ -497,6 +497,41 @@ export interface StoryExpandIn {
   source: ReaderEventSource
 }
 
+export interface StoryPageArticleOut {
+  id: string
+  title: string
+  url: string
+  date: string
+  publisher: string
+  is_paywalled: boolean
+  bookmarked: boolean
+}
+export interface StoryPageChipOut {
+  id: string
+  name: string
+}
+/**
+ * A story with its updates, oldest first.
+ */
+export interface StoryPageOut {
+  id: string
+  title: string | null
+  update_count: number
+  publisher_count: number
+  latest_entry_at: string | null
+  tags: Array<StoryPageChipOut>
+  regions: Array<StoryPageChipOut>
+  updates: Array<StoryPageUpdateOut>
+}
+export interface StoryPageUpdateOut {
+  id: string
+  headline: string
+  summary: string | null
+  summary_pending: boolean
+  first_entry_at: string
+  latest_entry_at: string
+  articles: Array<StoryPageArticleOut>
+}
 export interface StoryTextIn {
   item_id: string
   headline: string
@@ -5507,6 +5542,56 @@ export const StoriesApiAxiosParamCreator = function (
         options: localVarRequestOptions,
       }
     },
+    /**
+     * A story and its updates, for its landing page. Asks for any missing update summaries in the background.
+     * @summary Get Story
+     * @param {string} storyId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getStory: async (
+      storyId: string,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'storyId' is not null or undefined
+      assertParamExists('getStory', 'storyId', storyId)
+      const localVarPath = `/stories/{story_id}`.replace(
+        '{story_id}',
+        encodeURIComponent(String(storyId)),
+      )
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
   }
 }
 
@@ -5550,6 +5635,36 @@ export const StoriesApiFp = function (configuration?: Configuration) {
           configuration,
         )(axios, localVarOperationServerBasePath || basePath)
     },
+    /**
+     * A story and its updates, for its landing page. Asks for any missing update summaries in the background.
+     * @summary Get Story
+     * @param {string} storyId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async getStory(
+      storyId: string,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<StoryPageOut>
+    > {
+      const localVarAxiosArgs = await localVarAxiosParamCreator.getStory(
+        storyId,
+        options,
+      )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['StoriesApi.getStory']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
   }
 }
 
@@ -5580,6 +5695,21 @@ export const StoriesApiFactory = function (
         .createStoryExpand(itemId, storyExpandIn, options)
         .then((request) => request(axios, basePath))
     },
+    /**
+     * A story and its updates, for its landing page. Asks for any missing update summaries in the background.
+     * @summary Get Story
+     * @param {string} storyId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getStory(
+      storyId: string,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<StoryPageOut> {
+      return localVarFp
+        .getStory(storyId, options)
+        .then((request) => request(axios, basePath))
+    },
   }
 }
 
@@ -5602,6 +5732,19 @@ export class StoriesApi extends BaseAPI {
   ) {
     return StoriesApiFp(this.configuration)
       .createStoryExpand(itemId, storyExpandIn, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   * A story and its updates, for its landing page. Asks for any missing update summaries in the background.
+   * @summary Get Story
+   * @param {string} storyId
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public getStory(storyId: string, options?: RawAxiosRequestConfig) {
+    return StoriesApiFp(this.configuration)
+      .getStory(storyId, options)
       .then((request) => request(this.axios, this.basePath))
   }
 }

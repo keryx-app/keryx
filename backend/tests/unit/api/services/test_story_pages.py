@@ -24,9 +24,20 @@ def article(id_, title="An article", hours_ago=1):
     )
 
 
-def update(id_, *, headline=None, summary=None, failed_minutes_ago=None, day=20):
+def update(
+    id_,
+    *,
+    headline=None,
+    summary=None,
+    failed_minutes_ago=None,
+    day=20,
+    tag=("politics", "Politics"),
+    publisher="Reuters",
+):
     return StoryPageUpdateItem(
         id=id_,
+        tag_id=tag[0],
+        tag_title=tag[1],
         headline=headline,
         summary=summary,
         summary_generated_at=NOW if summary else None,
@@ -37,7 +48,14 @@ def update(id_, *, headline=None, summary=None, failed_minutes_ago=None, day=20)
         ),
         first_entry_at=datetime(2026, 11, day, tzinfo=UTC),
         latest_entry_at=datetime(2026, 11, day, 6, tzinfo=UTC),
-        articles=[article(f"{id_}-a", title=f"Newest article of {id_}")],
+        articles=[
+            article(f"{id_}-a", title=f"Newest article of {id_}").model_copy(
+                update={
+                    "publisher": publisher,
+                    "date": datetime(2026, 11, day, 6, tzinfo=UTC),
+                }
+            )
+        ],
     )
 
 
@@ -96,3 +114,29 @@ def test_articles_carry_the_readers_bookmarks():
     [only] = story.updates[0].articles
     assert only.bookmarked is True
     assert only.publisher == "Reuters"
+
+
+def test_the_header_sums_up_topics_regions_publishers_and_the_latest_article():
+    from api.crud.briefing_articles import RegionChipRow
+
+    lisbon = RegionChipRow(id="lisbon", name="Lisbon")
+    portugal = RegionChipRow(id="portugal", name="Portugal")
+    story, _ = assemble_story_page(
+        page(
+            update("u1", day=20, tag=("politics", "Politics"), publisher="Reuters"),
+            update("u2", day=22, tag=("economy", "Economy"), publisher="AP"),
+            update("u3", day=25, tag=("politics", "Politics"), publisher="Reuters"),
+        ),
+        set(),
+        NOW,
+        {"u1-a": [portugal], "u2-a": [lisbon, portugal], "u3-a": [lisbon]},
+    )
+
+    assert [(t.id, t.name) for t in story.tags] == [
+        ("politics", "Politics"),
+        ("economy", "Economy"),
+    ]
+    # Lisbon and Portugal both appear twice: ties go by name.
+    assert [r.name for r in story.regions] == ["Lisbon", "Portugal"]
+    assert story.publisher_count == 2
+    assert story.latest_entry_at == datetime(2026, 11, 25, 6, tzinfo=UTC)

@@ -49,6 +49,7 @@ E2E_FIXTURE_SLUGS = [
     "news-entity-chips",
     "newsletter",
     "top-stories",
+    "story-page",
 ]
 E2E_FIXTURE_PROJECTS = ["chromium", "firefox", "webkit"]
 E2E_FIXTURE_EMAILS = [
