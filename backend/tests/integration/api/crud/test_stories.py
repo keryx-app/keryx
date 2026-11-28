@@ -28,6 +28,7 @@ from api.crud.stories import (
     select_stories_to_resplit,
     select_story_assignment_context,
     select_story_entry_dates,
+    select_story_overviews,
     select_story_update_article_titles,
     select_story_update_id_by_headline,
     select_story_updates_by_ids,
@@ -441,3 +442,31 @@ async def test_assignment_context_can_hide_articles_not_replayed_yet(db_session)
     [only_update] = context.updates
     assert only_update.article_titles == ["Article from day 1"]
     assert [a.id for a in context.articles] == [entry_ids[1]]
+
+
+async def test_select_story_overviews_lists_each_storys_updates_oldest_first(
+    db_session,
+):
+    tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 6, 9])
+    first = await insert_story_update("Resigns", tag_id, entry_ids[:2], db_session)
+    second = await insert_story_update("Reacts", tag_id, entry_ids[2:3], db_session)
+    await merge_stories(first, [second], db_session)
+    await update_story_title(first, "Huang scandal", db_session)
+    await upsert_standalone_story_update(entry_ids[3], tag_id, db_session)
+
+    overviews = await select_story_overviews(
+        [second, entry_ids[3], "unknown"], db_session
+    )
+
+    story = overviews[second]
+    assert (story.story_id, story.title) == (first, "Huang scandal")
+    assert [(u.id, u.headline) for u in story.updates] == [
+        (first, "Resigns"),
+        (second, "Reacts"),
+    ]
+    lone = overviews[entry_ids[3]]
+    assert lone.title is None
+    # An update without a headline falls back to its article's title.
+    assert [u.headline for u in lone.updates] == ["Article from day 9"]
+    assert "unknown" not in overviews
+    assert await select_story_overviews([], db_session) == {}

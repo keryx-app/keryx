@@ -13,6 +13,7 @@ import pytest
 import uvicorn
 from httpx import ASGITransport, AsyncClient
 
+from api.crud.stories import merge_stories, update_story_title
 from api.crud.story_texts import upsert_story_text
 from api.crud.users import replace_user_tag_preferences
 from api.database import engine
@@ -51,7 +52,36 @@ async def stories(db_session, test_user):
     await world.candidates(
         [candidate_row(group, politics, publishers=2, importance=1.0)]
     )
-    return {"group": group, "a": a, "b": b}
+    return {"group": group, "a": a, "b": b, "world": world, "politics": politics}
+
+
+async def test_get_current_marks_an_item_that_is_part_of_a_bigger_story(
+    authenticated_user, stories, db_session
+):
+    world, politics = stories["world"], stories["politics"]
+    old = await world.entry(politics, source="Source C", title="Old", hours_old=50)
+    earlier = await world.group("Parliament dissolved", politics, [old])
+    await merge_stories(earlier, [stories["group"]], db_session)
+    await update_story_title(earlier, "Snap election", db_session)
+
+    response = await get_current()
+
+    [item] = response.json()["items"]
+    assert item["story"]["id"] == earlier
+    assert item["story"]["title"] == "Snap election"
+    assert item["story"]["update_count"] == 2
+    [update] = item["story"]["earlier_updates"]
+    assert update["id"] == earlier
+    assert update["headline"] == "Parliament dissolved"
+
+
+async def test_get_current_leaves_a_single_update_story_unmarked(
+    authenticated_user, stories
+):
+    response = await get_current()
+
+    [item] = response.json()["items"]
+    assert item["story"] is None
 
 
 async def test_get_current_returns_401_when_unauthenticated():

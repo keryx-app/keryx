@@ -724,3 +724,86 @@ async def _refresh_update_bounds(update_ids: list[str], db: AsyncSession) -> Non
         .where(Story.id == activity.c.story_id)
         .values(last_activity_at=activity.c.latest_at)
     )
+
+
+class StoryOverviewUpdateItem(BaseModel):
+    id: str
+    # The update's headline, or its newest article's title when it has none.
+    headline: str
+    first_entry_at: datetime
+
+
+class StoryOverviewItem(BaseModel):
+    story_id: str
+    title: str | None
+    # Every update of the story, oldest first.
+    updates: list[StoryOverviewUpdateItem]
+
+
+async def select_story_overviews(
+    update_ids: list[str], db: AsyncSession
+) -> dict[str, StoryOverviewItem]:
+    """For each update in `update_ids`, its story's title and all of the
+    story's updates. Updates without articles are left out, and so are ids
+    that aren't updates."""
+    if not update_ids:
+        return {}
+    story_of = dict(
+        (
+            await db.execute(
+                select(StoryUpdate.id, StoryUpdate.story_id).where(
+                    StoryUpdate.id.in_(update_ids)
+                )
+            )
+        ).all()
+    )
+    if not story_of:
+        return {}
+    story_ids = sorted(set(story_of.values()))
+    titles = dict(
+        (
+            await db.execute(
+                select(Story.id, Story.title).where(Story.id.in_(story_ids))
+            )
+        ).all()
+    )
+    rows = (
+        await db.execute(
+            select(
+                StoryUpdate.story_id,
+                StoryUpdate.id,
+                StoryUpdate.headline,
+                StoryUpdate.first_entry_at,
+                NewsEntryModel.title,
+            )
+            .join(NewsEntryModel, NewsEntryModel.story_update_id == StoryUpdate.id)
+            .where(StoryUpdate.story_id.in_(story_ids))
+            .order_by(NewsEntryModel.date.desc(), NewsEntryModel.id)
+        )
+    ).all()
+    updates: dict[str, dict[str, StoryOverviewUpdateItem]] = defaultdict(dict)
+    for story_id, update_id, headline, first_entry_at, title in rows:
+        # Rows come newest article first, so the first title seen is the
+        # update's newest article.
+        updates[story_id].setdefault(
+            update_id,
+            StoryOverviewUpdateItem(
+                id=update_id, headline=headline or title, first_entry_at=first_entry_at
+            ),
+        )
+    overviews = {
+        story_id: StoryOverviewItem(
+            story_id=story_id,
+            title=titles.get(story_id),
+            updates=sorted(
+                updates[story_id].values(), key=lambda u: (u.first_entry_at, u.id)
+            ),
+        )
+        for story_id in story_ids
+        if updates.get(story_id)
+    }
+    return {
+        update_id: overviews[story_id]
+        for update_id, story_id in story_of.items()
+        if story_id in overviews
+    }

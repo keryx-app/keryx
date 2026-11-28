@@ -54,6 +54,39 @@ describe('BriefingItem', () => {
     expect(screen.getByText(/5 sources/)).toBeInTheDocument()
   })
 
+  it('marks an item that is part of a bigger story', () => {
+    renderItem({
+      story: {
+        id: 'story-1',
+        title: 'Jensen Huang scandal at Nvidia',
+        update_count: 4,
+        earlier_updates: [
+          {
+            id: 'u20',
+            headline: 'Huang resigns amid affairs and intelligence scandal',
+            date: '2026-11-20T09:00:00Z',
+          },
+        ],
+      },
+    })
+
+    expect(
+      screen.getByRole('complementary', {
+        name: 'Part of Jensen Huang scandal at Nvidia',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Huang resigns amid affairs and intelligence scandal'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('+2 more updates')).toBeInTheDocument()
+  })
+
+  it('shows no marker for a single-update story', () => {
+    renderItem({ story: null })
+
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+  })
+
   it('marks new items with a labelled dot', () => {
     renderItem({ is_new: true })
     expect(screen.getByRole('img', { name: 'New' })).toBeInTheDocument()
