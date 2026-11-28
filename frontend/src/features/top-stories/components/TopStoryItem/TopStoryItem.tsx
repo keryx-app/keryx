@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronRight, Lock } from 'lucide-react'
 
 import type { TopStoryItemOut } from '@/api/openapi'
+import { StoryMarker } from '@/components/StoryMarker'
 import { cn } from '@/lib/utils'
 
 import type { StoryStatus } from '../../utils/storyStatus'
@@ -11,6 +12,8 @@ export type TopStoryItemProps = {
   status: StoryStatus
   isOpen: boolean
   onToggle: () => void
+  /** The reader's previous visit to News, to mark updates that are new. */
+  previousSeenAt?: string | null
 }
 
 const CHIP = 'rounded-full border border-border px-2.5 py-0.5'
@@ -34,9 +37,13 @@ export const TopStoryItem = ({
   status,
   isOpen,
   onToggle,
+  previousSeenAt = null,
 }: TopStoryItemProps) => {
   const {
     title,
+    isStory,
+    timeline,
+    marker,
     isLead,
     publisherLinks,
     sourcesLabel,
@@ -45,7 +52,7 @@ export const TopStoryItem = ({
     showSources,
     toggleSources,
     openLinkProps,
-  } = useTopStoryItem({ item, isOpen, onToggle })
+  } = useTopStoryItem({ item, isOpen, onToggle, previousSeenAt })
 
   return (
     <article className="py-4">
@@ -106,6 +113,51 @@ export const TopStoryItem = ({
         )}
       </div>
 
+      {isStory && (
+        <ol aria-label="Updates in this period" className="mt-3.5">
+          {timeline.map((update, index) => (
+            <li key={update.id} className="flex gap-3">
+              <div
+                aria-hidden="true"
+                className="flex w-[9px] flex-none flex-col items-center"
+              >
+                <span
+                  className={cn(
+                    'mt-1.5 size-[9px] flex-none rounded-full',
+                    update.isNew
+                      ? 'bg-gold'
+                      : 'border-[1.5px] border-muted-foreground/60',
+                  )}
+                />
+                {index < timeline.length - 1 && (
+                  <span className="my-1 w-px flex-1 bg-border" />
+                )}
+              </div>
+              <div className={cn(index < timeline.length - 1 && 'pb-3')}>
+                <p className="text-xs text-muted-foreground">
+                  <time dateTime={update.date}>{update.meta}</time>
+                  {update.isNew && (
+                    <span className="font-medium text-gold">
+                      {' · New since your visit'}
+                    </span>
+                  )}
+                </p>
+                <p className="mt-0.5 text-[15px] leading-snug font-medium text-foreground">
+                  {update.headline}
+                </p>
+                {update.summary && (
+                  <p className="mt-1.5 text-sm leading-relaxed text-foreground/80">
+                    {update.summary}
+                  </p>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {marker && <StoryMarker label="Earlier in this story" {...marker} />}
+
       <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
         {publisherLinks.map((publisher, index) => (
           <span key={publisher.name}>
@@ -126,7 +178,7 @@ export const TopStoryItem = ({
 
       {isOpen && (
         <div className="mt-4 border-t border-border pt-4">
-          {item.summary && (
+          {!isStory && item.summary && (
             <p className="text-base leading-relaxed text-foreground">
               {item.summary}
             </p>

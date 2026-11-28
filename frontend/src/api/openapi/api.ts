@@ -566,8 +566,17 @@ export const TopStoriesOutPeriodEnum = {
 export type TopStoriesOutPeriodEnum =
   (typeof TopStoriesOutPeriodEnum)[keyof typeof TopStoriesOutPeriodEnum]
 
+/**
+ * One of the story\'s updates from before the period.
+ */
+export interface TopStoryEarlierUpdateOut {
+  id: string
+  headline: string
+  date: string
+}
 export interface TopStoryItemOut {
   candidate_id: string
+  story_id: string
   rank: number
   title: string
   headline: string | null
@@ -582,6 +591,19 @@ export interface TopStoryItemOut {
   is_paywalled: boolean
   representative_entry_id: string
   articles: Array<BriefingArticleOut>
+  update_count: number
+  period_updates: Array<TopStoryPeriodUpdateOut>
+  earlier_updates: Array<TopStoryEarlierUpdateOut>
+}
+/**
+ * One of the story\'s updates with articles inside the period.
+ */
+export interface TopStoryPeriodUpdateOut {
+  id: string
+  headline: string
+  summary: string | null
+  date: string
+  publisher_count: number
 }
 export interface UserCreate {
   email: string

@@ -8,14 +8,41 @@ const SEEN_AT = '2026-11-20T12:00:00Z'
 const NEW = {
   first_seen_at: '2026-11-21T08:00:00Z',
   last_updated_at: '2026-11-21T09:00:00Z',
+  period_updates: [
+    {
+      id: 'u-2026-11-21T09:00:00Z',
+      headline: 'Update',
+      summary: null,
+      date: '2026-11-21T09:00:00Z',
+      publisher_count: 1,
+    },
+  ],
 }
 const UPDATED = {
   first_seen_at: '2026-11-19T08:00:00Z',
   last_updated_at: '2026-11-22T09:00:00Z',
+  period_updates: [
+    {
+      id: 'u-2026-11-22T09:00:00Z',
+      headline: 'Update',
+      summary: null,
+      date: '2026-11-22T09:00:00Z',
+      publisher_count: 1,
+    },
+  ],
 }
 const SEEN = {
   first_seen_at: '2026-11-17T08:00:00Z',
   last_updated_at: '2026-11-18T09:00:00Z',
+  period_updates: [
+    {
+      id: 'u-2026-11-18T09:00:00Z',
+      headline: 'Update',
+      summary: null,
+      date: '2026-11-18T09:00:00Z',
+      publisher_count: 1,
+    },
+  ],
 }
 
 const renderSummary = (

@@ -4,7 +4,7 @@ import { formatDay } from '../../utils/formatDay'
 import { seenCounts } from '../../utils/seenCounts'
 
 export type UseSeenSummaryArgs = {
-  items: Pick<TopStoryItemOut, 'first_seen_at' | 'last_updated_at'>[]
+  items: Pick<TopStoryItemOut, 'first_seen_at' | 'period_updates'>[]
   previousSeenAt: string | null
   timeZone?: string
 }

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -211,5 +211,134 @@ describe('TopStoryItem', () => {
     expect(
       screen.queryByRole('button', { name: /bookmark|vote|upvote/i }),
     ).not.toBeInTheDocument()
+  })
+})
+
+describe('TopStoryItem for a story with several updates', () => {
+  const STORY: Partial<TopStoryItemOut> = {
+    title: 'Lisbon transit strike',
+    headline: 'Unions accept 9% deal',
+    summary: 'Representative summary.',
+    update_count: 4,
+    period_updates: [
+      {
+        id: 'u-offer',
+        headline: 'Government offers a 6% raise, unions reject it',
+        summary: 'An older summary that the timeline leaves out.',
+        date: '2026-11-26T10:00:00Z',
+        publisher_count: 2,
+      },
+      {
+        id: 'u-deal',
+        headline: 'Unions accept 9% deal and end the strike',
+        summary: 'Services restart on Monday.',
+        date: '2026-11-28T08:00:00Z',
+        publisher_count: 3,
+      },
+    ],
+    earlier_updates: [
+      {
+        id: 'u-shutdown',
+        headline: "Strike shuts down Lisbon's metro",
+        date: '2026-11-24T06:00:00Z',
+      },
+    ],
+  }
+
+  const renderStory = (previousSeenAt: string | null = null) =>
+    render(
+      <TopStoryItem
+        item={makeTopStoryItem(STORY)}
+        status="updated"
+        isOpen={false}
+        onToggle={vi.fn()}
+        previousSeenAt={previousSeenAt}
+      />,
+    )
+
+  it('is titled by the story and lists the period updates oldest first', () => {
+    renderStory()
+
+    expect(
+      screen.getByRole('button', { name: /Lisbon transit strike/ }),
+    ).toBeInTheDocument()
+    const updates = screen.getByRole('list', { name: 'Updates in this period' })
+    const rows = within(updates).getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('26 Nov · 2 sources')
+    expect(rows[0]).toHaveTextContent(
+      'Government offers a 6% raise, unions reject it',
+    )
+    expect(rows[1]).toHaveTextContent('28 Nov · 3 sources')
+  })
+
+  it('shows only the newest update summary', () => {
+    renderStory()
+
+    expect(screen.getByText('Services restart on Monday.')).toBeInTheDocument()
+    expect(
+      screen.queryByText('An older summary that the timeline leaves out.'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('marks the updates that started after the previous visit', () => {
+    renderStory('2026-11-27T00:00:00Z')
+
+    const rows = within(
+      screen.getByRole('list', { name: 'Updates in this period' }),
+    ).getAllByRole('listitem')
+    expect(rows[0]).not.toHaveTextContent('New since your visit')
+    expect(rows[1]).toHaveTextContent('New since your visit')
+  })
+
+  it('shows earlier updates in the story marker', () => {
+    renderStory()
+
+    const marker = screen.getByRole('complementary', {
+      name: 'Earlier in this story',
+    })
+    expect(marker).toHaveTextContent("Strike shuts down Lisbon's metro")
+    // 4 updates: 2 in the period, 1 listed earlier, so 1 more.
+    expect(marker).toHaveTextContent('+1 more update')
+  })
+
+  it('leaves the marker out when nothing came before the period', () => {
+    render(
+      <TopStoryItem
+        item={makeTopStoryItem({
+          ...STORY,
+          update_count: 2,
+          earlier_updates: [],
+        })}
+        status="seen"
+        isOpen={false}
+        onToggle={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+  })
+})
+
+describe('TopStoryItem for a single-update story', () => {
+  it('shows no timeline or marker', () => {
+    render(
+      <TopStoryItem
+        item={makeTopStoryItem()}
+        status="seen"
+        isOpen={false}
+        onToggle={vi.fn()}
+      />,
+    )
+
+    expect(
+      screen.queryByRole('list', { name: 'Updates in this period' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: /Verstappen takes the title in Las Vegas/,
+      }),
+    ).toBeInTheDocument()
   })
 })

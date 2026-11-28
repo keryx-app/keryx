@@ -10,6 +10,11 @@ export type StoryMarkerProps = {
   updateCount: number
   /** The most recent updates before the one the item shows, newest first. */
   earlierUpdates: StoryMarkerUpdate[]
+  /** Replaces "Part of <title>", e.g. where the title is already the item's
+   * headline. */
+  label?: string
+  /** How many of the story's updates the item itself shows. */
+  shownUpdateCount?: number
 }
 
 /** "Part of a bigger story": shown under an item whose update belongs to a
@@ -19,18 +24,28 @@ export const StoryMarker = ({
   title,
   updateCount,
   earlierUpdates,
+  label,
+  shownUpdateCount = 1,
 }: StoryMarkerProps) => {
-  const { updates, moreLabel } = useStoryMarker({ updateCount, earlierUpdates })
+  const { updates, moreLabel } = useStoryMarker({
+    updateCount,
+    earlierUpdates,
+    shownUpdateCount,
+  })
 
   return (
     <aside
-      aria-label={`Part of ${title}`}
+      aria-label={label ?? `Part of ${title}`}
       className="mt-4 rounded-lg border border-border bg-muted/40 px-3.5 py-3"
     >
       <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
         <Layers aria-hidden="true" className="size-3.5 flex-none" />
-        <span>Part of</span>
-        <span className="font-semibold text-foreground">{title}</span>
+        {label ?? (
+          <>
+            <span>Part of</span>
+            <span className="font-semibold text-foreground">{title}</span>
+          </>
+        )}
       </p>
       {updates.length > 0 && (
         <ol className="mt-2.5 space-y-2 pl-0.5">

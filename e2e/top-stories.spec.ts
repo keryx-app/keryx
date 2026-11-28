@@ -8,15 +8,17 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 // The stories come from seed_news.py. A Priority on AI puts the AI stories at
 // the top of Past day: standalone entries 1 to 6 hours old, and the seeded
 // group "AI and the future of work" (seed_news_groups.py) with articles 7 and
-// 8 hours old. Setting the previous visit between that group's two articles
-// makes the group Updated and the newer AI stories New.
+// 8 hours old. seed_story_updates.py also joins three updates 5 and 6 hours
+// old, from two publishers, into "Seeded Politics story". Setting the
+// previous visit between that story's updates makes it Updated (a new update
+// started since) and the newer AI stories New. Two publishers is also what
+// puts it, alone, in Past week.
 const TEST_PASSWORD = 'super-secret-1';
 const ADMIN_API_KEY = process.env.ADMIN_API_KEY as string;
 
 type TopStoryItem = {
   candidate_id: string;
-  first_seen_at: string;
-  last_updated_at: string;
+  period_updates: { date: string }[];
 };
 
 const emailFor = (testInfo: TestInfo) =>
@@ -51,21 +53,23 @@ const prioritiseAi = async (page: Page) => {
   }
 };
 
-/** Places the reader's previous visit halfway through the first Past day
- * story that has articles on both sides of it. */
+/** Places the reader's previous visit halfway between the first and last
+ * update of the first Past day story with more than one update. */
 const setPreviousVisitInsideAStory = async (page: Page, email: string) => {
   const response = await page.request.get('/api/top-stories?period=day');
   if (!response.ok()) {
     throw new Error(`GET /api/top-stories failed: ${response.status()}`);
   }
   const { items } = (await response.json()) as { items: TopStoryItem[] };
-  const story = items.find(
-    (item) => item.first_seen_at !== item.last_updated_at,
-  );
-  if (!story) throw new Error('No seeded story spans more than one article');
+  const story = items.find((item) => {
+    const dates = item.period_updates.map((update) => update.date);
+    return new Set(dates).size > 1;
+  });
+  if (!story) throw new Error('No seeded story has updates on two dates');
 
-  const first = Date.parse(story.first_seen_at);
-  const last = Date.parse(story.last_updated_at);
+  const dates = story.period_updates.map((update) => Date.parse(update.date));
+  const first = Math.min(...dates);
+  const last = Math.max(...dates);
   const lastSeenAt = new Date((first + last) / 2).toISOString();
 
   const write = await page.request.post('/api/testing/users/last-seen', {
@@ -105,6 +109,9 @@ test.describe('top stories', () => {
   test('marks New and Updated stories, keeps them across periods, and clears them on reload', async ({
     page,
   }, testInfo) => {
+    // Three periods, two reloads and the Week timeline: more than the
+    // default 30 s on a loaded Firefox or WebKit run.
+    test.slow();
     await setPreviousVisitInsideAStory(page, emailFor(testInfo));
     // A fresh page load reads the visit we just set, and stamps a new one.
     await page.reload();
@@ -126,11 +133,22 @@ test.describe('top stories', () => {
     await expect(
       panel.getByRole('radio', { name: 'Past week' }),
     ).toBeChecked();
-    // Seeded stories each have one publisher, so the week (2+ publishers)
-    // is empty.
-    await expect(panel.getByText('Nothing in this period yet.')).toBeVisible({
-      timeout: 15_000,
+    // Only the seeded multi-update story has the 2+ publishers the week
+    // needs. It's titled by the story and lists its updates, oldest first.
+    const story = panel.getByRole('article').filter({
+      hasText: 'Seeded Politics story',
     });
+    await expect(story).toBeVisible({ timeout: 15_000 });
+    await expect(panel.getByRole('article')).toHaveCount(1);
+    const updates = story.getByRole('list', { name: 'Updates in this period' });
+    await expect(updates.getByRole('listitem')).toHaveCount(3);
+    await expect(updates.getByRole('listitem').last()).toContainText(
+      'Politics update 5',
+    );
+    await expect(updates.getByRole('listitem').last()).toContainText(
+      'New since your visit',
+    );
+    await expect(story.getByText('Updated', { exact: true })).toBeVisible();
 
     await panel.getByRole('radio', { name: 'Past day' }).click();
     await expect(page).not.toHaveURL(/period=/);

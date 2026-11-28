@@ -159,20 +159,19 @@ test.describe('briefing', () => {
     page,
   }) => {
     // backend/scripts/seed_story_updates.py joins Politics updates 5 and 6
-    // into one story; the Briefing shows update 5 with 6 as the earlier one.
-    const topics = briefingPanel(page).getByRole('region', {
-      name: 'Your topics',
-    });
-    const marker = topics.getByRole('complementary', {
+    // and International Affairs update 6 into one story; the Briefing shows
+    // Politics update 5 with the two older ones as earlier updates. Its two
+    // publishers can make it the Lead, so look across the whole Briefing.
+    const panel = briefingPanel(page);
+    const marker = panel.getByRole('complementary', {
       name: 'Part of Seeded Politics story',
     });
 
     await expect(marker).toBeVisible({ timeout: 15_000 });
-    await expect(marker.getByRole('listitem')).toHaveCount(1);
-    await expect(marker.getByRole('listitem')).toContainText(
-      'Politics update 6',
-    );
-    const item = topics.getByRole('article').filter({
+    await expect(marker.getByRole('listitem')).toHaveCount(2);
+    await expect(marker).toContainText('Politics update 6');
+    await expect(marker).toContainText('International Affairs update 6');
+    const item = panel.getByRole('article').filter({
       has: page.getByRole('complementary', {
         name: 'Part of Seeded Politics story',
       }),
@@ -182,7 +181,7 @@ test.describe('briefing', () => {
     ).toBeVisible();
     // One item per story: the earlier update isn't listed on its own.
     await expect(
-      topics.getByRole('button', { name: 'Politics update 6' }),
+      panel.getByRole('button', { name: 'Politics update 6' }),
     ).toHaveCount(0);
   });
 

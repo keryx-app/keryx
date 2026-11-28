@@ -16,6 +16,8 @@ export type TimelineDayProps = {
   isOpen: (candidateId: string) => boolean
   onToggle: (candidateId: string) => void
   timeZone?: string
+  /** The reader's previous visit to News, to mark updates that are new. */
+  previousSeenAt?: string | null
 }
 
 /** The dot on the timeline line, level with the title. Decorative: the
@@ -32,6 +34,7 @@ export const TimelineDay = ({
   isOpen,
   onToggle,
   timeZone,
+  previousSeenAt = null,
 }: TimelineDayProps) => {
   const headingId = useId()
 
@@ -65,6 +68,7 @@ export const TimelineDay = ({
               status={status}
               isOpen={isOpen(item.candidate_id)}
               onToggle={() => onToggle(item.candidate_id)}
+              previousSeenAt={previousSeenAt}
             />
           </li>
         ))}

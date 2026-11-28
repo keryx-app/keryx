@@ -77,4 +77,22 @@ describe('StoryMarker', () => {
     expect(screen.queryByRole('list')).not.toBeInTheDocument()
     expect(screen.getByText('+1 more update')).toBeInTheDocument()
   })
+
+  it('takes a label instead of the title and counts every update shown', () => {
+    render(
+      <StoryMarker
+        title="Jensen Huang scandal at Nvidia"
+        label="Earlier in this story"
+        updateCount={5}
+        shownUpdateCount={2}
+        earlierUpdates={EARLIER.slice(1)}
+      />,
+    )
+
+    expect(
+      screen.getByRole('complementary', { name: 'Earlier in this story' }),
+    ).toHaveTextContent('Earlier in this story')
+    expect(screen.queryByText('Part of')).not.toBeInTheDocument()
+    expect(screen.getByText('+2 more updates')).toBeInTheDocument()
+  })
 })

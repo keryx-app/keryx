@@ -30,6 +30,15 @@ const STORIES = makeTopStories({
       headline: 'Story one',
       first_seen_at: '2026-11-21T08:00:00Z',
       last_updated_at: '2026-11-22T09:00:00Z',
+      period_updates: [
+        {
+          id: 'u-2026-11-22T09:00:00Z',
+          headline: 'Update',
+          summary: null,
+          date: '2026-11-22T09:00:00Z',
+          publisher_count: 1,
+        },
+      ],
     }),
     // Sat 21 Nov, updated
     makeTopStoryItem({
@@ -38,6 +47,15 @@ const STORIES = makeTopStories({
       headline: 'Story two',
       first_seen_at: '2026-11-19T08:00:00Z',
       last_updated_at: '2026-11-21T09:00:00Z',
+      period_updates: [
+        {
+          id: 'u-2026-11-21T09:00:00Z',
+          headline: 'Update',
+          summary: null,
+          date: '2026-11-21T09:00:00Z',
+          publisher_count: 1,
+        },
+      ],
     }),
     // Sun 22 Nov, seen
     makeTopStoryItem({
@@ -46,6 +64,15 @@ const STORIES = makeTopStories({
       headline: 'Story three',
       first_seen_at: '2026-11-18T08:00:00Z',
       last_updated_at: '2026-11-19T09:00:00Z',
+      period_updates: [
+        {
+          id: 'u-2026-11-19T09:00:00Z',
+          headline: 'Update',
+          summary: null,
+          date: '2026-11-19T09:00:00Z',
+          publisher_count: 1,
+        },
+      ],
     }),
   ],
 })

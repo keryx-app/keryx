@@ -10,6 +10,7 @@ export type StoryMarkerUpdate = {
 type UseStoryMarkerArgs = {
   updateCount: number
   earlierUpdates: StoryMarkerUpdate[]
+  shownUpdateCount: number
 }
 
 const dateLabel = new Intl.DateTimeFormat('en-GB', {
@@ -18,14 +19,18 @@ const dateLabel = new Intl.DateTimeFormat('en-GB', {
 })
 
 /** The listed updates with a short date ("20 Nov"), and how many of the
- * story's other updates aren't listed: every update except the one the item
+ * story's updates aren't listed: every update except the ones the item
  * shows and the earlier ones in the list. */
 export const useStoryMarker = ({
   updateCount,
   earlierUpdates,
+  shownUpdateCount,
 }: UseStoryMarkerArgs) =>
   useMemo(() => {
-    const hidden = Math.max(0, updateCount - 1 - earlierUpdates.length)
+    const hidden = Math.max(
+      0,
+      updateCount - shownUpdateCount - earlierUpdates.length,
+    )
     return {
       updates: earlierUpdates.map((update) => ({
         ...update,
@@ -34,4 +39,4 @@ export const useStoryMarker = ({
       moreLabel:
         hidden > 0 ? `+${hidden} more update${hidden === 1 ? '' : 's'}` : null,
     }
-  }, [updateCount, earlierUpdates])
+  }, [updateCount, earlierUpdates, shownUpdateCount])

@@ -6,6 +6,7 @@ export const makeTopStoryItem = (
   overrides: Partial<TopStoryItemOut> = {},
 ): TopStoryItemOut => ({
   candidate_id: 'story-1',
+  story_id: 'story-1',
   rank: 1,
   title: 'Verstappen wins in Las Vegas',
   headline: 'Verstappen takes the title in Las Vegas',
@@ -37,6 +38,17 @@ export const makeTopStoryItem = (
       is_paywalled: true,
     },
   ],
+  update_count: 1,
+  period_updates: [
+    {
+      id: 'story-1',
+      headline: 'Verstappen takes the title in Las Vegas',
+      summary: 'The Dutch driver sealed his fifth championship.',
+      date: '2026-11-21T08:00:00Z',
+      publisher_count: 12,
+    },
+  ],
+  earlier_updates: [],
   ...overrides,
 })
 
