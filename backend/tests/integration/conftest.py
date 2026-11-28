@@ -74,6 +74,7 @@ from infrastructure.models.news import (
     NewsSource,
     Region,
     Story,
+    StoryRedirect,
     StoryUpdate,
     Tag,
     TagCategory,
@@ -134,6 +135,7 @@ async def db_session() -> AsyncSession:
         await session.execute(delete(selected_regions))
         await session.execute(delete(StoryUpdate))
         await session.execute(delete(Story))
+        await session.execute(delete(StoryRedirect))
         await session.execute(delete(Tag))
         await session.execute(delete(alliance_memberships))
         await session.execute(delete(Region))
@@ -156,6 +158,7 @@ async def db_session() -> AsyncSession:
             await session.execute(delete(selected_regions))
             await session.execute(delete(StoryUpdate))
             await session.execute(delete(Story))
+            await session.execute(delete(StoryRedirect))
             await session.execute(delete(Tag))
             await session.execute(delete(alliance_memberships))
             await session.execute(delete(Region))

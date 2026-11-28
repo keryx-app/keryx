@@ -29,6 +29,8 @@ from api.crud.stories import (
     select_story_assignment_context,
     select_story_entry_dates,
     select_story_overviews,
+    select_story_page,
+    select_story_redirect,
     select_story_update_article_titles,
     select_story_update_id_by_headline,
     select_story_updates_by_ids,
@@ -470,3 +472,56 @@ async def test_select_story_overviews_lists_each_storys_updates_oldest_first(
     assert [u.headline for u in lone.updates] == ["Article from day 9"]
     assert "unknown" not in overviews
     assert await select_story_overviews([], db_session) == {}
+
+
+async def test_merging_stories_leaves_a_redirect(db_session):
+    tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 3, 4])
+    surviving = await insert_story_update("A", tag_id, entry_ids[:2], db_session)
+    absorbed = await insert_story_update("B", tag_id, entry_ids[2:], db_session)
+
+    await merge_stories(surviving, [absorbed], db_session)
+
+    assert await select_story_redirect(absorbed, db_session) == surviving
+    assert await select_story_redirect(surviving, db_session) is None
+
+
+async def test_a_story_emptied_by_a_move_redirects_to_where_its_articles_went(
+    db_session,
+):
+    tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 3])
+    await upsert_standalone_story_update(entry_ids[2], tag_id, db_session)
+    shared = await insert_story_update("Talks", tag_id, entry_ids[:2], db_session)
+
+    await add_entries_to_story_update(shared, [entry_ids[2]], db_session)
+
+    assert await select_story_redirect(entry_ids[2], db_session) == shared
+
+
+async def test_redirect_chains_are_followed_to_a_story_that_exists(db_session):
+    tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 3])
+    a = await insert_story_update("A", tag_id, entry_ids[:1], db_session)
+    b = await insert_story_update("B", tag_id, entry_ids[1:2], db_session)
+    c = await insert_story_update("C", tag_id, entry_ids[2:], db_session)
+    await merge_stories(b, [a], db_session)
+    await merge_stories(c, [b], db_session)
+
+    assert await select_story_redirect(a, db_session) == c
+    assert await select_story_redirect("never-existed", db_session) is None
+
+
+async def test_select_story_page_lists_updates_oldest_first_with_articles(
+    db_session,
+):
+    tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 6])
+    first = await insert_story_update("Resigns", tag_id, entry_ids[:2], db_session)
+    second = await insert_story_update("Reacts", tag_id, entry_ids[2:], db_session)
+    await merge_stories(first, [second], db_session)
+    await update_story_title(first, "Huang scandal", db_session)
+
+    page = await select_story_page(first, db_session)
+
+    assert (page.id, page.title) == (first, "Huang scandal")
+    assert [u.id for u in page.updates] == [first, second]
+    assert [a.id for a in page.updates[0].articles] == [entry_ids[1], entry_ids[0]]
+    assert page.updates[0].articles[0].publisher == "Europe Politics source"
+    assert await select_story_page("missing", db_session) is None
