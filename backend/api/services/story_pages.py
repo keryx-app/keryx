@@ -4,6 +4,10 @@
   it's a direct view, not a ranked one.
 - Title: the story's title, else its oldest update's headline, else that
   update's newest article title.
+- Header (KER-230): one chip per distinct topic across the updates, oldest
+  update's first; the `subject` regions across all articles, most articles
+  first, then by name, at most MAX_REGION_CHIPS; the number of distinct
+  publishers; and when the newest article came out.
 - Updates run oldest first. Each shows its headline (else its newest
   article's title), its summary, and its articles, newest first, with the
   reader's bookmark state.
@@ -18,12 +22,14 @@
 
 import logging
 import uuid
+from collections import Counter
 from datetime import UTC, datetime
 
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.bookmarks import select_bookmarked_entry_ids_for_entries
+from api.crud.briefing_articles import RegionChipRow, select_subject_regions
 from api.crud.stories import StoryPageItem, select_story_page
 from api.crud.story_texts import StoryTextRow
 from api.inngest.client import get_inngest_client
@@ -31,6 +37,13 @@ from api.services.story_text_rules import needs_story_text
 from api.services.story_texts import story_texts_event
 
 logger = logging.getLogger(__name__)
+
+MAX_REGION_CHIPS = 3
+
+
+class StoryPageChip(BaseModel):
+    id: str
+    name: str
 
 
 class StoryPageArticle(BaseModel):
@@ -57,6 +70,10 @@ class StoryPage(BaseModel):
     id: str
     title: str | None
     update_count: int
+    publisher_count: int
+    latest_entry_at: datetime | None
+    tags: list[StoryPageChip]
+    regions: list[StoryPageChip]
     updates: list[StoryPageUpdate]
 
 
@@ -70,8 +87,29 @@ def _text(update) -> StoryTextRow:
     )
 
 
+def _region_chips(
+    entry_ids: list[str], subject_regions: dict[str, list[RegionChipRow]]
+) -> list[StoryPageChip]:
+    counts: Counter[str] = Counter()
+    names: dict[str, str] = {}
+    for entry_id in entry_ids:
+        for region in subject_regions.get(entry_id, []):
+            counts[region.id] += 1
+            names[region.id] = region.name
+    ranked = sorted(
+        counts, key=lambda region_id: (-counts[region_id], names[region_id])
+    )
+    return [
+        StoryPageChip(id=region_id, name=names[region_id])
+        for region_id in ranked[:MAX_REGION_CHIPS]
+    ]
+
+
 def assemble_story_page(
-    page: StoryPageItem, bookmarked: set[str], now: datetime
+    page: StoryPageItem,
+    bookmarked: set[str],
+    now: datetime,
+    subject_regions: dict[str, list[RegionChipRow]] | None = None,
 ) -> tuple[StoryPage, list[str]]:
     """The page, plus the ids of the updates whose summary should be
     requested. See the module docstring."""
@@ -98,8 +136,23 @@ def assemble_story_page(
             )
         )
     title = page.title or (updates[0].headline if updates else None)
+    articles = [a for update in page.updates for a in update.articles]
+    tags: dict[str, StoryPageChip] = {}
+    for update in page.updates:
+        tags.setdefault(
+            update.tag_id, StoryPageChip(id=update.tag_id, name=update.tag_title)
+        )
     return (
-        StoryPage(id=page.id, title=title, update_count=len(updates), updates=updates),
+        StoryPage(
+            id=page.id,
+            title=title,
+            update_count=len(updates),
+            publisher_count=len({a.publisher for a in articles}),
+            latest_entry_at=max((a.date for a in articles), default=None),
+            tags=list(tags.values()),
+            regions=_region_chips([a.id for a in articles], subject_regions or {}),
+            updates=updates,
+        ),
         pending,
     )
 
@@ -125,7 +178,8 @@ async def get_story_page(
 
     entry_ids = [a.id for update in page.updates for a in update.articles]
     bookmarked = await select_bookmarked_entry_ids_for_entries(user_id, entry_ids, db)
-    story, pending = assemble_story_page(page, bookmarked, now)
+    regions = await select_subject_regions(entry_ids, db)
+    story, pending = assemble_story_page(page, bookmarked, now, regions)
     if pending:
         await _request_summaries(pending, now)
     return story

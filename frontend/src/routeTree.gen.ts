@@ -24,6 +24,7 @@ import { Route as AuthVerifyEmailRouteImport } from './routes/auth/verify-email'
 import { Route as OnboardingRegionsRouteImport } from './routes/onboarding/regions'
 import { Route as OnboardingTopicsRouteImport } from './routes/onboarding/topics'
 import { Route as SettingsPreferencesRouteImport } from './routes/settings/preferences'
+import { Route as StoriesStoryIdRouteImport } from './routes/stories/$storyId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -100,6 +101,11 @@ const SettingsPreferencesRoute = SettingsPreferencesRouteImport.update({
   path: '/settings/preferences',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StoriesStoryIdRoute = StoriesStoryIdRouteImport.update({
+  id: '/stories/$storyId',
+  path: '/stories/$storyId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -116,6 +122,7 @@ export interface FileRoutesByFullPath {
   '/onboarding/regions': typeof OnboardingRegionsRoute
   '/onboarding/topics': typeof OnboardingTopicsRoute
   '/settings/preferences': typeof SettingsPreferencesRoute
+  '/stories/$storyId': typeof StoriesStoryIdRoute
   '/admin/': typeof AdminIndexRoute
 }
 export interface FileRoutesByTo {
@@ -132,6 +139,7 @@ export interface FileRoutesByTo {
   '/onboarding/regions': typeof OnboardingRegionsRoute
   '/onboarding/topics': typeof OnboardingTopicsRoute
   '/settings/preferences': typeof SettingsPreferencesRoute
+  '/stories/$storyId': typeof StoriesStoryIdRoute
   '/admin': typeof AdminIndexRoute
 }
 export interface FileRoutesById {
@@ -150,6 +158,7 @@ export interface FileRoutesById {
   '/onboarding/regions': typeof OnboardingRegionsRoute
   '/onboarding/topics': typeof OnboardingTopicsRoute
   '/settings/preferences': typeof SettingsPreferencesRoute
+  '/stories/$storyId': typeof StoriesStoryIdRoute
   '/admin/': typeof AdminIndexRoute
 }
 export interface FileRouteTypes {
@@ -169,6 +178,7 @@ export interface FileRouteTypes {
     | '/onboarding/regions'
     | '/onboarding/topics'
     | '/settings/preferences'
+    | '/stories/$storyId'
     | '/admin/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -185,6 +195,7 @@ export interface FileRouteTypes {
     | '/onboarding/regions'
     | '/onboarding/topics'
     | '/settings/preferences'
+    | '/stories/$storyId'
     | '/admin'
   id:
     | '__root__'
@@ -202,6 +213,7 @@ export interface FileRouteTypes {
     | '/onboarding/regions'
     | '/onboarding/topics'
     | '/settings/preferences'
+    | '/stories/$storyId'
     | '/admin/'
   fileRoutesById: FileRoutesById
 }
@@ -218,6 +230,7 @@ export interface RootRouteChildren {
   OnboardingRegionsRoute: typeof OnboardingRegionsRoute
   OnboardingTopicsRoute: typeof OnboardingTopicsRoute
   SettingsPreferencesRoute: typeof SettingsPreferencesRoute
+  StoriesStoryIdRoute: typeof StoriesStoryIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -327,6 +340,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsPreferencesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/stories/$storyId': {
+      id: '/stories/$storyId'
+      path: '/stories/$storyId'
+      fullPath: '/stories/$storyId'
+      preLoaderRoute: typeof StoriesStoryIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -357,6 +377,7 @@ const rootRouteChildren: RootRouteChildren = {
   OnboardingRegionsRoute: OnboardingRegionsRoute,
   OnboardingTopicsRoute: OnboardingTopicsRoute,
   SettingsPreferencesRoute: SettingsPreferencesRoute,
+  StoriesStoryIdRoute: StoriesStoryIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
