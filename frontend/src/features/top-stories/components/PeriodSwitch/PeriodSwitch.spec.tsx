@@ -30,14 +30,14 @@ describe('PeriodSwitch', () => {
       within(group)
         .getAllByRole('radio')
         .map((radio) => radio.textContent),
-    ).toEqual(['Past day', 'Past week', 'Past month'])
+    ).toEqual(['Today', 'Past week', 'Past month'])
   })
 
   it('checks the selected period', () => {
     render(<PeriodSwitch value="week" onChange={vi.fn()} />)
 
     expect(screen.getByRole('radio', { name: 'Past week' })).toBeChecked()
-    expect(screen.getByRole('radio', { name: 'Past day' })).not.toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Today' })).not.toBeChecked()
   })
 
   it('calls onChange with the clicked period', async () => {
@@ -54,7 +54,7 @@ describe('PeriodSwitch', () => {
     render(<Controlled onChange={onChange} />)
 
     await userEvent.tab()
-    expect(screen.getByRole('radio', { name: 'Past day' })).toHaveFocus()
+    expect(screen.getByRole('radio', { name: 'Today' })).toHaveFocus()
 
     await userEvent.keyboard('{ArrowRight}')
     expect(onChange).toHaveBeenLastCalledWith('week')

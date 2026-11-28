@@ -18,7 +18,7 @@ type UseTopStoriesPanelArgs = {
  * something there, so the period starts with rank #1 open. */
 type Expansion = { period: Period; ids: Set<string> }
 
-/** "Sat 21 Nov, 14:05" for Past day, "Mon 16 Nov" otherwise. */
+/** "Sat 21 Nov, 14:05" for Today, "Mon 16 Nov" otherwise. */
 const formatWindowStart = (
   iso: string,
   period: Period,
