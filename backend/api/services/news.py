@@ -25,7 +25,12 @@ from api.crud.news import (
     select_news_source_by_name,
     update_news_source_is_paywalled,
 )
-from api.crud.stories import StoryUpdateItem, select_story_updates_by_ids
+from api.crud.stories import (
+    StoryUpdateItem,
+    select_story_overviews,
+    select_story_update_ids_of_entries,
+    select_story_updates_by_ids,
+)
 from api.crud.user_feed import (
     count_user_feed_cache,
     rebuild_user_feed_cache,
@@ -35,6 +40,7 @@ from api.crud.user_feed import (
 from api.crud.users import select_muted_tag_ids
 from api.inngest.client import get_inngest_client
 from api.readers.rss_reader import RssNewsReader
+from api.services.story_markers import StoryMarkerView, story_marker
 from infrastructure.models.news import FeedType, Tag
 
 logger = logging.getLogger(__name__)
@@ -179,6 +185,34 @@ async def list_news_for_user(
 
     await attach_entities_to_entries(all_entries, user_id, db)
     return items, total
+
+
+async def feed_story_markers(
+    items: list[StoryUpdateItem | NewsEntryItem], db: AsyncSession
+) -> dict[str, StoryMarkerView]:
+    """The "part of a bigger story" marker (KER-232) of each feed item whose
+    update belongs to a story with two or more updates, keyed by the item's
+    id: the update id for a group, the article id for a single article. See
+    `api.services.story_markers` for the rules."""
+    entry_ids = [item.id for item in items if isinstance(item, NewsEntryItem)]
+    update_of = await select_story_update_ids_of_entries(entry_ids, db)
+    update_ids = {
+        item.id: item.id
+        if isinstance(item, StoryUpdateItem)
+        else update_of.get(item.id)
+        for item in items
+    }
+    overviews = await select_story_overviews(
+        [u for u in update_ids.values() if u is not None], db
+    )
+    markers = {}
+    for item_id, update_id in update_ids.items():
+        marker = (
+            story_marker(update_id, overviews.get(update_id)) if update_id else None
+        )
+        if marker is not None:
+            markers[item_id] = marker
+    return markers
 
 
 async def list_feed_tags_for_user(user_id: uuid.UUID, db: AsyncSession) -> list[Tag]:

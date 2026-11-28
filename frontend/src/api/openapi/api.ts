@@ -259,6 +259,20 @@ export interface EntryOpenIn {
 export interface ErrorModel {
   detail: Detail
 }
+/**
+ * The \"part of a bigger story\" marker: present only when the item\'s update belongs to a story with two or more updates.
+ */
+export interface FeedStoryOut {
+  id: string
+  title: string
+  update_count: number
+  earlier_updates: Array<FeedStoryUpdateOut>
+}
+export interface FeedStoryUpdateOut {
+  id: string
+  headline: string
+  date: string
+}
 export interface FeedTagsOut {
   tags: Array<NewsEntryTagOut>
 }
@@ -305,6 +319,7 @@ export interface NewsEntryFeedItemOut {
   bookmarked?: boolean
   entities?: Array<NewsEntryEntityOut>
   type?: NewsEntryFeedItemOutTypeEnum
+  story?: FeedStoryOut | null
 }
 
 export const NewsEntryFeedItemOutTypeEnum = {
@@ -367,6 +382,7 @@ export interface NewsGroupOut {
   title: string
   tag: NewsEntryTagOut
   entries: Array<NewsEntryOut>
+  story?: FeedStoryOut | null
 }
 
 export const NewsGroupOutTypeEnum = {

@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { StoryMarker } from '@/components/StoryMarker'
+
 import { NewsFeedEntry } from '../NewsFeedEntry'
 import { NewsGroup } from '../NewsGroup'
 import { useNewsList } from './useNewsList'
@@ -18,9 +20,23 @@ vi.mock('../NewsGroup', () => ({
   NewsGroup: vi.fn(() => null),
 }))
 
+vi.mock('@/components/StoryMarker', () => ({
+  StoryMarker: vi.fn(() => null),
+}))
+
 const useNewsListMock = vi.mocked(useNewsList)
 const NewsFeedEntryMock = vi.mocked(NewsFeedEntry)
 const NewsGroupMock = vi.mocked(NewsGroup)
+const StoryMarkerMock = vi.mocked(StoryMarker)
+
+const STORY = {
+  id: 'story-1',
+  title: 'Lisbon transit strike',
+  update_count: 3,
+  earlier_updates: [
+    { id: 'u0', headline: 'Strike called', date: '2026-08-01T09:00:00Z' },
+  ],
+}
 
 const baseState = {
   isLoading: false,
@@ -67,6 +83,38 @@ describe('NewsList', () => {
     useNewsListMock.mockReset()
     NewsFeedEntryMock.mockClear()
     NewsGroupMock.mockClear()
+    StoryMarkerMock.mockClear()
+  })
+
+  it('marks an item that is part of a bigger story, linked to it', () => {
+    useNewsListMock.mockReturnValue({
+      ...baseState,
+      news: [
+        { ...entry, story: STORY },
+        { ...group, story: STORY },
+      ],
+    })
+
+    render(<NewsList />)
+
+    expect(StoryMarkerMock).toHaveBeenCalledTimes(2)
+    expect(StoryMarkerMock.mock.calls[0][0]).toEqual({
+      storyId: 'story-1',
+      title: 'Lisbon transit strike',
+      updateCount: 3,
+      earlierUpdates: STORY.earlier_updates,
+    })
+  })
+
+  it('shows no marker for a single-update story', () => {
+    useNewsListMock.mockReturnValue({
+      ...baseState,
+      news: [{ ...entry, story: null }, group],
+    })
+
+    render(<NewsList />)
+
+    expect(StoryMarkerMock).not.toHaveBeenCalled()
   })
 
   it('renders a loading message and spinner while news are being fetched for the first time', () => {

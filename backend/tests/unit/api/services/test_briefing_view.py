@@ -275,7 +275,7 @@ def test_an_item_whose_update_is_gone_shows_the_title_and_is_not_pending():
 # --- story_marker (KER-227) ------------------------------------------------------
 
 from api.crud.stories import StoryOverviewItem, StoryOverviewUpdateItem  # noqa: E402
-from api.services.briefing_view import MAX_EARLIER_UPDATES, story_marker  # noqa: E402
+from api.services.story_markers import MAX_EARLIER_UPDATES, story_marker  # noqa: E402
 
 
 def overview(*days: int, title: str | None = "Jensen Huang scandal at Nvidia"):
