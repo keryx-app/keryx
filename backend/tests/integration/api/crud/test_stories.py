@@ -29,6 +29,7 @@ from api.crud.stories import (
     select_story_assignment_context,
     select_story_entry_dates,
     select_story_overviews,
+    select_story_page,
     select_story_update_article_titles,
     select_story_update_id_by_headline,
     select_story_updates_by_ids,
@@ -470,3 +471,21 @@ async def test_select_story_overviews_lists_each_storys_updates_oldest_first(
     assert [u.headline for u in lone.updates] == ["Article from day 9"]
     assert "unknown" not in overviews
     assert await select_story_overviews([], db_session) == {}
+
+
+async def test_select_story_page_lists_updates_oldest_first_with_articles(
+    db_session,
+):
+    tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 6])
+    first = await insert_story_update("Resigns", tag_id, entry_ids[:2], db_session)
+    second = await insert_story_update("Reacts", tag_id, entry_ids[2:], db_session)
+    await merge_stories(first, [second], db_session)
+    await update_story_title(first, "Huang scandal", db_session)
+
+    page = await select_story_page(first, db_session)
+
+    assert (page.id, page.title) == (first, "Huang scandal")
+    assert [u.id for u in page.updates] == [first, second]
+    assert [a.id for a in page.updates[0].articles] == [entry_ids[1], entry_ids[0]]
+    assert page.updates[0].articles[0].publisher == "Europe Politics source"
+    assert await select_story_page("missing", db_session) is None

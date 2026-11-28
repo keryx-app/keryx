@@ -807,3 +807,89 @@ async def select_story_overviews(
         for update_id, story_id in story_of.items()
         if story_id in overviews
     }
+
+
+class StoryPageArticleItem(BaseModel):
+    id: str
+    title: str
+    url: str
+    date: datetime
+    publisher: str
+    is_paywalled: bool
+
+
+class StoryPageUpdateItem(BaseModel):
+    id: str
+    headline: str | None
+    summary: str | None
+    summary_generated_at: datetime | None
+    summary_failed_at: datetime | None
+    first_entry_at: datetime
+    latest_entry_at: datetime
+    # Newest first.
+    articles: list[StoryPageArticleItem]
+
+
+class StoryPageItem(BaseModel):
+    id: str
+    title: str | None
+    # Oldest first.
+    updates: list[StoryPageUpdateItem]
+
+
+async def select_story_page(story_id: str, db: AsyncSession) -> StoryPageItem | None:
+    """A story with every update and article, for its landing page. `None`
+    when the story doesn't exist. Updates without articles are left out."""
+    story = (
+        await db.execute(select(Story.id, Story.title).where(Story.id == story_id))
+    ).one_or_none()
+    if story is None:
+        return None
+    rows = (
+        await db.execute(
+            select(
+                StoryUpdate,
+                NewsEntryModel.id,
+                NewsEntryModel.title,
+                NewsEntryModel.url,
+                NewsEntryModel.date,
+                NewsSource.name,
+                NewsSource.is_paywalled,
+            )
+            .join(NewsEntryModel, NewsEntryModel.story_update_id == StoryUpdate.id)
+            .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
+            .join(NewsSource, NewsSource.id == NewsFeed.news_source_id)
+            .where(StoryUpdate.story_id == story_id)
+            .order_by(NewsEntryModel.date.desc(), NewsEntryModel.id)
+        )
+    ).all()
+    updates: dict[str, StoryPageUpdateItem] = {}
+    for story_update, entry_id, title, url, date, publisher, paywalled in rows:
+        page_update = updates.setdefault(
+            story_update.id,
+            StoryPageUpdateItem(
+                id=story_update.id,
+                headline=story_update.headline,
+                summary=story_update.summary,
+                summary_generated_at=story_update.summary_generated_at,
+                summary_failed_at=story_update.summary_failed_at,
+                first_entry_at=story_update.first_entry_at,
+                latest_entry_at=story_update.latest_entry_at,
+                articles=[],
+            ),
+        )
+        page_update.articles.append(
+            StoryPageArticleItem(
+                id=entry_id,
+                title=title,
+                url=url,
+                date=date,
+                publisher=publisher,
+                is_paywalled=paywalled,
+            )
+        )
+    return StoryPageItem(
+        id=story.id,
+        title=story.title,
+        updates=sorted(updates.values(), key=lambda u: (u.first_entry_at, u.id)),
+    )

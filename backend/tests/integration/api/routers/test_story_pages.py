@@ -1,0 +1,150 @@
+"""Integration tests for `GET /stories/{story_id}` (routers/stories): a story's
+landing page. Real ASGI app and Postgres; the Inngest send is mocked."""
+
+from unittest.mock import AsyncMock, patch
+
+import httpx
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from api.crud.bookmarks import insert_bookmark
+from api.crud.stories import merge_stories, update_story_title
+from api.crud.story_texts import upsert_story_text
+from api.main import app
+from tests.integration.api.briefing_helpers import BriefingWorld
+
+
+async def get_story(story_id: str) -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.get(f"/stories/{story_id}")
+
+
+@pytest.fixture
+def inngest_send():
+    send = AsyncMock()
+    with patch("api.services.story_pages.get_inngest_client") as client:
+        client.return_value.send = send
+        yield send
+
+
+@pytest.fixture
+async def strike(db_session):
+    """A three-update story, oldest update first, plus a lone story."""
+    world = BriefingWorld(db_session)
+    tag = await world.tag("Story Page Politics")
+    announce = await world.entry(
+        tag, source="Reuters", title="Strike called", hours_old=150
+    )
+    shutdown_a = await world.entry(tag, source="AP", title="Metro shut", hours_old=100)
+    shutdown_b = await world.entry(
+        tag, source="BBC", title="Metro closed", hours_old=99
+    )
+    deal = await world.entry(tag, source="Reuters", title="Deal reached", hours_old=3)
+    first = await world.group("Unions call a strike", tag, [announce])
+    second = await world.group("Strike shuts the metro", tag, [shutdown_a, shutdown_b])
+    third = await world.group("Unions accept a deal", tag, [deal])
+    await merge_stories(first, [second, third], db_session)
+    await update_story_title(first, "Lisbon transit strike", db_session)
+    lone = await world.entry(tag, source="AP", title="Low-emission zone approved")
+    return {
+        "story": first,
+        "updates": [first, second, third],
+        "articles": {"shutdown_b": shutdown_b, "deal": deal},
+        "lone": lone,
+    }
+
+
+async def test_returns_401_when_unauthenticated(db_session, strike):
+    response = await get_story(strike["story"])
+
+    assert response.status_code == 401
+
+
+async def test_returns_the_story_with_its_updates_oldest_first(
+    authenticated_user, db_session, strike, inngest_send
+):
+    await insert_bookmark(
+        authenticated_user.id, strike["articles"]["shutdown_b"], db_session
+    )
+
+    response = await get_story(strike["story"])
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == strike["story"]
+    assert body["title"] == "Lisbon transit strike"
+    assert body["update_count"] == 3
+    assert [u["id"] for u in body["updates"]] == strike["updates"]
+    assert [u["headline"] for u in body["updates"]] == [
+        "Unions call a strike",
+        "Strike shuts the metro",
+        "Unions accept a deal",
+    ]
+    shutdown = body["updates"][1]
+    assert [a["title"] for a in shutdown["articles"]] == ["Metro closed", "Metro shut"]
+    assert [a["bookmarked"] for a in shutdown["articles"]] == [True, False]
+    assert shutdown["articles"][0]["publisher"] == "BBC"
+
+
+async def test_asks_for_missing_summaries_once_per_request(
+    authenticated_user, db_session, strike, inngest_send
+):
+    from datetime import UTC, datetime
+
+    await upsert_story_text(
+        strike["updates"][2],
+        "Unions accept a deal",
+        "Services restart.",
+        datetime.now(UTC),
+        db_session,
+    )
+
+    body = (await get_story(strike["story"])).json()
+
+    pending = {u["id"]: (u["summary"], u["summary_pending"]) for u in body["updates"]}
+    assert pending == {
+        strike["updates"][0]: (None, True),
+        strike["updates"][1]: (None, True),
+        strike["updates"][2]: ("Services restart.", False),
+    }
+    [event] = inngest_send.await_args.args
+    assert event.name == "briefing/stories.selected"
+    assert event.data["item_ids"] == sorted(strike["updates"][:2])
+
+
+async def test_a_page_still_loads_when_the_summary_request_fails(
+    authenticated_user, strike, inngest_send
+):
+    inngest_send.side_effect = RuntimeError("inngest down")
+
+    response = await get_story(strike["story"])
+
+    assert response.status_code == 200
+
+
+async def test_a_lone_story_is_titled_by_its_article(
+    authenticated_user, strike, inngest_send
+):
+    body = (await get_story(strike["lone"])).json()
+
+    assert body["title"] == "Low-emission zone approved"
+    assert body["update_count"] == 1
+    [update] = body["updates"]
+    assert update["headline"] == "Low-emission zone approved"
+
+
+async def test_a_story_merged_into_another_is_not_found(
+    authenticated_user, db_session, strike, inngest_send
+):
+    await merge_stories(strike["story"], [strike["lone"]], db_session)
+
+    response = await get_story(strike["lone"])
+
+    assert response.status_code == 404
+
+
+async def test_returns_404_for_an_unknown_story(authenticated_user, inngest_send):
+    response = await get_story("00000000-0000-0000-0000-000000000000")
+
+    assert response.status_code == 404
