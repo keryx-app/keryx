@@ -37,6 +37,26 @@ class BriefingArticleOut(BaseModel):
     is_paywalled: bool
 
 
+class BriefingStoryUpdateOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    headline: str
+    date: datetime
+
+
+class BriefingStoryOut(BaseModel):
+    """The "part of a bigger story" marker: present only when the item's
+    update belongs to a story with two or more updates."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    update_count: int
+    earlier_updates: list[BriefingStoryUpdateOut]
+
+
 class BriefingItemOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -58,6 +78,7 @@ class BriefingItemOut(BaseModel):
     is_paywalled: bool
     bookmarked: bool
     representative_entry_id: str
+    story: BriefingStoryOut | None = None
 
 
 class BriefingOut(BaseModel):

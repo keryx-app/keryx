@@ -55,6 +55,7 @@ from api.crud.briefings import (
     update_briefing_opened_at,
 )
 from api.crud.entity_preferences import select_muted_entity_ids
+from api.crud.stories import select_story_overviews
 from api.crud.story_candidates import (
     select_latest_candidates_computed_at,
     select_story_candidates,
@@ -238,11 +239,13 @@ async def _hydrate(
     entry_ids = [article.entry_id for article in articles]
     regions = await select_subject_regions(entry_ids, db)
     bookmarked = await select_bookmarked_entry_ids_for_entries(user_id, entry_ids, db)
-    texts = await select_story_texts([item.candidate_id for item in items], db)
+    candidate_ids = [item.candidate_id for item in items]
+    texts = await select_story_texts(candidate_ids, db)
+    stories = await select_story_overviews(candidate_ids, db)
     return CurrentBriefing(
         briefing=briefing,
         items=assemble_briefing_items(
-            items, articles, regions, bookmarked, since, texts
+            items, articles, regions, bookmarked, since, texts, stories
         ),
         new_count=new_count,
         remaining_count=await count_user_feed_items_excluding(user_id, item_ids, db),

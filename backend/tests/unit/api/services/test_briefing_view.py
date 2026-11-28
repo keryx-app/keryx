@@ -270,3 +270,57 @@ def test_an_item_whose_update_is_gone_shows_the_title_and_is_not_pending():
     assert view.headline == "Update headline"
     assert view.summary is None
     assert view.summary_pending is False
+
+
+# --- story_marker (KER-227) ------------------------------------------------------
+
+from api.crud.stories import StoryOverviewItem, StoryOverviewUpdateItem  # noqa: E402
+from api.services.briefing_view import MAX_EARLIER_UPDATES, story_marker  # noqa: E402
+
+
+def overview(*days: int, title: str | None = "Jensen Huang scandal at Nvidia"):
+    return StoryOverviewItem(
+        story_id="story-x",
+        title=title,
+        updates=[
+            StoryOverviewUpdateItem(
+                id=f"u{day}",
+                headline=f"Update from day {day}",
+                first_entry_at=datetime(2026, 11, day, tzinfo=UTC),
+            )
+            for day in days
+        ],
+    )
+
+
+def test_a_single_update_story_has_no_marker():
+    assert story_marker("u20", overview(20)) is None
+    assert story_marker("u20", None) is None
+
+
+def test_the_marker_lists_the_latest_earlier_updates_newest_first():
+    marker = story_marker("u27", overview(18, 20, 23, 27))
+
+    assert marker.id == "story-x"
+    assert marker.title == "Jensen Huang scandal at Nvidia"
+    assert marker.update_count == 4
+    assert [u.id for u in marker.earlier_updates] == ["u23", "u20"]
+    assert len(marker.earlier_updates) == MAX_EARLIER_UPDATES
+    assert marker.earlier_updates[0].date == datetime(2026, 11, 23, tzinfo=UTC)
+
+
+def test_later_updates_count_but_are_not_listed_as_earlier():
+    marker = story_marker("u20", overview(18, 20, 27))
+
+    assert marker.update_count == 3
+    assert [u.id for u in marker.earlier_updates] == ["u18"]
+
+
+def test_an_untitled_story_takes_its_oldest_updates_headline():
+    marker = story_marker("u23", overview(20, 23, title=None))
+
+    assert marker.title == "Update from day 20"
+
+
+def test_an_update_missing_from_its_overview_has_no_marker():
+    assert story_marker("gone", overview(20, 23)) is None

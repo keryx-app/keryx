@@ -1,6 +1,7 @@
 import { ChevronRight, Lock } from 'lucide-react'
 
 import type { BriefingItemOut } from '@/api/openapi'
+import { StoryMarker } from '@/components/StoryMarker'
 import { cn } from '@/lib/utils'
 
 import { useBriefingItem } from './useBriefingItem'
@@ -124,6 +125,14 @@ export const BriefingItem = ({
             ))}
             {` · ${sourcesLabel}`}
           </p>
+
+          {item.story && (
+            <StoryMarker
+              title={item.story.title}
+              updateCount={item.story.update_count}
+              earlierUpdates={item.story.earlier_updates}
+            />
+          )}
 
           {open && (
             <div className="mt-4 border-t border-border pt-4">

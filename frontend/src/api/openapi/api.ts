@@ -147,6 +147,7 @@ export interface BriefingItemOut {
   is_paywalled: boolean
   bookmarked: boolean
   representative_entry_id: string
+  story?: BriefingStoryOut | null
 }
 
 export const BriefingItemOutTierEnum = {
@@ -180,6 +181,20 @@ export interface BriefingOut {
 export interface BriefingRegionOut {
   id: string
   name: string
+}
+/**
+ * The \"part of a bigger story\" marker: present only when the item\'s update belongs to a story with two or more updates.
+ */
+export interface BriefingStoryOut {
+  id: string
+  title: string
+  update_count: number
+  earlier_updates: Array<BriefingStoryUpdateOut>
+}
+export interface BriefingStoryUpdateOut {
+  id: string
+  headline: string
+  date: string
 }
 export interface BriefingTagOut {
   id: string
@@ -267,6 +282,10 @@ export type ItemsInner =
   | ({ type: 'entry' } & NewsEntryFeedItemOut)
   | ({ type: 'group' } & NewsGroupOut)
 
+export interface LastSeenIn {
+  email: string
+  last_seen_at: string
+}
 export interface LocationInner {}
 export interface NewsEntryEntityOut {
   id: string
@@ -482,7 +501,6 @@ export interface StoryTextIn {
   item_id: string
   headline: string
   summary: string
-  publisher_count?: number
 }
 export interface TagCategoriesOut {
   tag_categories: Array<TagCategoryOut>
@@ -5767,6 +5785,64 @@ export const TestingApiAxiosParamCreator = function (
       }
     },
     /**
+     * Sets when the reader last opened News, so e2e can place their previous visit between seeded articles and see Top stories\' New and Updated markers (KER-210) without waiting for real news to arrive.
+     * @summary Set Last Seen
+     * @param {LastSeenIn} lastSeenIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    testingSetLastSeen: async (
+      lastSeenIn: LastSeenIn,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'lastSeenIn' is not null or undefined
+      assertParamExists('testingSetLastSeen', 'lastSeenIn', lastSeenIn)
+      const localVarPath = `/testing/users/last-seen`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyHeader required
+      await setApiKeyToObject(
+        localVarHeaderParameter,
+        'X-API-Key',
+        configuration,
+      )
+
+      localVarHeaderParameter['Content-Type'] = 'application/json'
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+      localVarRequestOptions.data = serializeDataIfNeeded(
+        lastSeenIn,
+        localVarRequestOptions,
+        configuration,
+      )
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
      * Writes a story\'s text and publishes `briefing.updated`, as `generate-story-texts` would, so e2e can watch a pending summary fill in without an LLM.
      * @summary Write Story Text
      * @param {StoryTextIn} storyTextIn
@@ -5868,6 +5944,34 @@ export const TestingApiFp = function (configuration?: Configuration) {
         )(axios, localVarOperationServerBasePath || basePath)
     },
     /**
+     * Sets when the reader last opened News, so e2e can place their previous visit between seeded articles and see Top stories\' New and Updated markers (KER-210) without waiting for real news to arrive.
+     * @summary Set Last Seen
+     * @param {LastSeenIn} lastSeenIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async testingSetLastSeen(
+      lastSeenIn: LastSeenIn,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.testingSetLastSeen(lastSeenIn, options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['TestingApi.testingSetLastSeen']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
      * Writes a story\'s text and publishes `briefing.updated`, as `generate-story-texts` would, so e2e can watch a pending summary fill in without an LLM.
      * @summary Write Story Text
      * @param {StoryTextIn} storyTextIn
@@ -5927,6 +6031,21 @@ export const TestingApiFactory = function (
         .then((request) => request(axios, basePath))
     },
     /**
+     * Sets when the reader last opened News, so e2e can place their previous visit between seeded articles and see Top stories\' New and Updated markers (KER-210) without waiting for real news to arrive.
+     * @summary Set Last Seen
+     * @param {LastSeenIn} lastSeenIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    testingSetLastSeen(
+      lastSeenIn: LastSeenIn,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<void> {
+      return localVarFp
+        .testingSetLastSeen(lastSeenIn, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
      * Writes a story\'s text and publishes `briefing.updated`, as `generate-story-texts` would, so e2e can watch a pending summary fill in without an LLM.
      * @summary Write Story Text
      * @param {StoryTextIn} storyTextIn
@@ -5961,6 +6080,22 @@ export class TestingApi extends BaseAPI {
   ) {
     return TestingApiFp(this.configuration)
       .testingGenerateVerificationToken(verificationTokenIn, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   * Sets when the reader last opened News, so e2e can place their previous visit between seeded articles and see Top stories\' New and Updated markers (KER-210) without waiting for real news to arrive.
+   * @summary Set Last Seen
+   * @param {LastSeenIn} lastSeenIn
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public testingSetLastSeen(
+    lastSeenIn: LastSeenIn,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return TestingApiFp(this.configuration)
+      .testingSetLastSeen(lastSeenIn, options)
       .then((request) => request(this.axios, this.basePath))
   }
 
