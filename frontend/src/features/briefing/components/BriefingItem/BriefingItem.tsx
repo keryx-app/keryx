@@ -128,6 +128,7 @@ export const BriefingItem = ({
 
           {item.story && (
             <StoryMarker
+              storyId={item.story.id}
               title={item.story.title}
               updateCount={item.story.update_count}
               earlierUpdates={item.story.earlier_updates}

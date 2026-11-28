@@ -18,12 +18,34 @@ const login = async (page: Page, email: string) => {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(TEST_PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page).toHaveURL(/\/news$/, { timeout: 15_000 });
+  // The first login after the stack starts, or right after a topic change
+  // rebuilt the Briefing, can take longer than the usual 15 s.
+  await expect(page).toHaveURL(/\/news$/, { timeout: 30_000 });
   // Let News finish loading first: Firefox aborts a goto that starts while
   // the post-login page is still navigating.
   await expect(page.getByRole('heading', { name: 'News' })).toBeVisible({
     timeout: 15_000,
   });
+};
+
+// Priority on Politics puts the seeded story in the Briefing, which only
+// shows topics the reader cares about enough.
+const prioritisePolitics = async (page: Page) => {
+  const response = await page.request.get('/api/users/me/tags');
+  if (!response.ok()) {
+    throw new Error(`GET /api/users/me/tags failed: ${response.status()}`);
+  }
+  const { tags } = (await response.json()) as {
+    tags: { id: string; title: string }[];
+  };
+  const politics = tags.find((tag) => tag.title === 'Politics');
+  if (!politics) throw new Error('Seeded Politics tag not found');
+  const update = await page.request.put('/api/users/me/tags', {
+    data: { preferences: [{ tag_id: politics.id, preference: 'priority' }] },
+  });
+  if (!update.ok()) {
+    throw new Error(`PUT /api/users/me/tags failed: ${update.status()}`);
+  }
 };
 
 const seededStoryId = async (page: Page): Promise<string> => {
@@ -39,7 +61,16 @@ const seededStoryId = async (page: Page): Promise<string> => {
   return story.story_id;
 };
 
+test.describe.configure({ mode: 'serial' });
+
 test.describe('story page', () => {
+  test.beforeAll(async ({ browser }, testInfo) => {
+    const page = await browser.newPage();
+    await login(page, emailFor(testInfo));
+    await prioritisePolitics(page);
+    await page.close();
+  });
+
   test.beforeEach(async ({ page }, testInfo) => {
     await login(page, emailFor(testInfo));
   });
@@ -101,5 +132,42 @@ test.describe('story page', () => {
     await expect(
       page.getByRole('heading', { name: "This story isn't available" }),
     ).toBeVisible({ timeout: 15_000 });
+  });
+
+  test('the Briefing marker opens the story page', async ({ page }) => {
+    const marker = page
+      .getByRole('tabpanel', { name: /^Briefing/ })
+      .getByRole('complementary', { name: `Part of ${STORY_TITLE}` });
+    await expect(marker).toBeVisible({ timeout: 15_000 });
+
+    await marker
+      .getByRole('link', { name: `View story: ${STORY_TITLE}` })
+      .click();
+
+    await expect(page).toHaveURL(/\/stories\/[^/#]+$/);
+    await expect(
+      page.getByRole('heading', { level: 1, name: STORY_TITLE }),
+    ).toBeVisible({ timeout: 15_000 });
+  });
+
+  test('a Top stories update opens the story page at that update', async ({
+    page,
+  }) => {
+    await page.goto('/news?tab=top&period=week');
+    const story = page
+      .getByRole('tabpanel', { name: 'Top stories' })
+      .getByRole('article')
+      .filter({ hasText: STORY_TITLE });
+    await expect(story).toBeVisible({ timeout: 15_000 });
+
+    await story
+      .getByRole('list', { name: 'Updates in this period' })
+      .getByRole('link', { name: 'Politics update 5' })
+      .click();
+
+    await expect(page).toHaveURL(/\/stories\/[^/#]+#update-.+$/);
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Politics update 5' }),
+    ).toBeInViewport({ timeout: 15_000 });
   });
 });

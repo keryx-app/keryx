@@ -136,4 +136,16 @@ describe('StoryPage', () => {
 
     expect(refetch).toHaveBeenCalled()
   })
+
+  it('scrolls to the update the link pointed at once the story loads', () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    window.location.hash = '#update-update-0'
+    respond({ story: makeStory() })
+
+    render(<StoryPage storyId="story-1" />)
+
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
+    window.location.hash = ''
+  })
 })

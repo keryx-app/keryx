@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { ChevronDown, ChevronRight, Lock } from 'lucide-react'
 
 import type { TopStoryItemOut } from '@/api/openapi'
@@ -43,6 +44,7 @@ export const TopStoryItem = ({
     title,
     isStory,
     timeline,
+    storyId,
     marker,
     isLead,
     publisherLinks,
@@ -143,7 +145,14 @@ export const TopStoryItem = ({
                   )}
                 </p>
                 <p className="mt-0.5 text-[15px] leading-snug font-medium text-foreground">
-                  {update.headline}
+                  <Link
+                    to="/stories/$storyId"
+                    params={{ storyId }}
+                    hash={`update-${update.id}`}
+                    className="hover:underline"
+                  >
+                    {update.headline}
+                  </Link>
                 </p>
                 {update.summary && (
                   <p className="mt-1.5 text-sm leading-relaxed text-foreground/80">

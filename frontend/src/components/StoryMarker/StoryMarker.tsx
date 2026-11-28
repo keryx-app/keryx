@@ -1,4 +1,5 @@
-import { Layers } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { ChevronRight, Layers } from 'lucide-react'
 
 import type { StoryMarkerUpdate } from './useStoryMarker'
 import { useStoryMarker } from './useStoryMarker'
@@ -15,6 +16,8 @@ export type StoryMarkerProps = {
   label?: string
   /** How many of the story's updates the item itself shows. */
   shownUpdateCount?: number
+  /** The story's id: when given, the marker links to its page (KER-231). */
+  storyId?: string
 }
 
 /** "Part of a bigger story": shown under an item whose update belongs to a
@@ -26,6 +29,7 @@ export const StoryMarker = ({
   earlierUpdates,
   label,
   shownUpdateCount = 1,
+  storyId,
 }: StoryMarkerProps) => {
   const { updates, moreLabel } = useStoryMarker({
     updateCount,
@@ -45,6 +49,17 @@ export const StoryMarker = ({
             <span>Part of</span>
             <span className="font-semibold text-foreground">{title}</span>
           </>
+        )}
+        {storyId && (
+          <Link
+            to="/stories/$storyId"
+            params={{ storyId }}
+            aria-label={`View story: ${title}`}
+            className="-my-2 ml-auto inline-flex min-h-11 flex-none items-center gap-0.5 font-medium text-foreground/80 hover:text-foreground hover:underline"
+          >
+            View story
+            <ChevronRight aria-hidden="true" className="size-3.5" />
+          </Link>
         )}
       </p>
       {updates.length > 0 && (

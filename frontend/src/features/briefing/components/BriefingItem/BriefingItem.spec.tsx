@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+import type * as ReactRouter from '@tanstack/react-router'
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,6 +8,37 @@ import { sendEntryOpen } from '@/api/readerEvents'
 
 import { makeBriefingItem } from '../../testFixtures'
 import { BriefingItem } from '.'
+
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactRouter>()
+  return {
+    ...actual,
+    Link: ({
+      to,
+      params,
+      hash,
+      children,
+      ...rest
+    }: {
+      to: string
+      params?: Record<string, string>
+      hash?: string
+      children?: ReactNode
+      'aria-label'?: string
+      className?: string
+    }) => {
+      const path = Object.entries(params ?? {}).reduce(
+        (url, [key, value]) => url.replace('$' + key, value),
+        to,
+      )
+      return (
+        <a href={hash ? path + '#' + hash : path} {...rest}>
+          {children}
+        </a>
+      )
+    },
+  }
+})
 
 vi.mock('@/api/readerEvents', () => ({
   sendEntryOpen: vi.fn(() => Promise.resolve()),
@@ -79,6 +112,11 @@ describe('BriefingItem', () => {
       screen.getByText('Huang resigns amid affairs and intelligence scandal'),
     ).toBeInTheDocument()
     expect(screen.getByText('+2 more updates')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', {
+        name: 'View story: Jensen Huang scandal at Nvidia',
+      }),
+    ).toHaveAttribute('href', '/stories/story-1')
   })
 
   it('shows no marker for a single-update story', () => {

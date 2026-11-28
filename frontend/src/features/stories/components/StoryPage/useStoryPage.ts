@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+
 import { sourcesLabel } from '@/utils/storySources'
 
 import { useStoryBookmark } from '../../api/mutations/useStoryBookmark'
@@ -12,6 +14,15 @@ export const useStoryPage = ({ storyId }: UseStoryPageArgs) => {
 
   // The API lists updates oldest first; the page shows the newest on top.
   const updates = [...(story?.updates ?? [])].reverse()
+
+  // A link to one update (`#update-<id>`, from Top stories) lands before the
+  // story has loaded, so scroll to it once it's on the page.
+  const loadedId = story?.id
+  useEffect(() => {
+    const hash = window.location.hash.slice(1)
+    if (!loadedId || !hash.startsWith('update-')) return
+    document.getElementById(hash)?.scrollIntoView({ block: 'start' })
+  }, [loadedId])
   const latest = updates.at(0)
   const meta = story
     ? [
