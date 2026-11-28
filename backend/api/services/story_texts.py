@@ -45,6 +45,7 @@ from api.crud.briefings import (
     select_readers_showing_candidates,
     select_visible_items_in_tiers,
 )
+from api.crud.stories import select_story_ids_of_updates
 from api.crud.story_candidates import select_merged_item_ids
 from api.crud.story_texts import (
     mark_story_text_failed,
@@ -53,7 +54,7 @@ from api.crud.story_texts import (
     upsert_story_text,
 )
 from api.inngest.client import get_inngest_client
-from api.services.pubsub import publish_user_event
+from api.services.pubsub import publish_story_event, publish_user_event
 from api.services.story_text_rules import TEXT_TIERS, needs_story_text
 from api.settings import get_anthropic_settings
 
@@ -187,6 +188,7 @@ async def write_story_texts(
 
 STORIES_SELECTED_EVENT = "briefing/stories.selected"
 BRIEFING_UPDATED = "briefing.updated"
+STORY_UPDATED = "story.updated"
 
 
 def story_texts_event(item_ids: list[str], now: datetime) -> inngest.Event:
@@ -226,9 +228,14 @@ async def request_story_texts(
 
 
 async def notify_story_texts_ready(item_ids: list[str], db: AsyncSession) -> None:
+    """Tells the readers whose briefings show these stories, and anyone with
+    one of their story pages open (KER-233), that their text is ready."""
     readers = await select_readers_showing_candidates(item_ids, db)
     for user_id, ids in readers.items():
         await publish_user_event(user_id, BRIEFING_UPDATED, {"item_ids": ids})
+    stories = await select_story_ids_of_updates(item_ids, db)
+    for story_id, update_ids in stories.items():
+        await publish_story_event(story_id, STORY_UPDATED, {"update_ids": update_ids})
 
 
 async def record_story_text(

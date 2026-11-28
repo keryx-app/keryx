@@ -1,8 +1,12 @@
-"""Per-user notifications over Redis pub/sub, served back out as SSE.
+"""Notifications over Redis pub/sub, served back out as SSE.
 
-`user:{id}:events` (KER-184) carries typed events, such as
-`briefing.updated`, published with `publish_user_event` and streamed by
-`GET /briefings/subscribe`.
+- `user:{id}:events` (KER-184) carries a reader's typed events, such as
+  `briefing.updated`, published with `publish_user_event` and streamed by
+  `GET /briefings/subscribe`.
+- `story:{id}:events` (KER-233) carries a story's events, such as
+  `story.updated` when its updates get summaries, published with
+  `publish_story_event` and streamed by `GET /stories/{id}/subscribe`. It's
+  per story, not per reader: a story's text is the same for everyone.
 
 Publishing is best effort: a missed message is covered by the client's
 refetch when its EventSource reconnects.
@@ -42,12 +46,23 @@ def user_events_channel(user_id: uuid.UUID | str) -> str:
     return f"user:{user_id}:events"
 
 
+def story_events_channel(story_id: str) -> str:
+    return f"story:{story_id}:events"
+
+
 async def publish_user_event(
     user_id: uuid.UUID | str, event_type: str, payload: dict
 ) -> None:
+    await _publish(user_events_channel(user_id), event_type, payload)
+
+
+async def publish_story_event(story_id: str, event_type: str, payload: dict) -> None:
+    await _publish(story_events_channel(story_id), event_type, payload)
+
+
+async def _publish(channel: str, event_type: str, payload: dict) -> None:
     """Best effort: never raises. A missed message is covered by the client's
     refetch when its EventSource reconnects."""
-    channel = user_events_channel(user_id)
     message = json.dumps({"type": event_type, "payload": payload})
     try:
         await get_redis_client().publish(channel, message)
@@ -77,10 +92,22 @@ async def stream_channel(channel: str) -> AsyncIterator[str | None]:
 
 
 async def stream_user_events(user_id: uuid.UUID | str) -> AsyncIterator[str]:
-    """SSE text for the reader's events channel: one named event per
-    message, and a keep-alive comment when it's quiet. A malformed message
-    is logged and skipped rather than ending the stream."""
-    async for data in stream_channel(user_events_channel(user_id)):
+    """SSE text for the reader's events channel."""
+    async for text in stream_events(user_events_channel(user_id)):
+        yield text
+
+
+async def stream_story_events(story_id: str) -> AsyncIterator[str]:
+    """SSE text for a story's events channel."""
+    async for text in stream_events(story_events_channel(story_id)):
+        yield text
+
+
+async def stream_events(channel: str) -> AsyncIterator[str]:
+    """SSE text for `channel`: one named event per message, and a keep-alive
+    comment when it's quiet. A malformed message is logged and skipped
+    rather than ending the stream."""
+    async for data in stream_channel(channel):
         if data is None:
             yield ": keep-alive\n\n"
             continue
@@ -89,6 +116,6 @@ async def stream_user_events(user_id: uuid.UUID | str) -> AsyncIterator[str]:
             event_type = message["type"]
             payload = json.dumps(message["payload"])
         except (ValueError, KeyError, TypeError):
-            logger.warning("Skipping malformed user event for %s: %r", user_id, data)
+            logger.warning("Skipping malformed event on %s: %r", channel, data)
             continue
         yield f"event: {event_type}\ndata: {payload}\n\n"

@@ -138,3 +138,32 @@ async def test_stream_channel_cleans_up_when_the_consumer_is_cancelled():
             task_group.cancel_scope.cancel()
 
     assert pubsub.cleaned_up == ["unsubscribe:user:u:events", "aclose"]
+
+
+async def test_publish_story_event_publishes_on_the_storys_channel():
+    from api.services.pubsub import publish_story_event
+
+    mock_client = AsyncMock()
+    with patch("api.services.pubsub.get_redis_client", return_value=mock_client):
+        await publish_story_event("story-1", "story.updated", {"update_ids": ["u"]})
+
+    channel, message = mock_client.publish.call_args.args
+    assert channel == "story:story-1:events"
+    assert message == '{"type": "story.updated", "payload": {"update_ids": ["u"]}}'
+
+
+async def test_stream_story_events_formats_events_from_the_storys_channel():
+    from api.services.pubsub import stream_story_events
+
+    async def fake_stream(channel):
+        assert channel == "story:story-1:events"
+        yield '{"type": "story.updated", "payload": {"update_ids": ["u"]}}'
+        yield None
+
+    with patch("api.services.pubsub.stream_channel", fake_stream):
+        chunks = [chunk async for chunk in stream_story_events("story-1")]
+
+    assert chunks == [
+        'event: story.updated\ndata: {"update_ids": ["u"]}\n\n',
+        ": keep-alive\n\n",
+    ]

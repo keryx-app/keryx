@@ -307,14 +307,24 @@ async def test_request_never_raises_and_rolls_back(caplog):
     assert "Failed to request story texts" in caplog.text
 
 
-async def test_notify_publishes_each_reader_their_updated_stories():
-    with (
+def _notify_patches(readers, stories):
+    return (
         patch(
             "api.services.story_texts.select_readers_showing_candidates",
-            AsyncMock(return_value={"user-1": ["a", "b"], "user-2": ["b"]}),
+            AsyncMock(return_value=readers),
         ),
-        patch("api.services.story_texts.publish_user_event", AsyncMock()) as publish,
-    ):
+        patch(
+            "api.services.story_texts.select_story_ids_of_updates",
+            AsyncMock(return_value=stories),
+        ),
+        patch("api.services.story_texts.publish_user_event", AsyncMock()),
+        patch("api.services.story_texts.publish_story_event", AsyncMock()),
+    )
+
+
+async def test_notify_publishes_each_reader_their_updated_stories():
+    p = _notify_patches({"user-1": ["a", "b"], "user-2": ["b"]}, {})
+    with p[0], p[1], p[2] as publish, p[3]:
         await notify_story_texts_ready(["a", "b"], "db")
 
     assert [call.args for call in publish.await_args_list] == [
@@ -323,17 +333,24 @@ async def test_notify_publishes_each_reader_their_updated_stories():
     ]
 
 
-async def test_notify_publishes_nothing_when_no_reader_shows_the_stories():
-    with (
-        patch(
-            "api.services.story_texts.select_readers_showing_candidates",
-            AsyncMock(return_value={}),
-        ),
-        patch("api.services.story_texts.publish_user_event", AsyncMock()) as publish,
-    ):
+async def test_notify_publishes_each_story_its_updated_updates():
+    p = _notify_patches({}, {"story-1": ["a", "b"], "story-2": ["c"]})
+    with p[0], p[1], p[2], p[3] as publish_story:
+        await notify_story_texts_ready(["a", "b", "c"], "db")
+
+    assert [call.args for call in publish_story.await_args_list] == [
+        ("story-1", "story.updated", {"update_ids": ["a", "b"]}),
+        ("story-2", "story.updated", {"update_ids": ["c"]}),
+    ]
+
+
+async def test_notify_publishes_nothing_when_nobody_shows_the_stories():
+    p = _notify_patches({}, {})
+    with p[0], p[1], p[2] as publish, p[3] as publish_story:
         await notify_story_texts_ready(["a"], "db")
 
     publish.assert_not_awaited()
+    publish_story.assert_not_awaited()
 
 
 async def test_record_story_text_stores_the_text_then_notifies_readers():

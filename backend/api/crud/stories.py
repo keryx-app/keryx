@@ -924,3 +924,21 @@ async def select_story_update_ids_of_entries(
         )
     )
     return dict(rows.all())
+
+
+async def select_story_ids_of_updates(
+    update_ids: list[str], db: AsyncSession
+) -> dict[str, list[str]]:
+    """The stories `update_ids` belong to, each with its updates from
+    `update_ids`, sorted. Ids that aren't updates are left out."""
+    if not update_ids:
+        return {}
+    rows = await db.execute(
+        select(StoryUpdate.story_id, StoryUpdate.id).where(
+            StoryUpdate.id.in_(update_ids)
+        )
+    )
+    stories: dict[str, list[str]] = defaultdict(list)
+    for story_id, update_id in rows.all():
+        stories[story_id].append(update_id)
+    return {story_id: sorted(ids) for story_id, ids in stories.items()}

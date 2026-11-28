@@ -32,6 +32,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   }
 })
 vi.mock('../../api/queries/useStory', () => ({ useStory: vi.fn() }))
+vi.mock('../../api/useStoryEvents', () => ({ useStoryEvents: vi.fn() }))
 vi.mock('../../api/mutations/useStoryBookmark', () => ({
   useStoryBookmark: vi.fn(),
 }))
