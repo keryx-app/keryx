@@ -55,6 +55,8 @@ export const useTopStoryItem = ({
     title: isStory ? item.title : (item.headline ?? item.title),
     isStory,
     timeline: isStory ? timelineRows(item, previousSeenAt) : [],
+    // Every update of the story, not only those in the period.
+    updateCountLabel: isStory ? `${item.update_count} updates` : null,
     storyId: item.story_id,
     marker:
       isStory && item.earlier_updates.length > 0

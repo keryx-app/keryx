@@ -140,6 +140,8 @@ test.describe('top stories', () => {
     });
     await expect(story).toBeVisible({ timeout: 15_000 });
     await expect(panel.getByRole('article')).toHaveCount(1);
+    // The title row counts every update of the story.
+    await expect(story.getByRole('button').first()).toContainText('3 updates');
     const updates = story.getByRole('list', { name: 'Updates in this period' });
     await expect(updates.getByRole('listitem')).toHaveCount(3);
     await expect(updates.getByRole('listitem').last()).toContainText(
@@ -165,6 +167,30 @@ test.describe('top stories', () => {
     await expect(panel.getByRole('status')).toHaveText(/^Nothing new since /);
     await expect(panel.getByText('New', { exact: true })).toHaveCount(0);
     await expect(panel.getByText('Updated', { exact: true })).toHaveCount(0);
+  });
+
+  test('collapses a story to its title and chips, and opens its story page', async ({
+    page,
+  }) => {
+    await openTopStories(page);
+
+    // A single-update story below rank #1, so it starts collapsed.
+    const story = topStoriesPanel(page)
+      .getByRole('article')
+      .filter({ hasNotText: /\d+ updates/ })
+      .last();
+    const title = story.getByRole('button').first();
+    await expect(title).toHaveAttribute('aria-expanded', 'false');
+    await expect(story.getByRole('link')).toHaveCount(0);
+
+    await title.click();
+    await expect(title).toHaveAttribute('aria-expanded', 'true');
+    await story.getByRole('link', { name: 'View story', exact: true }).click();
+
+    await expect(page).toHaveURL(/\/stories\/[^/#]+$/);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({
+      timeout: 15_000,
+    });
   });
 
   test('fits a 375 px screen without horizontal scroll', async ({ page }) => {

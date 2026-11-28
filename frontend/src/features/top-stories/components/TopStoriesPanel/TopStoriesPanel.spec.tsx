@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+import type * as ReactRouter from '@tanstack/react-router'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,6 +9,16 @@ import type { Period, TopStoriesOut } from '@/api/openapi'
 import { useTopStories } from '../../api/queries/useTopStories'
 import { makeTopStories, makeTopStoryItem } from '../../testFixtures'
 import { TopStoriesPanel } from '.'
+
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactRouter>()
+  return {
+    ...actual,
+    Link: ({ children }: { children?: ReactNode }) => (
+      <a href="#">{children}</a>
+    ),
+  }
+})
 
 vi.mock('../../api/queries/useTopStories', () => ({
   useTopStories: vi.fn(),
