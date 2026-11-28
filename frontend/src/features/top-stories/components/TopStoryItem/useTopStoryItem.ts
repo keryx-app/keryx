@@ -55,9 +55,11 @@ export const useTopStoryItem = ({
     title: isStory ? item.title : (item.headline ?? item.title),
     isStory,
     timeline: isStory ? timelineRows(item, previousSeenAt) : [],
+    storyId: item.story_id,
     marker:
       isStory && item.earlier_updates.length > 0
         ? {
+            storyId: item.story_id,
             title: item.title,
             updateCount: item.update_count,
             earlierUpdates: item.earlier_updates,

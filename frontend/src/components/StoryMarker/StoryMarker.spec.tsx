@@ -1,7 +1,40 @@
+import type { ReactNode } from 'react'
+import type * as ReactRouter from '@tanstack/react-router'
 import { render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { StoryMarker } from './StoryMarker'
+
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactRouter>()
+  return {
+    ...actual,
+    Link: ({
+      to,
+      params,
+      hash,
+      children,
+      ...rest
+    }: {
+      to: string
+      params?: Record<string, string>
+      hash?: string
+      children?: ReactNode
+      'aria-label'?: string
+      className?: string
+    }) => {
+      const path = Object.entries(params ?? {}).reduce(
+        (url, [key, value]) => url.replace('$' + key, value),
+        to,
+      )
+      return (
+        <a href={hash ? path + '#' + hash : path} {...rest}>
+          {children}
+        </a>
+      )
+    },
+  }
+})
 
 const EARLIER = [
   {
@@ -94,5 +127,34 @@ describe('StoryMarker', () => {
     ).toHaveTextContent('Earlier in this story')
     expect(screen.queryByText('Part of')).not.toBeInTheDocument()
     expect(screen.getByText('+2 more updates')).toBeInTheDocument()
+  })
+
+  it('links to the story page when given its id', () => {
+    render(
+      <StoryMarker
+        storyId="story-9"
+        title="Jensen Huang scandal at Nvidia"
+        updateCount={2}
+        earlierUpdates={EARLIER.slice(0, 1)}
+      />,
+    )
+
+    expect(
+      screen.getByRole('link', {
+        name: 'View story: Jensen Huang scandal at Nvidia',
+      }),
+    ).toHaveAttribute('href', '/stories/story-9')
+  })
+
+  it('has no link without a story id', () => {
+    render(
+      <StoryMarker
+        title="Jensen Huang scandal at Nvidia"
+        updateCount={2}
+        earlierUpdates={EARLIER.slice(0, 1)}
+      />,
+    )
+
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 })

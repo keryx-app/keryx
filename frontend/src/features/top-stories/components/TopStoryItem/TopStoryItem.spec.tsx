@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+import type * as ReactRouter from '@tanstack/react-router'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,6 +10,37 @@ import { sendEntryOpen, sendStoryExpand } from '@/api/readerEvents'
 import { makeTopStoryItem } from '../../testFixtures'
 import type { StoryStatus } from '../../utils/storyStatus'
 import { TopStoryItem } from '.'
+
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactRouter>()
+  return {
+    ...actual,
+    Link: ({
+      to,
+      params,
+      hash,
+      children,
+      ...rest
+    }: {
+      to: string
+      params?: Record<string, string>
+      hash?: string
+      children?: ReactNode
+      'aria-label'?: string
+      className?: string
+    }) => {
+      const path = Object.entries(params ?? {}).reduce(
+        (url, [key, value]) => url.replace('$' + key, value),
+        to,
+      )
+      return (
+        <a href={hash ? path + '#' + hash : path} {...rest}>
+          {children}
+        </a>
+      )
+    },
+  }
+})
 
 vi.mock('@/api/readerEvents', () => ({
   sendEntryOpen: vi.fn(() => Promise.resolve()),
@@ -270,6 +303,11 @@ describe('TopStoryItem for a story with several updates', () => {
       'Government offers a 6% raise, unions reject it',
     )
     expect(rows[1]).toHaveTextContent('28 Nov · 3 sources')
+    expect(
+      within(rows[0]).getByRole('link', {
+        name: 'Government offers a 6% raise, unions reject it',
+      }),
+    ).toHaveAttribute('href', '/stories/story-1#update-u-offer')
   })
 
   it('shows only the newest update summary', () => {
@@ -300,6 +338,11 @@ describe('TopStoryItem for a story with several updates', () => {
     expect(marker).toHaveTextContent("Strike shuts down Lisbon's metro")
     // 4 updates: 2 in the period, 1 listed earlier, so 1 more.
     expect(marker).toHaveTextContent('+1 more update')
+    expect(
+      within(marker).getByRole('link', {
+        name: 'View story: Lisbon transit strike',
+      }),
+    ).toHaveAttribute('href', '/stories/story-1')
   })
 
   it('leaves the marker out when nothing came before the period', () => {
