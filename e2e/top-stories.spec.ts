@@ -6,7 +6,7 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 // so the projects don't stamp each other's visits.
 //
 // The stories come from seed_news.py. A Priority on AI puts the AI stories at
-// the top of Past day: standalone entries 1 to 6 hours old, and the seeded
+// the top of Today: standalone entries 1 to 6 hours old, and the seeded
 // group "AI and the future of work" (seed_news_groups.py) with articles 7 and
 // 8 hours old. seed_story_updates.py also joins three updates 5 and 6 hours
 // old, from two publishers, into "Seeded Politics story". Setting the
@@ -54,7 +54,7 @@ const prioritiseAi = async (page: Page) => {
 };
 
 /** Places the reader's previous visit halfway between the first and last
- * update of the first Past day story with more than one update. */
+ * update of the first Today story with more than one update. */
 const setPreviousVisitInsideAStory = async (page: Page, email: string) => {
   const response = await page.request.get('/api/top-stories?period=day');
   if (!response.ok()) {
@@ -140,6 +140,8 @@ test.describe('top stories', () => {
     });
     await expect(story).toBeVisible({ timeout: 15_000 });
     await expect(panel.getByRole('article')).toHaveCount(1);
+    // The title row counts every update of the story.
+    await expect(story.getByRole('button').first()).toContainText('3 updates');
     const updates = story.getByRole('list', { name: 'Updates in this period' });
     await expect(updates.getByRole('listitem')).toHaveCount(3);
     await expect(updates.getByRole('listitem').last()).toContainText(
@@ -150,7 +152,7 @@ test.describe('top stories', () => {
     );
     await expect(story.getByText('Updated', { exact: true })).toBeVisible();
 
-    await panel.getByRole('radio', { name: 'Past day' }).click();
+    await panel.getByRole('radio', { name: 'Today' }).click();
     await expect(page).not.toHaveURL(/period=/);
     await expect(
       panel.getByText('Updated', { exact: true }).first(),
@@ -165,6 +167,30 @@ test.describe('top stories', () => {
     await expect(panel.getByRole('status')).toHaveText(/^Nothing new since /);
     await expect(panel.getByText('New', { exact: true })).toHaveCount(0);
     await expect(panel.getByText('Updated', { exact: true })).toHaveCount(0);
+  });
+
+  test('collapses a story to its title and chips, and opens its story page', async ({
+    page,
+  }) => {
+    await openTopStories(page);
+
+    // A single-update story below rank #1, so it starts collapsed.
+    const story = topStoriesPanel(page)
+      .getByRole('article')
+      .filter({ hasNotText: /\d+ updates/ })
+      .last();
+    const title = story.getByRole('button').first();
+    await expect(title).toHaveAttribute('aria-expanded', 'false');
+    await expect(story.getByRole('link')).toHaveCount(0);
+
+    await title.click();
+    await expect(title).toHaveAttribute('aria-expanded', 'true');
+    await story.getByRole('link', { name: 'View story', exact: true }).click();
+
+    await expect(page).toHaveURL(/\/stories\/[^/#]+$/);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({
+      timeout: 15_000,
+    });
   });
 
   test('fits a 375 px screen without horizontal scroll', async ({ page }) => {

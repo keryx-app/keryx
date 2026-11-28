@@ -83,19 +83,30 @@ describe('TopStoryItem', () => {
     sendStoryExpandMock.mockClear()
   })
 
-  it('shows the rank, headline, chips, publishers and source count', () => {
-    renderItem()
+  it('shows only the rank, headline and chips while collapsed', () => {
+    renderItem({ status: 'new', item: { is_paywalled: true } })
 
     expect(screen.getByText('#1')).toBeInTheDocument()
     expect(titleButton()).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByText('Motorsport')).toBeInTheDocument()
     expect(screen.getByText('United States')).toBeInTheDocument()
+    expect(screen.getByText('New')).toBeInTheDocument()
+    expect(screen.getByText('Paywall')).toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    expect(screen.queryByText(/12 sources/)).not.toBeInTheDocument()
+  })
+
+  it('shows the publishers and source count when open', () => {
+    renderItem({ isOpen: true })
+
     expect(screen.getByRole('link', { name: 'BBC' })).toHaveAttribute(
       'href',
       'https://example.com/entry-1',
     )
     expect(screen.getByRole('link', { name: 'Reuters' })).toBeInTheDocument()
-    expect(screen.getByText(/· 12 sources/)).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'BBC' }).closest('p'),
+    ).toHaveTextContent('BBC · Reuters · 12 sources')
   })
 
   it('falls back to the title without a headline', () => {
@@ -220,7 +231,7 @@ describe('TopStoryItem', () => {
   })
 
   it('records an open from a publisher link', async () => {
-    renderItem()
+    renderItem({ isOpen: true })
 
     await userEvent.click(screen.getByRole('link', { name: 'Reuters' }))
 
@@ -236,6 +247,21 @@ describe('TopStoryItem', () => {
     auxClick(screen.getByRole('link', { name: 'Fifth title for Verstappen' }))
 
     expect(sendEntryOpenMock).toHaveBeenCalledWith('entry-2', 'top_stories')
+  })
+
+  it('links to the story page when open', () => {
+    renderItem({ isOpen: true })
+
+    expect(screen.getByRole('link', { name: 'View story' })).toHaveAttribute(
+      'href',
+      '/stories/story-1',
+    )
+  })
+
+  it('shows no update count for a single update', () => {
+    renderItem()
+
+    expect(screen.queryByText(/updates$/)).not.toBeInTheDocument()
   })
 
   it('has no bookmark or vote buttons', () => {
@@ -278,16 +304,44 @@ describe('TopStoryItem for a story with several updates', () => {
     ],
   }
 
-  const renderStory = (previousSeenAt: string | null = null) =>
+  const renderStory = (previousSeenAt: string | null = null, isOpen = true) =>
     render(
       <TopStoryItem
         item={makeTopStoryItem(STORY)}
         status="updated"
-        isOpen={false}
+        isOpen={isOpen}
         onToggle={vi.fn()}
         previousSeenAt={previousSeenAt}
       />,
     )
+
+  it('shows how many updates the whole story has in the title row', () => {
+    renderStory(null, false)
+
+    expect(
+      screen.getByRole('button', { name: /Lisbon transit strike/ }),
+    ).toHaveTextContent('4 updates')
+  })
+
+  it('hides the updates, marker and publishers while collapsed', () => {
+    renderStory(null, false)
+
+    expect(
+      screen.queryByRole('list', { name: 'Updates in this period' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    expect(screen.getByText('Updated')).toBeInTheDocument()
+  })
+
+  it('links to the story page from the details', () => {
+    renderStory()
+
+    expect(screen.getByRole('link', { name: 'View story' })).toHaveAttribute(
+      'href',
+      '/stories/story-1',
+    )
+  })
 
   it('is titled by the story and lists the period updates oldest first', () => {
     renderStory()
@@ -354,7 +408,7 @@ describe('TopStoryItem for a story with several updates', () => {
           earlier_updates: [],
         })}
         status="seen"
-        isOpen={false}
+        isOpen
         onToggle={vi.fn()}
       />,
     )
@@ -364,12 +418,12 @@ describe('TopStoryItem for a story with several updates', () => {
 })
 
 describe('TopStoryItem for a single-update story', () => {
-  it('shows no timeline or marker', () => {
+  it('shows no timeline or marker, even when open', () => {
     render(
       <TopStoryItem
         item={makeTopStoryItem()}
         status="seen"
-        isOpen={false}
+        isOpen
         onToggle={vi.fn()}
       />,
     )

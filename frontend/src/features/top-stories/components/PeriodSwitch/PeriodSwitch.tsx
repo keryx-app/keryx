@@ -2,7 +2,7 @@ import type { Period } from '@/api/openapi'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 
 export const PERIOD_OPTIONS: { value: Period; label: string }[] = [
-  { value: 'day', label: 'Past day' },
+  { value: 'day', label: 'Today' },
   { value: 'week', label: 'Past week' },
   { value: 'month', label: 'Past month' },
 ]
@@ -12,7 +12,7 @@ export type PeriodSwitchProps = {
   onChange: (period: Period) => void
 }
 
-/** The Past day / week / month segmented control. A radio group, so arrow
+/** The Today / Past week / Past month segmented control. A radio group, so arrow
  * keys move the selection. The route owns the value (`?period`). */
 export const PeriodSwitch = ({ value, onChange }: PeriodSwitchProps) => (
   <RadioGroup
