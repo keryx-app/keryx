@@ -64,8 +64,31 @@ class NewsEntryOut(BaseModel):
         from_attributes = True
 
 
+class FeedStoryUpdateOut(BaseModel):
+    id: str
+    headline: str
+    date: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class FeedStoryOut(BaseModel):
+    """The "part of a bigger story" marker: present only when the item's
+    update belongs to a story with two or more updates."""
+
+    id: str
+    title: str
+    update_count: int
+    earlier_updates: list[FeedStoryUpdateOut]
+
+    class Config:
+        from_attributes = True
+
+
 class NewsEntryFeedItemOut(NewsEntryOut):
     type: Literal["entry"] = "entry"
+    story: FeedStoryOut | None = None
 
 
 class NewsGroupOut(BaseModel):
@@ -74,6 +97,7 @@ class NewsGroupOut(BaseModel):
     title: str
     tag: NewsEntryTagOut
     entries: list[NewsEntryOut]
+    story: FeedStoryOut | None = None
 
     class Config:
         from_attributes = True

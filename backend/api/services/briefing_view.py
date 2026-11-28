@@ -21,12 +21,8 @@ and `matched`. Read live:
 - representative article: the newest non-paywalled article of the
   representative story (`item_id == candidate_id`), or its newest article
   if they are all paywalled. Its bookmark state is the item's.
-- story (KER-227): when the item's update belongs to a story with two or
-  more updates, the "part of a bigger story" marker. Its title is the
-  story's title, or its oldest update's headline while it has none. It
-  lists the MAX_EARLIER_UPDATES most recent updates that started before
-  this one, newest first, and `update_count` counts every update, so the
-  client can show "+N more". A single-update story has no marker.
+- story (KER-227): the "part of a bigger story" marker, by the rules in
+  `api.services.story_markers`.
 - An item none of whose stories has articles any more is left out.
 """
 
@@ -39,12 +35,12 @@ from api.crud.briefing_articles import RegionChipRow, StoryArticleRow
 from api.crud.briefings import BriefingItemRow
 from api.crud.stories import StoryOverviewItem
 from api.crud.story_texts import StoryTextRow
+from api.services.story_markers import StoryMarkerView, story_marker
 from api.services.story_text_rules import is_summary_pending
 from infrastructure.models.briefing import BriefingTier
 
 MAX_PUBLISHER_NAMES = 3
 MAX_REGION_CHIPS = 3
-MAX_EARLIER_UPDATES = 2
 
 
 class TagChip(BaseModel):
@@ -72,19 +68,6 @@ class BriefingArticle(BaseModel):
     is_paywalled: bool
 
 
-class StoryUpdateView(BaseModel):
-    id: str
-    headline: str
-    date: datetime
-
-
-class StoryMarkerView(BaseModel):
-    id: str
-    title: str
-    update_count: int
-    earlier_updates: list[StoryUpdateView]
-
-
 class BriefingItemView(BaseModel):
     candidate_id: str
     tier: BriefingTier
@@ -105,32 +88,6 @@ class BriefingItemView(BaseModel):
     bookmarked: bool
     representative_entry_id: str
     story: StoryMarkerView | None = None
-
-
-def story_marker(
-    update_id: str, overview: StoryOverviewItem | None
-) -> StoryMarkerView | None:
-    """See the module docstring."""
-    if overview is None or len(overview.updates) < 2:
-        return None
-    current = next((u for u in overview.updates if u.id == update_id), None)
-    if current is None:
-        return None
-    earlier = [
-        u
-        for u in overview.updates
-        if u.id != update_id
-        and (u.first_entry_at, u.id) < (current.first_entry_at, current.id)
-    ]
-    return StoryMarkerView(
-        id=overview.story_id,
-        title=overview.title or overview.updates[0].headline,
-        update_count=len(overview.updates),
-        earlier_updates=[
-            StoryUpdateView(id=u.id, headline=u.headline, date=u.first_entry_at)
-            for u in reversed(earlier[-MAX_EARLIER_UPDATES:])
-        ],
-    )
 
 
 def representative_article(

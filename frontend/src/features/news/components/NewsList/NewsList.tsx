@@ -1,4 +1,5 @@
 import { LoadingIndicator } from '@/components/LoadingIndicator'
+import { StoryMarker } from '@/components/StoryMarker'
 import { Spinner } from '@/components/ui/spinner'
 
 import { NewsFeedEntry } from '../NewsFeedEntry'
@@ -39,6 +40,16 @@ export const NewsList = () => {
                   <NewsGroup group={item} source="feed" />
                 ) : (
                   <NewsFeedEntry entry={item} source="feed" />
+                )}
+                {item.story && (
+                  <div className="-mt-2 pb-4">
+                    <StoryMarker
+                      storyId={item.story.id}
+                      title={item.story.title}
+                      updateCount={item.story.update_count}
+                      earlierUpdates={item.story.earlier_updates}
+                    />
+                  </div>
                 )}
               </li>
             ))}

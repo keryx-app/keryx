@@ -11,6 +11,7 @@ from api.routers.news.schemas import (
     BookmarkOut,
     EntryOpenIn,
     FeedItemOut,
+    FeedStoryOut,
     FeedTagsOut,
     NewsEntryFeedItemOut,
     NewsEntryOut,
@@ -29,6 +30,7 @@ from api.services.bookmarks import (
 )
 from api.services.news import (
     SortDirection,
+    feed_story_markers,
     list_feed_tags_for_user,
     list_news_for_user,
 )
@@ -36,6 +38,7 @@ from api.services.reader_events import (
     NewsEntryNotFoundError as EntryOpenNotFoundError,
 )
 from api.services.reader_events import record_entry_open
+from api.services.story_markers import StoryMarkerView
 from infrastructure.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -43,18 +46,26 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _to_feed_item_out(item: StoryUpdateItem | NewsEntryItem) -> FeedItemOut:
+def _to_feed_item_out(
+    item: StoryUpdateItem | NewsEntryItem, markers: dict[str, StoryMarkerView]
+) -> FeedItemOut:
     """A multi-article story update goes out as a `group` item, titled by
     its headline (or its top article's title while it has none), and a
-    single-article one as an `entry` item."""
+    single-article one as an `entry` item. Either carries its story marker
+    when it has one."""
+    marker = markers.get(item.id)
+    story = FeedStoryOut.model_validate(marker) if marker else None
     if isinstance(item, StoryUpdateItem):
         return NewsGroupOut(
             id=item.id,
             title=item.headline or item.entries[0].title,
             tag=NewsEntryTagOut.model_validate(item.tag),
             entries=[NewsEntryOut.model_validate(entry) for entry in item.entries],
+            story=story,
         )
-    return NewsEntryFeedItemOut.model_validate(item)
+    out = NewsEntryFeedItemOut.model_validate(item)
+    out.story = story
+    return out
 
 
 @router.get(
@@ -75,8 +86,9 @@ async def get_news(
         tag_id=tag_id,
         hide_paywalled=hide_paywalled,
     )
+    markers = await feed_story_markers(items, db)
     return PaginatedNewsOut(
-        items=[_to_feed_item_out(item) for item in items],
+        items=[_to_feed_item_out(item, markers) for item in items],
         pagination=PaginationOut(
             total=total, limit=pagination.limit, offset=pagination.offset
         ),

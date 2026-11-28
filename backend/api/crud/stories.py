@@ -908,3 +908,19 @@ async def select_story_page(story_id: str, db: AsyncSession) -> StoryPageItem | 
         title=story.title,
         updates=sorted(updates.values(), key=lambda u: (u.first_entry_at, u.id)),
     )
+
+
+async def select_story_update_ids_of_entries(
+    entry_ids: list[str], db: AsyncSession
+) -> dict[str, str]:
+    """Each entry's story update id. Entries without an update are left
+    out."""
+    if not entry_ids:
+        return {}
+    rows = await db.execute(
+        select(NewsEntryModel.id, NewsEntryModel.story_update_id).where(
+            NewsEntryModel.id.in_(entry_ids),
+            NewsEntryModel.story_update_id.is_not(None),
+        )
+    )
+    return dict(rows.all())

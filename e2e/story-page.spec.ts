@@ -170,4 +170,20 @@ test.describe('story page', () => {
       page.getByRole('heading', { level: 2, name: 'Politics update 5' }),
     ).toBeInViewport({ timeout: 15_000 });
   });
+
+  test('All news marks the story and opens its page', async ({ page }) => {
+    await page.goto('/news?tab=recent');
+    const marker = page
+      .getByRole('complementary', { name: `Part of ${STORY_TITLE}` })
+      .first();
+    await expect(marker).toBeVisible({ timeout: 15_000 });
+
+    await marker
+      .getByRole('link', { name: `View story: ${STORY_TITLE}` })
+      .click();
+
+    await expect(
+      page.getByRole('heading', { level: 1, name: STORY_TITLE }),
+    ).toBeVisible({ timeout: 15_000 });
+  });
 });

@@ -31,7 +31,13 @@ from api.crud.news import (
     insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
-from api.crud.stories import insert_missing_story_updates, insert_story_update
+from api.crud.stories import (
+    insert_missing_story_updates,
+    insert_story_update,
+    merge_stories,
+    update_story_title,
+    upsert_standalone_story_update,
+)
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.users import replace_user_tag_preferences
 from api.database import SessionLocal, engine
@@ -597,6 +603,7 @@ async def test_get_news_returns_standalone_entries_with_type_entry(
     [item] = response.json()["items"]
     assert item["type"] == "entry"
     assert item["external_id"] == "ext-solo"
+    assert item["story"] is None
 
 
 async def test_get_news_shows_groups_and_standalone_entries_together(
@@ -1239,3 +1246,58 @@ async def test_get_news_loads_entities_without_a_query_per_item(
     four_items = await _count_queries_for_get_news(authenticated_user)
 
     assert four_items == one_item
+
+
+async def test_get_news_marks_items_that_are_part_of_a_bigger_story(
+    authenticated_user,
+    db_session,
+    reuters_source,
+    ap_source,
+    create_news_entry,
+    tag_news_entry,
+    group_news_entries,
+    football_tag,
+):
+    # One story, three updates: an early lone article, a group, a late one.
+    for external_id, pub_date in [
+        ("ext-early", "2024-01-01T08:00:00Z"),
+        ("ext-1", "2024-01-01T10:00:00Z"),
+        ("ext-2", "2024-01-01T10:30:00Z"),
+        ("ext-late", "2024-01-01T12:00:00Z"),
+    ]:
+        await create_news_entry(
+            reuters_source.id if external_id != "ext-2" else ap_source.id,
+            external_id,
+            title=f"Title {external_id}",
+            pub_date=pub_date,
+        )
+        await tag_news_entry(external_id, football_tag.id)
+    [early, late] = [
+        (await select_news_entry_ids_by_external_ids([e], db_session))[0]
+        for e in ("ext-early", "ext-late")
+    ]
+    for entry_id in (early, late):
+        await upsert_standalone_story_update(entry_id, football_tag.id, db_session)
+    group = await group_news_entries(
+        "Final played", football_tag.id, ["ext-1", "ext-2"]
+    )
+    await merge_stories(early, [group, late], db_session)
+    await update_story_title(early, "Cup final", db_session)
+
+    response = await get_news(user=authenticated_user)
+
+    items = {
+        item.get("external_id") or item["id"]: item for item in response.json()["items"]
+    }
+    late_story = items["ext-late"]["story"]
+    assert late_story["id"] == early
+    assert late_story["title"] == "Cup final"
+    assert late_story["update_count"] == 3
+    assert [u["headline"] for u in late_story["earlier_updates"]] == [
+        "Final played",
+        "Title ext-early",
+    ]
+    group_story = items[group]["story"]
+    assert [u["id"] for u in group_story["earlier_updates"]] == [early]
+    # The first update has nothing earlier but is still part of the story.
+    assert items["ext-early"]["story"]["earlier_updates"] == []

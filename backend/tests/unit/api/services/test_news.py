@@ -205,3 +205,47 @@ async def test_list_news_for_user_strips_paywalled_articles_from_a_mixed_update(
 
     assert items == [group]
     assert group.entries == [free]
+
+
+async def test_feed_story_markers_key_groups_by_update_and_entries_by_article():
+    from api.crud.stories import StoryOverviewItem, StoryOverviewUpdateItem
+    from api.services.news import feed_story_markers
+
+    def entry(entry_id):
+        return NewsEntryItem.model_construct(id=entry_id)
+
+    group = StoryUpdateItem.model_construct(id="u-group", entries=[])
+    lone = entry("e-lone")
+    solo = entry("e-solo")
+    story = StoryOverviewItem(
+        story_id="s",
+        title="Cup final",
+        updates=[
+            StoryOverviewUpdateItem(
+                id="u-lone",
+                headline="Early",
+                first_entry_at=datetime(2026, 1, 1, tzinfo=UTC),
+            ),
+            StoryOverviewUpdateItem(
+                id="u-group",
+                headline="Final played",
+                first_entry_at=datetime(2026, 1, 2, tzinfo=UTC),
+            ),
+        ],
+    )
+    with (
+        patch(
+            "api.services.news.select_story_update_ids_of_entries",
+            AsyncMock(return_value={"e-lone": "u-lone", "e-solo": "u-solo"}),
+        ),
+        patch(
+            "api.services.news.select_story_overviews",
+            AsyncMock(return_value={"u-lone": story, "u-group": story}),
+        ) as overviews,
+    ):
+        markers = await feed_story_markers([group, lone, solo], "db")
+
+    assert set(markers) == {"u-group", "e-lone"}
+    assert [u.id for u in markers["u-group"].earlier_updates] == ["u-lone"]
+    assert markers["e-lone"].earlier_updates == []
+    assert sorted(overviews.await_args.args[0]) == ["u-group", "u-lone", "u-solo"]
