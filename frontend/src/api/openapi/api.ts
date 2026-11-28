@@ -5608,6 +5608,56 @@ export const StoriesApiAxiosParamCreator = function (
         options: localVarRequestOptions,
       }
     },
+    /**
+     * SSE on the story\'s `story:{id}:events` channel (KER-233). Emits `story.updated` with `{\"update_ids\": [...]}` when its updates get new summaries. Signed-in readers only; the story itself is the same for everyone, so it isn\'t checked here.
+     * @summary Subscribe To Story
+     * @param {string} storyId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    subscribeToStoryEvents: async (
+      storyId: string,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'storyId' is not null or undefined
+      assertParamExists('subscribeToStoryEvents', 'storyId', storyId)
+      const localVarPath = `/stories/{story_id}/subscribe`.replace(
+        '{story_id}',
+        encodeURIComponent(String(storyId)),
+      )
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
   }
 }
 
@@ -5681,6 +5731,34 @@ export const StoriesApiFp = function (configuration?: Configuration) {
           configuration,
         )(axios, localVarOperationServerBasePath || basePath)
     },
+    /**
+     * SSE on the story\'s `story:{id}:events` channel (KER-233). Emits `story.updated` with `{\"update_ids\": [...]}` when its updates get new summaries. Signed-in readers only; the story itself is the same for everyone, so it isn\'t checked here.
+     * @summary Subscribe To Story
+     * @param {string} storyId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async subscribeToStoryEvents(
+      storyId: string,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<any>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.subscribeToStoryEvents(storyId, options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['StoriesApi.subscribeToStoryEvents']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
   }
 }
 
@@ -5726,6 +5804,21 @@ export const StoriesApiFactory = function (
         .getStory(storyId, options)
         .then((request) => request(axios, basePath))
     },
+    /**
+     * SSE on the story\'s `story:{id}:events` channel (KER-233). Emits `story.updated` with `{\"update_ids\": [...]}` when its updates get new summaries. Signed-in readers only; the story itself is the same for everyone, so it isn\'t checked here.
+     * @summary Subscribe To Story
+     * @param {string} storyId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    subscribeToStoryEvents(
+      storyId: string,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<any> {
+      return localVarFp
+        .subscribeToStoryEvents(storyId, options)
+        .then((request) => request(axios, basePath))
+    },
   }
 }
 
@@ -5761,6 +5854,22 @@ export class StoriesApi extends BaseAPI {
   public getStory(storyId: string, options?: RawAxiosRequestConfig) {
     return StoriesApiFp(this.configuration)
       .getStory(storyId, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   * SSE on the story\'s `story:{id}:events` channel (KER-233). Emits `story.updated` with `{\"update_ids\": [...]}` when its updates get new summaries. Signed-in readers only; the story itself is the same for everyone, so it isn\'t checked here.
+   * @summary Subscribe To Story
+   * @param {string} storyId
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public subscribeToStoryEvents(
+    storyId: string,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return StoriesApiFp(this.configuration)
+      .subscribeToStoryEvents(storyId, options)
       .then((request) => request(this.axios, this.basePath))
   }
 }

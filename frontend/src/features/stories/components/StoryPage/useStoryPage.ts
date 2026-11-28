@@ -4,6 +4,7 @@ import { sourcesLabel } from '@/utils/storySources'
 
 import { useStoryBookmark } from '../../api/mutations/useStoryBookmark'
 import { useStory } from '../../api/queries/useStory'
+import { useStoryEvents } from '../../api/useStoryEvents'
 import { timeAgo } from '../../utils/storyDates'
 
 type UseStoryPageArgs = { storyId: string }
@@ -11,6 +12,7 @@ type UseStoryPageArgs = { storyId: string }
 export const useStoryPage = ({ storyId }: UseStoryPageArgs) => {
   const { story, isLoading, isError, isNotFound, refetch } = useStory(storyId)
   const { toggleBookmark } = useStoryBookmark(storyId)
+  useStoryEvents(storyId)
 
   // The API lists updates oldest first; the page shows the newest on top.
   const updates = [...(story?.updates ?? [])].reverse()

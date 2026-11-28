@@ -3,7 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { makeStory, makeUpdate } from '../../testFixtures'
+import { makeStory } from '../../testFixtures'
 import { fetchStory } from '../storiesApi'
 import { useStory } from './useStory'
 
@@ -34,24 +34,6 @@ describe('useStory', () => {
     await waitFor(() => expect(result.current.story?.id).toBe('story-1'))
     expect(result.current.isNotFound).toBe(false)
     expect(fetchStoryMock).toHaveBeenCalledWith('story-1')
-  })
-
-  it('polls while a summary is pending', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    fetchStoryMock
-      .mockResolvedValueOnce(
-        makeStory({
-          updates: [makeUpdate({ summary: null, summary_pending: true })],
-        }),
-      )
-      .mockResolvedValue(makeStory())
-
-    const { result } = setup()
-    await waitFor(() => expect(result.current.story).not.toBeNull())
-    await vi.advanceTimersByTimeAsync(4000)
-
-    await waitFor(() => expect(fetchStoryMock).toHaveBeenCalledTimes(2))
-    vi.useRealTimers()
   })
 
   it('reports a missing story as not found, not as an error', async () => {

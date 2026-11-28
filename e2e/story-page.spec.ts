@@ -186,4 +186,17 @@ test.describe('story page', () => {
       page.getByRole('heading', { level: 1, name: STORY_TITLE }),
     ).toBeVisible({ timeout: 15_000 });
   });
+
+  test('keeps the story live over its event stream', async ({ page }) => {
+    // Summaries written after the page loads arrive over SSE (KER-233), so
+    // the stream must get through Traefik as an unbuffered event stream.
+    const stream = page.waitForResponse((response) =>
+      /\/api\/stories\/[^/]+\/subscribe$/.test(response.url()),
+    );
+    await page.goto(`/stories/${await seededStoryId(page)}`);
+
+    const response = await stream;
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toContain('text/event-stream');
+  });
 });

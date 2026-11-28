@@ -28,6 +28,7 @@ from api.crud.stories import (
     select_stories_to_resplit,
     select_story_assignment_context,
     select_story_entry_dates,
+    select_story_ids_of_updates,
     select_story_overviews,
     select_story_page,
     select_story_update_article_titles,
@@ -489,3 +490,18 @@ async def test_select_story_page_lists_updates_oldest_first_with_articles(
     assert [a.id for a in page.updates[0].articles] == [entry_ids[1], entry_ids[0]]
     assert page.updates[0].articles[0].publisher == "Europe Politics source"
     assert await select_story_page("missing", db_session) is None
+
+
+async def test_select_story_ids_of_updates_groups_updates_by_story(db_session):
+    tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 3])
+    first = await insert_story_update("A", tag_id, entry_ids[:1], db_session)
+    second = await insert_story_update("B", tag_id, entry_ids[1:2], db_session)
+    other = await insert_story_update("C", tag_id, entry_ids[2:], db_session)
+    await merge_stories(first, [second], db_session)
+
+    stories = await select_story_ids_of_updates(
+        [first, second, other, "unknown"], db_session
+    )
+
+    assert stories == {first: sorted([first, second]), other: [other]}
+    assert await select_story_ids_of_updates([], db_session) == {}
