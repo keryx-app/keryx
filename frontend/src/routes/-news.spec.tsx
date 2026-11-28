@@ -116,6 +116,41 @@ describe('/news route', () => {
     expect(validate({}).period).toBeUndefined()
   })
 
+  it('defaults Top stories to personalized', () => {
+    expect(topStoriesProps().personalized).toBe(true)
+  })
+
+  it('reads an unpersonalized Top stories from the URL', () => {
+    useSearchMock.mockReturnValue({ personalized: false })
+    expect(topStoriesProps().personalized).toBe(false)
+  })
+
+  it('writes only an unpersonalized Top stories to the URL', () => {
+    const { onPersonalizedChange } = topStoriesProps()
+    type Search = { tab?: string; personalized?: false }
+
+    onPersonalizedChange(false)
+    const toOff = navigate.mock.calls[0][0].search as (s: Search) => Search
+    expect(toOff({ tab: 'top' })).toEqual({ tab: 'top', personalized: false })
+
+    onPersonalizedChange(true)
+    const toOn = navigate.mock.calls[1][0].search as (s: Search) => Search
+    expect(toOn({ tab: 'top', personalized: false })).toEqual({
+      tab: 'top',
+      personalized: undefined,
+    })
+  })
+
+  it('validates personalized, keeping only false', () => {
+    const validate = Route.options.validateSearch as (
+      search: Record<string, unknown>,
+    ) => { personalized?: false }
+
+    expect(validate({ personalized: false }).personalized).toBe(false)
+    expect(validate({ personalized: true }).personalized).toBeUndefined()
+    expect(validate({ personalized: 'no' }).personalized).toBeUndefined()
+  })
+
   it('fills the Briefing slot, badges it and loads the next briefing on tap', () => {
     const News = Route.options.component!
     render(<News />)

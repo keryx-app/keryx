@@ -21,8 +21,12 @@ from tests.integration.api.briefing_helpers import BriefingWorld
 DAY = 24
 
 
-async def get_top(period: str | None = None) -> httpx.Response:
+async def get_top(
+    period: str | None = None, personalized: str | None = None
+) -> httpx.Response:
     params = {"period": period} if period is not None else {}
+    if personalized is not None:
+        params["personalized"] = personalized
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         return await client.get("/top-stories", params=params)
@@ -205,3 +209,74 @@ async def test_week_shows_a_storys_period_updates_and_its_earlier_ones(
     assert single["update_count"] == 1
     assert [u["id"] for u in single["period_updates"]] == [lone]
     assert single["earlier_updates"] == []
+
+
+@pytest.fixture
+async def interests(db_session, test_user):
+    """Past day stories for the Personalized switch (KER-235):
+
+    - wide: 2 publishers, under a topic the reader has no preference for
+    - niche: 1 publisher, under a topic the reader prioritised
+    - muted: 3 publishers, under a topic the reader muted
+    """
+    w = BriefingWorld(db_session)
+    politics = await w.tag("Switch Politics")
+    science = await w.tag("Switch Science")
+    sport = await w.tag("Switch Sport")
+    await replace_user_tag_preferences(
+        test_user.id,
+        {science: TagPreference.PRIORITY, sport: TagPreference.MUTED},
+        db_session,
+    )
+    wide = await w.group(
+        "Wide",
+        politics,
+        [
+            await w.entry(politics, source="A", title="Wide A", hours_old=2),
+            await w.entry(politics, source="B", title="Wide B", hours_old=3),
+        ],
+    )
+    niche = await w.entry(science, source="A", title="Niche A", hours_old=4)
+    await w.group(
+        "Muted",
+        sport,
+        [
+            await w.entry(sport, source=s, title=f"Muted {s}", hours_old=1)
+            for s in ["A", "B", "C"]
+        ],
+    )
+    await compute_top_story_candidates(datetime.now(UTC), db_session)
+    return {"wide": wide, "niche": niche}
+
+
+async def test_personalized_ranks_a_prioritised_topic_higher(
+    authenticated_user, interests
+):
+    body = (await get_top("day")).json()
+
+    assert [i["candidate_id"] for i in body["items"]] == [
+        interests["niche"],
+        interests["wide"],
+    ]
+    assert body["items"][0]["matched"]["tags"] != []
+
+
+async def test_unpersonalized_ranks_by_coverage_and_keeps_mutes(
+    authenticated_user, interests
+):
+    body = (await get_top("day", personalized="false")).json()
+
+    assert [i["candidate_id"] for i in body["items"]] == [
+        interests["wide"],
+        interests["niche"],
+    ]
+    assert all(
+        i["matched"] == {"tags": [], "regions": [], "entities": []}
+        for i in body["items"]
+    )
+
+
+async def test_an_invalid_personalized_value_returns_422(authenticated_user):
+    response = await get_top("day", personalized="maybe")
+
+    assert response.status_code == 422

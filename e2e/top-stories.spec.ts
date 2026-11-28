@@ -193,7 +193,35 @@ test.describe('top stories', () => {
     });
   });
 
-  test('fits a 375 px screen without horizontal scroll', async ({ page }) => {
+  test('the Personalized switch ranks by coverage alone, and the URL keeps it', async ({
+    page,
+  }) => {
+    await openTopStories(page);
+    const panel = topStoriesPanel(page);
+    const toggle = panel.getByRole('switch', { name: 'Personalized' });
+
+    // Personalized: the AI Priority puts an AI story at #1, which starts open
+    // and says why it matched.
+    await expect(toggle).toBeChecked();
+    await expect(panel.getByText(/ranked by your interests/)).toBeVisible();
+    await expect(panel.getByText(/AI \(Priority\)/)).toBeVisible();
+
+    await toggle.click();
+
+    await expect(page).toHaveURL(/personalized=false/);
+    await expect(toggle).not.toBeChecked();
+    await expect(
+      panel.getByText(/ranked by how widely they were covered\.$/),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(panel.getByText(/\(Priority\)/)).toHaveCount(0);
+
+    await page.reload();
+    await expect(
+      topStoriesPanel(page).getByRole('switch', { name: 'Personalized' }),
+    ).not.toBeChecked({ timeout: 15_000 });
+  });
+
+    test('fits a 375 px screen without horizontal scroll', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await openTopStories(page);
 

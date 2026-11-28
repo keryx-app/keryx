@@ -10,13 +10,15 @@ import type { TimelineEntry } from '../TimelineDay'
 
 type UseTopStoriesPanelArgs = {
   period: Period
+  personalized: boolean
   previousSeenAt: string | null
   timeZone?: string
 }
 
-/** The opens the reader made in one period. Null until they toggle
- * something there, so the period starts with rank #1 open. */
-type Expansion = { period: Period; ids: Set<string> }
+/** The opens the reader made in one list (a period, personalized or not).
+ * Null until they toggle something there, so each list starts with rank #1
+ * open. */
+type Expansion = { list: string; ids: Set<string> }
 
 /** "Sat 21 Nov, 14:05" for Today, "Mon 16 Nov" otherwise. */
 const formatWindowStart = (
@@ -37,6 +39,7 @@ const formatWindowStart = (
 
 export const introLine = (
   topStories: TopStoriesOut,
+  personalized: boolean,
   timeZone?: string,
 ): string => {
   const count = topStories.items.length
@@ -47,29 +50,34 @@ export const introLine = (
   )
   const lead =
     count === 1 ? 'The biggest story' : `The ${count} biggest stories`
-  return `${lead} for you since ${since}, ranked by your interests and how widely they were covered.`
+  return personalized
+    ? `${lead} for you since ${since}, ranked by your interests and how widely they were covered.`
+    : `${lead} since ${since}, ranked by how widely they were covered.`
 }
 
 export const useTopStoriesPanel = ({
   period,
+  personalized,
   previousSeenAt,
   timeZone,
 }: UseTopStoriesPanelArgs) => {
-  const { topStories, isLoading, isError, refetch } = useTopStories(period)
+  const { topStories, isLoading, isError, refetch } = useTopStories(
+    period,
+    personalized,
+  )
+  const list = `${period}:${personalized}`
   const [expansion, setExpansion] = useState<Expansion | null>(null)
 
   const items = topStories?.items ?? []
   const firstId = items.find((item) => item.rank === 1)?.candidate_id
   const openIds =
-    expansion?.period === period
-      ? expansion.ids
-      : new Set(firstId ? [firstId] : [])
+    expansion?.list === list ? expansion.ids : new Set(firstId ? [firstId] : [])
 
   const toggle = (candidateId: string) => {
     const next = new Set(openIds)
     if (next.has(candidateId)) next.delete(candidateId)
     else next.add(candidateId)
-    setExpansion({ period, ids: next })
+    setExpansion({ list, ids: next })
   }
 
   const days = groupByDay(items, timeZone).map((group) => ({
@@ -87,7 +95,9 @@ export const useTopStoriesPanel = ({
     retry: () => void refetch(),
     isEmpty: topStories !== null && items.length === 0,
     intro:
-      topStories && items.length > 0 ? introLine(topStories, timeZone) : null,
+      topStories && items.length > 0
+        ? introLine(topStories, personalized, timeZone)
+        : null,
     days,
     items,
     isOpen: (candidateId: string) => openIds.has(candidateId),

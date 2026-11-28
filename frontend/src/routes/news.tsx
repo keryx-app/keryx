@@ -31,6 +31,7 @@ export const Route = createFileRoute('/news')({
     hidePaywalled?: boolean
     tab?: string
     period?: Period
+    personalized?: false
   } => ({
     tag: typeof search.tag === 'string' ? search.tag : undefined,
     hidePaywalled:
@@ -43,6 +44,9 @@ export const Route = createFileRoute('/news')({
     // Top stories' period. Missing or unknown means Today, which is left
     // out of the URL.
     period: isPeriod(search.period) ? search.period : undefined,
+    // Top stories' Personalized switch. On is the default and is left out
+    // of the URL, so only `false` is kept.
+    personalized: search.personalized === false ? false : undefined,
   }),
   component: NewsPage,
 })
@@ -63,7 +67,9 @@ function NewsContent() {
   // Stamped once per page load, on any tab, so Top stories' markers compare
   // against the visit before this one.
   const { previousSeenAt } = useMarkSeen()
-  const { period = DEFAULT_PERIOD } = useSearch({ from: '/news' })
+  const { period = DEFAULT_PERIOD, personalized = true } = useSearch({
+    from: '/news',
+  })
   const navigate = useNavigate({ from: '/news' })
   const selectPeriod = (next: Period) =>
     navigate({
@@ -71,6 +77,11 @@ function NewsContent() {
         ...prev,
         period: next === DEFAULT_PERIOD ? undefined : next,
       }),
+      replace: true,
+    })
+  const selectPersonalized = (next: boolean) =>
+    navigate({
+      search: (prev) => ({ ...prev, personalized: next ? undefined : false }),
       replace: true,
     })
   return (
@@ -99,6 +110,8 @@ function NewsContent() {
           <TopStoriesPanel
             period={period}
             onPeriodChange={selectPeriod}
+            personalized={personalized}
+            onPersonalizedChange={selectPersonalized}
             previousSeenAt={previousSeenAt}
           />
         }

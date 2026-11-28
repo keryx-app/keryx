@@ -24,6 +24,11 @@ Per request (`get_top_stories`, KER-204), only the per-reader work runs:
 The window ends when the set was computed. Before the first computation the
 result is empty.
 
+Unpersonalized (KER-235, `personalized=False`): step 2 is skipped, so every
+candidate's affinity is 0 and importance alone decides, as for a reader with
+no preferences, and `matched` is empty. Muted topics and entities still drop
+stories: a mute means "never show me this".
+
 Ranking (KER-202) is a pure function over plain data. No I/O, and no LLM
 picks or orders stories. The rules:
 
@@ -464,31 +469,43 @@ async def get_top_stories(
     period: Period,
     db: AsyncSession,
     now: datetime | None = None,
+    personalized: bool = True,
 ) -> TopStories:
     """The reader's top stories for `period`, from the set the last ingest
     run stored. See the module docstring. `now` is the window's end only
     when no set has been computed yet. Logs how long it took, by period."""
     started = time.perf_counter()
     try:
-        return await _rank_top_stories(user_id, period, db, now or datetime.now(UTC))
+        return await _rank_top_stories(
+            user_id, period, db, now or datetime.now(UTC), personalized
+        )
     finally:
         logger.info(
-            "Top stories computed (period=%s) in %d ms",
+            "Top stories computed (period=%s, personalized=%s) in %d ms",
             period.value,
+            personalized,
             round((time.perf_counter() - started) * 1000),
         )
 
 
 async def _rank_top_stories(
-    user_id: uuid.UUID, period: Period, db: AsyncSession, now: datetime
+    user_id: uuid.UUID,
+    period: Period,
+    db: AsyncSession,
+    now: datetime,
+    personalized: bool,
 ) -> TopStories:
     window_end = await select_top_candidates_computed_at(db) or now
     window_start = window_end - PERIOD_WINDOWS[period]
 
     groups = group_candidates(await select_top_story_candidates(period.value, db))
-    best = best_entries(
-        groups,
-        await select_top_candidate_entry_affinities(period.value, user_id, db),
+    best = (
+        best_entries(
+            groups,
+            await select_top_candidate_entry_affinities(period.value, user_id, db),
+        )
+        if personalized
+        else {}
     )
     muted_items = await select_item_ids_with_entities(
         await select_muted_entity_ids(user_id, db), db
@@ -507,8 +524,11 @@ async def _rank_top_stories(
     timelines = await select_story_timelines(
         sorted({groups[cid].story_key for cid in winners}), db
     )
-    matches = await select_entry_match_facts(
-        [best[cid].entry_id for cid in winners if cid in best], user_id, db
+    best_entry_ids = [best[cid].entry_id for cid in winners if cid in best]
+    matches = (
+        await select_entry_match_facts(best_entry_ids, user_id, db)
+        if best_entry_ids
+        else {}
     )
     return TopStories(
         period=period,
