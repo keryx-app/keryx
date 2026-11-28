@@ -11,10 +11,33 @@ from api.routers.briefings.schemas import (
 )
 
 
+class TopStoryPeriodUpdateOut(BaseModel):
+    """One of the story's updates with articles inside the period."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    headline: str
+    summary: str | None
+    date: datetime
+    publisher_count: int
+
+
+class TopStoryEarlierUpdateOut(BaseModel):
+    """One of the story's updates from before the period."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    headline: str
+    date: datetime
+
+
 class TopStoryItemOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     candidate_id: str
+    story_id: str
     rank: int
     title: str
     headline: str | None
@@ -29,6 +52,9 @@ class TopStoryItemOut(BaseModel):
     is_paywalled: bool
     representative_entry_id: str
     articles: list[BriefingArticleOut]
+    update_count: int
+    period_updates: list[TopStoryPeriodUpdateOut]
+    earlier_updates: list[TopStoryEarlierUpdateOut]
 
 
 class TopStoriesOut(BaseModel):

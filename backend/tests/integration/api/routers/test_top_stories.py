@@ -9,6 +9,7 @@ import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from api.crud.stories import merge_stories, update_story_title
 from api.crud.story_candidates import replace_top_story_candidates
 from api.crud.story_texts import upsert_story_text
 from api.crud.users import replace_user_tag_preferences
@@ -165,3 +166,42 @@ async def test_headline_and_summary_come_only_from_existing_story_texts(
     assert election["summary"] == "Parliament dissolved today."
     assert solo["headline"] is None
     assert solo["summary"] is None
+
+
+async def test_week_shows_a_storys_period_updates_and_its_earlier_ones(
+    authenticated_user, db_session
+):
+    w = BriefingWorld(db_session)
+    tech = await w.tag("Top Tech")
+
+    async def update(headline, sources, hours_old):
+        entries = [
+            await w.entry(tech, source=s, title=f"{headline} {s}", hours_old=hours_old)
+            for s in sources
+        ]
+        return await w.group(headline, tech, entries)
+
+    resigns = await update("Huang resigns", ["A", "B"], 10 * DAY)
+    senators = await update("Senators react", ["A", "C"], 4 * DAY)
+    returns = await update("Huang returns", ["B", "D"], 2)
+    await merge_stories(resigns, [senators, returns], db_session)
+    await update_story_title(resigns, "Jensen Huang scandal at Nvidia", db_session)
+    lone = await update("EU AI rules", ["A", "C"], 5)
+    await compute_top_story_candidates(datetime.now(UTC), db_session)
+
+    items = {item["story_id"]: item for item in (await get_top("week")).json()["items"]}
+
+    nvidia = items[resigns]
+    assert nvidia["title"] == "Jensen Huang scandal at Nvidia"
+    assert nvidia["update_count"] == 3
+    assert [u["headline"] for u in nvidia["period_updates"]] == [
+        "Senators react",
+        "Huang returns",
+    ]
+    assert [u["publisher_count"] for u in nvidia["period_updates"]] == [2, 2]
+    [earlier] = nvidia["earlier_updates"]
+    assert (earlier["id"], earlier["headline"]) == (resigns, "Huang resigns")
+    single = items[lone]
+    assert single["update_count"] == 1
+    assert [u["id"] for u in single["period_updates"]] == [lone]
+    assert single["earlier_updates"] == []
