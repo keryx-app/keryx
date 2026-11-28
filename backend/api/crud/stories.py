@@ -27,7 +27,6 @@ from infrastructure.models.news import (
     NewsFeed,
     NewsSource,
     Story,
-    StoryRedirect,
     StoryUpdate,
     Tag,
     news_entry_tags,
@@ -248,7 +247,6 @@ async def merge_stories(
         .values(story_id=surviving_story_id)
     )
     await db.execute(delete(Story).where(Story.id.in_(absorbed_story_ids)))
-    await _record_redirects(absorbed_story_ids, surviving_story_id, db)
     update_ids = (
         (
             await db.execute(
@@ -665,23 +663,13 @@ async def _move_entries(update_id: str, entry_ids: list[str], db: AsyncSession) 
             .where(NewsEntryModel.id.in_(entry_ids))
             .values(story_update_id=update_id)
         )
-        target_story_id = (
-            await db.execute(
-                select(StoryUpdate.story_id).where(StoryUpdate.id == update_id)
-            )
-        ).scalar_one_or_none()
-        await _delete_empty_updates(
-            previous_update_ids, db, redirect_to=target_story_id
-        )
+        await _delete_empty_updates(previous_update_ids, db)
     await _refresh_update_bounds([update_id, *previous_update_ids], db)
 
 
-async def _delete_empty_updates(
-    update_ids: Iterable[str], db: AsyncSession, redirect_to: str | None = None
-) -> None:
+async def _delete_empty_updates(update_ids: Iterable[str], db: AsyncSession) -> None:
     """Deletes the updates in `update_ids` that no article points to any
-    more, then the stories left without updates, recording a redirect from
-    each deleted story to `redirect_to` when given."""
+    more, then the stories left without updates."""
     update_ids = list(update_ids)
     if not update_ids:
         return
@@ -694,62 +682,12 @@ async def _delete_empty_updates(
         )
     )
     if story_ids:
-        deleted = await db.execute(
-            delete(Story)
-            .where(
+        await db.execute(
+            delete(Story).where(
                 Story.id.in_(story_ids),
                 ~exists().where(StoryUpdate.story_id == Story.id),
             )
-            .returning(Story.id)
         )
-        if redirect_to is not None:
-            await _record_redirects(list(deleted.scalars().all()), redirect_to, db)
-
-
-async def _record_redirects(
-    story_ids: list[str], target_story_id: str, db: AsyncSession
-) -> None:
-    """Records that `story_ids` now live on in `target_story_id`. Doesn't
-    commit."""
-    rows = [
-        {"story_id": story_id, "target_story_id": target_story_id}
-        for story_id in story_ids
-        if story_id != target_story_id
-    ]
-    if not rows:
-        return
-    stmt = pg_insert(StoryRedirect).values(rows)
-    await db.execute(
-        stmt.on_conflict_do_update(
-            index_elements=[StoryRedirect.story_id],
-            set_={"target_story_id": stmt.excluded.target_story_id},
-        )
-    )
-
-
-async def select_story_redirect(
-    story_id: str, db: AsyncSession, max_hops: int = 10
-) -> str | None:
-    """The story `story_id` was merged or moved into, following chains to
-    one that still exists. `None` when there is none."""
-    current = story_id
-    for _ in range(max_hops):
-        target = (
-            await db.execute(
-                select(StoryRedirect.target_story_id).where(
-                    StoryRedirect.story_id == current
-                )
-            )
-        ).scalar_one_or_none()
-        if target is None:
-            return None
-        exists_now = (
-            await db.execute(select(exists().where(Story.id == target)))
-        ).scalar_one()
-        if exists_now:
-            return target
-        current = target
-    return None
 
 
 async def _refresh_update_bounds(update_ids: list[str], db: AsyncSession) -> None:

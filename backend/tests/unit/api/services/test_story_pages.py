@@ -58,7 +58,6 @@ def test_updates_keep_their_order_and_fall_back_to_their_article_title():
         "Strike announced",
         "Newest article of u2",
     ]
-    assert story.merged_into is None
 
 
 def test_an_untitled_story_takes_its_oldest_updates_headline():

@@ -12,9 +12,8 @@
   says it needs text, and the request asks `generate-story-texts` for
   those updates (one event, best effort, de-duplicated per hour by its
   key). A failed attempt shows no spinner until it may retry.
-- A story merged into another, or emptied because its articles moved, is
-  answered with `merged_into` (following chains) and no updates. A story
-  that never existed, or was deleted with its tag, is not found.
+- A story that doesn't exist (never did, or was merged into another) is
+  not found.
 """
 
 import logging
@@ -25,11 +24,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.bookmarks import select_bookmarked_entry_ids_for_entries
-from api.crud.stories import (
-    StoryPageItem,
-    select_story_page,
-    select_story_redirect,
-)
+from api.crud.stories import StoryPageItem, select_story_page
 from api.crud.story_texts import StoryTextRow
 from api.inngest.client import get_inngest_client
 from api.services.story_text_rules import needs_story_text
@@ -63,7 +58,6 @@ class StoryPage(BaseModel):
     title: str | None
     update_count: int
     updates: list[StoryPageUpdate]
-    merged_into: str | None = None
 
 
 def _text(update) -> StoryTextRow:
@@ -127,12 +121,7 @@ async def get_story_page(
     now = now or datetime.now(UTC)
     page = await select_story_page(story_id, db)
     if page is None:
-        target = await select_story_redirect(story_id, db)
-        if target is None:
-            return None
-        return StoryPage(
-            id=story_id, title=None, update_count=0, updates=[], merged_into=target
-        )
+        return None
 
     entry_ids = [a.id for update in page.updates for a in update.articles]
     bookmarked = await select_bookmarked_entry_ids_for_entries(user_id, entry_ids, db)

@@ -34,8 +34,7 @@ class StoryPageUpdateOut(BaseModel):
 
 
 class StoryPageOut(BaseModel):
-    """A story with its updates, oldest first. A story merged into another
-    comes back with `merged_into` set and no updates."""
+    """A story with its updates, oldest first."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -43,4 +42,3 @@ class StoryPageOut(BaseModel):
     title: str | None
     update_count: int
     updates: list[StoryPageUpdateOut]
-    merged_into: str | None = None

@@ -259,21 +259,6 @@ class Story(Base):
     updates = relationship("StoryUpdate", back_populates="story")
 
 
-class StoryRedirect(Base):
-    """Where a story went (KER-229): written when a story is merged into
-    another or emptied because its articles moved to another, so an old
-    `/stories/<id>` link can follow it. A story deleted with its tag has no
-    redirect. Chains (A -> B, then B -> C) are followed on read."""
-
-    __tablename__ = "story_redirects"
-
-    story_id = mapped_column(String(36), primary_key=True)
-    target_story_id = mapped_column(String(36), nullable=False, index=True)
-    created_at = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
-    )
-
-
 class StoryUpdate(Base):
     """One development within a `Story`. Articles point to it through
     `NewsEntryModel.story_update_id`.

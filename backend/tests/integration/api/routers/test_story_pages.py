@@ -75,7 +75,6 @@ async def test_returns_the_story_with_its_updates_oldest_first(
     assert body["id"] == strike["story"]
     assert body["title"] == "Lisbon transit strike"
     assert body["update_count"] == 3
-    assert body["merged_into"] is None
     assert [u["id"] for u in body["updates"]] == strike["updates"]
     assert [u["headline"] for u in body["updates"]] == [
         "Unions call a strike",
@@ -135,18 +134,14 @@ async def test_a_lone_story_is_titled_by_its_article(
     assert update["headline"] == "Low-emission zone approved"
 
 
-async def test_a_merged_story_points_to_where_it_went(
+async def test_a_story_merged_into_another_is_not_found(
     authenticated_user, db_session, strike, inngest_send
 ):
     await merge_stories(strike["story"], [strike["lone"]], db_session)
 
     response = await get_story(strike["lone"])
 
-    assert response.status_code == 200
-    body = response.json()
-    assert body["merged_into"] == strike["story"]
-    assert body["updates"] == []
-    inngest_send.assert_not_awaited()
+    assert response.status_code == 404
 
 
 async def test_returns_404_for_an_unknown_story(authenticated_user, inngest_send):
