@@ -36,6 +36,21 @@ picks or orders stories. The rules:
 - Highest score first. Ties go to the newest article, then to
   `candidate_id`, so the order is stable.
 - The top PERIOD_LIMITS[period] are returned, each with a 1-based `rank`.
+
+A candidate is a whole story (KER-225): the stored set already merges each
+story's updates with articles in the period into one candidate
+(`build_story_candidates`), so the rules above rank stories by what
+happened to them inside the period. Each item then shows:
+
+- `title`: the story's title, else the representative update's headline,
+  else its article's title.
+- `period_updates`: the candidate's updates, oldest first, each with its
+  headline (else its newest article's title), its summary when one has been
+  written, the date of its first article inside the window, and its distinct
+  publishers inside the window.
+- `earlier_updates`: up to MAX_EARLIER_UPDATES of the story's updates that
+  started before the window, newest first, and `update_count`, every update
+  of the story. These feed the "part of a bigger story" marker.
 """
 
 import asyncio
@@ -68,9 +83,11 @@ from api.crud.entity_preferences import select_muted_entity_ids
 from api.crud.story_candidates import (
     StoryCandidateRow,
     StoryEntryRow,
+    StoryTimelineRow,
     replace_top_story_candidates,
     select_story_entries,
     select_story_publisher_counts,
+    select_story_timelines,
     select_top_candidates_computed_at,
     select_top_story_candidates,
 )
@@ -189,6 +206,7 @@ def rank_top_stories(
 
 
 MAX_ARTICLES = 10
+MAX_EARLIER_UPDATES = 2
 
 
 def build_top_story_candidates(
@@ -223,8 +241,23 @@ def build_top_story_candidates(
     return candidates
 
 
+class TopStoryPeriodUpdate(BaseModel):
+    id: str
+    headline: str
+    summary: str | None
+    date: datetime
+    publisher_count: int
+
+
+class TopStoryEarlierUpdate(BaseModel):
+    id: str
+    headline: str
+    date: datetime
+
+
 class TopStoryItem(BaseModel):
     candidate_id: str
+    story_id: str
     rank: int
     title: str
     headline: str | None
@@ -239,6 +272,9 @@ class TopStoryItem(BaseModel):
     is_paywalled: bool
     representative_entry_id: str
     articles: list[BriefingArticle]
+    update_count: int
+    period_updates: list[TopStoryPeriodUpdate]
+    earlier_updates: list[TopStoryEarlierUpdate]
 
 
 class TopStories(BaseModel):
@@ -254,6 +290,57 @@ def _matched_view(facts: EntryMatchRow | None) -> MatchedView:
     return MatchedView(tags=facts.tags, regions=facts.regions, entities=facts.entities)
 
 
+def period_updates(
+    item_ids: Sequence[str],
+    articles: list[StoryArticleRow],
+    window_start: datetime,
+    texts: dict[str, StoryTextRow],
+    timeline: StoryTimelineRow | None,
+) -> list[TopStoryPeriodUpdate]:
+    """The candidate's updates with an article inside the window, oldest
+    first. See the module docstring."""
+    headlines = {u.id: u.headline for u in timeline.updates} if timeline else {}
+    updates = []
+    for item_id in item_ids:
+        inside = [
+            a for a in articles if a.item_id == item_id and a.date >= window_start
+        ]
+        if not inside:
+            continue
+        newest = max(inside, key=lambda a: (a.date, a.entry_id))
+        text = texts.get(item_id)
+        updates.append(
+            TopStoryPeriodUpdate(
+                id=item_id,
+                headline=headlines.get(item_id) or newest.headline or newest.title,
+                summary=text.summary if text else None,
+                date=min(a.date for a in inside),
+                publisher_count=len({a.source_id for a in inside}),
+            )
+        )
+    return sorted(updates, key=lambda u: (u.date, u.id))
+
+
+def earlier_updates(
+    timeline: StoryTimelineRow | None,
+    window_start: datetime,
+    shown_ids: set[str],
+) -> list[TopStoryEarlierUpdate]:
+    """Up to MAX_EARLIER_UPDATES updates that started before the window and
+    aren't among the period's, newest first."""
+    if timeline is None:
+        return []
+    earlier = [
+        u
+        for u in timeline.updates
+        if u.id not in shown_ids and u.first_entry_at < window_start
+    ]
+    return [
+        TopStoryEarlierUpdate(id=u.id, headline=u.headline, date=u.first_entry_at)
+        for u in reversed(earlier[-MAX_EARLIER_UPDATES:])
+    ]
+
+
 def assemble_top_story_items(
     ranked: list[RankedStory],
     groups: dict[str, CandidateGroup],
@@ -262,10 +349,13 @@ def assemble_top_story_items(
     articles: list[StoryArticleRow],
     subject_regions: dict[str, list[RegionChipRow]],
     texts: dict[str, StoryTextRow],
+    window_start: datetime | None = None,
+    timelines: dict[str, StoryTimelineRow] | None = None,
 ) -> list[TopStoryItem]:
-    """Keeps the order of `ranked`. Title, tags, regions, publishers and the
+    """Keeps the order of `ranked`. Tags, regions, publishers and the
     representative article follow the Briefing view
-    (api.services.briefing_view). `headline` and `summary` come from the
+    (api.services.briefing_view); title and the updates follow the module
+    docstring. `headline` and `summary` come from the
     story's text when it has a headline, otherwise both are null. At most
     MAX_ARTICLES articles, newest first. A story none of whose stories has
     articles any more is left out."""
@@ -285,11 +375,17 @@ def assemble_top_story_items(
         text = texts.get(story.candidate_id)
         written = text if text is not None and text.summary is not None else None
         entry = best.get(story.candidate_id)
+        timeline = (timelines or {}).get(group.story_key)
+        start = window_start or group.earliest_entry_at
+        in_period = period_updates(group.item_ids, own, start, texts, timeline)
         items.append(
             TopStoryItem(
                 candidate_id=story.candidate_id,
+                story_id=group.story_key,
                 rank=story.rank,
-                title=rep.headline or rep.title,
+                title=(timeline.title if timeline else None)
+                or rep.headline
+                or rep.title,
                 headline=written.headline if written else None,
                 summary=written.summary if written else None,
                 first_seen_at=group.earliest_entry_at,
@@ -312,6 +408,11 @@ def assemble_top_story_items(
                     )
                     for a in own[:MAX_ARTICLES]
                 ],
+                update_count=len(timeline.updates) if timeline else len(in_period),
+                period_updates=in_period,
+                earlier_updates=earlier_updates(
+                    timeline, start, {u.id for u in in_period}
+                ),
             )
         )
     return items
@@ -402,7 +503,10 @@ async def _rank_top_stories(
     item_ids = [item_id for cid in winners for item_id in groups[cid].item_ids]
     articles = await select_story_articles(item_ids, db)
     regions = await select_subject_regions([a.entry_id for a in articles], db)
-    texts = await select_story_texts(winners, db)
+    texts = await select_story_texts(item_ids, db)
+    timelines = await select_story_timelines(
+        sorted({groups[cid].story_key for cid in winners}), db
+    )
     matches = await select_entry_match_facts(
         [best[cid].entry_id for cid in winners if cid in best], user_id, db
     )
@@ -411,6 +515,14 @@ async def _rank_top_stories(
         window_start=window_start,
         window_end=window_end,
         items=assemble_top_story_items(
-            ranked, groups, best, matches, articles, regions, texts
+            ranked,
+            groups,
+            best,
+            matches,
+            articles,
+            regions,
+            texts,
+            window_start,
+            timelines,
         ),
     )

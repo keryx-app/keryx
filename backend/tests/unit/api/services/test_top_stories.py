@@ -574,6 +574,7 @@ def crud():
         ),
         "select_subject_regions": AsyncMock(return_value={}),
         "select_story_texts": AsyncMock(return_value={}),
+        "select_story_timelines": AsyncMock(return_value={}),
         "select_entry_match_facts": AsyncMock(return_value={}),
     }
     patches = [patch(f"{module}.{name}", mock) for name, mock in mocks.items()]
@@ -646,3 +647,150 @@ async def test_get_top_stories_logs_its_duration_by_period(crud, caplog):
     await get_top_stories("user-id", Period.MONTH, "db", now=NOW)
 
     assert "Top stories computed (period=month) in" in caplog.text
+
+
+# --- Whole stories: period and earlier updates (KER-225) ---------------------
+
+from api.crud.story_candidates import (  # noqa: E402
+    StoryTimelineRow,
+    StoryTimelineUpdateRow,
+)
+from api.services.top_stories import (  # noqa: E402
+    MAX_EARLIER_UPDATES,
+    earlier_updates,
+    period_updates,
+)
+
+WEEK_START = NOW - timedelta(days=7)
+
+
+def timeline(*updates, title="Jensen Huang scandal at Nvidia", story_id="story-x"):
+    """`updates` are `(update_id, headline, days_old)`."""
+    return StoryTimelineRow(
+        story_id=story_id,
+        title=title,
+        updates=sorted(
+            (
+                StoryTimelineUpdateRow(
+                    id=update_id,
+                    headline=headline,
+                    first_entry_at=NOW - timedelta(days=days_old),
+                )
+                for update_id, headline, days_old in updates
+            ),
+            key=lambda u: u.first_entry_at,
+        ),
+    )
+
+
+def story_group(candidate_id, item_ids, story_id):
+    base = group(candidate_id, item_ids=item_ids)
+    return CandidateGroup(**{**base.__dict__, "story_id": story_id})
+
+
+def test_period_updates_are_oldest_first_with_in_window_dates_and_publishers():
+    articles = [
+        article("old", item_id="u1", hours_old=24 * 9, source="AP"),
+        article("u1a", item_id="u1", hours_old=24 * 4, source="BBC"),
+        article("u1b", item_id="u1", hours_old=24 * 3, source="Reuters"),
+        article("u2a", item_id="u2", hours_old=2, source="BBC"),
+    ]
+    story = timeline(("u1", "Senators demand inquiry", 9), ("u2", "Huang returns", 0))
+
+    updates = period_updates(
+        ("u2", "u1"),
+        articles,
+        WEEK_START,
+        {"u2": text("u2", "Huang returns", "The board reinstated him.")},
+        story,
+    )
+
+    assert [u.id for u in updates] == ["u1", "u2"]
+    assert updates[0].headline == "Senators demand inquiry"
+    # The 9-day-old article is outside the week: neither its date nor its
+    # publisher counts.
+    assert updates[0].date == NOW - timedelta(days=4)
+    assert updates[0].publisher_count == 2
+    assert updates[0].summary is None
+    assert updates[1].summary == "The board reinstated him."
+
+
+def test_a_period_update_without_a_timeline_falls_back_to_its_articles():
+    [update] = period_updates(
+        ("u1",),
+        [article("e1", item_id="u1", headline=None)],
+        WEEK_START,
+        {},
+        None,
+    )
+
+    assert update.headline == "Title e1"
+
+
+def test_earlier_updates_are_the_latest_before_the_window_newest_first():
+    story = timeline(
+        ("u0", "First", 20),
+        ("u1", "Resigns", 12),
+        ("u2", "Senators react", 9),
+        ("u3", "Returns", 1),
+    )
+
+    updates = earlier_updates(story, WEEK_START, shown_ids={"u3"})
+
+    assert [u.id for u in updates] == ["u2", "u1"]
+    assert len(updates) == MAX_EARLIER_UPDATES
+    assert updates[0].date == NOW - timedelta(days=9)
+
+
+def test_an_update_shown_in_the_period_is_never_an_earlier_one():
+    story = timeline(("u1", "Resigns", 9), ("u2", "Returns", 1))
+
+    assert earlier_updates(story, WEEK_START, shown_ids={"u1", "u2"}) == []
+    assert earlier_updates(None, WEEK_START, shown_ids=set()) == []
+
+
+def test_an_item_is_titled_by_its_story_and_carries_its_arc():
+    story = timeline(
+        ("u0", "Resigns", 10), ("u1", "Senators react", 3), ("u2", "Returns", 0)
+    )
+
+    [item] = assemble_top_story_items(
+        [ranked("u2")],
+        {"u2": story_group("u2", ("u1", "u2"), "story-x")},
+        {},
+        {},
+        [
+            article("a1", item_id="u1", hours_old=24 * 3),
+            article("a2", item_id="u2", hours_old=1, source="Reuters"),
+        ],
+        {},
+        {},
+        WEEK_START,
+        {"story-x": story},
+    )
+
+    assert item.story_id == "story-x"
+    assert item.title == "Jensen Huang scandal at Nvidia"
+    assert item.update_count == 3
+    assert [u.id for u in item.period_updates] == ["u1", "u2"]
+    assert [u.id for u in item.earlier_updates] == ["u0"]
+
+
+def test_a_single_update_story_has_no_earlier_updates():
+    [item] = assemble_top_story_items(
+        [ranked("a")],
+        {"a": group("a")},
+        {},
+        {},
+        [article("e1")],
+        {},
+        {},
+        WEEK_START,
+        {"a": timeline(("a", "Update headline", 0), title=None, story_id="a")},
+    )
+
+    assert item.story_id == "a"
+    assert item.title == "Update headline"
+    assert item.update_count == 1
+    assert [u.id for u in item.period_updates] == ["a"]
+    assert item.earlier_updates == []
