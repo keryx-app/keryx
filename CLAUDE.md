@@ -4,7 +4,8 @@ News aggregator: ingests RSS feeds, uses LLMs to tag, geolocate and group articl
 stories, and serves each reader a personalised feed, ranked Top stories and newsletters.
 
 Start with [docs/architecture/c4.md](docs/architecture/c4.md) for the system, container and
-component views, the key flows and the news scoring model. [DEPLOY.md](DEPLOY.md) covers Railway.
+component views, the key flows and the news scoring model. [docs/features.md](docs/features.md)
+lists what the app supports today. [DEPLOY.md](DEPLOY.md) covers Railway.
 
 ## Repo layout
 
@@ -102,6 +103,11 @@ Detailed rules live in `.claude/agents/frontend-engineer.md` and the `react-comp
   green: endpoint or UI changes often need matching updates in `e2e/`.
 
 ## Keeping docs current
+
+[docs/features.md](docs/features.md) lists every supported feature, one line each. Update it
+in the same PR when a change adds, removes or changes something a reader or admin can see or
+use, or a pipeline step (ingestion, enrichment, ranking, newsletters). Move removed
+features to its "Not supported" section instead of deleting them.
 
 Update `docs/architecture/c4.md` in the same PR when a change:
 
