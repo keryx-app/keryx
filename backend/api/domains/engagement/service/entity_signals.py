@@ -8,7 +8,7 @@ A run has three parts, each its own Inngest step:
    mid-run don't skew the counts), and lists the readers with at least one open in
    it. Readers without opens are skipped.
 2. `learn_entity_signals_for_user` counts the reader's opens per entity in
-   SQL, applies the rules in `api.services.entity_signal_rules`, and replaces
+   SQL, applies the rules in `api.domains.engagement.rules`, and replaces
    the reader's `user_entity_signals` rows, stamped with the run time.
 3. `prune_entity_signals` deletes every row older than the run time: rows of
    readers with no opens in the window, or whose step failed.
@@ -24,17 +24,17 @@ from datetime import datetime, timedelta
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.entity_signals import (
+from api.domains.engagement.crud.entity_signals import (
     delete_entity_signals_computed_before,
     replace_user_entity_signals,
 )
-from api.crud.reader_events import (
+from api.domains.engagement.crud.reader_events import (
     count_opened_entries_since,
     select_entity_open_stats,
     select_user_ids_with_opens_since,
 )
-from api.domains.news.crud.entries import count_entries_published_since
-from api.services.entity_signal_rules import WINDOW_DAYS, weights_from_open_stats
+from api.domains.engagement.rules import WINDOW_DAYS, weights_from_open_stats
+from api.domains.news import count_entries_published_between
 
 
 class EntitySignalRun(BaseModel):
@@ -52,7 +52,7 @@ async def prepare_entity_signal_run(now: datetime, db: AsyncSession) -> EntitySi
     return EntitySignalRun(
         computed_at=now,
         since=since,
-        total_articles=await count_entries_published_since(since, now, db),
+        total_articles=await count_entries_published_between(since, now, db),
         user_ids=await select_user_ids_with_opens_since(since, db),
     )
 

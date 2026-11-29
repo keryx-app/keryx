@@ -126,7 +126,8 @@ class Bookmark(Base):
     `uq_bookmarks_user_id_news_entry_id` unique constraint makes that a
     schema invariant, so bookmarking an already-saved entry again just
     confirms the existing row (see `insert_bookmark` in
-    `api/crud/bookmarks.py`) rather than erroring or duplicating it. Both
+    `api/domains/engagement/crud/bookmarks.py`) rather than erroring or duplicating it.
+    Both
     foreign keys are `ON DELETE CASCADE` -- deleting a user or a news entry
     removes their bookmarks. No ORM `relationship()` is declared here,
     matching the `selected_tags` style elsewhere in this package.
@@ -242,7 +243,8 @@ class ReaderEvent(Base):
 
     At most one row per (user, kind, target, UTC day of `occurred_at`): the
     `uq_reader_events_user_kind_target_day` expression index enforces it and
-    the inserts in `api/crud/reader_events.py` use ON CONFLICT DO NOTHING,
+    the inserts in `api/domains/engagement/crud/reader_events.py` use ON CONFLICT DO
+    NOTHING,
     so the first event of the day, and its source, is the one kept. The
     daily `learn-entity-signals` job (KER-197) reads `open` rows via
     `ix_reader_events_user_id_kind_occurred_at`; `expand` rows are not read
@@ -359,9 +361,10 @@ class UserEntitySignal(Base):
     """A learned, never-shown interest of a reader in one entity (KER-197).
 
     Written only by the daily `learn-entity-signals` Inngest job
-    (`api/services/entity_signals.py`) from the articles the reader opened in
+    (`api/domains/engagement/service/entity_signals.py`) from the articles the reader
+    opened in
     the last 30 days; the weight rules live in
-    `api/services/entity_signal_rules.py`. Each run replaces a reader's rows
+    `api/domains/engagement/rules.py`. Each run replaces a reader's rows
     and then deletes every row with an older `computed_at`, so a reader with
     no opens in the window ends up with none. Scoring adds the weights,
     capped (`api/crud/news_scoring.py`).

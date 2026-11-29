@@ -4,6 +4,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies import PaginationParams, get_current_user
+from api.domains.engagement import NewsEntryNotFoundError as BookmarkNotFoundError
+from api.domains.engagement import NewsEntryNotFoundError as EntryOpenNotFoundError
+from api.domains.engagement import (
+    add_bookmark,
+    list_bookmarked_news_for_user,
+    record_entry_open,
+    remove_bookmark,
+)
 from api.domains.news import SortDirection
 from api.domains.news.types import NewsEntryItem
 from api.domains.stories import StoryMarkerView
@@ -22,23 +30,11 @@ from api.routers.news.schemas import (
     PaginatedNewsOut,
     PaginationOut,
 )
-from api.services.bookmarks import (
-    NewsEntryNotFoundError as BookmarkNotFoundError,
-)
-from api.services.bookmarks import (
-    add_bookmark,
-    list_bookmarked_news_for_user,
-    remove_bookmark,
-)
 from api.services.news import (
     feed_story_markers,
     list_feed_tags_for_user,
     list_news_for_user,
 )
-from api.services.reader_events import (
-    NewsEntryNotFoundError as EntryOpenNotFoundError,
-)
-from api.services.reader_events import record_entry_open
 from infrastructure.models.user import User
 
 logger = logging.getLogger(__name__)

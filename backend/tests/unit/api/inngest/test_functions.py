@@ -429,7 +429,7 @@ def test_learn_entity_signals_runs_one_at_a_time():
 
 
 def _signal_run(user_count):
-    from api.services.entity_signals import EntitySignalRun
+    from api.domains.engagement.service.entity_signals import EntitySignalRun
 
     return EntitySignalRun(
         computed_at="2026-11-25T03:00:00Z",

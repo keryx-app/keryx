@@ -2,11 +2,14 @@
 reader's entity rules to entries."""
 
 import uuid
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.domains.news.crud.entries import (
+    count_entries_published_since,
     count_news_entries_filtered,
+    news_entry_exists,
     select_news_entries_by_ids,
     select_news_entries_filtered,
 )
@@ -64,3 +67,16 @@ async def get_news_entries(
     """The entries with these ids, with their feed, source and tag loaded.
     Unknown ids are left out."""
     return await select_news_entries_by_ids(entry_ids, db)
+
+
+async def entry_exists(entry_id: str, db: AsyncSession) -> bool:
+    """Whether a news entry with this id exists."""
+    return await news_entry_exists(entry_id, db)
+
+
+async def count_entries_published_between(
+    since: datetime, until: datetime, db: AsyncSession
+) -> int:
+    """How many entries have a published date at or after `since` and before
+    `until`."""
+    return await count_entries_published_since(since, until, db)

@@ -1,5 +1,5 @@
 """Unit tests for `record_entry_open` / `record_story_expand`
-(api/services/reader_events.py).
+(api/domains/engagement/service/reader_events.py).
 
 The service owns two rules the crud layer doesn't: 404 an unknown target,
 and stamp the event with the current UTC time (which decides the day the
@@ -12,9 +12,11 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from api.services.reader_events import (
+from api.domains.engagement.service.errors import (
     NewsEntryNotFoundError,
-    StoryNotFoundError,
+    StoryUpdateNotFoundError,
+)
+from api.domains.engagement.service.reader_events import (
     record_entry_open,
     record_story_expand,
 )
@@ -28,11 +30,12 @@ USER_ID = "user-1"
 async def test_record_entry_open_raises_not_found_when_entry_missing():
     with (
         patch(
-            "api.services.reader_events.news_entry_exists",
+            "api.domains.engagement.service.reader_events.entry_exists",
             AsyncMock(return_value=False),
         ),
         patch(
-            "api.services.reader_events.insert_entry_open", AsyncMock()
+            "api.domains.engagement.service.reader_events.insert_entry_open",
+            AsyncMock(),
         ) as insert_mock,
         pytest.raises(NewsEntryNotFoundError),
     ):
@@ -44,11 +47,12 @@ async def test_record_entry_open_inserts_with_the_current_utc_time():
     before = datetime.now(UTC)
     with (
         patch(
-            "api.services.reader_events.news_entry_exists",
+            "api.domains.engagement.service.reader_events.entry_exists",
             AsyncMock(return_value=True),
         ),
         patch(
-            "api.services.reader_events.insert_entry_open", AsyncMock()
+            "api.domains.engagement.service.reader_events.insert_entry_open",
+            AsyncMock(),
         ) as insert_mock,
     ):
         await record_entry_open(USER_ID, ENTRY_ID, ReaderEventSource.FEED, "db")
@@ -68,13 +72,14 @@ async def test_record_entry_open_inserts_with_the_current_utc_time():
 async def test_record_story_expand_raises_not_found_when_story_missing():
     with (
         patch(
-            "api.services.reader_events.story_update_exists",
+            "api.domains.engagement.service.reader_events.update_exists",
             AsyncMock(return_value=False),
         ),
         patch(
-            "api.services.reader_events.insert_story_expand", AsyncMock()
+            "api.domains.engagement.service.reader_events.insert_story_expand",
+            AsyncMock(),
         ) as insert_mock,
-        pytest.raises(StoryNotFoundError),
+        pytest.raises(StoryUpdateNotFoundError),
     ):
         await record_story_expand(USER_ID, ITEM_ID, ReaderEventSource.BRIEFING, "db")
     insert_mock.assert_not_awaited()
@@ -84,11 +89,12 @@ async def test_record_story_expand_inserts_with_the_current_utc_time():
     before = datetime.now(UTC)
     with (
         patch(
-            "api.services.reader_events.story_update_exists",
+            "api.domains.engagement.service.reader_events.update_exists",
             AsyncMock(return_value=True),
         ),
         patch(
-            "api.services.reader_events.insert_story_expand", AsyncMock()
+            "api.domains.engagement.service.reader_events.insert_story_expand",
+            AsyncMock(),
         ) as insert_mock,
     ):
         await record_story_expand(USER_ID, ITEM_ID, ReaderEventSource.BRIEFING, "db")
@@ -107,4 +113,4 @@ async def test_record_story_expand_inserts_with_the_current_utc_time():
 
 def test_not_found_errors_carry_the_id_in_their_message():
     assert str(NewsEntryNotFoundError("e1")) == "News entry not found: e1"
-    assert str(StoryNotFoundError("s1")) == "Story not found: s1"
+    assert str(StoryUpdateNotFoundError("s1")) == "Story not found: s1"

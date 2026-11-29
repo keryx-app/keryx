@@ -1,4 +1,4 @@
-"""Unit tests for api/services/entity_signal_rules.py: the pure rules that
+"""Unit tests for api/domains/engagement/rules.py: the pure rules that
 turn a reader's open counts into entity weights (KER-197). The 0.3 cap on
 the summed weights lives in the SQL scoring expression and is covered by
 tests/integration/api/crud/test_news_scoring.py."""
@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from api.services.entity_signal_rules import (
+from api.domains.engagement.rules import (
     MAX_ENTITY_WEIGHT,
     entity_weight,
     lift,

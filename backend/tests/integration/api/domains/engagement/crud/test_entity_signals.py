@@ -1,4 +1,5 @@
-"""Integration tests for api/crud/entity_signals.py against a real Postgres
+"""Integration tests for api/domains/engagement/crud/entity_signals.py against a real
+Postgres
 instance (KER-197)."""
 
 from datetime import UTC, datetime, timedelta
@@ -6,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
-from api.crud.entity_signals import (
+from api.domains.engagement.crud.entity_signals import (
     delete_entity_signals_computed_before,
     replace_user_entity_signals,
 )

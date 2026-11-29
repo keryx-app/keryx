@@ -1,8 +1,10 @@
 """Rules that turn a reader's article opens into entity weights (KER-197).
 
 Pure functions, no I/O. The counting happens in SQL
-(`api.crud.reader_events.select_entity_open_stats`), the orchestration in
-`api.services.entity_signals`. This docstring is the source of truth for the
+(`api.domains.engagement.crud.reader_events.select_entity_open_stats`), the
+orchestration in
+`api.domains.engagement.service.entity_signals`. This docstring is the source of truth
+for the
 formula and its constants, which get tuned.
 
 For one reader and one entity, over the last `WINDOW_DAYS` days:

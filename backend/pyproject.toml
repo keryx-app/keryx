@@ -89,6 +89,7 @@ name = "Domain order: delivery -> domains (lowest last) -> platform"
 type = "layers"
 layers = [
     "api.routers : api.inngest",
+    "api.domains.engagement",
     "api.domains.stories",
     "api.domains.news",
     "api.domains.users",
@@ -118,6 +119,7 @@ forbidden_modules = [
 name = "taxonomy is used only through its public API"
 type = "forbidden"
 source_modules = [
+    "api.domains.engagement",
     "api.domains.stories",
     "api.domains.news",
     "api.domains.users",
@@ -152,6 +154,7 @@ forbidden_modules = [
 name = "users is used only through its public API"
 type = "forbidden"
 source_modules = [
+    "api.domains.engagement",
     "api.domains.stories",
     "api.domains.news",
     "api.domains.taxonomy",
@@ -186,6 +189,7 @@ forbidden_modules = [
 name = "news is used only through its public API"
 type = "forbidden"
 source_modules = [
+    "api.domains.engagement",
     "api.domains.stories",
     "api.domains.users",
     "api.domains.taxonomy",
@@ -220,6 +224,7 @@ forbidden_modules = [
 name = "stories is used only through its public API"
 type = "forbidden"
 source_modules = [
+    "api.domains.engagement",
     "api.domains.news",
     "api.domains.users",
     "api.domains.taxonomy",
@@ -234,5 +239,41 @@ forbidden_modules = [
     "api.domains.stories.service",
     "api.domains.stories.crud",
     "api.domains.stories.rules",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "engagement imports only stories, news, users, taxonomy and api.platform"
+type = "forbidden"
+source_modules = ["api.domains.engagement"]
+forbidden_modules = [
+    "api.services",
+    "api.crud",
+    "api.routers",
+    "api.inngest",
+    "api.auth",
+    "api.dependencies",
+    "api.main",
+]
+
+[[tool.importlinter.contracts]]
+name = "engagement is used only through its public API"
+type = "forbidden"
+source_modules = [
+    "api.domains.stories",
+    "api.domains.news",
+    "api.domains.users",
+    "api.domains.taxonomy",
+    "api.routers",
+    "api.inngest",
+    "api.platform",
+    "api.auth",
+    "api.dependencies",
+    "api.main",
+]
+forbidden_modules = [
+    "api.domains.engagement.service",
+    "api.domains.engagement.crud",
+    "api.domains.engagement.rules",
 ]
 allow_indirect_imports = true

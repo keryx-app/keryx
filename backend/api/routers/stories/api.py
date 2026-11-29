@@ -9,6 +9,11 @@ from api.dependencies import (
     get_current_user,
     get_current_user_id_for_stream,
 )
+from api.domains.engagement import (
+    StoryUpdateNotFoundError,
+    bookmarked_entry_ids,
+    record_story_expand,
+)
 from api.domains.stories import StoryNotFoundError as StoryBookmarkNotFoundError
 from api.domains.stories import (
     get_story_page,
@@ -27,8 +32,6 @@ from api.routers.stories.schemas import (
     StoryExpandIn,
     StoryPageOut,
 )
-from api.services.bookmarks import bookmarked_entry_ids
-from api.services.reader_events import StoryNotFoundError, record_story_expand
 from infrastructure.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -49,7 +52,7 @@ async def create_story_expand(
 ):
     try:
         await record_story_expand(user.id, item_id, body.source, db)
-    except StoryNotFoundError as exc:
+    except StoryUpdateNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
