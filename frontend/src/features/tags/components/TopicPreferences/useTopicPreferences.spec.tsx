@@ -96,7 +96,7 @@ describe('useTopicPreferences', () => {
         queryKey: [QueryKeys.UserTags],
       })
       expect(invalidateSpy).toHaveBeenCalledWith({
-        queryKey: [QueryKeys.Briefing],
+        queryKey: [QueryKeys.TopStories],
       })
       expect(onSaved).toHaveBeenCalled()
     })

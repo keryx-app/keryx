@@ -6,17 +6,15 @@ of four event-chained ones: it fetches and parses each entry's article page,
 classifies using the extracted content plus the title, matches each entry to
 a story via embedding similarity, splits the stories it touched into updates
 by development (one Claude call per story, api.services.story_updates),
-recomputes the shared
-story candidates for the Briefing (api.services.story_candidates) and for
-Top stories (api.services.top_stories), then
-rebuilds the feed cache of every user who logged in within the last 14 days.
+recomputes the shared Top stories candidate sets
+(api.services.top_stories), then rebuilds the feed cache of every user who
+logged in within the last 14 days.
 Extraction and grouping run `_ENTRIES_PER_STEP` entries per step, each entry
 retried on its own inside the step, so a single blocked site or failed
-embedding never affects the rest of the batch. Each per-user refresh rebuilds
-the reader's feed and their briefing draft (`api.services.briefings`).
-After the per-user refreshes, the ingest stage asks once for headline and
-summary text for the updates in every active reader's Top stories
-(`briefing/stories.selected`, KER-236). The login refresh asks for its one
+embedding never affects the rest of the batch. After the per-user refreshes,
+the ingest stage asks once for headline and summary text for the updates in
+every active reader's Top stories
+(`stories/texts.requested`, KER-236). The login refresh asks for its one
 reader. `generate_story_texts` writes the texts (`api.services.story_texts`)
 and tells open Top stories and story pages over SSE (`top_stories.updated`,
 `story.updated`).
@@ -24,7 +22,7 @@ and tells open Top stories and story pages over SSE (`top_stories.updated`,
 Kept intentionally thin -- the real logic lives in
 `api.services.content_extraction`, `api.services.tagging`,
 `api.services.grouping`, `api.services.story_updates` and
-`api.services.story_candidates`, which is what
+`api.services.top_stories`, which is what
 gets unit tested. The tests in
 `backend/tests/unit/api/inngest/test_functions.py` only check how steps are
 wired together.
@@ -53,7 +51,6 @@ from api.crud.news import select_news_entries_by_ids
 from api.crud.users import select_active_user_ids
 from api.database import SessionLocal
 from api.inngest.client import get_inngest_client
-from api.services.briefings import refresh_reader_rankings
 from api.services.content_extraction import extract_content_for_entry
 from api.services.entity_signals import (
     EntitySignalRun,
@@ -66,6 +63,7 @@ from api.services.grouping import (
     group_news_entry,
     load_candidate_pool,
 )
+from api.services.news import refresh_feed_cache_for_user
 from api.services.newsletters import (
     fail_newsletter_delivery,
     generate_newsletter,
@@ -73,7 +71,6 @@ from api.services.newsletters import (
     schedule_due_newsletters,
     send_newsletter,
 )
-from api.services.story_candidates import compute_story_candidates
 from api.services.story_resplit import (
     RESPLIT_EVENT,
     find_stories_to_resplit,
@@ -179,7 +176,6 @@ async def process_ingested_entries(ctx: inngest.Context) -> None:
     await _tag(ctx, entry_ids)
     await _group(ctx, entry_ids)
     await _assign_story_updates(ctx, entry_ids)
-    await _compute_story_candidates(ctx)
     await _compute_top_story_candidates(ctx)
     user_ids = await _refresh_active_feed_caches(ctx)
     await _request_story_texts(ctx, user_ids)
@@ -282,23 +278,6 @@ async def _assign_story_updates(ctx: inngest.Context, entry_ids: list[str]) -> N
         await ctx.step.run(f"assign-updates-chunk-{index}", assign_chunk)
 
 
-async def _compute_story_candidates(ctx: inngest.Context) -> None:
-    async def compute() -> int:
-        # Nothing reads the candidates yet, and a failed run leaves the
-        # previous set in place, so a failure here must not stop the feed
-        # rebuilds that follow.
-        try:
-            async with SessionLocal() as db:
-                return await compute_story_candidates(datetime.now(UTC), db)
-        except Exception:
-            logger.exception(
-                "Failed to compute story candidates; keeping the previous set"
-            )
-            return 0
-
-    await ctx.step.run("compute-story-candidates", compute)
-
-
 async def _compute_top_story_candidates(ctx: inngest.Context) -> None:
     async def compute() -> int:
         # A failed run leaves the previous sets in place, and Top stories
@@ -328,7 +307,7 @@ async def _refresh_active_feed_caches(ctx: inngest.Context) -> list[str]:
 
         async def refresh(user_id: str = user_id) -> None:
             async with SessionLocal() as db:
-                await refresh_reader_rankings(user_id, db)
+                await refresh_feed_cache_for_user(user_id, db)
 
         await ctx.step.run(f"refresh-{user_id}", refresh)
 
@@ -354,7 +333,7 @@ async def refresh_user_feed_cache_on_login(ctx: inngest.Context) -> None:
 
     async def refresh() -> None:
         async with SessionLocal() as db:
-            await refresh_reader_rankings(user_id, db)
+            await refresh_feed_cache_for_user(user_id, db)
             await request_story_texts([user_id], db)
 
     await ctx.step.run("refresh", refresh)

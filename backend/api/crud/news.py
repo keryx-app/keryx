@@ -284,7 +284,7 @@ async def news_entry_exists(news_entry_id: str, db: AsyncSession) -> bool:
 
 
 async def story_exists(item_id: str, db: AsyncSession) -> bool:
-    """Whether `item_id` is a story update id -- the id a feed or Briefing
+    """Whether `item_id` is a story update id -- the id a feed or Top stories
     item carries. Used by `api.services.reader_events.record_story_expand`
     for its 404.
     """
@@ -441,7 +441,7 @@ async def select_news_feed_stats(
 
 def build_item_ids_with_entities_query(entity_ids: Sequence[str]) -> Select:
     """Story update ids of every update with an article linked to any of
-    `entity_ids`, for the feed and the Briefing. Articles not in an update
+    `entity_ids`, for the feed and Top stories. Articles not in an update
     yet are skipped, so the result never holds a NULL that would turn a
     `NOT IN` into no rows.
     Uses its own aliases so it never auto-correlates to the outer feed

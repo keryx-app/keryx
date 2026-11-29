@@ -1,13 +1,12 @@
 """Integration tests for api/crud/story_candidates.py.
 
-`story_candidates.tag_id` cascades on tag delete, so the shared `db_session`
+`top_story_candidates.tag_id` cascades on tag delete, so the shared `db_session`
 fixture's `delete(Tag)` clears this table between tests too.
 """
 
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
 
 from api.crud.news import (
     NewsItem,
@@ -25,21 +24,16 @@ from api.crud.stories import (
     upsert_standalone_story_update,
 )
 from api.crud.story_candidates import (
-    StoryCandidateRow,
-    replace_story_candidates,
     replace_top_story_candidates,
-    select_latest_candidates_computed_at,
-    select_merged_item_ids,
     select_story_entries,
     select_story_publisher_counts,
-    select_story_sources,
     select_story_timelines,
     select_top_candidates_computed_at,
     select_top_story_candidates,
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
-from infrastructure.models.news import FeedType, NewsFeed, StoryCandidate
-from tests.integration.api.briefing_helpers import BriefingWorld, candidate_row
+from infrastructure.models.news import FeedType
+from tests.integration.api.story_helpers import StoryWorld, candidate_row
 
 
 @pytest.fixture
@@ -196,100 +190,8 @@ async def test_select_story_publisher_counts_counts_distinct_sources_per_story(
     assert sorted(counts) == [1, 2]
 
 
-async def test_replace_story_candidates_replaces_the_whole_set(
-    db_session, tag_ids, make_entry
-):
-    politics, economy = tag_ids
-    now = datetime.now(UTC)
-
-    def row(item_id: str, tag_id: str) -> StoryCandidateRow:
-        return StoryCandidateRow(
-            item_id=item_id,
-            candidate_id=item_id,
-            tag_id=tag_id,
-            publisher_count=1,
-            importance=0.5,
-            also_only=False,
-            earliest_entry_at=now,
-            latest_entry_at=now,
-        )
-
-    await replace_story_candidates([row("first", politics)], now, db_session)
-    await replace_story_candidates(
-        [row("second", politics), row("third", economy)], now, db_session
-    )
-
-    result = await db_session.execute(select(StoryCandidate.story_update_id))
-    assert sorted(r[0] for r in result.all()) == ["second", "third"]
-
-
-async def test_replace_story_candidates_with_no_rows_empties_the_table(
-    db_session, tag_ids
-):
-    politics, _ = tag_ids
-    now = datetime.now(UTC)
-    await replace_story_candidates(
-        [
-            StoryCandidateRow(
-                item_id="only",
-                candidate_id="only",
-                tag_id=politics,
-                publisher_count=1,
-                importance=0.5,
-                also_only=False,
-                earliest_entry_at=now,
-                latest_entry_at=now,
-            )
-        ],
-        now,
-        db_session,
-    )
-
-    await replace_story_candidates([], now, db_session)
-
-    result = await db_session.execute(select(StoryCandidate.story_update_id))
-    assert result.all() == []
-
-
-async def test_select_latest_candidates_computed_at(db_session, tag_ids):
-    await replace_story_candidates([], datetime.now(UTC), db_session)
-    assert await select_latest_candidates_computed_at(db_session) is None
-
-    computed_at = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
-    row = StoryCandidateRow(
-        item_id="story-1",
-        candidate_id="story-1",
-        tag_id=tag_ids[0],
-        publisher_count=1,
-        importance=0.5,
-        also_only=False,
-        earliest_entry_at=computed_at,
-        latest_entry_at=computed_at,
-    )
-    await replace_story_candidates([row], computed_at, db_session)
-
-    assert await select_latest_candidates_computed_at(db_session) == computed_at
-
-
-async def test_select_merged_item_ids_groups_items_by_candidate(db_session):
-    world = BriefingWorld(db_session)
-    tag = await world.tag("Merged Tag")
-    other = await world.tag("Merged Other Tag")
-    await world.candidates(
-        [
-            candidate_row("rep", tag),
-            candidate_row("merged", other, candidate_id="rep"),
-            candidate_row("alone", tag),
-        ]
-    )
-
-    merged = await select_merged_item_ids(["rep", "alone", "unknown"], db_session)
-
-    assert merged == {"rep": ["merged", "rep"], "alone": ["alone"]}
-
-
 async def test_replace_top_story_candidates_replaces_every_period(db_session):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Top Replace Tag")
     first = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
     second = first + timedelta(minutes=30)
@@ -322,36 +224,8 @@ async def test_select_top_candidates_computed_at_is_none_when_empty(db_session):
     assert await select_top_candidates_computed_at(db_session) is None
 
 
-async def test_select_story_sources_lists_each_updates_publishers(db_session):
-    world = BriefingWorld(db_session)
-    tag = await world.tag("Sources Tag")
-    a1 = await world.entry(tag, source="A", hours_old=200)
-    b1 = await world.entry(tag, source="B", hours_old=200)
-    old = await insert_story_update("Old", tag, [a1, b1], db_session)
-    a2 = await world.entry(tag, source="A")
-    c2 = await world.entry(tag, source="C")
-    new = await insert_story_update("New", tag, [a2, c2], db_session)
-    await merge_stories(old, [new], db_session)
-    lone = await world.entry(tag, source="D")
-
-    sources = await select_story_sources([old, lone, "missing"], db_session)
-
-    feed_sources = dict(
-        (await db_session.execute(select(NewsFeed.id, NewsFeed.news_source_id))).all()
-    )
-    ids = {name: feed_sources[feed_id] for name, feed_id in world._feeds.items()}
-    assert sources == {
-        old: {
-            old: frozenset({ids["A"], ids["B"]}),
-            new: frozenset({ids["A"], ids["C"]}),
-        },
-        lone: {lone: frozenset({ids["D"]})},
-    }
-    assert await select_story_sources([], db_session) == {}
-
-
 async def test_select_story_timelines_lists_updates_oldest_first(db_session):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Timeline Tag")
     a1 = await world.entry(tag, source="A", hours_old=200)
     old = await insert_story_update("Resigns", tag, [a1], db_session)

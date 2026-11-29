@@ -1,8 +1,5 @@
 """Notifications over Redis pub/sub, served back out as SSE.
 
-- `user:{id}:events` (KER-184) carries a reader's typed events, such as
-  `briefing.updated`, published with `publish_user_event` and streamed by
-  `GET /briefings/subscribe`.
 - `top-stories:events` (KER-236) carries `top_stories.updated` when updates
   get summaries, published with `publish_top_stories_event` and streamed by
   `GET /top-stories/subscribe`. One channel for everyone: summaries and the
@@ -18,7 +15,6 @@ refetch when its EventSource reconnects.
 
 import json
 import logging
-import uuid
 from collections.abc import AsyncIterator
 from functools import lru_cache
 
@@ -46,21 +42,11 @@ def get_redis_client() -> redis.Redis:
     return redis.from_url(settings.redis_url, decode_responses=True)
 
 
-def user_events_channel(user_id: uuid.UUID | str) -> str:
-    return f"user:{user_id}:events"
-
-
 def story_events_channel(story_id: str) -> str:
     return f"story:{story_id}:events"
 
 
 TOP_STORIES_EVENTS_CHANNEL = "top-stories:events"
-
-
-async def publish_user_event(
-    user_id: uuid.UUID | str, event_type: str, payload: dict
-) -> None:
-    await _publish(user_events_channel(user_id), event_type, payload)
 
 
 async def publish_story_event(story_id: str, event_type: str, payload: dict) -> None:
@@ -100,12 +86,6 @@ async def stream_channel(channel: str) -> AsyncIterator[str | None]:
         with anyio.CancelScope(shield=True):
             await pubsub.unsubscribe(channel)
             await pubsub.aclose()
-
-
-async def stream_user_events(user_id: uuid.UUID | str) -> AsyncIterator[str]:
-    """SSE text for the reader's events channel."""
-    async for text in stream_events(user_events_channel(user_id)):
-        yield text
 
 
 async def stream_story_events(story_id: str) -> AsyncIterator[str]:

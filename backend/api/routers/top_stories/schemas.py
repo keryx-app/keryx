@@ -1,14 +1,40 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-from api.routers.briefings.schemas import (
-    BriefingArticleOut,
-    BriefingMatchedOut,
-    BriefingRegionOut,
-    BriefingTagOut,
-)
+
+class TopStoryTagOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+
+
+class TopStoryRegionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+
+
+class TopStoryMatchedOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    tags: list[str]
+    regions: list[str]
+    entities: list[str]
+
+
+class TopStoryArticleOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str = Field(validation_alias="entry_id")
+    title: str
+    url: str
+    date: datetime
+    publisher: str
+    is_paywalled: bool
 
 
 class TopStoryPeriodUpdateOut(BaseModel):
@@ -44,14 +70,14 @@ class TopStoryItemOut(BaseModel):
     summary: str | None
     first_seen_at: datetime
     last_updated_at: datetime
-    tags: list[BriefingTagOut]
-    regions: list[BriefingRegionOut]
-    matched: BriefingMatchedOut
+    tags: list[TopStoryTagOut]
+    regions: list[TopStoryRegionOut]
+    matched: TopStoryMatchedOut
     publishers: list[str]
     publisher_count: int
     is_paywalled: bool
     representative_entry_id: str
-    articles: list[BriefingArticleOut]
+    articles: list[TopStoryArticleOut]
     update_count: int
     period_updates: list[TopStoryPeriodUpdateOut]
     earlier_updates: list[TopStoryEarlierUpdateOut]

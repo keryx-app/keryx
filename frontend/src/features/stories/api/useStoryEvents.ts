@@ -17,7 +17,7 @@ const CLOSED = 2
  * (an update got its summary) and on every (re)connect, which covers any
  * event missed while disconnected. The browser retries a dropped
  * connection itself but gives up on an HTTP error, so then this reconnects
- * with backoff, like `useBriefingEvents`.
+ * with backoff, like `useTopStoriesEvents`.
  */
 export const useStoryEvents = (storyId: string) => {
   const queryClient = useQueryClient()

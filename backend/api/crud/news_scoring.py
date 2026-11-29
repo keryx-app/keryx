@@ -7,10 +7,9 @@
 
 `build_affinity_expression` returns `affinity`: how well an entry matches the
 user, with no recency term, for rankings that must not favour fresh entries
-(the Briefing). `build_news_score_expression` returns `score`, which the feed
+(Top stories). `build_news_score_expression` returns `score`, which the feed
 ranks by. `build_explicit_affinity_expression` returns `explicit_affinity`,
-only what the reader set themselves: the Briefing gates its lead and its
-"why" line on it, so the learned signal never reads as "you follow".
+only what the reader set themselves.
 
 - `tag_weight`: `1.0` when the user's stored preference for the entry's tag
   is `priority` (`infrastructure.models.user.TagPreference`, via the
@@ -46,7 +45,8 @@ only what the reader set themselves: the Briefing gates its lead and its
   `coalesce` when no entity on the entry has a rule. `mute` adds `0.0`:
   stories with a muted entity are dropped before scoring, by
   `build_ranked_feed_query` (api/crud/news.py) for the feed and by
-  `build_pool` (api/services/briefing_pool.py) for the Briefing.
+  `build_top_story_candidates` (api/services/top_stories.py) for Top
+  stories.
 - `entity_signal_weight` (KER-197): the sum of the reader's learned
   `user_entity_signals` weights (`infrastructure.models.user.
   UserEntitySignal`) for the entities on the entry, capped at
@@ -80,8 +80,8 @@ makes it a drop-in for `.order_by(...)` on a query that already selects from
 bare `.where(...)`.
 
 `select_positive_region_ids` lists the regions that currently push a user's
-affinity up (`w[r] > 0`). The Briefing uses it to show *why* an item matched
-(api.services.briefing_pool).
+affinity up (`w[r] > 0`). Top stories uses it to show *why* a story matched
+(api.crud.story_scores.select_entry_match_facts).
 """
 
 import uuid
@@ -284,8 +284,7 @@ def _build_entity_signal_expression(user_id: uuid.UUID) -> ColumnElement:
 def build_explicit_affinity_expression(user_id: uuid.UUID) -> ColumnElement:
     """The part of the affinity the reader set themselves:
     `tag_weight + region_weight + entity_weight`, without the learned
-    `entity_signal_weight`. The Briefing uses it to decide whether a lead
-    story was picked by what the reader follows. See the module docstring."""
+    `entity_signal_weight`. See the module docstring."""
     return (
         _build_tag_weight_expression(user_id)
         + _build_region_weight_expression(user_id)
@@ -296,7 +295,7 @@ def build_explicit_affinity_expression(user_id: uuid.UUID) -> ColumnElement:
 def build_affinity_expression(user_id: uuid.UUID) -> ColumnElement:
     """How well an entry matches `user_id`, with no recency term:
     `explicit_affinity + entity_signal_weight`. Use it for rankings that must
-    not favour fresh entries (the Briefing). See the module docstring for
+    not favour fresh entries (Top stories). See the module docstring for
     each term."""
     return build_explicit_affinity_expression(
         user_id
@@ -313,7 +312,7 @@ def build_news_score_expression(user_id: uuid.UUID) -> ColumnElement:
 async def select_positive_region_ids(user_id: uuid.UUID, db: AsyncSession) -> set[str]:
     """Regions whose weight `w[r]` (see the module docstring) is positive
     for `user_id`: the non-area regions they set to priority. Used to
-    explain a briefing item's affinity ("matched")."""
+    explain a story's affinity ("matched")."""
     stmt = (
         select(Region.id)
         .join(

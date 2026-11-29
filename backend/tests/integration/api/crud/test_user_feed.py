@@ -21,13 +21,12 @@ from api.crud.stories import insert_missing_story_updates, insert_story_update
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.user_feed import (
     count_user_feed_cache,
-    count_user_feed_items_excluding,
     rebuild_user_feed_cache,
     replace_user_feed_cache,
     select_user_feed_cache_page,
 )
 from infrastructure.models.news import FeedType
-from tests.integration.api.briefing_helpers import BriefingWorld
+from tests.integration.api.story_helpers import StoryWorld
 
 _PUB_DATE = "2024-01-01T10:00:00Z"
 
@@ -476,20 +475,10 @@ async def test_select_user_feed_cache_page_keeps_a_mixed_group(db_session, test_
     assert page == [group_id]
 
 
-async def test_count_user_feed_items_excluding(db_session, test_user):
-    await insert_missing_story_updates(db_session)
-    await replace_user_feed_cache(test_user.id, ["a", "b", "c"], db_session)
-
-    assert await count_user_feed_items_excluding(test_user.id, [], db_session) == 3
-    assert (
-        await count_user_feed_items_excluding(test_user.id, ["a", "z"], db_session) == 2
-    )
-
-
 async def test_rebuild_feed_cache_stores_the_ranked_items_in_order(
     db_session, test_user
 ):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Cache Politics")
     older = await world.entry(tag, hours_old=20)
     newer = await world.entry(tag, hours_old=1)
@@ -505,7 +494,7 @@ async def test_rebuild_feed_cache_stores_the_ranked_items_in_order(
 
 
 async def test_rebuild_feed_cache_keeps_only_the_top_limit_items(db_session, test_user):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Cache Politics")
     await world.entry(tag, hours_old=30)
     middle = await world.entry(tag, hours_old=10)
@@ -523,7 +512,7 @@ async def test_rebuild_feed_cache_keeps_only_the_top_limit_items(db_session, tes
 
 
 async def test_rebuild_feed_cache_replaces_the_old_rows(db_session, test_user):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Cache Politics")
     entry = await world.entry(tag)
     await insert_missing_story_updates(db_session)
@@ -537,7 +526,7 @@ async def test_rebuild_feed_cache_replaces_the_old_rows(db_session, test_user):
 
 
 async def test_rebuild_feed_cache_leaves_out_muted_entities(db_session, test_user):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Cache Politics")
     muted = await world.entry(tag)
     kept = await world.entry(tag)

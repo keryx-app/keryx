@@ -8,9 +8,6 @@ import { Tags } from 'lucide-react'
 
 import type { Period } from '@/api/openapi'
 import { Button } from '@/components/ui/button'
-import { useBriefingEvents } from '@/features/briefing/api/useBriefingEvents'
-import { BriefingPage } from '@/features/briefing/components/BriefingPage'
-import { useBriefingTab } from '@/features/briefing/hooks/useBriefingTab'
 import { RequireAuth } from '@/features/user/components/RequireAuth'
 import { HidePaywalledToggle } from '@/features/news/components/HidePaywalledToggle'
 import { NewsTabs } from '@/features/news/components/NewsTabs'
@@ -59,11 +56,9 @@ function NewsPage() {
   )
 }
 
-// Split out so the briefing query and its event stream only run for
-// signed-in readers.
+// Split out so the visit stamp and Top stories only run for signed-in
+// readers.
 function NewsContent() {
-  useBriefingEvents()
-  const { badge, showNextBriefing } = useBriefingTab()
   // Stamped once per page load, on any tab, so Top stories' markers compare
   // against the visit before this one.
   const { previousSeenAt } = useMarkSeen()
@@ -103,9 +98,6 @@ function NewsContent() {
         </div>
       </div>
       <NewsTabs
-        briefingPanel={<BriefingPage />}
-        briefingBadge={badge}
-        onBriefingTabClick={showNextBriefing}
         topStoriesPanel={
           <TopStoriesPanel
             period={period}

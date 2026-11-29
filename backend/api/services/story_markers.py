@@ -1,5 +1,5 @@
-"""The "part of a bigger story" marker (KER-227, KER-232), shared by the
-Briefing and All news. Pure functions, no I/O.
+"""The "part of a bigger story" marker (KER-227, KER-232), shown in All
+news. Pure functions, no I/O.
 
 When an item's update belongs to a story with two or more updates, the item
 carries a marker. Its title is the story's title, or its oldest update's

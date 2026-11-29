@@ -1,26 +1,21 @@
-"""Integration tests for the per-reader briefing scoring queries:
-api/crud/briefing_scores.py, the positive-weight queries in
-api/crud/news_scoring.py, and select_story_candidates."""
+"""Integration tests for the per-reader scoring queries:
+api/crud/story_scores.py and the positive-weight queries in
+api/crud/news_scoring.py."""
 
 from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import insert
 
-from api.crud.briefing_scores import (
-    select_candidate_entry_affinities,
-    select_candidate_item_ids_with_entities,
-    select_entry_match_facts,
-    select_item_ids_with_entities,
-    select_top_candidate_entry_affinities,
-)
 from api.crud.entity_preferences import upsert_entity_preference
 from api.crud.news_scoring import (
     select_positive_region_ids,
 )
-from api.crud.story_candidates import (
-    replace_top_story_candidates,
-    select_story_candidates,
+from api.crud.story_candidates import replace_top_story_candidates
+from api.crud.story_scores import (
+    select_entry_match_facts,
+    select_item_ids_with_entities,
+    select_top_candidate_entry_affinities,
 )
 from api.crud.users import replace_user_tag_preferences
 from infrastructure.models.news import RegionKind, RegionRole
@@ -31,7 +26,13 @@ from infrastructure.models.user import (
     UserEntitySignal,
     selected_regions,
 )
-from tests.integration.api.briefing_helpers import BriefingWorld, candidate_row
+from tests.integration.api.story_helpers import StoryWorld, candidate_row
+
+
+async def store_day_candidate(db, entry_id: str, tag_id: str) -> None:
+    await replace_top_story_candidates(
+        {"day": [candidate_row(entry_id, tag_id)]}, datetime.now(UTC), db
+    )
 
 
 async def set_region_preference(db, user_id, region_id, preference) -> None:
@@ -44,7 +45,7 @@ async def set_region_preference(db, user_id, region_id, preference) -> None:
 
 
 async def test_positive_regions_are_the_priority_regions(db_session, test_user):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Politics")
     france = await world.region("Score France")
     germany = await world.region("Score Germany")
@@ -70,36 +71,10 @@ async def test_positive_regions_are_the_priority_regions(db_session, test_user):
     assert positive == {france}
 
 
-async def test_entry_affinities_cover_only_candidate_stories(db_session, test_user):
-    world = BriefingWorld(db_session)
-    politics = await world.tag("Politics")
-    sport = await world.tag("Sport")
-    await replace_user_tag_preferences(
-        test_user.id, {politics: TagPreference.PRIORITY}, db_session
-    )
-    grouped_a = await world.entry(politics, source="Source A")
-    grouped_b = await world.entry(politics, source="Source B")
-    group_id = await world.group("Story", politics, [grouped_a, grouped_b])
-    standalone = await world.entry(sport)
-    await world.entry(sport)  # not a candidate
-    await world.candidates(
-        [candidate_row(group_id, politics), candidate_row(standalone, sport)]
-    )
-
-    rows = await select_candidate_entry_affinities(test_user.id, db_session)
-
-    by_entry = {row.entry_id: row for row in rows}
-    assert set(by_entry) == {grouped_a, grouped_b, standalone}
-    assert by_entry[grouped_a].item_id == group_id
-    assert by_entry[standalone].item_id == standalone
-    assert by_entry[grouped_a].affinity == 1.0
-    assert by_entry[standalone].affinity == 0.0
-
-
 async def test_entry_match_facts_list_what_made_an_entry_relevant(
     db_session, test_user
 ):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     ai = await world.tag("Match AI")
     france = await world.region("Match France")
     await replace_user_tag_preferences(
@@ -123,28 +98,10 @@ async def test_entry_match_facts_list_what_made_an_entry_relevant(
     assert await select_entry_match_facts([], test_user.id, db_session) == {}
 
 
-async def test_select_story_candidates_returns_every_row(db_session, test_user):
-    world = BriefingWorld(db_session)
-    tag = await world.tag("Politics")
-    await world.candidates(
-        [
-            candidate_row("story-b", tag, candidate_id="story-a"),
-            candidate_row("story-a", tag),
-        ]
-    )
-
-    rows = await select_story_candidates(db_session)
-
-    assert [(r.item_id, r.candidate_id) for r in rows] == [
-        ("story-a", "story-a"),
-        ("story-b", "story-a"),
-    ]
-
-
 async def test_match_facts_list_only_followed_entities(db_session, test_user):
     """Only `follow` explains a match. `less` and `mute` never say "you
     follow", and neither does an entity without a rule."""
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Entity Facts")
     entry = await world.entry(tag)
     followed_b = await world.link_entity(entry, "Zeta Followed")
@@ -166,53 +123,25 @@ async def test_match_facts_list_only_followed_entities(db_session, test_user):
 
 
 async def test_entry_affinities_include_the_entity_weight(db_session, test_user):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Entity Affinity")
     entry = await world.entry(tag)
     entity = await world.link_entity(entry, "Formula 1")
     await upsert_entity_preference(test_user.id, entity, EntityRule.FOLLOW, db_session)
-    await world.candidates([candidate_row(entry, tag)])
+    await store_day_candidate(db_session, entry, tag)
 
-    [row] = await select_candidate_entry_affinities(test_user.id, db_session)
+    [row] = await select_top_candidate_entry_affinities("day", test_user.id, db_session)
 
     assert row.affinity == 1.0
     assert row.explicit_affinity == 1.0
-
-
-async def test_candidate_item_ids_with_entities_cover_groups_and_standalone_stories(
-    db_session, test_user
-):
-    world = BriefingWorld(db_session)
-    tag = await world.tag("Entity Items")
-    grouped = await world.entry(tag, source="Source A")
-    other_grouped = await world.entry(tag, source="Source B")
-    group_id = await world.group("Story", tag, [grouped, other_grouped])
-    standalone = await world.entry(tag)
-    clean = await world.entry(tag)
-    not_candidate = await world.entry(tag)
-    muted = await world.link_entity(grouped, "Muted Person")
-    await world.link_entity(standalone, "Muted Person")
-    await world.link_entity(not_candidate, "Muted Person")
-    await world.candidates(
-        [
-            candidate_row(group_id, tag),
-            candidate_row(standalone, tag),
-            candidate_row(clean, tag),
-        ]
-    )
-
-    item_ids = await select_candidate_item_ids_with_entities([muted], db_session)
-
-    assert item_ids == {group_id, standalone}
-    assert await select_candidate_item_ids_with_entities([], db_session) == set()
 
 
 async def test_a_learned_signal_raises_affinity_but_never_says_you_follow(
     db_session, test_user
 ):
     """KER-197: the signal nudges ranking quietly. It must never show up as
-    "you follow X" in the Briefing's Matched line."""
-    world = BriefingWorld(db_session)
+    "you follow X" in Top stories' Matched line."""
+    world = StoryWorld(db_session)
     tag = await world.tag("Signal Facts")
     entry = await world.entry(tag)
     entity = await world.link_entity(entry, "Rare Club")
@@ -225,9 +154,9 @@ async def test_a_learned_signal_raises_affinity_but_never_says_you_follow(
         )
     )
     await db_session.commit()
-    await world.candidates([candidate_row(entry, tag)])
+    await store_day_candidate(db_session, entry, tag)
 
-    [row] = await select_candidate_entry_affinities(test_user.id, db_session)
+    [row] = await select_top_candidate_entry_affinities("day", test_user.id, db_session)
     facts = await select_entry_match_facts([entry], test_user.id, db_session)
 
     assert row.affinity == pytest.approx(0.1)
@@ -238,7 +167,7 @@ async def test_a_learned_signal_raises_affinity_but_never_says_you_follow(
 async def test_top_candidate_entry_affinities_cover_the_periods_stored_stories(
     db_session, test_user
 ):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Top Affinity")
     await replace_user_tag_preferences(
         test_user.id, {tag: TagPreference.PRIORITY}, db_session
@@ -270,7 +199,7 @@ async def test_top_candidate_entry_affinities_cover_the_periods_stored_stories(
 async def test_item_ids_with_entities_cover_any_story_not_just_candidates(
     db_session, test_user
 ):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Entity Items Any")
     grouped = await world.entry(tag, source="Source A")
     other = await world.entry(tag, source="Source B")

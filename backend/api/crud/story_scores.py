@@ -1,5 +1,5 @@
-"""Per-reader scoring queries for the Briefing (KER-176): each candidate
-article's affinity for one user, and the facts that explain it."""
+"""Per-reader scoring queries for Top stories: each candidate article's
+affinity for one user, and the facts that explain it."""
 
 import uuid
 from datetime import datetime
@@ -19,7 +19,6 @@ from infrastructure.models.news import (
     NewsEntryModel,
     Region,
     RegionRole,
-    StoryCandidate,
     Tag,
     TopStoryCandidateModel,
     news_entry_entities,
@@ -82,26 +81,11 @@ async def _run_entry_affinities(
     ]
 
 
-async def select_candidate_entry_affinities(
-    user_id: uuid.UUID, db: AsyncSession
-) -> list[EntryAffinityRow]:
-    """Affinity (no recency, see `build_affinity_expression`) of every
-    article belonging to a story in `story_candidates`, for `user_id`, and its
-    explicit part without the learned signal
-    (`build_explicit_affinity_expression`). `item_id` is the article's story
-    update."""
-    stmt = _entry_affinities_query(user_id).join(
-        StoryCandidate, StoryCandidate.story_update_id == NewsEntryModel.story_update_id
-    )
-    return await _run_entry_affinities(stmt, db)
-
-
 async def select_top_candidate_entry_affinities(
     period: str, user_id: uuid.UUID, db: AsyncSession
 ) -> list[EntryAffinityRow]:
-    """Like `select_candidate_entry_affinities`, but for the stories in
-    `period`'s set of `top_story_candidates` instead of the Briefing's
-    72-hour `story_candidates`."""
+    """The reader's affinity for every article of the stories in `period`'s
+    set of `top_story_candidates`."""
     stmt = _entry_affinities_query(user_id).join(
         TopStoryCandidateModel,
         (TopStoryCandidateModel.story_update_id == NewsEntryModel.story_update_id)
@@ -187,21 +171,3 @@ async def select_entry_match_facts(
         row.tags.sort()
         row.regions.sort()
     return facts
-
-
-async def select_candidate_item_ids_with_entities(
-    entity_ids: list[str], db: AsyncSession
-) -> set[str]:
-    """`story_candidates.item_id`s whose story has an article linked to any
-    of `entity_ids`. The Briefing drops candidates holding one of them for
-    a reader who muted those entities; the shared candidates table itself
-    is never filtered per reader."""
-    if not entity_ids:
-        return set()
-    stmt = select(StoryCandidate.story_update_id).where(
-        StoryCandidate.story_update_id.in_(
-            build_item_ids_with_entities_query(entity_ids)
-        )
-    )
-    result = await db.execute(stmt)
-    return {row[0] for row in result.all()}

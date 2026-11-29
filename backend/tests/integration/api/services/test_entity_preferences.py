@@ -9,13 +9,13 @@ from sqlalchemy import select
 from api.crud.stories import insert_missing_story_updates
 from api.services.entity_preferences import clear_entity_rule, set_entity_rule
 from infrastructure.models.user import EntityRule, UserFeedItem
-from tests.integration.api.briefing_helpers import BriefingWorld
+from tests.integration.api.story_helpers import StoryWorld
 
 
 @pytest.fixture(autouse=True)
 def no_story_text_requests():
     """The settings refresh asks Inngest for story texts; keep it offline."""
-    with patch("api.services.briefings.request_story_texts", AsyncMock()):
+    with patch("api.services.news.request_story_texts", AsyncMock()):
         yield
 
 
@@ -29,7 +29,7 @@ async def feed_of(db, user_id) -> list[str]:
 
 
 async def test_muting_and_unmuting_an_entity_updates_the_feed(db_session, test_user):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Rule Politics")
     muted_story = await world.entry(tag)
     other_story = await world.entry(tag)
@@ -44,7 +44,7 @@ async def test_muting_and_unmuting_an_entity_updates_the_feed(db_session, test_u
 
 
 async def test_following_an_entity_moves_its_story_up(db_session, test_user):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Rule Politics")
     followed_story = await world.entry(tag, hours_old=10)
     fresher_story = await world.entry(tag, hours_old=1)

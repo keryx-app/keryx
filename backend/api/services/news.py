@@ -41,6 +41,7 @@ from api.crud.users import select_muted_tag_ids
 from api.inngest.client import get_inngest_client
 from api.readers.rss_reader import RssNewsReader
 from api.services.story_markers import StoryMarkerView, story_marker
+from api.services.story_texts import request_story_texts
 from infrastructure.models.news import FeedType, Tag
 
 logger = logging.getLogger(__name__)
@@ -311,9 +312,18 @@ async def list_news_feeds_with_stats(
     return items
 
 
+async def refresh_after_settings_change(user_id: uuid.UUID, db: AsyncSession) -> None:
+    """After a tag, region, entity or mute change (and onboarding),
+    synchronously: the feed, so the new settings show straight away. Then
+    asks for text for the updates their Top stories now show
+    (`api.services.story_texts`)."""
+    await refresh_feed_cache_for_user(user_id, db)
+    await request_story_texts([user_id], db)
+
+
 async def request_login_refresh(user_id: uuid.UUID) -> None:
     """Tells `refresh-user-feed-cache-on-login` (api.inngest.functions) to
-    rebuild this user's feed and briefing draft. Not debounced, so a login
+    rebuild this user's feed. Not debounced, so a login
     always refreshes. Best-effort: a login must
     succeed even if Inngest is unreachable."""
     try:

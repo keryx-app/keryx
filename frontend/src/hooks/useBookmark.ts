@@ -27,7 +27,7 @@ const BOOKMARKS_FILTERS = { queryKey: [QueryKeys.Bookmarks] }
 /**
  * Toggles a news entry's bookmark, updating the feed ([QueryKeys.News]) and
  * the Bookmarked tab ([QueryKeys.Bookmarks]) caches optimistically. Shared
- * so the Briefing (KER-180) can bookmark too; a feature can't import another
+ * so other features can bookmark too; a feature can't import another
  * feature's hooks.
  */
 export const useBookmark = ({ entry }: UseBookmarkArgs) => {

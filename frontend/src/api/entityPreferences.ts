@@ -26,13 +26,13 @@ const CHIP_LIST_FILTERS = [
   { queryKey: [QueryKeys.Bookmarks] },
 ]
 
-// Changing a rule rebuilds the reader's feed and Briefing on the server, so
-// both refetch. The returned promise covers only the rules list: the
+// Changing a rule rebuilds the reader's feed on the server and changes
+// their Top stories, so both refetch. The returned promise covers only the rules list: the
 // mutation stays pending until the list shows the change, without waiting
 // on the heavier feed refetch.
 const refreshAfterRuleChange = (queryClient: QueryClient) => {
   queryClient.invalidateQueries({ queryKey: [QueryKeys.News] })
-  queryClient.invalidateQueries({ queryKey: [QueryKeys.Briefing] })
+  queryClient.invalidateQueries({ queryKey: [QueryKeys.TopStories] })
   return queryClient.invalidateQueries({ queryKey: [QueryKeys.UserEntities] })
 }
 

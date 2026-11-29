@@ -12,7 +12,7 @@ from api.crud.story_texts import (
     upsert_story_text,
 )
 from infrastructure.models.news import NewsEntryModel
-from tests.integration.api.briefing_helpers import BriefingWorld
+from tests.integration.api.story_helpers import StoryWorld
 
 NOW = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
 
@@ -20,7 +20,7 @@ NOW = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
 async def _updates(db):
     """A standalone article's update (no headline) and a shared one
     (with a grouping headline)."""
-    world = BriefingWorld(db)
+    world = StoryWorld(db)
     tag = await world.tag("Story Text Tag")
     standalone = await world.entry(tag)
     shared = await world.group(
@@ -92,7 +92,7 @@ async def test_a_failure_after_success_keeps_the_text(db_session):
 
 
 async def test_select_entry_contents_skips_missing_and_blank_content(db_session):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Story Text Tag")
     with_content = await world.entry(tag)
     blank = await world.entry(tag)

@@ -16,8 +16,8 @@ export type OpenLinkProps = {
  * the article's link. A plain or ctrl/cmd-click fires `click`; a
  * middle-click fires only `auxclick`. Right-click fires `auxclick` too in
  * Chromium, so only the middle button counts there. Failures are swallowed:
- * the link always opens. Shared because news, the Briefing and Top stories
- * all track opens, and a feature can't import another feature's hooks.
+ * the link always opens. Shared because news and Top stories both
+ * track opens, and a feature can't import another feature's hooks.
  */
 export const useTrackOpen = (source: ReaderEventSource) => {
   const trackOpen = useCallback(

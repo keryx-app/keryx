@@ -11,16 +11,15 @@ from api.services.story_texts import (
     write_story_texts,
 )
 from api.services.top_stories import compute_top_story_candidates
-from tests.integration.api.briefing_helpers import BriefingWorld, candidate_row
+from tests.integration.api.story_helpers import StoryWorld
 
 
 async def test_writes_text_then_keeps_it_after_a_later_failure(db_session):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Story Text Service Tag")
     a = await world.entry(tag, source="Source A", title="Floods hit the north")
     b = await world.entry(tag, source="Source B", title="Rivers burst banks")
     group = await world.group("Floods", tag, [a, b])
-    await world.candidates([candidate_row(group, tag, publishers=2)])
     now = datetime.now(UTC)
 
     generated = GeneratedStoryText(headline="Floods hit the north", summary="Rain.")
@@ -56,10 +55,9 @@ async def test_writes_text_then_keeps_it_after_a_later_failure(db_session):
 
 
 async def test_a_standalone_article_gets_both_a_headline_and_a_summary(db_session):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Story Text Standalone Tag")
     entry = await world.entry(tag, source="Source A", title="Floods hit the north")
-    await world.candidates([candidate_row(entry, tag, publishers=1)])
 
     generated = GeneratedStoryText(headline="Northern floods", summary="Rain.")
     with patch(
@@ -76,7 +74,7 @@ async def test_a_standalone_article_gets_both_a_headline_and_a_summary(db_sessio
 async def test_request_asks_for_the_updates_top_stories_show(
     db_session, test_user, story_texts_inngest_client
 ):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Story Text Top Stories Tag")
     fresh = await world.group(
         "Fresh",
@@ -95,6 +93,6 @@ async def test_request_asks_for_the_updates_top_stories_show(
 
     # The written update needs no text, and the old one is in no period.
     [event] = story_texts_inngest_client.send.await_args.args
-    assert event.name == "briefing/stories.selected"
+    assert event.name == "stories/texts.requested"
     assert event.data["item_ids"] == [fresh]
     assert old not in event.data["item_ids"]

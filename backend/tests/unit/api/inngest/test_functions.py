@@ -233,10 +233,9 @@ def _pipeline_patches(
         "load_candidate_pool": AsyncMock(return_value="pool"),
         "find_stories_to_assign": AsyncMock(return_value=stories or {}),
         "assign_story_updates": assign or AsyncMock(),
-        "compute_story_candidates": AsyncMock(return_value=0),
         "compute_top_story_candidates": AsyncMock(return_value=0),
         "select_active_user_ids": AsyncMock(return_value=list(user_ids)),
-        "refresh_reader_rankings": AsyncMock(),
+        "refresh_feed_cache_for_user": AsyncMock(),
         "request_story_texts": AsyncMock(),
         "asyncio.sleep": AsyncMock(),
     }
@@ -270,7 +269,6 @@ async def test_process_ingested_entries_runs_every_stage_in_one_run():
         "group-chunk-1",
         "group-chunk-2",
         "find-stories-to-assign",
-        "compute-story-candidates",
         "compute-top-story-candidates",
         "load-active-user-ids",
         "refresh-user-1",
@@ -326,25 +324,6 @@ async def test_process_ingested_entries_fails_the_step_when_every_entry_fails():
     mocks["classify_and_tag_news_entries"].assert_not_awaited()
 
 
-async def test_process_ingested_entries_refreshes_feeds_when_candidates_fail():
-    ctx = _StubContext({"entry_ids": ["entry-0"]})
-    mocks = _pipeline_patches(["entry-0"])
-    mocks["compute_story_candidates"] = AsyncMock(side_effect=RuntimeError("boom"))
-
-    await _run_pipeline(ctx, mocks)
-
-    mocks["compute_story_candidates"].assert_awaited_once()
-    assert ctx.step.ran[-6:] == [
-        "compute-story-candidates",
-        "compute-top-story-candidates",
-        "load-active-user-ids",
-        "refresh-user-1",
-        "refresh-user-2",
-        "request-story-texts",
-    ]
-    assert mocks["refresh_reader_rankings"].await_count == 2
-
-
 async def test_process_ingested_entries_refreshes_feeds_when_top_candidates_fail():
     ctx = _StubContext({"entry_ids": ["entry-0"]})
     mocks = _pipeline_patches(["entry-0"])
@@ -359,7 +338,7 @@ async def test_process_ingested_entries_refreshes_feeds_when_top_candidates_fail
         "refresh-user-2",
         "request-story-texts",
     ]
-    assert mocks["refresh_reader_rankings"].await_count == 2
+    assert mocks["refresh_feed_cache_for_user"].await_count == 2
 
 
 async def test_process_ingested_entries_rebuilds_only_recently_active_users():
@@ -374,10 +353,9 @@ async def test_process_ingested_entries_rebuilds_only_recently_active_users():
 
     since = mocks["select_active_user_ids"].await_args.args[0]
     assert before - timedelta(days=14) <= since <= after - timedelta(days=14)
-    mocks["compute_story_candidates"].assert_awaited_once()
-    assert [c.args[0] for c in mocks["refresh_reader_rankings"].await_args_list] == [
-        "user-1"
-    ]
+    mocks["compute_top_story_candidates"].assert_awaited_once()
+    refreshed = mocks["refresh_feed_cache_for_user"].await_args_list
+    assert [c.args[0] for c in refreshed] == ["user-1"]
 
 
 async def test_refresh_user_feed_cache_on_login_refreshes_without_debounce():
@@ -387,7 +365,9 @@ async def test_refresh_user_feed_cache_on_login_refreshes_without_debounce():
     ctx = _StubContext({"user_id": "user-1"})
     with (
         patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
-        patch("api.inngest.functions.refresh_reader_rankings", AsyncMock()) as refresh,
+        patch(
+            "api.inngest.functions.refresh_feed_cache_for_user", AsyncMock()
+        ) as refresh,
         patch("api.inngest.functions.request_story_texts", AsyncMock()) as request,
     ):
         await refresh_user_feed_cache_on_login._handler(ctx)

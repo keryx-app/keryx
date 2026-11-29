@@ -31,7 +31,7 @@ from api.crud.regions import (
     select_region_preferences,
     select_regions,
 )
-from api.services.briefings import refresh_rankings_after_settings_change
+from api.services.news import refresh_after_settings_change
 from infrastructure.models.news import RegionKind
 from infrastructure.models.user import RegionPreference
 
@@ -130,5 +130,5 @@ async def set_region_preferences(
         raise UnknownRegionsError(unknown)
 
     await replace_region_preferences(user_id, dict(requested), db)
-    await refresh_rankings_after_settings_change(user_id, db)
+    await refresh_after_settings_change(user_id, db)
     return await list_region_preferences(user_id, db)
