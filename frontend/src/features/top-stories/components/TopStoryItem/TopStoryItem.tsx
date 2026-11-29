@@ -48,7 +48,6 @@ export const TopStoryItem = ({
     timeline,
     storyId,
     marker,
-    isLead,
     publisherLinks,
     sourcesLabel,
     matchedLine,
@@ -69,12 +68,7 @@ export const TopStoryItem = ({
         <span className="mt-[0.4em] flex-none text-xs font-medium text-muted-foreground tabular-nums">
           {`#${item.rank}`}
         </span>
-        <span
-          className={cn(
-            'min-w-0 flex-1 font-semibold leading-snug tracking-tight text-foreground',
-            isLead ? 'text-2xl' : 'text-lg',
-          )}
-        >
+        <span className="min-w-0 flex-1 text-lg leading-snug font-semibold tracking-tight text-foreground">
           {title}
         </span>
         {updateCountLabel && (

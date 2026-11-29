@@ -169,6 +169,28 @@ test.describe('top stories', () => {
     await expect(panel.getByText('Updated', { exact: true })).toHaveCount(0);
   });
 
+  test('lists Past 24h by rank, with no day headers', async ({ page }) => {
+    await openTopStories(page);
+    const panel = topStoriesPanel(page);
+
+    await expect(panel.getByRole('region')).toHaveCount(0);
+    const ranks = await panel
+      .getByRole('article')
+      .evaluateAll((stories) =>
+        stories.map((story) =>
+          Number(story.querySelector('button span')?.textContent?.slice(1)),
+        ),
+      );
+    expect(ranks.length).toBeGreaterThan(1);
+    expect(ranks).toEqual(ranks.map((_, index) => index + 1));
+
+    // Longer periods still group by day.
+    await panel.getByRole('radio', { name: 'Past week' }).click();
+    await expect(panel.getByRole('region').first()).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+
   test('collapses a story to its title and chips, and opens its story page', async ({
     page,
   }) => {

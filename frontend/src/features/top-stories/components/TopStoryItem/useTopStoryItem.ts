@@ -32,9 +32,6 @@ const timelineRows = (item: TopStoryItemOut, previousSeenAt: string | null) =>
     summary: index === item.period_updates.length - 1 ? update.summary : null,
   }))
 
-/** Ranks 1 to 3 get the Briefing Lead headline size. */
-const LEAD_RANKS = 3
-
 export const useTopStoryItem = ({
   item,
   isOpen,
@@ -68,7 +65,6 @@ export const useTopStoryItem = ({
             shownUpdateCount: item.period_updates.length,
           }
         : null,
-    isLead: item.rank <= LEAD_RANKS,
     publisherLinks: publisherLinks(item),
     sourcesLabel: sources,
     matchedLine: matched ? `${matched} · ${sources}` : sources,

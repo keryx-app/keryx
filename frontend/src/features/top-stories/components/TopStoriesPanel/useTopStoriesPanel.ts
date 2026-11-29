@@ -1,12 +1,12 @@
 import { useState } from 'react'
 
-import type { Period, TopStoriesOut } from '@/api/openapi'
+import type { Period, TopStoriesOut, TopStoryItemOut } from '@/api/openapi'
 
 import { useTopStories } from '../../api/queries/useTopStories'
 import { formatDay } from '../../utils/formatDay'
 import { groupByDay } from '../../utils/groupByDay'
 import { storyStatus } from '../../utils/storyStatus'
-import type { TimelineEntry } from '../TimelineDay'
+import type { TimelineEntry } from '../Timeline'
 
 type UseTopStoriesPanelArgs = {
   period: Period
@@ -80,14 +80,25 @@ export const useTopStoriesPanel = ({
     setExpansion({ list, ids: next })
   }
 
-  const days = groupByDay(items, timeZone).map((group) => ({
-    day: group.day,
-    date: group.latest,
-    entries: group.items.map((item): TimelineEntry => ({
-      item,
-      status: storyStatus(item, previousSeenAt),
-    })),
-  }))
+  const toEntry = (item: TopStoryItemOut): TimelineEntry => ({
+    item,
+    status: storyStatus(item, previousSeenAt),
+  })
+
+  // Past 24h often spans two calendar days, and day groups would break up the
+  // ranking, so it is one list by rank. Longer periods group by day.
+  const ranked =
+    period === 'day'
+      ? [...items].sort((a, b) => a.rank - b.rank).map(toEntry)
+      : []
+  const days =
+    period === 'day'
+      ? []
+      : groupByDay(items, timeZone).map((group) => ({
+          day: group.day,
+          date: group.latest,
+          entries: group.items.map(toEntry),
+        }))
 
   return {
     isLoading,
@@ -98,6 +109,7 @@ export const useTopStoriesPanel = ({
       topStories && items.length > 0
         ? introLine(topStories, personalized, timeZone)
         : null,
+    ranked,
     days,
     items,
     isOpen: (candidateId: string) => openIds.has(candidateId),

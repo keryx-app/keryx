@@ -1,13 +1,8 @@
 import { useId } from 'react'
 
-import type { TopStoryItemOut } from '@/api/openapi'
-import { cn } from '@/lib/utils'
-
 import { formatDay } from '../../utils/formatDay'
-import type { StoryStatus } from '../../utils/storyStatus'
-import { TopStoryItem } from '../TopStoryItem'
-
-export type TimelineEntry = { item: TopStoryItemOut; status: StoryStatus }
+import { Timeline } from '../Timeline'
+import type { TimelineEntry } from '../Timeline'
 
 export type TimelineDayProps = {
   /** Any instant on the day, for the header. */
@@ -20,14 +15,7 @@ export type TimelineDayProps = {
   previousSeenAt?: string | null
 }
 
-/** The dot on the timeline line, level with the title. Decorative: the
- * status chip on the item carries the meaning. */
-const DOT: Record<StoryStatus, string> = {
-  new: 'bg-gold',
-  updated: 'border-2 border-gold bg-background',
-  seen: 'border-2 border-muted-foreground/40 bg-background',
-}
-
+/** One day of the timeline: a date header over that day's stories. */
 export const TimelineDay = ({
   date,
   entries,
@@ -49,30 +37,13 @@ export const TimelineDay = ({
           {`${entries.length} ${entries.length === 1 ? 'story' : 'stories'}`}
         </span>
       </h3>
-      <ol className="mt-2 ml-1 border-l border-border">
-        {entries.map(({ item, status }) => (
-          <li
-            key={item.candidate_id}
-            data-status={status}
-            className="relative pl-5"
-          >
-            <span
-              aria-hidden="true"
-              className={cn(
-                'absolute top-[1.45rem] -left-[5px] size-[9px] rounded-full',
-                DOT[status],
-              )}
-            />
-            <TopStoryItem
-              item={item}
-              status={status}
-              isOpen={isOpen(item.candidate_id)}
-              onToggle={() => onToggle(item.candidate_id)}
-              previousSeenAt={previousSeenAt}
-            />
-          </li>
-        ))}
-      </ol>
+      <Timeline
+        className="mt-2"
+        entries={entries}
+        isOpen={isOpen}
+        onToggle={onToggle}
+        previousSeenAt={previousSeenAt}
+      />
     </section>
   )
 }
