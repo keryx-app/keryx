@@ -30,7 +30,7 @@ wired together.
 
 Two functions run on a cron. `schedule_newsletters`, every hour, records a
 delivery for each reader whose newsletter is due (see
-`api.services.newsletters.schedule_due_newsletters`) and emits one
+`api.domains.newsletters.service.delivery.schedule_due_newsletters`) and emits one
 `newsletter/requested` event per new delivery. `learn_entity_signals`, daily
 at 03:00 UTC, learns each reader's entity interests from the last 30 days of
 article opens (`api.domains.engagement.service.entity_signals`): one step to prepare the
@@ -58,6 +58,13 @@ from api.domains.engagement.service.entity_signals import (
 from api.domains.news.service.entries import get_news_entries
 from api.domains.news.service.extraction import extract_content_for_entry
 from api.domains.news.service.tagging.pipeline import classify_and_tag_news_entries
+from api.domains.newsletters.service.delivery import (
+    fail_newsletter_delivery,
+    generate_newsletter,
+    prepare_newsletter,
+    schedule_due_newsletters,
+    send_newsletter,
+)
 from api.domains.ranking.service.feed import refresh_feed_cache_for_user
 from api.domains.ranking.service.story_texts import request_story_texts
 from api.domains.ranking.service.top_stories import compute_top_story_candidates
@@ -83,13 +90,6 @@ from api.domains.stories.service.updates import (
 from api.domains.users.service.users import list_active_user_ids
 from api.platform.database import SessionLocal
 from api.platform.inngest_client import get_inngest_client
-from api.services.newsletters import (
-    fail_newsletter_delivery,
-    generate_newsletter,
-    prepare_newsletter,
-    schedule_due_newsletters,
-    send_newsletter,
-)
 
 logger = logging.getLogger(__name__)
 

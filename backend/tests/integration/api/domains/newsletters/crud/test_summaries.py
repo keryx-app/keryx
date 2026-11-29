@@ -1,5 +1,6 @@
 """Integration tests for the summary topic-candidate queries
-(api/crud/summaries.py). Runs against the real test Postgres database (see
+(api/domains/newsletters/crud/summaries.py). Runs against the real test Postgres
+database (see
 tests/integration/conftest.py).
 """
 
@@ -9,7 +10,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import delete, select
 
-from api.crud.summaries import (
+from api.domains.news.crud.entries import insert_news_entries
+from api.domains.news.crud.entry_tags import set_news_entry_tag
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import NewsItem
+from api.domains.newsletters.crud.summaries import (
     delete_summary_topics_by_tag_id,
     insert_summary,
     insert_summary_topics,
@@ -19,10 +24,6 @@ from api.crud.summaries import (
     select_summary_topics_with_sources,
     select_summary_window,
 )
-from api.domains.news.crud.entries import insert_news_entries
-from api.domains.news.crud.entry_tags import set_news_entry_tag
-from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
-from api.domains.news.types import NewsItem
 from api.domains.stories.crud.updates import (
     add_entries_to_story_update,
     insert_story_update,

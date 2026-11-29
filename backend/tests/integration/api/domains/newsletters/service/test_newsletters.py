@@ -1,4 +1,5 @@
-"""Integration tests for api.services.newsletters.schedule_due_newsletters
+"""Integration tests for
+api.domains.newsletters.service.delivery.schedule_due_newsletters
 against the real test Postgres database (see tests/integration/conftest.py).
 
 The scheduler claims every due preference in the database, not just this
@@ -16,9 +17,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import delete, select
 
-from api.crud.newsletters import upsert_newsletter_preference
+from api.domains.newsletters.crud.newsletters import upsert_newsletter_preference
+from api.domains.newsletters.service.delivery import schedule_due_newsletters
 from api.platform.database import SessionLocal
-from api.services.newsletters import schedule_due_newsletters
 from infrastructure.models.newsletter import (
     NewsletterDelivery,
     NewsletterDeliveryStatus,

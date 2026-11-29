@@ -1,4 +1,5 @@
-"""Integration tests for api/crud/newsletters.py against the real test
+"""Integration tests for api/domains/newsletters/crud/newsletters.py against the real
+test
 Postgres database (see tests/integration/conftest.py). Deleting the user
 in the fixture cascades to `newsletter_preferences`."""
 
@@ -8,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import delete, func, select
 
-from api.crud.newsletters import (
+from api.domains.newsletters.crud.newsletters import (
     delete_newsletter_preference,
     insert_newsletter_delivery,
     select_due_newsletter_preferences,
@@ -19,7 +20,7 @@ from api.crud.newsletters import (
     update_newsletter_next_send_at,
     upsert_newsletter_preference,
 )
-from api.crud.summaries import insert_summary
+from api.domains.newsletters.crud.summaries import insert_summary
 from infrastructure.models.newsletter import (
     NewsletterDelivery,
     NewsletterDeliveryStatus,

@@ -11,12 +11,12 @@ from fastapi_users.jwt import generate_jwt
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
 
-from api.main import app
-from api.services.newsletters import (
+from api.domains.newsletters.service.preferences import (
     UNSUBSCRIBE_TOKEN_AUDIENCE,
     sign_unsubscribe_token,
     update_newsletter_preference,
 )
+from api.main import app
 from infrastructure.models.newsletter import NewsletterFrequency, NewsletterPreference
 
 UNSUBSCRIBE_URL = "/newsletter/unsubscribe"

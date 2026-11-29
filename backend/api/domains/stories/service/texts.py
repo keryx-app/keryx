@@ -66,7 +66,8 @@ _MAX_ARTICLES_IN_PROMPT = 8
 have dozens, and more of them adds cost, not accuracy."""
 
 _CONTENT_TRUNCATION_CHARS = 1500
-"""Same cap as api.domains.news.service.tagging and api.services.summaries."""
+"""Same cap as api.domains.news.service.tagging and
+api.domains.newsletters.service.summaries."""
 
 _SYSTEM_PROMPT = (
     "You write headlines and summaries for news stories. You will be given "

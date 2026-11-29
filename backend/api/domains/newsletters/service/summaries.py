@@ -1,5 +1,6 @@
 """Topic ranking and paragraph generation for the newsletter's summary
-(api.services.newsletters). The on-demand summary that also used them was
+(api.domains.newsletters.service.delivery). The on-demand summary that also used them
+was
 removed in KER-183; its rows stay in the `summaries` table.
 """
 
@@ -14,17 +15,17 @@ from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.providers.anthropic import AnthropicProvider
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.summaries import (
-    SummaryCandidateItem,
+from api.domains.news.service.entries import get_news_entries
+from api.domains.news.types import NewsEntryItem
+from api.domains.newsletters.crud.summaries import (
     insert_summary_topics,
     select_story_update_candidates,
     set_summary_completed,
     set_summary_failed,
 )
-from api.domains.news.crud.entries import select_news_entries_by_ids
-from api.domains.news.types import NewsEntryItem
-from api.domains.taxonomy.crud.tags import select_tag_by_id
-from api.domains.users.crud.users import select_muted_tag_ids
+from api.domains.newsletters.types import SummaryCandidateItem
+from api.domains.taxonomy.service.tags import find_tag
+from api.domains.users.service.users import muted_tag_ids
 from api.platform.settings import get_anthropic_settings
 
 logger = logging.getLogger(__name__)
@@ -62,9 +63,9 @@ async def select_ranked_topic_candidates(
 ) -> list[SummaryCandidateItem]:
     """The final, ranked, deduped, capped list of topics a summary for
     `user_id` should cover in [window_start, window_end]."""
-    muted_tag_ids = await select_muted_tag_ids(user_id, db)
+    muted_tags = await muted_tag_ids(user_id, db)
     candidates = await select_story_update_candidates(
-        muted_tag_ids, window_start, window_end, db
+        muted_tags, window_start, window_end, db
     )
     return _rank_and_dedupe_candidates(candidates)
 
@@ -144,12 +145,12 @@ async def generate_summary_content(
     """Resolves each topic's tag + articles, calls the LLM for the
     paragraphs, and persists the result -- or marks the summary FAILED on
     any exception. Called from the newsletter's generate step
-    (api.services.newsletters)."""
+    (api.domains.newsletters.service.delivery)."""
     try:
         resolved: list[tuple[str, str, list[NewsEntryItem]]] = []
         for topic in topics_payload:
-            entries = await select_news_entries_by_ids(topic["entry_ids"], db)
-            tag = await select_tag_by_id(topic["tag_id"], db)
+            entries = await get_news_entries(topic["entry_ids"], db)
+            tag = await find_tag(topic["tag_id"], db)
             if tag is None or not entries:
                 continue
             resolved.append((tag.id, tag.title, entries))
