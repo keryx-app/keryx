@@ -67,7 +67,10 @@ async def test_record_entry_open_inserts_with_the_current_utc_time():
 
 async def test_record_story_expand_raises_not_found_when_story_missing():
     with (
-        patch("api.services.reader_events.story_exists", AsyncMock(return_value=False)),
+        patch(
+            "api.services.reader_events.story_update_exists",
+            AsyncMock(return_value=False),
+        ),
         patch(
             "api.services.reader_events.insert_story_expand", AsyncMock()
         ) as insert_mock,
@@ -80,7 +83,10 @@ async def test_record_story_expand_raises_not_found_when_story_missing():
 async def test_record_story_expand_inserts_with_the_current_utc_time():
     before = datetime.now(UTC)
     with (
-        patch("api.services.reader_events.story_exists", AsyncMock(return_value=True)),
+        patch(
+            "api.services.reader_events.story_update_exists",
+            AsyncMock(return_value=True),
+        ),
         patch(
             "api.services.reader_events.insert_story_expand", AsyncMock()
         ) as insert_mock,

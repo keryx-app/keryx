@@ -8,11 +8,14 @@ import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from api.crud.stories import insert_update_into_story, update_story_title
-from api.crud.story_bookmarks import (
+from api.domains.stories.crud.bookmarks import (
     insert_story_bookmark,
     select_story_bookmark,
     update_story_bookmark_seen,
+)
+from api.domains.stories.crud.updates import (
+    insert_update_into_story,
+    update_story_title,
 )
 from api.main import app
 from tests.integration.api.story_helpers import StoryWorld

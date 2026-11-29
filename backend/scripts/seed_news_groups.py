@@ -1,6 +1,6 @@
 """Seed a single deterministic multi-article story update for e2e tests.
 
-Real shared updates only ever come from `api.services.grouping`'s async
+Real shared updates only ever come from `api.domains.stories.service.grouping`'s async
 clustering pass over embeddings, triggered during ingestion -- the e2e
 stack doesn't run ingestion/clustering (no `inngest`/`cron-ingest` service
 in the e2e docker-compose profile), the same reason `seed_news.py` bypasses
@@ -10,7 +10,7 @@ has a `group` feed item (a multi-article update) for
 
 This groups the two oldest of `seed_news.py`'s seeded "AI" entries (`AI
 update 7` and `AI update 8`, external ids `e2e-seed:ai:7`/`:8`) directly via
-`api.crud.stories.insert_story_update`, bypassing embeddings/clustering
+`api.domains.stories.crud.updates.insert_story_update`, bypassing embeddings/clustering
 entirely. Deliberately NOT the two newest (`update 1`/`update 2`): grouping
 those would remove `AI update 1` -- and one page-1 slot -- from the default,
 nothing-muted feed view that `e2e/news-topics.spec.ts` already asserts on.
@@ -32,8 +32,9 @@ the same state instead of creating a duplicate update every run, mirroring
 import asyncio
 import logging
 
-from api.crud.stories import insert_story_update, select_story_update_id_by_headline
 from api.domains.news.crud.entries import select_news_entry_ids_by_external_ids
+from api.domains.stories.crud.assignment import select_story_update_id_by_headline
+from api.domains.stories.crud.updates import insert_story_update
 from api.domains.taxonomy.crud.tags import select_tag_by_title
 from api.platform.database import SessionLocal
 

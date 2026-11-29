@@ -12,7 +12,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
-from api.crud.stories import insert_missing_story_updates
+from api.domains.stories.crud.updates import insert_missing_story_updates
 from api.domains.taxonomy.crud.entities import get_or_create_entities
 from api.domains.users.crud.entity_preferences import (
     select_entity_preferences,

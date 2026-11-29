@@ -7,14 +7,12 @@ import logging
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import Select, exists, func, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import Select, func, select
 from sqlalchemy.orm import aliased
 
 from api.crud.news_scoring import build_news_score_expression
 from infrastructure.models.news import (
     NewsEntryModel,
-    StoryUpdate,
     Tag,
     news_entry_entities,
 )
@@ -29,16 +27,6 @@ def _has_non_muted_tag(muted_tag_ids: list[str]):
     if muted_tag_ids:
         return NewsEntryModel.tags.any(Tag.id.notin_(muted_tag_ids))
     return NewsEntryModel.tags.any()
-
-
-async def story_exists(item_id: str, db: AsyncSession) -> bool:
-    """Whether `item_id` is a story update id -- the id a feed or Top stories
-    item carries. Used by `api.services.reader_events.record_story_expand`
-    for its 404.
-    """
-    stmt = select(exists().where(StoryUpdate.id == item_id))
-    result = await db.execute(stmt)
-    return result.scalar_one()
 
 
 def build_item_ids_with_entities_query(entity_ids: Sequence[str]) -> Select:

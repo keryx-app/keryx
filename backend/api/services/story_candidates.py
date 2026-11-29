@@ -8,7 +8,8 @@ Each story's updates with an entry in the period are merged into one
 candidate (`build_story_candidates`): the update with the most publishers of
 its own represents it (ties broken by `item_id`), and the candidate's
 publisher count, importance, `also_only` and date range cover all of them.
-Story matching (`api.services.grouping`) already joins the same event across
+Story matching (`api.domains.stories.service.grouping`) already joins the same event
+across
 tags, so there's no separate embedding merge.
 
 Importance:

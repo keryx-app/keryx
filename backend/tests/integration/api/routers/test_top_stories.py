@@ -9,10 +9,10 @@ import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from api.crud.stories import merge_stories, update_story_title
-from api.crud.story_bookmarks import insert_story_bookmark
 from api.crud.story_candidates import replace_top_story_candidates
-from api.crud.story_texts import upsert_story_text
+from api.domains.stories.crud.bookmarks import insert_story_bookmark
+from api.domains.stories.crud.texts import upsert_story_text
+from api.domains.stories.crud.updates import merge_stories, update_story_title
 from api.domains.users.crud.users import replace_user_tag_preferences
 from api.main import app
 from api.services.top_stories import compute_top_story_candidates

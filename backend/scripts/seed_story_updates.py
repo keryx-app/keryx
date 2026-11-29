@@ -1,7 +1,8 @@
 """Give every seeded tagged entry its own story and update.
 
 `seed_news.py` tags its entries directly, so they never pass through
-`api.services.grouping`, which does this during real ingestion. Every tagged
+`api.domains.stories.service.grouping`, which does this during real ingestion. Every
+tagged
 entry not already in an update (`seed_news_groups.py` puts two in a shared
 one) becomes a story of its own, keyed by the entry's id.
 
@@ -21,13 +22,13 @@ Runs after `seed_news_groups`. Safe to re-run.
 import asyncio
 import logging
 
-from api.crud.stories import (
+from api.domains.news.crud.entries import select_news_entry_ids_by_external_ids
+from api.domains.stories.crud.grouping import select_stories_of_entries
+from api.domains.stories.crud.updates import (
     insert_missing_story_updates,
     merge_stories,
-    select_stories_of_entries,
     update_story_title,
 )
-from api.domains.news.crud.entries import select_news_entry_ids_by_external_ids
 from api.platform.database import SessionLocal
 
 logging.basicConfig(level=logging.INFO)

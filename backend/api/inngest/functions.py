@@ -5,7 +5,7 @@
 of four event-chained ones: it fetches and parses each entry's article page,
 classifies using the extracted content plus the title, matches each entry to
 a story via embedding similarity, splits the stories it touched into updates
-by development (one Claude call per story, api.services.story_updates),
+by development (one Claude call per story, api.domains.stories.service.updates),
 recomputes the shared Top stories candidate sets
 (api.services.top_stories), then rebuilds the feed cache of every user who
 logged in within the last 14 days.
@@ -15,13 +15,13 @@ embedding never affects the rest of the batch. After the per-user refreshes,
 the ingest stage asks once for headline and summary text for the updates in
 every active reader's Top stories
 (`stories/texts.requested`, KER-236). The login refresh asks for its one
-reader. `generate_story_texts` writes the texts (`api.services.story_texts`)
+reader. `generate_story_texts` writes the texts (`api.domains.stories`)
 and tells open Top stories and story pages over SSE (`top_stories.updated`,
 `story.updated`).
 
 Kept intentionally thin -- the real logic lives in
 `api.domains.news.service.extraction`, `api.domains.news.service.tagging`,
-`api.services.grouping`, `api.services.story_updates` and
+`api.domains.stories.service.grouping`, `api.domains.stories.service.updates` and
 `api.services.top_stories`, which is what
 gets unit tested. The tests in
 `backend/tests/unit/api/inngest/test_functions.py` only check how steps are
@@ -52,6 +52,19 @@ from api.domains.news import (
     extract_content_for_entry,
     get_news_entries,
 )
+from api.domains.stories import (
+    RESPLIT_EVENT,
+    STORIES_SELECTED_EVENT,
+    CandidatePool,
+    assign_story_updates,
+    find_stories_to_assign,
+    find_stories_to_resplit,
+    group_news_entry,
+    load_candidate_pool,
+    notify_story_texts_ready,
+    resplit_story,
+    write_story_texts,
+)
 from api.domains.users import list_active_user_ids
 from api.platform.database import SessionLocal
 from api.platform.inngest_client import get_inngest_client
@@ -61,11 +74,6 @@ from api.services.entity_signals import (
     prepare_entity_signal_run,
     prune_entity_signals,
 )
-from api.services.grouping import (
-    CandidatePool,
-    group_news_entry,
-    load_candidate_pool,
-)
 from api.services.news import refresh_feed_cache_for_user
 from api.services.newsletters import (
     fail_newsletter_delivery,
@@ -74,18 +82,7 @@ from api.services.newsletters import (
     schedule_due_newsletters,
     send_newsletter,
 )
-from api.services.story_resplit import (
-    RESPLIT_EVENT,
-    find_stories_to_resplit,
-    resplit_story,
-)
-from api.services.story_texts import (
-    STORIES_SELECTED_EVENT,
-    notify_story_texts_ready,
-    request_story_texts,
-    write_story_texts,
-)
-from api.services.story_updates import assign_story_updates, find_stories_to_assign
+from api.services.story_texts import request_story_texts
 from api.services.top_stories import compute_top_story_candidates
 
 logger = logging.getLogger(__name__)
@@ -349,7 +346,7 @@ _STORY_TEXTS_PER_STEP = 10
     fn_id="generate-story-texts",
     trigger=inngest.TriggerEvent(event=STORIES_SELECTED_EVENT),
     # The key is the sorted ids plus the UTC hour
-    # (api.services.story_texts.story_texts_event), so the same set is
+    # (api.domains.stories.story_texts_event), so the same set is
     # handled at most once an hour.
     idempotency="event.data.key",
     # One run at a time, so two overlapping requests never write the same
@@ -500,7 +497,7 @@ async def learn_entity_signals(ctx: inngest.Context) -> None:
 )
 async def resplit_recent_stories(ctx: inngest.Context) -> dict[str, int]:
     """The KER-223 backfill: replays the update assignment over every recent
-    story still held in a single update (`api.services.story_resplit`)."""
+    story still held in a single update (`api.domains.stories.service.resplit`)."""
 
     async def find() -> list[str]:
         async with SessionLocal() as db:

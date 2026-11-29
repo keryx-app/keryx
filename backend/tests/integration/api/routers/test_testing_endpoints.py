@@ -19,8 +19,11 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.story_bookmarks import insert_story_bookmark, select_story_bookmark
-from api.crud.story_texts import select_story_texts
+from api.domains.stories.crud.bookmarks import (
+    insert_story_bookmark,
+    select_story_bookmark,
+)
+from api.domains.stories.crud.texts import select_story_texts
 from api.main import app
 from infrastructure.models.user import User
 from tests.integration.api.story_helpers import StoryWorld

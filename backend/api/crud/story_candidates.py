@@ -68,7 +68,7 @@ def build_active_story_filter(since: datetime) -> ColumnElement[bool]:
     The outer query must select from `NewsEntryModel`.
 
     An update's `latest_entry_at` is its newest entry's date, kept current by
-    `api.crud.stories`, so the active set is one range lookup on
+    `api.domains.stories.crud`, so the active set is one range lookup on
     `story_updates` and the outer query only touches those updates' entries
     through `ix_news_entries_story_update_id`, never the full entry history
     (KER-214 was the slow version of this, over `news_entry_tags`).

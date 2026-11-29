@@ -14,9 +14,9 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.news import story_exists
 from api.crud.reader_events import insert_entry_open, insert_story_expand
 from api.domains.news.crud.entries import news_entry_exists
+from api.domains.stories.crud.views import story_update_exists
 from infrastructure.models.user import ReaderEventSource
 
 
@@ -49,6 +49,6 @@ async def record_story_expand(
     source: ReaderEventSource,
     db: AsyncSession,
 ) -> None:
-    if not await story_exists(item_id, db):
+    if not await story_update_exists(item_id, db):
         raise StoryNotFoundError(item_id)
     await insert_story_expand(user_id, item_id, source, datetime.now(UTC), db)
