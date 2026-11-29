@@ -145,22 +145,6 @@ async def count_user_feed_cache(
     return result.scalar_one()
 
 
-async def count_user_feed_items_excluding(
-    user_id: uuid.UUID, item_ids: list[str], db: AsyncSession
-) -> int:
-    """How many of the user's cached feed items are not in `item_ids`.
-    Backs the briefing's "N more stories in All news"."""
-    stmt = (
-        select(func.count())
-        .select_from(UserFeedItem)
-        .where(UserFeedItem.user_id == user_id)
-    )
-    if item_ids:
-        stmt = stmt.where(UserFeedItem.story_update_id.notin_(item_ids))
-    result = await db.execute(stmt)
-    return result.scalar_one()
-
-
 FEED_TAG_FREQUENCY_WINDOW = 500
 """How many of the top-ranked feed-cache items `select_tag_counts_for_user_feed`
 counts tags over -- the pill row reflects what's near the top of the feed, not

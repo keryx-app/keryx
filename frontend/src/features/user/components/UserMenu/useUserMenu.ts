@@ -15,7 +15,7 @@ export const useUserMenu = () => {
     await authApi.logout()
     setAuthHint(false)
     // Drop every cached query so the next user on this tab never sees the
-    // previous user's briefing, feed or preferences. The current user is not
+    // previous user's feed, Top stories or preferences. The current user is not
     // cached in React Query, so refreshCurrentUser still refetches it.
     queryClient.clear()
     refreshCurrentUser()

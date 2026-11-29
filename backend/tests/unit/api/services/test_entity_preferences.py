@@ -45,7 +45,7 @@ async def test_set_entity_rule_stores_the_rule_refreshes_then_returns_it():
     with (
         patch(f"{MODULE}.select_entity_exists", order.exists),
         patch(f"{MODULE}.upsert_entity_preference", order.upsert),
-        patch(f"{MODULE}.refresh_rankings_after_settings_change", order.refresh),
+        patch(f"{MODULE}.refresh_after_settings_change", order.refresh),
         patch(f"{MODULE}.select_entity_preference", order.select_one),
     ):
         stored = await set_entity_rule(USER_ID, "entity-1", EntityRule.MUTE, "db")
@@ -63,9 +63,7 @@ async def test_set_entity_rule_rejects_an_unknown_entity_without_writing():
     with (
         patch(f"{MODULE}.select_entity_exists", AsyncMock(return_value=False)),
         patch(f"{MODULE}.upsert_entity_preference", AsyncMock()) as upsert,
-        patch(
-            f"{MODULE}.refresh_rankings_after_settings_change", AsyncMock()
-        ) as refresh,
+        patch(f"{MODULE}.refresh_after_settings_change", AsyncMock()) as refresh,
         pytest.raises(UnknownEntityError) as exc_info,
     ):
         await set_entity_rule(USER_ID, "missing", EntityRule.FOLLOW, "db")
@@ -81,9 +79,7 @@ async def test_clear_entity_rule_refreshes_rankings_when_a_rule_was_removed():
         patch(
             f"{MODULE}.delete_entity_preference", AsyncMock(return_value=True)
         ) as delete,
-        patch(
-            f"{MODULE}.refresh_rankings_after_settings_change", AsyncMock()
-        ) as refresh,
+        patch(f"{MODULE}.refresh_after_settings_change", AsyncMock()) as refresh,
     ):
         removed = await clear_entity_rule(USER_ID, "entity-1", "db")
 
@@ -96,9 +92,7 @@ async def test_clear_entity_rule_skips_the_refresh_when_there_was_no_rule():
     with (
         patch(f"{MODULE}.select_entity_exists", AsyncMock(return_value=True)),
         patch(f"{MODULE}.delete_entity_preference", AsyncMock(return_value=False)),
-        patch(
-            f"{MODULE}.refresh_rankings_after_settings_change", AsyncMock()
-        ) as refresh,
+        patch(f"{MODULE}.refresh_after_settings_change", AsyncMock()) as refresh,
     ):
         removed = await clear_entity_rule(USER_ID, "entity-1", "db")
 

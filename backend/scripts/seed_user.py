@@ -39,7 +39,6 @@ TEST_USER_PASSWORD = "123456"
 E2E_FIXTURE_PASSWORD = "super-secret-1"
 E2E_FIXTURE_SLUGS = [
     "news-bookmarks",
-    "briefing",
     "news-voting",
     "news-groups",
     "news-topics",

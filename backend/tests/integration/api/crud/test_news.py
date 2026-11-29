@@ -33,7 +33,7 @@ from api.crud.news import (
 from api.crud.stories import insert_missing_story_updates, insert_story_update
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from infrastructure.models.news import ClassificationStatus, FeedType, NewsEntryModel
-from tests.integration.api.briefing_helpers import BriefingWorld
+from tests.integration.api.story_helpers import StoryWorld
 
 
 def make_news_item(
@@ -668,7 +668,7 @@ async def test_build_ranked_feed_query_drops_stories_with_a_muted_entity(
 ):
     """A muted entity on one article removes its whole story: the standalone
     entry, and the group that holds a matching article. Other stories stay."""
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Feed Politics")
     standalone = await world.entry(tag)
     grouped_muted = await world.entry(tag, source="Source B")
@@ -690,7 +690,7 @@ async def test_build_ranked_feed_query_drops_stories_with_a_muted_entity(
 async def test_build_ranked_feed_query_keeps_everything_without_muted_entities(
     db_session, test_user
 ):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Feed Politics")
     entry = await world.entry(tag)
     await world.link_entity(entry, "Someone")
@@ -704,7 +704,7 @@ async def test_build_ranked_feed_query_ranks_from_zero_newest_first(
     db_session, test_user
 ):
     """With equal preferences, recency decides: the newest story ranks 0."""
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Feed Politics")
     oldest = await world.entry(tag, hours_old=30)
     middle = await world.entry(tag, hours_old=10)
@@ -721,7 +721,7 @@ async def test_build_ranked_feed_query_ranks_from_zero_newest_first(
 
 
 async def test_build_ranked_feed_query_limit_keeps_the_top_items(db_session, test_user):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Feed Politics")
     await world.entry(tag, hours_old=30)
     middle = await world.entry(tag, hours_old=10)

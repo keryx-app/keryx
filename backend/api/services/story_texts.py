@@ -5,17 +5,17 @@ fewer and a 1-2 sentence summary, written once by Claude Haiku and shared by
 every reader. The LLM only writes text. It never picks or orders stories.
 
 `write_story_texts` runs inside the `generate-story-texts` Inngest function.
-For each story it re-checks `needs_story_text` (another run may have written
-it already), builds the prompt from the story's articles (its own and those
-merged into it, newest first) and stores the result on the story update
-(KER-224): the summary always, the headline only when the update has none.
+For each update it re-checks `needs_story_text` (another run may have
+written it already), builds the prompt from the update's articles (newest
+first) and stores the result on the update (KER-224): the summary always,
+the headline only when the update has none.
 A failed call is recorded with `summary_failed_at`. It is retried on a later
 request after `RETRY_AFTER`.
 
 Requesting (KER-236): `request_story_texts` ranks the given readers' Top
 stories for every period, personalized and not
 (`api.services.top_stories.find_top_story_update_ids`), keeps the updates
-that `needs_story_text`, and sends one `briefing/stories.selected` event.
+that `needs_story_text`, and sends one `stories/texts.requested` event.
 The ingest stage sends one event for every active reader at once, after the
 candidate sets are recomputed. Its `key` (the sorted ids plus the UTC hour)
 is the function's idempotency key, so the same set is generated at most
@@ -43,9 +43,8 @@ from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.providers.anthropic import AnthropicProvider
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.briefing_articles import StoryArticleRow, select_story_articles
 from api.crud.stories import select_story_ids_of_updates
-from api.crud.story_candidates import select_merged_item_ids
+from api.crud.story_articles import StoryArticleRow, select_story_articles
 from api.crud.story_texts import (
     mark_story_text_failed,
     select_entry_contents,
@@ -72,7 +71,7 @@ _CONTENT_TRUNCATION_CHARS = 1500
 """Same cap as api.services.tagging and api.services.summaries."""
 
 _SYSTEM_PROMPT = (
-    "You write headlines and summaries for a news briefing. You will be given "
+    "You write headlines and summaries for news stories. You will be given "
     "the articles that cover one news story, newest first: each with its "
     "publisher and title and, when available, an excerpt of its text. Write a "
     f"neutral headline of at most {_MAX_HEADLINE_WORDS} words and a summary "
@@ -148,18 +147,14 @@ async def write_story_texts(
     A failed call marks that story failed and never stops the others."""
     now = now or datetime.now(UTC)
     texts = await select_story_texts(item_ids, db)
-    merged = await select_merged_item_ids(item_ids, db)
-    story_ids = {item_id: merged.get(item_id, [item_id]) for item_id in item_ids}
-    articles = await select_story_articles(
-        [story for stories in story_ids.values() for story in stories], db
-    )
-    by_story: dict[str, list[StoryArticleRow]] = {}
+    articles = await select_story_articles(item_ids, db)
+    by_update: dict[str, list[StoryArticleRow]] = {}
     for article in articles:
-        by_story.setdefault(article.item_id, []).append(article)
+        by_update.setdefault(article.item_id, []).append(article)
 
     jobs: list[tuple[str, list[StoryArticleRow]]] = []
-    for item_id, stories in story_ids.items():
-        own = _newest_first([a for story in stories for a in by_story.get(story, [])])
+    for item_id in item_ids:
+        own = _newest_first(by_update.get(item_id, []))
         if own and needs_story_text(texts.get(item_id), now):
             jobs.append((item_id, own))
     if not jobs:
@@ -186,7 +181,7 @@ async def write_story_texts(
     return ready
 
 
-STORIES_SELECTED_EVENT = "briefing/stories.selected"
+STORIES_SELECTED_EVENT = "stories/texts.requested"
 TOP_STORIES_UPDATED = "top_stories.updated"
 STORY_UPDATED = "story.updated"
 

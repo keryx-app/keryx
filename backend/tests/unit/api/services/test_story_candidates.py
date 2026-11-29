@@ -9,9 +9,7 @@ import pytest
 from api.crud.story_candidates import StoryEntryRow
 from api.services.story_candidates import (
     MIN_IMPORTANCE_REFERENCE,
-    STORY_BOOST,
     Story,
-    build_briefing_candidates,
     build_stories,
     build_story_candidates,
     compute_importance,
@@ -190,69 +188,3 @@ def test_one_free_readable_update_makes_a_merged_candidate_readable():
     rows = build_story_candidates(stories, reference=3.0)
 
     assert all(row.also_only is False for row in rows)
-
-
-# --- build_briefing_candidates -----------------------------------------------
-
-
-def test_a_lone_update_is_its_own_candidate_without_a_boost():
-    [row] = build_briefing_candidates(
-        [story("solo")], {"solo": {"solo": frozenset({"source-a"})}}, reference=3.0
-    )
-
-    assert row.candidate_id == "solo"
-    assert row.story_id == "solo"
-    assert row.publisher_count == 1
-    assert row.importance == pytest.approx(0.5)
-    assert row.also_only is False
-
-
-def test_every_update_of_a_story_is_its_own_candidate():
-    stories = [
-        story("old", story_id="s", sources=("a", "b")),
-        story("new", story_id="s", sources=("c",)),
-    ]
-    sources = {"s": {"old": frozenset({"a", "b"}), "new": frozenset({"c"})}}
-
-    rows = {r.item_id: r for r in build_briefing_candidates(stories, sources, 3.0)}
-
-    assert rows["old"].candidate_id == "old"
-    assert rows["new"].candidate_id == "new"
-    assert rows["old"].publisher_count == 2
-    assert rows["new"].publisher_count == 1
-
-
-def test_a_follow_up_is_boosted_by_its_storys_other_publishers():
-    follow_up = story("follow-up", story_id="s", sources=("a",))
-    sources = {
-        "s": {
-            "follow-up": frozenset({"a"}),
-            # An older update outside the window; "a" is shared, so 20 count.
-            "resigns": frozenset({"a", *(f"p{i}" for i in range(20))}),
-        }
-    }
-
-    [row] = build_briefing_candidates([follow_up], sources, reference=3.0)
-
-    expected = compute_importance(1, 3.0) + STORY_BOOST * compute_importance(20, 3.0)
-    assert row.importance == pytest.approx(min(1.0, expected))
-    assert row.publisher_count == 1
-
-
-def test_the_boost_never_lifts_importance_above_one():
-    big = story("u", story_id="s", sources=("a", "b", "c", "d"))
-    sources = {"s": {"u": frozenset("abcd"), "other": frozenset("efgh")}}
-
-    [row] = build_briefing_candidates([big], sources, reference=3.0)
-
-    assert row.importance == 1.0
-
-
-def test_a_briefing_candidate_is_also_only_when_paywalled_or_unreadable():
-    rows = build_briefing_candidates(
-        [story("paywalled", all_paywalled=True), story("no-text", any_content=False)],
-        {},
-        reference=3.0,
-    )
-
-    assert all(row.also_only for row in rows)

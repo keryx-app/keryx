@@ -3,9 +3,6 @@ import { render } from '@testing-library/react'
 import type * as ReactRouter from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useBriefingEvents } from '@/features/briefing/api/useBriefingEvents'
-import { BriefingPage } from '@/features/briefing/components/BriefingPage'
-import { useBriefingTab } from '@/features/briefing/hooks/useBriefingTab'
 import { NewsTabs } from '@/features/news/components/NewsTabs'
 import { useMarkSeen } from '@/features/top-stories/api/queries/useMarkSeen'
 import { TopStoriesPanel } from '@/features/top-stories/components/TopStoriesPanel'
@@ -20,15 +17,6 @@ vi.mock('@/features/news/components/HidePaywalledToggle', () => ({
 }))
 vi.mock('@/features/news/components/NewsTabs', () => ({
   NewsTabs: vi.fn(() => null),
-}))
-vi.mock('@/features/briefing/components/BriefingPage', () => ({
-  BriefingPage: vi.fn(() => null),
-}))
-vi.mock('@/features/briefing/api/useBriefingEvents', () => ({
-  useBriefingEvents: vi.fn(),
-}))
-vi.mock('@/features/briefing/hooks/useBriefingTab', () => ({
-  useBriefingTab: vi.fn(),
 }))
 
 vi.mock('@/features/top-stories/api/queries/useMarkSeen', () => ({
@@ -54,11 +42,8 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 })
 
 describe('/news route', () => {
-  const showNextBriefing = vi.fn()
-
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(useBriefingTab).mockReturnValue({ badge: 3, showNextBriefing })
     vi.mocked(useMarkSeen).mockReturnValue({
       previousSeenAt: '2026-11-20T12:00:00Z',
       isLoading: false,
@@ -151,20 +136,11 @@ describe('/news route', () => {
     expect(validate({ personalized: 'no' }).personalized).toBeUndefined()
   })
 
-  it('fills the Briefing slot, badges it and loads the next briefing on tap', () => {
+  it('fills only the Top stories slot of the tabs', () => {
     const News = Route.options.component!
     render(<News />)
 
     const props = vi.mocked(NewsTabs).mock.calls[0][0]
-    expect(props.briefingBadge).toBe(3)
-    expect(props.onBriefingTabClick).toBe(showNextBriefing)
-    render(<>{props.briefingPanel}</>)
-    expect(vi.mocked(BriefingPage)).toHaveBeenCalled()
-  })
-
-  it('keeps the Briefing live while News is open', () => {
-    const News = Route.options.component!
-    render(<News />)
-    expect(vi.mocked(useBriefingEvents)).toHaveBeenCalled()
+    expect(Object.keys(props)).toEqual(['topStoriesPanel'])
   })
 })

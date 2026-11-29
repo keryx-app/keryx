@@ -9,8 +9,8 @@ It then joins `Politics update 6`, `International Affairs update 6` (both
 6 hours old) and `Politics update 5` (5 hours old) into one story with three
 updates from two publishers, titled `SEEDED_STORY_TITLE`:
 
-- `e2e/briefing.spec.ts` (KER-227): the Briefing keeps one update per story,
-  so it shows `Politics update 5` with the two older ones as earlier updates.
+- `e2e/story-page.spec.ts` (KER-230): the story page lists the three
+  updates, `Politics update 5` first.
 - `e2e/top-stories.spec.ts` (KER-228): two publishers is what Past week
   needs, and updates 5 and 6 hours old let the spec place a visit between
   them so the story is Updated.

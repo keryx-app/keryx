@@ -61,11 +61,11 @@ describe('useTrackOpen', () => {
   })
 
   it('sends on a middle-click', () => {
-    render(<Harness source="briefing" />)
+    render(<Harness source="top_stories" />)
 
     auxClick(link(), 1)
 
-    expect(sendEntryOpenMock).toHaveBeenCalledWith('entry-1', 'briefing')
+    expect(sendEntryOpenMock).toHaveBeenCalledWith('entry-1', 'top_stories')
   })
 
   it('ignores a right-click', () => {

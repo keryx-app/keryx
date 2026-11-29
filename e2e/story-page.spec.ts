@@ -18,8 +18,8 @@ const login = async (page: Page, email: string) => {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(TEST_PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  // The first login after the stack starts, or right after a topic change
-  // rebuilt the Briefing, can take longer than the usual 15 s.
+  // The first login after the stack starts can take longer than the usual
+  // 15 s.
   await expect(page).toHaveURL(/\/news$/, { timeout: 30_000 });
   // Let News finish loading first: Firefox aborts a goto that starts while
   // the post-login page is still navigating.
@@ -28,8 +28,7 @@ const login = async (page: Page, email: string) => {
   });
 };
 
-// Priority on Politics puts the seeded story in the Briefing, which only
-// shows topics the reader cares about enough.
+// Priority on Politics ranks the seeded story near the top of Top stories.
 const prioritisePolitics = async (page: Page) => {
   const response = await page.request.get('/api/users/me/tags');
   if (!response.ok()) {
@@ -134,26 +133,10 @@ test.describe('story page', () => {
     ).toBeVisible({ timeout: 15_000 });
   });
 
-  test('the Briefing marker opens the story page', async ({ page }) => {
-    const marker = page
-      .getByRole('tabpanel', { name: /^Briefing/ })
-      .getByRole('complementary', { name: `Part of ${STORY_TITLE}` });
-    await expect(marker).toBeVisible({ timeout: 15_000 });
-
-    await marker
-      .getByRole('link', { name: `View story: ${STORY_TITLE}` })
-      .click();
-
-    await expect(page).toHaveURL(/\/stories\/[^/#]+$/);
-    await expect(
-      page.getByRole('heading', { level: 1, name: STORY_TITLE }),
-    ).toBeVisible({ timeout: 15_000 });
-  });
-
   test('a Top stories update opens the story page at that update', async ({
     page,
   }) => {
-    await page.goto('/news?tab=top&period=week');
+    await page.goto('/news?period=week');
     const story = page
       .getByRole('tabpanel', { name: 'Top stories' })
       .getByRole('article')

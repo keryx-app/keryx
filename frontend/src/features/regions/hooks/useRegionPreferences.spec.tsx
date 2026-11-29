@@ -163,7 +163,7 @@ describe('useRegionPreferences', () => {
         queryKey: [QueryKeys.UserRegions],
       })
       expect(invalidateSpy).toHaveBeenCalledWith({
-        queryKey: [QueryKeys.Briefing],
+        queryKey: [QueryKeys.TopStories],
       })
       expect(onSaved).toHaveBeenCalled()
     })

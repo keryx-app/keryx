@@ -221,7 +221,7 @@ describe('UserMenu', () => {
       { data: {} },
     )
     const queryClient = new QueryClient()
-    queryClient.setQueryData(['briefing'], { items: [] })
+    queryClient.setQueryData(['top-stories'], { items: [] })
 
     render(
       <QueryClientProvider client={queryClient}>
@@ -232,7 +232,7 @@ describe('UserMenu', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'Logout' }))
 
     await waitFor(() =>
-      expect(queryClient.getQueryData(['briefing'])).toBeUndefined(),
+      expect(queryClient.getQueryData(['top-stories'])).toBeUndefined(),
     )
   })
 

@@ -22,45 +22,34 @@ describe('useNewsTabs', () => {
     useNavigateMock.mockReturnValue(navigateMock)
   })
 
-  const render = (
-    tab: string | undefined,
-    hasBriefing: boolean,
-    hasTopStories = false,
-  ) => {
+  const render = (tab: string | undefined, hasTopStories: boolean) => {
     useSearchMock.mockReturnValue({ tab })
-    return renderHook(() => useNewsTabs({ hasBriefing, hasTopStories })).result
+    return renderHook(() => useNewsTabs({ hasTopStories })).result
   }
 
-  it('defaults to Recent news without a briefing panel', () => {
+  it('defaults to All news without a Top stories panel', () => {
     expect(render(undefined, false).current.activeTab).toBe('recent')
   })
 
-  it('defaults to Briefing with a briefing panel', () => {
-    expect(render(undefined, true).current.activeTab).toBe('briefing')
+  it('defaults to Top stories with a Top stories panel', () => {
+    expect(render(undefined, true).current.activeTab).toBe('top')
   })
 
   it('opens the tab named in the URL', () => {
     expect(render('bookmarked', true).current.activeTab).toBe('bookmarked')
+    expect(render('recent', true).current.activeTab).toBe('recent')
   })
 
   it('falls back to the default for an unknown tab', () => {
     expect(render('nonsense', false).current.activeTab).toBe('recent')
   })
 
-  it('falls back to the default tab for the removed summary tab', () => {
-    expect(render('summary', true).current.activeTab).toBe('briefing')
-  })
-
-  it('ignores ?tab=briefing when there is no briefing panel', () => {
-    expect(render('briefing', false).current.activeTab).toBe('recent')
-  })
-
-  it('opens the Top stories tab when its panel is given', () => {
-    expect(render('top', true, true).current.activeTab).toBe('top')
+  it('falls back to the default tab for the removed Briefing tab', () => {
+    expect(render('briefing', true).current.activeTab).toBe('top')
   })
 
   it('ignores ?tab=top when there is no Top stories panel', () => {
-    expect(render('top', true, false).current.activeTab).toBe('briefing')
+    expect(render('top', false).current.activeTab).toBe('recent')
   })
 
   it('writes a non-default tab to the URL, keeping other params', () => {
@@ -79,7 +68,7 @@ describe('useNewsTabs', () => {
   it('removes tab from the URL when the default is selected', () => {
     const result = render('bookmarked', true)
 
-    result.current.selectTab('briefing')
+    result.current.selectTab('top')
 
     const [{ search }] = navigateMock.mock.calls[0]
     expect((search as (prev: Search) => Search)({ tab: 'bookmarked' })).toEqual(

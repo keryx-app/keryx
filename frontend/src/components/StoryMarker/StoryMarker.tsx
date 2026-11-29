@@ -21,7 +21,7 @@ export type StoryMarkerProps = {
 }
 
 /** "Part of a bigger story": shown under an item whose update belongs to a
- * story with earlier developments. Shared by the Briefing, Top stories and
+ * story with earlier developments. Shared by Top stories and
  * All news, so it takes plain props, never a feature's API type. */
 export const StoryMarker = ({
   title,

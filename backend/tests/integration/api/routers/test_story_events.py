@@ -29,7 +29,7 @@ async def test_subscribe_returns_401_when_unauthenticated():
 
 async def test_subscribe_streams_story_updated(authenticated_user):
     # A real server, because httpx's ASGITransport waits for the whole
-    # (infinite) response. Same approach as test_briefings.py.
+    # (infinite) response. Same approach as test_top_stories_events.py.
     port = _free_port()
     server = uvicorn.Server(
         uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")

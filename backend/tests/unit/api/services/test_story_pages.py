@@ -117,7 +117,7 @@ def test_articles_carry_the_readers_bookmarks():
 
 
 def test_the_header_sums_up_topics_regions_publishers_and_the_latest_article():
-    from api.crud.briefing_articles import RegionChipRow
+    from api.crud.story_articles import RegionChipRow
 
     lisbon = RegionChipRow(id="lisbon", name="Lisbon")
     portugal = RegionChipRow(id="portugal", name="Portugal")

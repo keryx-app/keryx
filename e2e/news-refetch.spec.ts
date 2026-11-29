@@ -26,7 +26,7 @@ test.describe('news refetch on refocus', () => {
     const start = Date.now();
     await page.clock.setFixedTime(start);
     await login(page);
-    // The feed request only fires once All news is open (Briefing lands first).
+    // The feed request only fires once All news is open (Top stories lands first).
     await page.getByRole('tab', { name: 'All news' }).click();
     await expect(page.getByRole('listitem').first()).toBeVisible({
       timeout: 15_000,

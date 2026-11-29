@@ -1,9 +1,8 @@
 """A reader's entity rules (`follow`, `less`, `mute`; KER-193, KER-194).
 
-Changing a rule rebuilds the reader's feed, current briefing and draft
-synchronously, the same as a tag or region change
-(`refresh_rankings_after_settings_change`), so the new rule shows straight
-away. The `/users/me/entities` endpoints call these.
+Changing a rule rebuilds the reader's feed synchronously, the same as a
+tag or region change (`refresh_after_settings_change`), so the new rule
+shows straight away. The `/users/me/entities` endpoints call these.
 """
 
 import uuid
@@ -18,7 +17,7 @@ from api.crud.entity_preferences import (
     select_entity_preferences,
     upsert_entity_preference,
 )
-from api.services.briefings import refresh_rankings_after_settings_change
+from api.services.news import refresh_after_settings_change
 from infrastructure.models.user import EntityRule
 
 
@@ -48,7 +47,7 @@ async def set_entity_rule(
     entity that doesn't exist."""
     await _ensure_entity_exists(entity_id, db)
     await upsert_entity_preference(user_id, entity_id, rule, db)
-    await refresh_rankings_after_settings_change(user_id, db)
+    await refresh_after_settings_change(user_id, db)
     stored = await select_entity_preference(user_id, entity_id, db)
     assert stored is not None, "the rule was just upserted"
     return stored
@@ -63,5 +62,5 @@ async def clear_entity_rule(
     await _ensure_entity_exists(entity_id, db)
     removed = await delete_entity_preference(user_id, entity_id, db)
     if removed:
-        await refresh_rankings_after_settings_change(user_id, db)
+        await refresh_after_settings_change(user_id, db)
     return removed

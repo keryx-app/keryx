@@ -16,7 +16,7 @@ from api.crud.users import replace_user_tag_preferences
 from api.main import app
 from api.services.top_stories import compute_top_story_candidates
 from infrastructure.models.user import TagPreference
-from tests.integration.api.briefing_helpers import BriefingWorld
+from tests.integration.api.story_helpers import StoryWorld
 
 DAY = 24
 
@@ -42,7 +42,7 @@ async def world(db_session, test_user):
     - strike: 2 publishers, 20 days ago (month only)
     - football: 2 publishers, 2 h ago, under a topic the reader muted
     """
-    w = BriefingWorld(db_session)
+    w = StoryWorld(db_session)
     politics = await w.tag("Top Politics")
     sport = await w.tag("Top Sport")
     await replace_user_tag_preferences(
@@ -175,7 +175,7 @@ async def test_headline_and_summary_come_only_from_existing_story_texts(
 async def test_week_shows_a_storys_period_updates_and_its_earlier_ones(
     authenticated_user, db_session
 ):
-    w = BriefingWorld(db_session)
+    w = StoryWorld(db_session)
     tech = await w.tag("Top Tech")
 
     async def update(headline, sources, hours_old):
@@ -219,7 +219,7 @@ async def interests(db_session, test_user):
     - niche: 1 publisher, under a topic the reader prioritised
     - muted: 3 publishers, under a topic the reader muted
     """
-    w = BriefingWorld(db_session)
+    w = StoryWorld(db_session)
     politics = await w.tag("Switch Politics")
     science = await w.tag("Switch Science")
     sport = await w.tag("Switch Sport")

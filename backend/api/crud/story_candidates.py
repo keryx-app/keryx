@@ -1,6 +1,6 @@
-"""Data access for the shared story-candidate set (`story_candidates` /
-`infrastructure.models.news.StoryCandidate`) and the per-entry rows
-`api.services.story_candidates` builds it from.
+"""Data access for Top stories' shared candidate sets (`top_story_candidates`
+/ `infrastructure.models.news.TopStoryCandidateModel`) and the per-entry rows
+`api.services.story_candidates` builds them from.
 
 A story is keyed by its story update (`news_entries.story_update_id`, KER-219),
 whose id equals the feed item key: the group's id for a grouped entry, the
@@ -19,7 +19,6 @@ from infrastructure.models.news import (
     NewsFeed,
     NewsSource,
     Story,
-    StoryCandidate,
     StoryUpdate,
     TopStoryCandidateModel,
 )
@@ -150,62 +149,11 @@ async def select_story_publisher_counts(since: datetime, db: AsyncSession) -> li
     return [row[0] for row in result.all()]
 
 
-async def replace_story_candidates(
-    rows: list[StoryCandidateRow], computed_at: datetime, db: AsyncSession
-) -> None:
-    """Replaces the whole `story_candidates` table with `rows`, in one
-    transaction -- readers see either the complete old set or the complete
-    new one, never a mix."""
-    # Serialises overlapping ingest runs (plain reads still go through).
-    await db.execute(text("LOCK TABLE story_candidates IN EXCLUSIVE MODE"))
-    await db.execute(delete(StoryCandidate))
-    if rows:
-        await db.execute(
-            insert(StoryCandidate),
-            [{**_to_columns(row), "computed_at": computed_at} for row in rows],
-        )
-    await db.commit()
-
-
-async def select_story_candidates(db: AsyncSession) -> list[StoryCandidateRow]:
-    """Every row of the shared `story_candidates` table, by update id."""
-    result = await db.execute(
-        select(StoryCandidate).order_by(StoryCandidate.story_update_id)
-    )
-    return [_from_columns(row) for row in result.scalars().all()]
-
-
-async def select_latest_candidates_computed_at(db: AsyncSession) -> datetime | None:
-    """When the last ingest run replaced `story_candidates`, or `None` if the
-    table is empty. A draft computed before this is stale."""
-    result = await db.execute(select(func.max(StoryCandidate.computed_at)))
-    return result.scalar_one()
-
-
-async def select_merged_item_ids(
-    candidate_ids: list[str], db: AsyncSession
-) -> dict[str, list[str]]:
-    """Each candidate's stories (itself and anything merged into it), by
-    item id. A candidate that has left `story_candidates` is missing from
-    the result."""
-    if not candidate_ids:
-        return {}
-    result = await db.execute(
-        select(StoryCandidate.candidate_id, StoryCandidate.story_update_id)
-        .where(StoryCandidate.candidate_id.in_(candidate_ids))
-        .order_by(StoryCandidate.story_update_id)
-    )
-    merged: dict[str, list[str]] = {}
-    for candidate_id, item_id in result.all():
-        merged.setdefault(candidate_id, []).append(item_id)
-    return merged
-
-
 async def replace_top_story_candidates(
     sets: dict[str, list[StoryCandidateRow]], computed_at: datetime, db: AsyncSession
 ) -> None:
     """Replaces every period's set in `top_story_candidates` with `sets`
-    (rows by period), in one transaction, like `replace_story_candidates`."""
+    (rows by period), in one transaction."""
     await db.execute(text("LOCK TABLE top_story_candidates IN EXCLUSIVE MODE"))
     await db.execute(delete(TopStoryCandidateModel))
     values = [
@@ -242,7 +190,7 @@ def _to_columns(row: StoryCandidateRow) -> dict:
     return {"story_update_id": row.item_id, **values}
 
 
-def _from_columns(row: StoryCandidate | TopStoryCandidateModel) -> StoryCandidateRow:
+def _from_columns(row: TopStoryCandidateModel) -> StoryCandidateRow:
     return StoryCandidateRow(
         item_id=row.story_update_id,
         story_id=row.story_id,
@@ -254,30 +202,6 @@ def _from_columns(row: StoryCandidate | TopStoryCandidateModel) -> StoryCandidat
         earliest_entry_at=row.earliest_entry_at,
         latest_entry_at=row.latest_entry_at,
     )
-
-
-async def select_story_sources(
-    story_ids: list[str], db: AsyncSession
-) -> dict[str, dict[str, frozenset[str]]]:
-    """For each story in `story_ids`: the distinct news sources of each of
-    its updates, over all their articles. Feeds the story boost in
-    `api.services.story_candidates`."""
-    if not story_ids:
-        return {}
-    stmt = (
-        select(StoryUpdate.story_id, StoryUpdate.id, NewsFeed.news_source_id)
-        .join(NewsEntryModel, NewsEntryModel.story_update_id == StoryUpdate.id)
-        .join(NewsFeed, NewsFeed.id == NewsEntryModel.news_feed_id)
-        .where(StoryUpdate.story_id.in_(story_ids))
-        .distinct()
-    )
-    sources: dict[str, dict[str, set[str]]] = {}
-    for story_id, update_id, source_id in (await db.execute(stmt)).all():
-        sources.setdefault(story_id, {}).setdefault(update_id, set()).add(source_id)
-    return {
-        story_id: {update_id: frozenset(ids) for update_id, ids in updates.items()}
-        for story_id, updates in sources.items()
-    }
 
 
 class StoryTimelineUpdateRow(BaseModel):

@@ -31,7 +31,7 @@ const STATUS_CHIP: Record<
   },
 }
 
-/** One story in the Top stories timeline. Display only, like the Briefing
+/** One story in the Top stories timeline. Display only
  * item: no bookmark or vote buttons, and tags are static chips. Collapsed,
  * it shows only the title row and the chips. */
 export const TopStoryItem = ({
