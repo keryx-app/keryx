@@ -11,7 +11,7 @@ behavior -- is exercised for real, rather than assumed via a mock.
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from api.crud.news import (
     NewsItem,
@@ -498,13 +498,17 @@ async def test_select_news_entries_filtered_uncategorized_only(db_session, feed_
 
 
 async def test_ingested_at_defaults_to_now_on_insert(db_session, feed_id):
-    before = datetime.now(UTC)
+    # The default is Postgres now(), the start time of the transaction, so
+    # read the bounds from the database clock and commit first: otherwise
+    # the insert would run in the transaction the feed_id fixture opened
+    # before `before` was taken.
+    before = await db_session.scalar(select(func.clock_timestamp()))
+    await db_session.commit()
 
     await insert_news_entries([make_news_item("ext-1")], feed_id, db_session)
 
-    rows = await fetch_all(db_session)
-    after = datetime.now(UTC)
-    [row] = rows
+    [row] = await fetch_all(db_session)
+    after = await db_session.scalar(select(func.clock_timestamp()))
     assert before <= row.ingested_at <= after
 
 
