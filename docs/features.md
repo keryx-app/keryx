@@ -1,0 +1,73 @@
+# Keryx — Supported Features
+
+What the app does today, in one list. How it works lives in
+[architecture/c4.md](architecture/c4.md); keep this file to one line per feature.
+
+## Ingestion
+- RSS ingestion every 30 min from 71 feeds across 47 publishers (Railway cron → `POST /admin/ingest`)
+- Dedup by exact article URL (upsert; existing rows keep their date)
+- Article text extraction (trafilatura, browser User-Agent); blocked or unparseable pages stay title-only
+- Publishers flagged as paywalled
+
+## Enrichment
+- Single-tag classification: 7 topics, 30 tags, batched Haiku calls; no confident match → Uncategorized
+- Quizzes, reader polls and live coverage are rejected (not news)
+- Entity extraction (entities, aliases, article links)
+- Region tagging: countries and alliances, with a role per article (subject, involved, mentioned)
+- Story grouping: Voyage embeddings, cosine ≥ 0.85, 14-day pool, any tag; bridged stories merge
+- Stories split into updates (developments) by Haiku; the story gets a neutral title once it has two updates
+- Update headlines and 1–2 sentence summaries (Haiku), written once and shared by all readers
+- Learned entity interests: daily job weighs entities from the reader's article opens (last 30 days)
+- On-demand re-split of recent stories from the Inngest dashboard (no endpoint)
+
+## All news feed
+- Ranked feed: tag weight + region weight + entity rules + learned entity signal + recency decay (12 h half-life)
+- Precomputed per reader (top 1,000 items), rebuilt on ingest, login and settings changes
+- Grouped items: an update with several articles shows as one group
+- Story marker: items from a multi-update story show the story title and earlier updates, linking to the story page
+- Topic filter pills
+- Hide paywalled toggle
+- Article bookmarks and a Bookmarked tab
+
+## Top stories
+- Default tab on `/news`: top 10 / 15 / 20 stories for the past day, week or month
+- Score: affinity + 2 × importance (distinct publishers); week and month need 2+ publishers
+- Personalized switch (off = importance only; mutes still apply)
+- Timeline by day, with New and Updated markers since the last visit
+- Live refresh over SSE when new summaries are written
+- "Matched" line for explicitly followed entities
+
+## Stories
+- Story page (`/stories/:id`): title, topics, regions, every update with headline, summary and sources
+- Summaries written lazily when a story is opened, pushed over SSE
+- Save a story (from Top stories or the story page); bookmarks follow the story through merges
+
+## Personalisation
+- Topics: Muted / Normal / Priority per tag
+- Regions: Fewer / Normal / Priority per country or alliance
+- Entities: search, then Follow / Less / Mute
+- Muted tags and muted entities are removed from the feed and Top stories
+
+## Newsletters
+- Daily or weekly, at a chosen local hour (and weekday for weekly), in the reader's timezone
+- Topic paragraphs written by Claude Sonnet, sent via Resend
+- One-click unsubscribe (List-Unsubscribe headers and a public endpoint)
+- Skipped when there's no news in the window or the email isn't verified
+
+## Accounts
+- Email + password signup, cookie session auth, email verification, password reset (Resend)
+- Onboarding: pick topics, then regions
+- Settings page with Topics, Regions, Entities and Newsletter tabs
+- Light / dark theme toggle (defaults to the system setting, remembered per browser)
+
+## Admin
+- Superuser-only `/admin` area (also reachable with the static `X-API-Key`)
+- News feeds table with per-feed stats
+- Tagging health panel (classification status counts)
+- Manage feeds, tags and tag categories via the admin API
+
+## Not supported (removed or decided against)
+- The daily Briefing (replaced by Top stories, KER-237)
+- Up/down votes (removed in KER-189; learned entity signals replaced them)
+- On-demand article summaries (KER-183)
+- Sentiment / good-news filtering, per-article bias scoring
