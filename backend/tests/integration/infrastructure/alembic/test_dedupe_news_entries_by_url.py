@@ -16,7 +16,7 @@ from alembic.config import Config
 from fastapi_users.password import PasswordHelper
 from sqlalchemy import text
 
-from api.crud.news import insert_news_feed, insert_news_source
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
 from infrastructure.models.news import FeedType
 from infrastructure.models.user import User
 

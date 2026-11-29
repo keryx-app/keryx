@@ -13,7 +13,7 @@ import httpx
 import trafilatura
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.news import set_news_entry_content
+from api.domains.news.crud.entries import set_news_entry_content
 
 logger = logging.getLogger(__name__)
 

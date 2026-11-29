@@ -14,7 +14,6 @@ from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.providers.anthropic import AnthropicProvider
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.news import NewsEntryItem, select_news_entries_by_ids
 from api.crud.summaries import (
     SummaryCandidateItem,
     insert_summary_topics,
@@ -22,6 +21,8 @@ from api.crud.summaries import (
     set_summary_completed,
     set_summary_failed,
 )
+from api.domains.news.crud.entries import select_news_entries_by_ids
+from api.domains.news.types import NewsEntryItem
 from api.domains.taxonomy.crud.tags import select_tag_by_id
 from api.domains.users.crud.users import select_muted_tag_ids
 from api.platform.settings import get_anthropic_settings
@@ -73,7 +74,7 @@ _MODEL_NAME = "claude-sonnet-5"
 _CONTENT_TRUNCATION_CHARS = 1500
 """Cap on how much of each article's extracted content is included in the
 generation prompt -- same rationale and value as
-api.services.tagging._CONTENT_TRUNCATION_CHARS."""
+api.domains.news.service.tagging.classifier._CONTENT_TRUNCATION_CHARS."""
 
 _SYSTEM_PROMPT = (
     "You are a news digest writer. You will be given a numbered list of "
@@ -129,7 +130,7 @@ async def generate_topic_paragraphs(
     request, so topics read as one cohesive digest rather than independently
     generated snippets. Kept separate from `generate_summary_content` so
     that function's unit tests can mock this one rather than the LLM call
-    itself, matching api.services.tagging.classify_titles."""
+    itself, matching api.domains.news.service.tagging.classifier.classify_titles."""
     prompt = _build_generation_prompt(topics)
     agent_result = await _get_agent().run(prompt, output_type=SummaryGenerationResult)
     return SummaryGenerationResult(

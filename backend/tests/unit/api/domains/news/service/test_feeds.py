@@ -7,8 +7,11 @@ tests/integration/api/crud/test_news_sources.py for that).
 
 from unittest.mock import AsyncMock, patch
 
-from api.crud.news import NewsSourceItem
-from api.services.news import get_or_create_news_source, sync_news_source_is_paywalled
+from api.domains.news.service.feeds import (
+    get_or_create_news_source,
+    sync_news_source_is_paywalled,
+)
+from api.domains.news.types import NewsSourceItem
 
 
 def make_source(name: str = "BBC", is_paywalled: bool = False) -> NewsSourceItem:
@@ -20,10 +23,12 @@ async def test_get_or_create_news_source_returns_existing_source_by_name():
     existing = make_source()
     with (
         patch(
-            "api.services.news.select_news_source_by_name",
+            "api.domains.news.service.feeds.select_news_source_by_name",
             AsyncMock(return_value=existing),
         ) as select_mock,
-        patch("api.services.news.insert_news_source", AsyncMock()) as insert_mock,
+        patch(
+            "api.domains.news.service.feeds.insert_news_source", AsyncMock()
+        ) as insert_mock,
     ):
         result = await get_or_create_news_source("BBC", False, db=db)
 
@@ -37,11 +42,12 @@ async def test_get_or_create_news_source_creates_when_missing():
     created = make_source(name="AP")
     with (
         patch(
-            "api.services.news.select_news_source_by_name",
+            "api.domains.news.service.feeds.select_news_source_by_name",
             AsyncMock(return_value=None),
         ),
         patch(
-            "api.services.news.insert_news_source", AsyncMock(return_value=created)
+            "api.domains.news.service.feeds.insert_news_source",
+            AsyncMock(return_value=created),
         ) as insert_mock,
     ):
         result = await get_or_create_news_source("AP", True, db=db)
@@ -54,7 +60,7 @@ async def test_sync_news_source_is_paywalled_leaves_a_matching_source_untouched(
     db = object()
     source = make_source(is_paywalled=True)
     with patch(
-        "api.services.news.update_news_source_is_paywalled", AsyncMock()
+        "api.domains.news.service.feeds.update_news_source_is_paywalled", AsyncMock()
     ) as update_mock:
         result = await sync_news_source_is_paywalled(source, True, db)
 
@@ -67,7 +73,7 @@ async def test_sync_news_source_is_paywalled_updates_a_mismatched_source():
     source = make_source(is_paywalled=False)
     updated = make_source(is_paywalled=True)
     with patch(
-        "api.services.news.update_news_source_is_paywalled",
+        "api.domains.news.service.feeds.update_news_source_is_paywalled",
         AsyncMock(return_value=updated),
     ) as update_mock:
         result = await sync_news_source_is_paywalled(source, True, db)

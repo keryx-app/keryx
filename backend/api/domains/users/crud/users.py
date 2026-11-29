@@ -106,7 +106,7 @@ async def replace_user_tag_preferences(
     `User.preferences_updated_at` to now, unconditionally, recording when
     the reader last changed their feed preferences -- this is one of two
     places that column is ever written (see
-    `api.crud.regions.replace_region_preferences`). It advances on every
+    `crud.region_preferences.replace_region_preferences`). It advances on every
     real call here, even one that ends up storing nothing (e.g. every tag
     set back to `normal`). Nothing reads it since the on-demand summary's
     staleness check was removed in KER-183.

@@ -11,16 +11,15 @@ from datetime import UTC, datetime
 import httpx
 from httpx import ASGITransport, AsyncClient
 
-from api.crud.news import (
-    NewsItem,
+from api.crud.stories import insert_missing_story_updates
+from api.crud.user_feed import select_user_feed_cache_page
+from api.domains.news.crud.entries import (
     insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
-from api.crud.stories import insert_missing_story_updates
-from api.crud.tags import set_news_entry_tag
-from api.crud.user_feed import select_user_feed_cache_page
+from api.domains.news.crud.entry_tags import set_news_entry_tag
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import NewsItem
 from api.domains.taxonomy.crud.regions import insert_region
 from api.domains.taxonomy.crud.tags import select_tag_category_by_name
 from api.domains.taxonomy.service.tags import register_tag, register_tag_category

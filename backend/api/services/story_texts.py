@@ -51,7 +51,7 @@ from api.crud.story_texts import (
     select_story_texts,
     upsert_story_text,
 )
-from api.inngest.client import get_inngest_client
+from api.platform.inngest_client import get_inngest_client
 from api.platform.pubsub import publish_story_event, publish_top_stories_event
 from api.platform.settings import get_anthropic_settings
 from api.services.story_text_rules import needs_story_text
@@ -68,7 +68,7 @@ _MAX_ARTICLES_IN_PROMPT = 8
 have dozens, and more of them adds cost, not accuracy."""
 
 _CONTENT_TRUNCATION_CHARS = 1500
-"""Same cap as api.services.tagging and api.services.summaries."""
+"""Same cap as api.domains.news.service.tagging and api.services.summaries."""
 
 _SYSTEM_PROMPT = (
     "You write headlines and summaries for news stories. You will be given "

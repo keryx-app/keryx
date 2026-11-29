@@ -10,13 +10,10 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
-from api.crud.entities import link_entities_to_news_entry
-from api.crud.news import (
-    NewsItem,
-    insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
-)
+from api.domains.news.crud.entries import insert_news_entries
+from api.domains.news.crud.entry_entities import link_entities_to_news_entry
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import NewsItem
 from api.domains.taxonomy.crud.entities import get_or_create_entities
 from api.main import app
 from infrastructure.models.news import FeedType, NewsEntryModel

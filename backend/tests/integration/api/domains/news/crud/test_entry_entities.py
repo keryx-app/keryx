@@ -1,9 +1,7 @@
-"""Integration tests for the legacy entity crud (api/crud/entities.py): entity
-search and vocabulary ranked by coverage, linking entities to news entries,
-and each entry's entities with the reader's rule.
-
-These run against a real Postgres instance (see tests/integration/conftest.py
-for connection settings and cleanup).
+"""Integration tests for the news-entry entity crud
+(api/domains/news/crud/entry_entities.py): entity search and vocabulary ranked
+by coverage, linking entities to entries, and each entry's entities with the
+reader's rule. Real Postgres (see tests/integration/conftest.py).
 """
 
 import uuid
@@ -12,20 +10,15 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import delete, func, select
 
-from api.crud.entities import (
-    EntitySearchItem,
-    EntryEntityItem,
+from api.domains.news.crud.entries import insert_news_entries
+from api.domains.news.crud.entry_entities import (
     link_entities_to_news_entry,
     select_entities_by_name_prefix,
     select_entities_with_rules_for_entries,
     select_entity_names_by_link_count,
 )
-from api.crud.news import (
-    NewsItem,
-    insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
-)
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import EntitySearchItem, EntryEntityItem, NewsItem
 from api.domains.taxonomy.crud.entities import (
     get_or_create_entities,
 )

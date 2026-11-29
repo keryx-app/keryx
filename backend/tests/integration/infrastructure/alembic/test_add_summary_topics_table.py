@@ -19,12 +19,9 @@ from alembic.config import Config
 from sqlalchemy import delete, select, text
 from sqlalchemy.orm import selectinload
 
-from api.crud.news import (
-    NewsItem,
-    insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
-)
+from api.domains.news.crud.entries import insert_news_entries
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import NewsItem
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import FeedType, NewsEntryModel
 from infrastructure.models.summary import Summary, SummaryTopic, summary_topic_entries

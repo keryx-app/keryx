@@ -37,13 +37,6 @@ import pytest
 from fastapi_users.password import PasswordHelper
 from sqlalchemy import delete, insert, select
 
-from api.crud.entities import link_entities_to_news_entry
-from api.crud.news import (
-    NewsItem,
-    insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
-)
 from api.crud.news_scoring import (
     SAVED_STORY_WEIGHT,
     build_affinity_expression,
@@ -51,7 +44,11 @@ from api.crud.news_scoring import (
 )
 from api.crud.stories import insert_story_update, upsert_standalone_story_update
 from api.crud.story_bookmarks import insert_story_bookmark
-from api.crud.tags import set_news_entry_tag
+from api.domains.news.crud.entries import insert_news_entries
+from api.domains.news.crud.entry_entities import link_entities_to_news_entry
+from api.domains.news.crud.entry_tags import set_news_entry_tag
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import NewsItem
 from api.domains.taxonomy.crud.entities import get_or_create_entities
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from api.domains.users.crud.entity_preferences import upsert_entity_preference

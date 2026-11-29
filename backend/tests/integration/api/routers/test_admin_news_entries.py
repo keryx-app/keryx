@@ -9,15 +9,14 @@ filtering that spans the router, service, and crud layers.
 import httpx
 from httpx import ASGITransport, AsyncClient
 
-from api.crud.news import (
-    NewsItem,
+from api.domains.news.crud.entries import (
     insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
     select_news_entry_ids_by_external_ids,
     set_news_entries_classification_status,
 )
-from api.crud.tags import set_news_entry_tag
+from api.domains.news.crud.entry_tags import set_news_entry_tag
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import NewsItem
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from api.main import app
 from infrastructure.models.news import ClassificationStatus, FeedType

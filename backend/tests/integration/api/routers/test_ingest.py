@@ -4,13 +4,12 @@ import httpx
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
-from api.crud.news import (
-    insert_news_feed,
-    insert_news_source,
+from api.domains.news.crud.entries import (
     select_news_entry_ids_by_external_ids,
     set_news_entries_classification_status,
 )
-from api.crud.tags import set_news_entry_tag
+from api.domains.news.crud.entry_tags import set_news_entry_tag
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from api.main import app
 from api.platform.readers.rss_reader import RssNewsReader
@@ -70,7 +69,10 @@ def mock_inngest_send():
     make a real network call to Inngest's event API."""
     mock_client = Mock()
     mock_client.send = AsyncMock(return_value=["event-id"])
-    return patch("api.services.news.get_inngest_client", return_value=mock_client)
+    return patch(
+        "api.domains.news.service.ingestion.get_inngest_client",
+        return_value=mock_client,
+    )
 
 
 ADMIN_API_KEY = "test-admin-api-key"
@@ -258,7 +260,10 @@ async def test_ingest_sends_inngest_event_with_new_entry_ids(db_session):
 
     with (
         mock_feed(feed_xml),
-        patch("api.services.news.get_inngest_client", return_value=mock_client),
+        patch(
+            "api.domains.news.service.ingestion.get_inngest_client",
+            return_value=mock_client,
+        ),
     ):
         await post_ingest()
 
@@ -282,7 +287,10 @@ async def test_ingest_skips_inngest_event_when_no_new_entries(db_session):
 
     with (
         mock_feed(feed_xml),
-        patch("api.services.news.get_inngest_client", return_value=mock_client),
+        patch(
+            "api.domains.news.service.ingestion.get_inngest_client",
+            return_value=mock_client,
+        ),
     ):
         await post_ingest()
 
@@ -307,7 +315,10 @@ async def test_ingest_succeeds_even_when_inngest_send_fails(db_session):
 
     with (
         mock_feed(feed_xml),
-        patch("api.services.news.get_inngest_client", return_value=mock_client),
+        patch(
+            "api.domains.news.service.ingestion.get_inngest_client",
+            return_value=mock_client,
+        ),
     ):
         response = await post_ingest()
 

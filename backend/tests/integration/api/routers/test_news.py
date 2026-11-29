@@ -22,14 +22,6 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import event
 
 from api.crud.bookmarks import insert_bookmark
-from api.crud.entities import link_entities_to_news_entry
-from api.crud.news import (
-    NewsItem,
-    insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
-    select_news_entry_ids_by_external_ids,
-)
 from api.crud.stories import (
     insert_missing_story_updates,
     insert_story_update,
@@ -37,7 +29,14 @@ from api.crud.stories import (
     update_story_title,
     upsert_standalone_story_update,
 )
-from api.crud.tags import set_news_entry_tag
+from api.domains.news.crud.entries import (
+    insert_news_entries,
+    select_news_entry_ids_by_external_ids,
+)
+from api.domains.news.crud.entry_entities import link_entities_to_news_entry
+from api.domains.news.crud.entry_tags import set_news_entry_tag
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import NewsItem
 from api.domains.taxonomy.crud.entities import get_or_create_entities
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from api.domains.users.crud.entity_preferences import upsert_entity_preference

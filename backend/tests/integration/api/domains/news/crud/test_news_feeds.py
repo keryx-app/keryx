@@ -9,12 +9,12 @@ exercised for real, rather than assumed via a mock.
 
 from sqlalchemy import select
 
-from api.crud.news import (
-    NewsFeedItem,
+from api.domains.news.crud.feeds import (
     insert_news_feed,
     insert_news_source,
     select_news_feeds,
 )
+from api.domains.news.types import NewsFeedItem
 from infrastructure.models.news import FeedType, NewsFeed
 
 

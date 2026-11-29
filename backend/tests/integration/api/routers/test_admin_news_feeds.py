@@ -11,12 +11,12 @@ import httpx
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, update
 
-from api.crud.news import (
-    NewsItem,
+from api.domains.news.crud.entries import (
     insert_news_entries,
-    insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
+from api.domains.news.crud.feeds import insert_news_source
+from api.domains.news.types import NewsItem
 from api.main import app
 from infrastructure.models.news import FeedType, NewsEntryModel, NewsFeed
 

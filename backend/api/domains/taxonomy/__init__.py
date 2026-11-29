@@ -14,7 +14,7 @@ Import from here or from `api.domains.taxonomy.types`, never from `.service`
 or `.crud`.
 """
 
-from api.domains.taxonomy.service.entities import entity_exists
+from api.domains.taxonomy.service.entities import ensure_entities, entity_exists
 from api.domains.taxonomy.service.regions import (
     DuplicateRegionNameError,
     RegionParentNotFoundError,
@@ -63,6 +63,7 @@ __all__ = [
     "TagNotFoundError",
     "TagWithCategoryItem",
     "UnlinkTag",
+    "ensure_entities",
     "entity_exists",
     "get_tag",
     "get_tag_category",

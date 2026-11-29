@@ -1,29 +1,15 @@
-import enum
+"""Legacy: the reader's feed -- the cached feed page, story markers, feed tags
+and rebuilding the cache after a settings change or login. It moves to the
+ranking domain in KER-256. Feeds, entries, ingestion and tagging live in
+`api.domains.news`."""
+
 import logging
 import uuid
-from datetime import UTC, datetime, timedelta
 
 import inngest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.bookmarks import select_bookmarked_entry_ids_for_entries
-from api.crud.entities import select_entities_with_rules_for_entries
-from api.crud.news import (
-    NewsEntryItem,
-    NewsFeedItem,
-    NewsFeedWithStatsItem,
-    NewsSourceItem,
-    count_news_entries_filtered,
-    insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
-    select_news_entries_filtered,
-    select_news_entry_ids_by_external_ids,
-    select_news_feed_stats,
-    select_news_feeds,
-    select_news_source_by_name,
-    update_news_source_is_paywalled,
-)
 from api.crud.stories import (
     StoryUpdateItem,
     select_story_overviews,
@@ -36,106 +22,16 @@ from api.crud.user_feed import (
     select_tag_counts_for_user_feed,
     select_user_feed_cache_page,
 )
+from api.domains.news import attach_entities_to_entries
+from api.domains.news.types import NewsEntryItem
 from api.domains.users.crud.entity_preferences import select_muted_entity_ids
 from api.domains.users.crud.users import select_muted_tag_ids
-from api.inngest.client import get_inngest_client
-from api.platform.readers.rss_reader import RssNewsReader
+from api.platform.inngest_client import get_inngest_client
 from api.services.story_markers import StoryMarkerView, story_marker
 from api.services.story_texts import request_story_texts
-from infrastructure.models.news import FeedType, Tag
+from infrastructure.models.news import Tag
 
 logger = logging.getLogger(__name__)
-
-
-class IncompatibleFilterError(ValueError):
-    """Raised when a caller asks for uncategorized-only entries and a
-    specific tag at the same time -- an uncategorized entry has no tag by
-    definition (see infrastructure.models.news.ClassificationStatus), so
-    that combination can never match anything and almost certainly signals
-    a caller bug rather than an intentionally empty result."""
-
-    def __init__(self):
-        super().__init__("uncategorized cannot be combined with tag_id")
-
-
-async def ingest_news_entries(db: AsyncSession):
-    news_feeds = await select_news_feeds(db)
-    new_items = []
-    for feed in news_feeds:
-        logger.info("Ingesting news entries for news feed: %s", feed.name)
-        reader = RssNewsReader(feed.feed_url)
-        news_items = [item async for item in reader.read()]
-        new_items.extend(await insert_news_entries(news_items, feed.id, db))
-
-    if not new_items:
-        return
-
-    entry_ids = await select_news_entry_ids_by_external_ids(
-        [item.external_id for item in new_items], db
-    )
-    try:
-        await get_inngest_client().send(
-            inngest.Event(name="news/entries.ingested", data={"entry_ids": entry_ids})
-        )
-    except Exception:
-        logger.exception(
-            "Failed to send news/entries.ingested event for %d entries; "
-            "they will not be tagged",
-            len(entry_ids),
-        )
-
-
-async def list_news_feeds(db: AsyncSession):
-    return await select_news_feeds(db)
-
-
-async def register_news_feed(
-    name: str, feed_url: str, feed_type: FeedType, news_source_id: str, db: AsyncSession
-) -> NewsFeedItem:
-    return await insert_news_feed(name, feed_url, feed_type, news_source_id, db)
-
-
-async def get_or_create_news_source(
-    name: str, is_paywalled: bool, db: AsyncSession
-) -> NewsSourceItem:
-    existing = await select_news_source_by_name(name, db)
-    if existing is not None:
-        return existing
-    return await insert_news_source(name, is_paywalled, db)
-
-
-async def sync_news_source_is_paywalled(
-    source: NewsSourceItem, is_paywalled: bool, db: AsyncSession
-) -> NewsSourceItem:
-    """Brings an already-existing source's `is_paywalled` in line with
-    `is_paywalled` if it differs, otherwise returns it unchanged.
-
-    Separate from `get_or_create_news_source`, which deliberately never
-    touches an existing row's `is_paywalled` -- that function is also used
-    wherever a source is looked up incidentally, where silently overwriting
-    a manually-reviewed paywall flag (e.g. one set via the admin API) would
-    be wrong. This is for callers -- today, only `scripts/seed_news_feeds.py`
-    -- that treat their own input as the deliberate, authoritative value for
-    that source.
-    """
-    if source.is_paywalled == is_paywalled:
-        return source
-    return await update_news_source_is_paywalled(source.id, is_paywalled, db)
-
-
-async def attach_entities_to_entries(
-    entries: list[NewsEntryItem], user_id: uuid.UUID, db: AsyncSession
-) -> None:
-    """Sets each entry's `entities_with_rules` to its entities and the
-    reader's rule for each. One query for all of `entries`, so a feed page
-    never costs a query per item."""
-    if not entries:
-        return
-    entities_by_entry = await select_entities_with_rules_for_entries(
-        [entry.id for entry in entries], user_id, db
-    )
-    for entry in entries:
-        entry.entities_with_rules = entities_by_entry.get(entry.id, [])
 
 
 async def list_news_for_user(
@@ -250,65 +146,7 @@ async def refresh_feed_cache_for_user(user_id: uuid.UUID, db: AsyncSession) -> N
     )
 
 
-async def list_news_entries_admin(
-    tag_id: str | None,
-    feed_id: str | None,
-    uncategorized_only: bool,
-    limit: int,
-    offset: int,
-    db: AsyncSession,
-) -> tuple[list[NewsEntryItem], int]:
-    if uncategorized_only and tag_id is not None:
-        raise IncompatibleFilterError()
-
-    total = await count_news_entries_filtered(tag_id, feed_id, uncategorized_only, db)
-    items = await select_news_entries_filtered(
-        tag_id, feed_id, uncategorized_only, limit, offset, db
-    )
-    return items, total
-
-
 _SOURCE_HEALTH_RECENT_WINDOW_HOURS = 24
-
-
-class NewsFeedSortField(enum.StrEnum):
-    """Which per-feed ingestion stat `list_news_feeds_with_stats` can
-    sort by -- matches the attribute names on `NewsFeedStatsItem`, since
-    `sort_by` is used directly as a `getattr` key below."""
-
-    TOTAL_INGESTED = "total_ingested"
-    INGESTED_LAST_24H = "ingested_last_24h"
-
-
-class SortDirection(enum.StrEnum):
-    ASC = "asc"
-    DESC = "desc"
-
-
-async def list_news_feeds_with_stats(
-    db: AsyncSession,
-    sort_by: NewsFeedSortField | None = None,
-    sort_dir: SortDirection = SortDirection.ASC,
-) -> list[NewsFeedWithStatsItem]:
-    feeds = await select_news_feeds(db)
-    cutoff = datetime.now(UTC) - timedelta(hours=_SOURCE_HEALTH_RECENT_WINDOW_HOURS)
-    stats_by_feed_id = await select_news_feed_stats(cutoff, db)
-    items = [
-        NewsFeedWithStatsItem(
-            id=feed.id,
-            name=feed.name,
-            feed_url=feed.feed_url,
-            feed_type=feed.feed_type,
-            stats=stats_by_feed_id[feed.id],
-        )
-        for feed in feeds
-    ]
-    if sort_by is not None:
-        items.sort(
-            key=lambda item: getattr(item.stats, sort_by),
-            reverse=sort_dir == SortDirection.DESC,
-        )
-    return items
 
 
 async def refresh_after_settings_change(user_id: uuid.UUID, db: AsyncSession) -> None:
