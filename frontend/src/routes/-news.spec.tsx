@@ -4,6 +4,8 @@ import type * as ReactRouter from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { NewsTabs } from '@/features/news/components/NewsTabs'
+import { useSavedStories } from '@/features/stories/api/queries/useSavedStories'
+import { SavedStoriesList } from '@/features/stories/components/SavedStoriesList'
 import { useMarkSeen } from '@/features/top-stories/api/queries/useMarkSeen'
 import { TopStoriesPanel } from '@/features/top-stories/components/TopStoriesPanel'
 
@@ -17,6 +19,13 @@ vi.mock('@/features/news/components/HidePaywalledToggle', () => ({
 }))
 vi.mock('@/features/news/components/NewsTabs', () => ({
   NewsTabs: vi.fn(() => null),
+}))
+
+vi.mock('@/features/stories/api/queries/useSavedStories', () => ({
+  useSavedStories: vi.fn(),
+}))
+vi.mock('@/features/stories/components/SavedStoriesList', () => ({
+  SavedStoriesList: vi.fn(() => null),
 }))
 
 vi.mock('@/features/top-stories/api/queries/useMarkSeen', () => ({
@@ -49,6 +58,9 @@ describe('/news route', () => {
       isLoading: false,
     })
     useSearchMock.mockReturnValue({})
+    vi.mocked(useSavedStories).mockReturnValue({
+      total: 4,
+    } as ReturnType<typeof useSavedStories>)
   })
 
   const topStoriesProps = () => {
@@ -136,11 +148,28 @@ describe('/news route', () => {
     expect(validate({ personalized: 'no' }).personalized).toBeUndefined()
   })
 
-  it('fills only the Top stories slot of the tabs', () => {
+  it('fills the Top stories and saved stories slots of the tabs', () => {
     const News = Route.options.component!
     render(<News />)
 
     const props = vi.mocked(NewsTabs).mock.calls[0][0]
-    expect(Object.keys(props)).toEqual(['topStoriesPanel'])
+    expect(Object.keys(props).sort()).toEqual([
+      'bookmarkedStoriesCount',
+      'bookmarkedStoriesPanel',
+      'topStoriesPanel',
+    ])
+    expect(props.bookmarkedStoriesCount).toBe(4)
+    render(<>{props.bookmarkedStoriesPanel}</>)
+    expect(SavedStoriesList).toHaveBeenCalled()
+  })
+
+  it('keeps only a known Bookmarked sub-tab from the URL', () => {
+    const validate = Route.options.validateSearch as (
+      search: Record<string, unknown>,
+    ) => { saved?: string }
+
+    expect(validate({ saved: 'stories' }).saved).toBe('stories')
+    expect(validate({ saved: 'news' }).saved).toBeUndefined()
+    expect(validate({ saved: 'nonsense' }).saved).toBeUndefined()
   })
 })

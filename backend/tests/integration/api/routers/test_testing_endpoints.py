@@ -19,6 +19,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.crud.story_bookmarks import insert_story_bookmark, select_story_bookmark
 from api.crud.story_texts import select_story_texts
 from api.main import app
 from infrastructure.models.user import User
@@ -165,6 +166,72 @@ async def test_last_seen_endpoint_returns_404_for_an_unknown_email():
 async def test_last_seen_endpoint_rejects_a_missing_api_key(unverified_user):
     response = await post_last_seen(
         {"email": unverified_user.email, "last_seen_at": "2026-11-20T12:00:00Z"},
+        headers={},
+    )
+
+    assert response.status_code == 401
+
+
+async def post_story_bookmark_seen(
+    body: dict, headers: dict[str, str] | None = None
+) -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.post(
+            "/testing/story-bookmarks/seen",
+            json=body,
+            headers={"X-API-Key": ADMIN_API_KEY} if headers is None else headers,
+        )
+
+
+async def test_story_bookmark_seen_endpoint_sets_when_the_story_was_opened(
+    db_session: AsyncSession, unverified_user
+):
+    world = StoryWorld(db_session)
+    story_id = await world.entry(await world.tag("Testing Politics"))
+    user_id, email = unverified_user.id, unverified_user.email
+    await insert_story_bookmark(user_id, story_id, db_session)
+
+    response = await post_story_bookmark_seen(
+        {"email": email, "story_id": story_id, "seen_at": "2026-11-20T12:00:00Z"}
+    )
+
+    assert response.status_code == 204
+    db_session.expire_all()
+    bookmark = await select_story_bookmark(user_id, story_id, db_session)
+    assert bookmark.seen_at == datetime(2026, 11, 20, 12, tzinfo=UTC)
+
+
+async def test_story_bookmark_seen_endpoint_404s_an_unknown_story_or_email(
+    unverified_user,
+):
+    unknown_story = await post_story_bookmark_seen(
+        {
+            "email": unverified_user.email,
+            "story_id": "missing",
+            "seen_at": "2026-11-20T12:00:00Z",
+        }
+    )
+    unknown_email = await post_story_bookmark_seen(
+        {
+            "email": "no-such-user@example.com",
+            "story_id": "missing",
+            "seen_at": "2026-11-20T12:00:00Z",
+        }
+    )
+
+    assert (unknown_story.status_code, unknown_email.status_code) == (404, 404)
+
+
+async def test_story_bookmark_seen_endpoint_rejects_a_missing_api_key(
+    unverified_user,
+):
+    response = await post_story_bookmark_seen(
+        {
+            "email": unverified_user.email,
+            "story_id": "missing",
+            "seen_at": "2026-11-20T12:00:00Z",
+        },
         headers={},
     )
 

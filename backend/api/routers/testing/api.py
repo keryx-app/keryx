@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.auth import UserManager, get_user_manager
 from api.database import get_db
 from api.dependencies import verify_test_api_key
+from api.services.story_bookmarks import StoryNotFoundError, mark_saved_story_seen
 from api.services.story_texts import record_story_text
 from api.services.users import mark_news_seen
 
@@ -87,6 +88,36 @@ async def set_last_seen(
         raise HTTPException(status_code=404, detail="User not found")
 
     await mark_news_seen(user.id, db, now=body.last_seen_at)
+
+
+class StoryBookmarkSeenIn(BaseModel):
+    email: EmailStr
+    story_id: str
+    seen_at: datetime
+
+
+@router.post(
+    "/story-bookmarks/seen",
+    status_code=204,
+    operation_id="testingSetStoryBookmarkSeen",
+)
+async def set_story_bookmark_seen(
+    body: StoryBookmarkSeenIn,
+    user_manager: UserManager = Depends(get_user_manager),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Sets when the reader last opened a story they saved, so e2e can put
+    it before one of the story's seeded updates and see Bookmarked's
+    Updated marker (KER-247) without waiting for real news. Does nothing
+    when they haven't saved it."""
+    try:
+        user = await user_manager.get_by_email(body.email)
+    except exceptions.UserNotExists:
+        raise HTTPException(status_code=404, detail="User not found")
+    try:
+        await mark_saved_story_seen(user.id, body.story_id, db, now=body.seen_at)
+    except StoryNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 class StoryTextIn(BaseModel):

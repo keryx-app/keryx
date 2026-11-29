@@ -12,7 +12,7 @@ vi.mock('@tanstack/react-router', () => ({
 const useSearchMock = vi.mocked(useSearch)
 const useNavigateMock = vi.mocked(useNavigate)
 
-type Search = { tag?: string; tab?: string }
+type Search = { tag?: string; tab?: string; saved?: string }
 
 describe('useNewsTabs', () => {
   const navigateMock = vi.fn()
@@ -74,5 +74,33 @@ describe('useNewsTabs', () => {
     expect((search as (prev: Search) => Search)({ tab: 'bookmarked' })).toEqual(
       { tab: undefined },
     )
+  })
+
+  describe('Bookmarked sub-tab', () => {
+    const renderSaved = (saved: string | undefined) => {
+      useSearchMock.mockReturnValue({ saved })
+      return renderHook(() => useNewsTabs({ hasTopStories: true })).result
+    }
+
+    it('defaults to News, and reads Stories from the URL', () => {
+      expect(renderSaved(undefined).current.savedTab).toBe('news')
+      expect(renderSaved('stories').current.savedTab).toBe('stories')
+      expect(renderSaved('nonsense').current.savedTab).toBe('news')
+    })
+
+    it('writes Stories to the URL and leaves News out', () => {
+      const result = renderSaved(undefined)
+
+      result.current.selectSavedTab('stories')
+      result.current.selectSavedTab('news')
+
+      const [[stories], [news]] = navigateMock.mock.calls
+      expect(
+        (stories.search as (prev: Search) => Search)({ tag: 'ai' }),
+      ).toEqual({ tag: 'ai', saved: 'stories' })
+      expect(
+        (news.search as (prev: Search) => Search)({ saved: 'stories' }),
+      ).toEqual({ saved: undefined })
+    })
   })
 })
