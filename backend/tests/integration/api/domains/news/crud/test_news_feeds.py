@@ -1,5 +1,5 @@
 """Integration tests for `insert_news_feed` and `select_news_feeds`
-(api/crud/news.py).
+(api/domains/ranking/crud/feed.py).
 
 These run against a real Postgres instance (see tests/integration/conftest.py
 for connection settings and cleanup) so the round trip through the real

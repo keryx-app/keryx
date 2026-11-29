@@ -176,5 +176,8 @@ def story_texts_inngest_client():
     send real Inngest events, so the client is a mock. Tests can assert on
     `story_texts_inngest_client.send`."""
     client = AsyncMock()
-    with patch("api.services.story_texts.get_inngest_client", return_value=client):
+    with patch(
+        "api.domains.ranking.service.story_texts.get_inngest_client",
+        return_value=client,
+    ):
         yield client

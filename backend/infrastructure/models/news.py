@@ -308,7 +308,7 @@ class NewsEntryModel(Base):
     # The article's <link> -- its permalink. This is the dedup key: a feed
     # re-publishing an article (e.g. BBC bumping the `#N` fragment on its
     # <guid> after an edit) keeps the same <link>, so `insert_news_entries`
-    # (api/crud/news.py) refreshes the existing row's title instead of
+    # (api/domains/ranking/crud/feed.py) refreshes the existing row's title instead of
     # inserting a duplicate. Deduped verbatim -- no normalisation.
     url = mapped_column(String, nullable=False, unique=True)
     date = mapped_column(
@@ -318,7 +318,8 @@ class NewsEntryModel(Base):
     # `date`, which is the article's *published* date as reported by the
     # feed on first ingest (or the ingest time when the feed has no
     # <pubDate>). `date` is never updated afterwards, see
-    # insert_news_entries in api/crud/news.py. Source-health "ingested in
+    # insert_news_entries in api/domains/ranking/crud/feed.py. Source-health "ingested
+    # in
     # the last 24h" stats use this column, not `date`.
     ingested_at = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), index=True
@@ -395,7 +396,8 @@ class NewsEntryModel(Base):
 class TopStoryCandidateModel(Base):
     """The story candidates Top stories ranks from, one set per period
     (`day`, `week`, `month`), recomputed for every user at once on each
-    ingest run by `api.services.top_stories.compute_top_story_candidates`.
+    ingest run by
+    `api.domains.ranking.service.top_stories.compute_top_story_candidates`.
 
     A period's set holds every story update with a tagged entry in its
     window. Updates of one story

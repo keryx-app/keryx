@@ -17,7 +17,7 @@ The merge folds each losing row into the survivor:
   - entities: the union of every row's entities (entities are many-per-
     entry by design);
   - tags: an entry carries AT MOST ONE tag (see
-    api.crud.news_scoring.build_news_score_expression, which reads it as a
+    api.domains.ranking.crud.scoring.build_news_score_expression, which reads it as a
     scalar subquery). The survivor keeps its own tag; only if it has none
     does it adopt one from the newest tagged loser.
 

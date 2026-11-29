@@ -7,7 +7,8 @@ classifies using the extracted content plus the title, matches each entry to
 a story via embedding similarity, splits the stories it touched into updates
 by development (one Claude call per story, api.domains.stories.service.updates),
 recomputes the shared Top stories candidate sets
-(api.services.top_stories), then rebuilds the feed cache of every user who
+(api.domains.ranking.service.top_stories), then rebuilds the feed cache of every user
+who
 logged in within the last 14 days.
 Extraction and grouping run `_ENTRIES_PER_STEP` entries per step, each entry
 retried on its own inside the step, so a single blocked site or failed
@@ -22,7 +23,7 @@ and tells open Top stories and story pages over SSE (`top_stories.updated`,
 Kept intentionally thin -- the real logic lives in
 `api.domains.news.service.extraction`, `api.domains.news.service.tagging`,
 `api.domains.stories.service.grouping`, `api.domains.stories.service.updates` and
-`api.services.top_stories`, which is what
+`api.domains.ranking.service.top_stories`, which is what
 gets unit tested. The tests in
 `backend/tests/unit/api/inngest/test_functions.py` only check how steps are
 wired together.
@@ -57,6 +58,9 @@ from api.domains.engagement.service.entity_signals import (
 from api.domains.news.service.entries import get_news_entries
 from api.domains.news.service.extraction import extract_content_for_entry
 from api.domains.news.service.tagging.pipeline import classify_and_tag_news_entries
+from api.domains.ranking.service.feed import refresh_feed_cache_for_user
+from api.domains.ranking.service.story_texts import request_story_texts
+from api.domains.ranking.service.top_stories import compute_top_story_candidates
 from api.domains.stories.service.grouping import (
     CandidatePool,
     group_news_entry,
@@ -79,7 +83,6 @@ from api.domains.stories.service.updates import (
 from api.domains.users.service.users import list_active_user_ids
 from api.platform.database import SessionLocal
 from api.platform.inngest_client import get_inngest_client
-from api.services.news import refresh_feed_cache_for_user
 from api.services.newsletters import (
     fail_newsletter_delivery,
     generate_newsletter,
@@ -87,8 +90,6 @@ from api.services.newsletters import (
     schedule_due_newsletters,
     send_newsletter,
 )
-from api.services.story_texts import request_story_texts
-from api.services.top_stories import compute_top_story_candidates
 
 logger = logging.getLogger(__name__)
 

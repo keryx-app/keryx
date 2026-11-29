@@ -14,6 +14,7 @@ from api.domains.users.crud.entity_preferences import (
     delete_entity_preference,
     select_entity_preference,
     select_entity_preferences,
+    select_muted_entity_ids,
     upsert_entity_preference,
 )
 from api.domains.users.types import EntityPreferenceItem
@@ -58,3 +59,8 @@ async def clear_entity_rule(
     `UnknownEntityError` for an entity that doesn't exist."""
     await _ensure_entity_exists(entity_id, db)
     return await delete_entity_preference(user_id, entity_id, db)
+
+
+async def muted_entity_ids(user_id: uuid.UUID, db: AsyncSession) -> list[str]:
+    """Ids of the entities the reader muted, sorted for a stable result."""
+    return await select_muted_entity_ids(user_id, db)

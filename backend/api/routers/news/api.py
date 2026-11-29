@@ -18,6 +18,11 @@ from api.domains.engagement.service.errors import (
 from api.domains.engagement.service.reader_events import record_entry_open
 from api.domains.news.service.feeds import SortDirection
 from api.domains.news.types import NewsEntryItem
+from api.domains.ranking.service.feed import (
+    feed_story_markers,
+    list_feed_tags_for_user,
+    list_news_for_user,
+)
 from api.domains.stories.service.markers import StoryMarkerView
 from api.domains.stories.types import StoryUpdateItem
 from api.platform.database import get_db
@@ -33,11 +38,6 @@ from api.routers.news.schemas import (
     NewsGroupOut,
     PaginatedNewsOut,
     PaginationOut,
-)
-from api.services.news import (
-    feed_story_markers,
-    list_feed_tags_for_user,
-    list_news_for_user,
 )
 from infrastructure.models.user import User
 

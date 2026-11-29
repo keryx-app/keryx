@@ -4,7 +4,6 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import insert
 
-from api.crud.story_candidates import StoryCandidateRow
 from api.domains.news.crud.entries import (
     insert_news_entries,
     select_news_entry_ids_by_external_ids,
@@ -13,6 +12,7 @@ from api.domains.news.crud.entry_entities import link_entities_to_news_entry
 from api.domains.news.crud.entry_tags import set_news_entry_tag
 from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
 from api.domains.news.types import NewsItem
+from api.domains.ranking.types import StoryCandidateRow
 from api.domains.stories.crud.updates import (
     insert_story_update,
     upsert_standalone_story_update,

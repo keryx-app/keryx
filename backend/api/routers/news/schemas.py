@@ -54,7 +54,8 @@ class NewsEntryOut(BaseModel):
     is_paywalled: bool
     tag: NewsEntryTagOut | None
     bookmarked: bool = False
-    # Read from `NewsEntryItem.entities_with_rules`; see api/crud/news.py for
+    # Read from `NewsEntryItem.entities_with_rules`; see
+    # api/domains/ranking/crud/feed.py for
     # why the internal field isn't called `entities`.
     entities: list[NewsEntryEntityOut] = Field(
         default_factory=list, validation_alias="entities_with_rules"

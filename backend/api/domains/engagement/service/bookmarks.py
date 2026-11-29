@@ -60,7 +60,8 @@ async def list_bookmarked_news_for_user(
 ) -> tuple[list[NewsEntryItem], int]:
     """A page of the user's bookmarked entries, ordered by when each was
     bookmarked (most recent first unless `sort_dir` is ascending), in the
-    same `NewsEntryItem` shape `list_news_for_user` (api/services/news.py)
+    same `NewsEntryItem` shape `list_news_for_user`
+    (api/domains/ranking/service/feed.py)
     produces -- so the router can hand it to the same response schema
     `GET /news` uses.
     """

@@ -17,8 +17,16 @@ from datetime import datetime
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.domains.stories.crud.views import story_update_exists
-from api.domains.stories.types import RegionChipRow, StoryArticleRow
+from api.domains.stories.crud.articles import (
+    select_story_articles,
+    select_subject_regions,
+)
+from api.domains.stories.crud.views import (
+    select_story_overviews,
+    select_story_update_ids_of_entries,
+    story_update_exists,
+)
+from api.domains.stories.types import RegionChipRow, StoryArticleRow, StoryOverviewItem
 
 MAX_PUBLISHER_NAMES = 3
 MAX_REGION_CHIPS = 3
@@ -98,3 +106,32 @@ async def update_exists(update_id: str, db: AsyncSession) -> bool:
     """Whether `update_id` is a story update id (the id feed and Top stories
     items carry)."""
     return await story_update_exists(update_id, db)
+
+
+async def story_overviews(
+    update_ids: list[str], db: AsyncSession
+) -> dict[str, StoryOverviewItem]:
+    """Each update's story overview (its story's updates, oldest first), keyed
+    by update id."""
+    return await select_story_overviews(update_ids, db)
+
+
+async def update_ids_of_entries(
+    entry_ids: list[str], db: AsyncSession
+) -> dict[str, str]:
+    """{entry id: story update id} for the entries that are in an update."""
+    return await select_story_update_ids_of_entries(entry_ids, db)
+
+
+async def story_articles(
+    item_ids: list[str], db: AsyncSession
+) -> list[StoryArticleRow]:
+    """Every article of these story updates."""
+    return await select_story_articles(item_ids, db)
+
+
+async def subject_regions(
+    entry_ids: list[str], db: AsyncSession
+) -> dict[str, list[RegionChipRow]]:
+    """Each entry's `subject` regions."""
+    return await select_subject_regions(entry_ids, db)

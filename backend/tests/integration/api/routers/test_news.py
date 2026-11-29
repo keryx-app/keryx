@@ -30,6 +30,7 @@ from api.domains.news.crud.entry_entities import link_entities_to_news_entry
 from api.domains.news.crud.entry_tags import set_news_entry_tag
 from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
 from api.domains.news.types import NewsItem
+from api.domains.ranking.service.feed import refresh_feed_cache_for_user
 from api.domains.stories.crud.updates import (
     insert_missing_story_updates,
     insert_story_update,
@@ -43,7 +44,6 @@ from api.domains.users.crud.entity_preferences import upsert_entity_preference
 from api.domains.users.crud.users import replace_user_tag_preferences
 from api.main import app
 from api.platform.database import SessionLocal, engine
-from api.services.news import refresh_feed_cache_for_user
 from infrastructure.models.news import FeedType
 from infrastructure.models.user import EntityRule, TagPreference, User
 

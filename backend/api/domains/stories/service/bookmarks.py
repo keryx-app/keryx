@@ -20,6 +20,7 @@ from api.domains.stories.crud.bookmarks import (
     count_story_bookmarks_for_user,
     delete_story_bookmark,
     insert_story_bookmark,
+    select_bookmarked_story_ids_for_stories,
     select_saved_stories,
     update_story_bookmark_seen,
 )
@@ -69,3 +70,10 @@ async def list_saved_stories_for_user(
     total = await count_story_bookmarks_for_user(user_id, db)
     items = await select_saved_stories(user_id, limit, offset, db)
     return items, total
+
+
+async def bookmarked_story_ids(
+    user_id: uuid.UUID, story_ids: list[str], db: AsyncSession
+) -> set[str]:
+    """Which of these stories the reader saved."""
+    return await select_bookmarked_story_ids_for_stories(user_id, story_ids, db)
