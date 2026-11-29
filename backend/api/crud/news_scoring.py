@@ -3,6 +3,7 @@
     explicit_affinity = tag_weight + region_weight + entity_weight
     affinity          = explicit_affinity + entity_signal_weight
     score             = affinity
+                      + saved_story_weight
                       + RECENCY_WEIGHT * (0.5 ** (hours_old / HALF_LIFE_HOURS))
 
 `build_affinity_expression` returns `affinity`: how well an entry matches the
@@ -56,6 +57,15 @@ only what the reader set themselves.
   its stored weight, so a rule change takes effect without waiting for
   the daily `learn-entity-signals` job. How weights are learned lives in
   `api/services/entity_signal_rules.py`.
+- `saved_story_weight` (KER-242): `SAVED_STORY_WEIGHT = 1.0`, as much as
+  following one entity, when the entry's story update belongs to a story
+  the reader saved (`infrastructure.models.user.StoryBookmark`), else
+  `0.0`. Every article of a saved story gets it, including ones from
+  before it was saved, so a story update (scored as its articles'
+  average) is boosted as a whole; recency still decays it. It is in
+  `score` only, not `affinity`: Top stories ranks by affinity and adds the
+  same weight itself (KER-243). Saving a story doesn't rebuild the feed;
+  the boost applies from the next rebuild (every ingest run).
 - `hours_old`: `(now() - NewsEntryModel.date) / 1 hour`. Exponential decay:
   `RECENCY_WEIGHT` at `hours_old` = 0, half that every `HALF_LIFE_HOURS`.
 - The decay exponent (`hours_old / HALF_LIFE_HOURS`) is clamped to
@@ -95,6 +105,7 @@ from infrastructure.models.news import (
     Region,
     RegionKind,
     RegionRole,
+    StoryUpdate,
     news_entry_entities,
     news_entry_regions,
     news_entry_tags,
@@ -102,12 +113,17 @@ from infrastructure.models.news import (
 from infrastructure.models.user import (
     EntityRule,
     RegionPreference,
+    StoryBookmark,
     TagPreference,
     UserEntityPreference,
     UserEntitySignal,
     selected_regions,
     selected_tags,
 )
+
+SAVED_STORY_WEIGHT = 1.0
+"""What saving a story adds to the score of its articles (KER-242) and to
+the story's Top stories rank (KER-243): as much as following one entity."""
 
 _RECENCY_WEIGHT = 2.0
 _HALF_LIFE_HOURS = 12.0
@@ -302,11 +318,33 @@ def build_affinity_expression(user_id: uuid.UUID) -> ColumnElement:
     ) + _build_entity_signal_expression(user_id)
 
 
+def _build_saved_story_expression(user_id: uuid.UUID) -> ColumnElement:
+    """The `saved_story_weight` term: `SAVED_STORY_WEIGHT` when the entry's
+    story update belongs to a story `user_id` saved, else `0.0`. See the
+    module docstring."""
+    saved = (
+        select(StoryBookmark.id)
+        .join(StoryUpdate, StoryUpdate.story_id == StoryBookmark.story_id)
+        .where(
+            StoryUpdate.id == NewsEntryModel.story_update_id,
+            StoryBookmark.user_id == user_id,
+        )
+        .correlate(NewsEntryModel)
+        .exists()
+    )
+    return case((saved, cast(SAVED_STORY_WEIGHT, Float)), else_=cast(0.0, Float))
+
+
 def build_news_score_expression(user_id: uuid.UUID) -> ColumnElement:
-    """The feed's score: `build_affinity_expression(user_id)` plus recency.
-    See the module docstring for the formula. `user_id` is whose tag, region and entity
-    preferences the score is personalized against."""
-    return build_affinity_expression(user_id) + _build_recency_expression()
+    """The feed's score: `build_affinity_expression(user_id)` plus the
+    saved-story boost and recency. See the module docstring for the
+    formula. `user_id` is whose preferences and saved stories the score is
+    personalized against."""
+    return (
+        build_affinity_expression(user_id)
+        + _build_saved_story_expression(user_id)
+        + _build_recency_expression()
+    )
 
 
 async def select_positive_region_ids(user_id: uuid.UUID, db: AsyncSession) -> set[str]:
