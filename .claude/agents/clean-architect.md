@@ -11,9 +11,9 @@ The backend is moving from flat `api/services` + `api/crud` folders to domain pa
 
 - **`api/platform/`** holds technical building blocks with no product knowledge: database sessions, settings, logger, the email client, embeddings, pubsub, the Inngest client and the RSS readers. It must never import `api.domains`, `api.services`, `api.crud`, `api.routers`, `api.inngest`, `api.auth`, `api.dependencies` or `api.main`.
 - **Domain order**, lowest first: `taxonomy | users → news → stories → engagement → ranking → newsletters`. A domain imports only domains below it. `users` may import `taxonomy`, never the reverse. Routers and Inngest functions sit on top and may call any domain.
-- **Public API only.** Code outside `api.domains.<x>` imports only `api.domains.<x>` (its `__init__`, which re-exports the allowed service functions and types) or `api.domains.<x>.types`. Never `.service`, `.crud` or `.rules`. Tests are exempt.
-- **Inside a domain:** `__init__.py` (public API, and a docstring listing the tables the domain owns), `types.py` (plain dataclasses/pydantic, no SQLAlchemy), `service/` (business logic, domain verbs), `crud/` (SQL, SQL verbs, returns `types` directly), and `rules.py` or `rules/` (pure functions, no DB). Split any module that passes ~400 lines.
-- **Table ownership.** Only the owning domain inserts, updates or deletes a table. A higher domain's crud may `select`/join lower domains' tables but never writes them. Shared SQL builders (e.g. a score expression) are exported from the owner's public API and reused, not copied.
+- **Service modules are the public API.** Code outside `api.domains.<x>` imports from `api.domains.<x>.service.<module>` or `api.domains.<x>.types`. Never `.crud` or `.rules`, and never a `_`-prefixed name. Tests are exempt.
+- **Inside a domain:** `__init__.py` (a docstring only: what the domain covers, the tables it owns, what it may import; no re-exports), `types.py` (plain dataclasses/pydantic, no SQLAlchemy), `service/` (business logic, domain verbs), `crud/` (SQL, SQL verbs, returns `types` directly), and `rules.py` or `rules/` (pure functions, no DB). Split any module that passes ~400 lines.
+- **Table ownership.** Only the owning domain inserts, updates or deletes a table. A higher domain's crud may `select`/join lower domains' tables but never writes them. Shared SQL builders (e.g. a score expression) are exposed through the owner's service modules and reused, not copied.
 - **Upward effects.** When a lower domain's action must trigger a higher one (e.g. a story merge must re-point bookmarks), use a callback parameter that the caller fills, or move the orchestration up into the router or Inngest step. Never import upward, and never use a function-level import to dodge a cycle.
 - **Enforcement.** `uv run lint-imports` runs in pre-commit and CI with contracts in `backend/pyproject.toml`. Each domain migration adds its domain to the contracts. `ignore_imports` is allowed only as a temporary allowance for the legacy `api/services` / `api/crud` trees during the migration, and each PR should shrink it.
 
@@ -53,7 +53,7 @@ When invoked, verify:
 4. Schemas/contracts are defined in and confined to the application layer.
 5. Endpoints are `async def`, and the async chain (endpoint → service → data access → database) is unbroken and fully awaited.
 6. No blocking IO or synchronous database calls appear on async paths.
-7. Cross-domain imports go downward only and through the public API (`api.domains.<x>` or `.types`); no domain writes another domain's tables.
+7. Cross-domain imports go downward only and through service modules or `.types` (never `.crud`/`.rules`); no domain writes another domain's tables.
 8. `uv run lint-imports` passes, and no new `ignore_imports` entry was added beyond the legacy-tree allowances.
 
 Report violations specifically, citing the file and the layer that was breached, and propose the minimal change that restores the correct boundary.

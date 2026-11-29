@@ -19,13 +19,13 @@ from api.crud.user_feed import (
 from api.domains.engagement.crud.bookmarks import (
     select_bookmarked_entry_ids_for_entries,
 )
-from api.domains.news import attach_entities_to_entries
+from api.domains.news.service.entries import attach_entities_to_entries
 from api.domains.news.types import NewsEntryItem
-from api.domains.stories import StoryMarkerView, story_marker
 from api.domains.stories.crud.views import (
     select_story_overviews,
     select_story_update_ids_of_entries,
 )
+from api.domains.stories.service.markers import StoryMarkerView, story_marker
 from api.domains.stories.types import StoryUpdateItem
 from api.domains.users.crud.entity_preferences import select_muted_entity_ids
 from api.domains.users.crud.users import select_muted_tag_ids

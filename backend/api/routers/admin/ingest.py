@@ -5,10 +5,10 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.domains.news import (
+from api.domains.news.service.ingestion import ingest_news_entries
+from api.domains.news.service.tagging_health import (
     InvalidDateRangeError,
     get_tagging_health,
-    ingest_news_entries,
 )
 from api.platform.database import get_db
 from api.routers.admin.schemas import TaggingHealthOut

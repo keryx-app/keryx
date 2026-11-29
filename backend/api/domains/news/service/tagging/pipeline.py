@@ -29,12 +29,9 @@ from api.domains.news.service.tagging.classifier import (
     RegionTag,
     classify_titles,
 )
-from api.domains.taxonomy import (
-    ensure_entities,
-    list_regions,
-    list_tag_categories,
-    list_tags,
-)
+from api.domains.taxonomy.service.entities import ensure_entities
+from api.domains.taxonomy.service.regions import list_regions
+from api.domains.taxonomy.service.tags import list_tag_categories, list_tags
 from infrastructure.models.news import ClassificationStatus, RegionKind, RegionRole
 
 logger = logging.getLogger(__name__)

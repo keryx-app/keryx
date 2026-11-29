@@ -28,7 +28,8 @@ from api.domains.stories.crud.updates import (
     delete_stories_by_tag_id,
     reassign_story_tag,
 )
-from api.domains.taxonomy import (
+from api.domains.taxonomy.crud.tags import select_tags_by_titles
+from api.domains.taxonomy.service.tags import (
     list_tag_categories,
     list_tags,
     modify_tag_category,
@@ -36,7 +37,6 @@ from api.domains.taxonomy import (
     register_tag_category,
     remove_tag,
 )
-from api.domains.taxonomy.crud.tags import select_tags_by_titles
 from api.domains.users.crud.users import (
     delete_tag_preferences_for_tags,
     select_tag_preferences_for_tags,

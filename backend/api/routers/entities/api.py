@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies import get_current_user
-from api.domains.news import search_entities
+from api.domains.news.service.entity_search import search_entities
 from api.platform.database import get_db
 from api.routers.entities.schemas import EntitySearchOut, EntitySearchResultOut
 from infrastructure.models.user import User

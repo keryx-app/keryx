@@ -24,12 +24,12 @@ from api.domains.engagement.crud.bookmarks import (
 )
 from api.domains.engagement.service.errors import NewsEntryNotFoundError
 from api.domains.engagement.types import BookmarkItem
-from api.domains.news import (
-    SortDirection,
+from api.domains.news.service.entries import (
     attach_entities_to_entries,
     entry_exists,
     get_news_entries,
 )
+from api.domains.news.service.feeds import SortDirection
 from api.domains.news.types import NewsEntryItem
 
 logger = logging.getLogger(__name__)

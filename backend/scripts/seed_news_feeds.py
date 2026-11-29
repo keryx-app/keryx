@@ -5,7 +5,7 @@ import json
 import logging
 from pathlib import Path
 
-from api.domains.news import (
+from api.domains.news.service.feeds import (
     get_or_create_news_source,
     list_news_feeds,
     register_news_feed,

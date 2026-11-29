@@ -22,11 +22,9 @@ from unittest.mock import AsyncMock, Mock, call, patch  # noqa: E402
 import pytest  # noqa: E402
 from fastapi import HTTPException  # noqa: E402
 
-from api.domains.users import (  # noqa: E402
-    UnknownEntityError,
-    UnknownRegionsError,
-    UnknownTagsError,
-)
+from api.domains.users.service.entity_preferences import UnknownEntityError
+from api.domains.users.service.region_preferences import UnknownRegionsError
+from api.domains.users.service.users import UnknownTagsError
 from api.routers.users_me import api  # noqa: E402
 from api.routers.users_me.schemas import (  # noqa: E402
     EntityRuleIn,

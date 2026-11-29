@@ -14,7 +14,7 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.domains.taxonomy import list_regions
+from api.domains.taxonomy.service.regions import list_regions
 from api.domains.users.crud.region_preferences import (
     replace_region_preferences,
     select_region_preferences,

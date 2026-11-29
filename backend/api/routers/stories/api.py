@@ -9,19 +9,19 @@ from api.dependencies import (
     get_current_user,
     get_current_user_id_for_stream,
 )
-from api.domains.engagement import (
-    StoryUpdateNotFoundError,
-    bookmarked_entry_ids,
-    record_story_expand,
+from api.domains.engagement.service.bookmarks import bookmarked_entry_ids
+from api.domains.engagement.service.errors import StoryUpdateNotFoundError
+from api.domains.engagement.service.reader_events import record_story_expand
+from api.domains.stories.service.bookmarks import (
+    StoryNotFoundError as StoryBookmarkNotFoundError,
 )
-from api.domains.stories import StoryNotFoundError as StoryBookmarkNotFoundError
-from api.domains.stories import (
-    get_story_page,
+from api.domains.stories.service.bookmarks import (
     list_saved_stories_for_user,
     mark_saved_story_seen,
     save_story,
     unsave_story,
 )
+from api.domains.stories.service.pages import get_story_page
 from api.platform.database import get_db
 from api.platform.pubsub import SSE_HEADERS, stream_story_events
 from api.routers.news.schemas import PaginationOut

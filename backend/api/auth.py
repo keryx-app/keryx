@@ -13,7 +13,7 @@ from fastapi_users.authentication.strategy.db import (
 )
 from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
 
-from api.domains.users import register_free_subscription
+from api.domains.users.service.subscriptions import register_free_subscription
 from api.platform.database import AccessToken, User, get_access_token_db, get_user_db
 from api.platform.email import send_email
 from api.platform.settings import get_auth_settings, get_email_settings

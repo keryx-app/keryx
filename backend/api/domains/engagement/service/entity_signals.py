@@ -34,7 +34,7 @@ from api.domains.engagement.crud.reader_events import (
     select_user_ids_with_opens_since,
 )
 from api.domains.engagement.rules import WINDOW_DAYS, weights_from_open_stats
-from api.domains.news import count_entries_published_between
+from api.domains.news.service.entries import count_entries_published_between
 
 
 class EntitySignalRun(BaseModel):

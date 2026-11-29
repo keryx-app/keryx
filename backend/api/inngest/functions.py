@@ -48,31 +48,35 @@ from datetime import UTC, datetime, timedelta
 from itertools import batched
 
 import inngest
-from api.domains.engagement import (
+from api.domains.engagement.service.entity_signals import (
     EntitySignalRun,
     learn_entity_signals_for_user,
     prepare_entity_signal_run,
     prune_entity_signals,
 )
-from api.domains.news import (
-    classify_and_tag_news_entries,
-    extract_content_for_entry,
-    get_news_entries,
-)
-from api.domains.stories import (
-    RESPLIT_EVENT,
-    STORIES_SELECTED_EVENT,
+from api.domains.news.service.entries import get_news_entries
+from api.domains.news.service.extraction import extract_content_for_entry
+from api.domains.news.service.tagging.pipeline import classify_and_tag_news_entries
+from api.domains.stories.service.grouping import (
     CandidatePool,
-    assign_story_updates,
-    find_stories_to_assign,
-    find_stories_to_resplit,
     group_news_entry,
     load_candidate_pool,
-    notify_story_texts_ready,
+)
+from api.domains.stories.service.resplit import (
+    RESPLIT_EVENT,
+    find_stories_to_resplit,
     resplit_story,
+)
+from api.domains.stories.service.texts import (
+    STORIES_SELECTED_EVENT,
+    notify_story_texts_ready,
     write_story_texts,
 )
-from api.domains.users import list_active_user_ids
+from api.domains.stories.service.updates import (
+    assign_story_updates,
+    find_stories_to_assign,
+)
+from api.domains.users.service.users import list_active_user_ids
 from api.platform.database import SessionLocal
 from api.platform.inngest_client import get_inngest_client
 from api.services.news import refresh_feed_cache_for_user

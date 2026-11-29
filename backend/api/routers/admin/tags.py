@@ -3,8 +3,8 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.domains.news import unlink_tag_from_news_entries
-from api.domains.taxonomy import (
+from api.domains.news.service.tagging_health import unlink_tag_from_news_entries
+from api.domains.taxonomy.service.tags import (
     DuplicateTagTitleError,
     TagCategoryNotFoundError,
     TagNotFoundError,

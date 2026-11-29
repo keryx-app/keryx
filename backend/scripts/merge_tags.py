@@ -30,7 +30,11 @@ import logging
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.domains.taxonomy import list_tag_categories, list_tags, register_tag
+from api.domains.taxonomy.service.tags import (
+    list_tag_categories,
+    list_tags,
+    register_tag,
+)
 from api.domains.users.crud.users import select_all_user_ids
 from api.platform.database import SessionLocal
 from api.services.news import refresh_feed_cache_for_user

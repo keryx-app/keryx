@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.domains.taxonomy import list_tags_with_category
+from api.domains.taxonomy.service.tags import list_tags_with_category
 from api.domains.users.crud.users import (
     replace_user_tag_preferences,
     select_active_user_ids,

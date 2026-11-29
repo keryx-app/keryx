@@ -3,7 +3,7 @@ import logging
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.domains.news import (
+from api.domains.news.service.feeds import (
     NewsFeedSortField,
     SortDirection,
     list_news_feeds_with_stats,
