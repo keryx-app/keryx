@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.domains.stories import story_texts_event, updates_needing_text
+from api.domains.stories.service.texts import story_texts_event, updates_needing_text
 from api.platform.inngest_client import get_inngest_client
 from api.services.top_stories import find_top_story_update_ids
 

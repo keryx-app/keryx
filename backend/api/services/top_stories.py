@@ -94,7 +94,13 @@ from api.crud.story_scores import (
     select_item_ids_with_entities,
     select_top_candidate_entry_affinities,
 )
-from api.domains.stories import (
+from api.domains.stories.crud.articles import (
+    select_story_articles,
+    select_subject_regions,
+)
+from api.domains.stories.crud.bookmarks import select_bookmarked_story_ids_for_stories
+from api.domains.stories.crud.texts import select_story_texts
+from api.domains.stories.service.view import (
     ArticleView,
     MatchedView,
     RegionChip,
@@ -104,12 +110,6 @@ from api.domains.stories import (
     representative_article,
     tag_chips,
 )
-from api.domains.stories.crud.articles import (
-    select_story_articles,
-    select_subject_regions,
-)
-from api.domains.stories.crud.bookmarks import select_bookmarked_story_ids_for_stories
-from api.domains.stories.crud.texts import select_story_texts
 from api.domains.stories.types import RegionChipRow, StoryArticleRow, StoryTextRow
 from api.domains.users.crud.entity_preferences import select_muted_entity_ids
 from api.domains.users.crud.users import select_muted_tag_ids

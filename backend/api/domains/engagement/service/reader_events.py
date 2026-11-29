@@ -22,8 +22,8 @@ from api.domains.engagement.service.errors import (
     NewsEntryNotFoundError,
     StoryUpdateNotFoundError,
 )
-from api.domains.news import entry_exists
-from api.domains.stories import update_exists
+from api.domains.news.service.entries import entry_exists
+from api.domains.stories.service.view import update_exists
 from infrastructure.models.user import ReaderEventSource
 
 

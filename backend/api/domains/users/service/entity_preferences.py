@@ -9,7 +9,7 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.domains.taxonomy import entity_exists
+from api.domains.taxonomy.service.entities import entity_exists
 from api.domains.users.crud.entity_preferences import (
     delete_entity_preference,
     select_entity_preference,

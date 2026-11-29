@@ -111,12 +111,12 @@ forbidden_modules = [
     "api.main",
 ]
 
-# Outside a domain, only its public API (`api.domains.<x>` / `.types`) may be
-# imported. The legacy api.services / api.crud trees are left out of the
+# Outside a domain, only its service modules and `types` may be imported;
+# `crud` and `rules` are private. The legacy api.services / api.crud trees are left out of the
 # sources on purpose until they are emptied (KER-258); tests and scripts are
 # outside the `api` root package.
 [[tool.importlinter.contracts]]
-name = "taxonomy is used only through its public API"
+name = "taxonomy crud and rules are private to it"
 type = "forbidden"
 source_modules = [
     "api.domains.engagement",
@@ -131,7 +131,6 @@ source_modules = [
     "api.main",
 ]
 forbidden_modules = [
-    "api.domains.taxonomy.service",
     "api.domains.taxonomy.crud",
 ]
 allow_indirect_imports = true
@@ -151,7 +150,7 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "users is used only through its public API"
+name = "users crud and rules are private to it"
 type = "forbidden"
 source_modules = [
     "api.domains.engagement",
@@ -166,7 +165,6 @@ source_modules = [
     "api.main",
 ]
 forbidden_modules = [
-    "api.domains.users.service",
     "api.domains.users.crud",
 ]
 allow_indirect_imports = true
@@ -186,7 +184,7 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "news is used only through its public API"
+name = "news crud and rules are private to it"
 type = "forbidden"
 source_modules = [
     "api.domains.engagement",
@@ -201,7 +199,6 @@ source_modules = [
     "api.main",
 ]
 forbidden_modules = [
-    "api.domains.news.service",
     "api.domains.news.crud",
 ]
 allow_indirect_imports = true
@@ -221,7 +218,7 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "stories is used only through its public API"
+name = "stories crud and rules are private to it"
 type = "forbidden"
 source_modules = [
     "api.domains.engagement",
@@ -236,7 +233,6 @@ source_modules = [
     "api.main",
 ]
 forbidden_modules = [
-    "api.domains.stories.service",
     "api.domains.stories.crud",
     "api.domains.stories.rules",
 ]
@@ -257,7 +253,7 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "engagement is used only through its public API"
+name = "engagement crud and rules are private to it"
 type = "forbidden"
 source_modules = [
     "api.domains.stories",
@@ -272,7 +268,6 @@ source_modules = [
     "api.main",
 ]
 forbidden_modules = [
-    "api.domains.engagement.service",
     "api.domains.engagement.crud",
     "api.domains.engagement.rules",
 ]

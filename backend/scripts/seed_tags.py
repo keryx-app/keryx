@@ -5,7 +5,7 @@ import json
 import logging
 from pathlib import Path
 
-from api.domains.taxonomy import (
+from api.domains.taxonomy.service.tags import (
     list_tag_categories,
     list_tags,
     register_tag,

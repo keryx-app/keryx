@@ -55,14 +55,17 @@ Detailed rules live in `.claude/agents/clean-architect.md` and `.claude/agents/b
   `taxonomy | users → news → stories → engagement → ranking → newsletters`. A domain imports
   only domains below it (users may import taxonomy, not the reverse). Routers and Inngest sit on
   top and may call any domain.
-- **Public API only.** Outside a domain, import only `api.domains.<x>` (its `__init__`) or
-  `api.domains.<x>.types`, never `.service`, `.crud` or `.rules`. Tests may import internals.
+- **Service modules are the public API.** Outside a domain, import from
+  `api.domains.<x>.service.<module>` or `api.domains.<x>.types`. `.crud` and `.rules` are
+  private to the domain, and so are `_`-prefixed names. `__init__.py` holds only a docstring
+  (what the domain covers, the tables it owns, what it may import); it never re-exports.
+  Tests may import internals.
 - Inside a domain: `types.py` (plain dataclasses/pydantic, no SQLAlchemy), `service` (business
   logic), `crud` (SQL, returns `types` directly), `rules` (pure functions, no DB). `service`
   and `crud` are packages (`service/<subject>.py`); split any module that passes ~400 lines.
 - **One owner per table.** Only the owning domain inserts, updates or deletes its tables (listed
   in its `__init__` docstring). A higher domain's crud may read and join lower domains' tables.
-  Shared SQL builders are exported from the owner's public API, not copied.
+  Shared SQL builders are exposed through the owner's service or types, not copied.
 - **Upward effects** (a lower domain needing a higher one) use a callback parameter, or the call
   moves up into the router or Inngest step that orchestrates both.
 - Routers hold no business logic, never touch the DB and never import crud. Their response

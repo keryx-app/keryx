@@ -4,20 +4,24 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies import get_current_user
-from api.domains.users import (
-    DuplicateRegionIdsError,
-    DuplicateTagIdsError,
+from api.domains.users.service.entity_preferences import (
     UnknownEntityError,
-    UnknownRegionsError,
-    UnknownTagsError,
     clear_entity_rule,
-    complete_onboarding,
     list_entity_rules,
+    set_entity_rule,
+)
+from api.domains.users.service.region_preferences import (
+    DuplicateRegionIdsError,
+    UnknownRegionsError,
     list_region_preferences,
+    set_region_preferences,
+)
+from api.domains.users.service.users import (
+    DuplicateTagIdsError,
+    UnknownTagsError,
+    complete_onboarding,
     list_tag_preferences,
     mark_news_seen,
-    set_entity_rule,
-    set_region_preferences,
     set_tag_preferences,
 )
 from api.domains.users.types import EntityPreferenceItem

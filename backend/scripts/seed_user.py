@@ -10,7 +10,7 @@ from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
 from sqlalchemy import delete, update
 
 from api.auth import UserManager
-from api.domains.users import register_free_subscription
+from api.domains.users.service.subscriptions import register_free_subscription
 from api.platform.database import SessionLocal
 from api.routers.auth.schemas import UserUpdate
 
