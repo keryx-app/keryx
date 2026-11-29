@@ -22,7 +22,8 @@ from api.crud.news import (
 )
 from api.crud.reader_events import insert_story_expand
 from api.crud.stories import insert_story_update, upsert_standalone_story_update
-from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
+from api.crud.tags import set_news_entry_tag
+from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from api.main import app
 from infrastructure.models.news import FeedType
 from infrastructure.models.user import ReaderEvent, ReaderEventKind, ReaderEventSource

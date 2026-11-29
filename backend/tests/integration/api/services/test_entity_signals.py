@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import delete, select
 
-from api.crud.entities import get_or_create_entities, link_entities_to_news_entry
+from api.crud.entities import link_entities_to_news_entry
 from api.crud.entity_signals import replace_user_entity_signals
 from api.crud.news import (
     NewsItem,
@@ -20,7 +20,8 @@ from api.crud.news import (
 )
 from api.crud.reader_events import insert_entry_open
 from api.crud.stories import insert_story_update
-from api.crud.tags import insert_tag, insert_tag_category
+from api.domains.taxonomy.crud.entities import get_or_create_entities
+from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from api.services.entity_signals import (
     learn_entity_signals_for_user,
     prepare_entity_signal_run,

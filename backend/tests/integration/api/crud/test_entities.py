@@ -1,10 +1,9 @@
-"""Integration tests for `api/crud/entities.py` and the case-insensitive
-uniqueness of `entities.name`.
+"""Integration tests for the legacy entity crud (api/crud/entities.py): entity
+search and vocabulary ranked by coverage, linking entities to news entries,
+and each entry's entities with the reader's rule.
 
 These run against a real Postgres instance (see tests/integration/conftest.py
-for connection settings and cleanup) so the `lower(name)` unique index from
-migration `6152733c8130` -- and the real ON CONFLICT / GROUP BY behaviour of
-the crud functions -- is exercised for real rather than assumed via a mock.
+for connection settings and cleanup).
 """
 
 import uuid
@@ -12,16 +11,13 @@ from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import delete, func, select
-from sqlalchemy.exc import IntegrityError
 
 from api.crud.entities import (
     EntitySearchItem,
     EntryEntityItem,
-    get_or_create_entities,
     link_entities_to_news_entry,
     select_entities_by_name_prefix,
     select_entities_with_rules_for_entries,
-    select_entity_exists,
     select_entity_names_by_link_count,
 )
 from api.crud.entity_preferences import upsert_entity_preference
@@ -30,6 +26,9 @@ from api.crud.news import (
     insert_news_entries,
     insert_news_feed,
     insert_news_source,
+)
+from api.domains.taxonomy.crud.entities import (
+    get_or_create_entities,
 )
 from infrastructure.models.news import (
     Entity,
@@ -74,59 +73,6 @@ async def _make_news_entry(db_session, feed_id: str, external_id: str) -> str:
     return result.scalar_one()
 
 
-async def test_entities_name_is_case_insensitively_unique(db_session):
-    db_session.add(Entity(name="Manchester United"))
-    await db_session.commit()
-
-    db_session.add(Entity(name="manchester united"))
-    with pytest.raises(IntegrityError):
-        await db_session.commit()
-    await db_session.rollback()
-
-
-async def test_get_or_create_entities_creates_missing_rows(db_session):
-    result = await get_or_create_entities(["Formula 1", "Kimi Antonelli"], db_session)
-
-    assert set(result) == {"Formula 1", "Kimi Antonelli"}
-    names = (
-        (await db_session.execute(select(Entity.name).order_by(Entity.name)))
-        .scalars()
-        .all()
-    )
-    assert names == ["Formula 1", "Kimi Antonelli"]
-
-
-async def test_get_or_create_entities_reuses_existing_row_case_insensitively(
-    db_session,
-):
-    existing = Entity(name="Manchester United")
-    db_session.add(existing)
-    await db_session.commit()
-
-    result = await get_or_create_entities(["manchester united"], db_session)
-
-    assert result == {"manchester united": existing.id}
-    count = (
-        await db_session.execute(select(func.count()).select_from(Entity))
-    ).scalar_one()
-    assert count == 1
-
-
-async def test_get_or_create_entities_dedupes_input_case_insensitively(db_session):
-    result = await get_or_create_entities(["NATO", "nato"], db_session)
-
-    assert len(result) == 2  # both input spellings map...
-    assert len(set(result.values())) == 1  # ...to the same single row
-    count = (
-        await db_session.execute(select(func.count()).select_from(Entity))
-    ).scalar_one()
-    assert count == 1
-
-
-async def test_get_or_create_entities_returns_empty_for_empty_input(db_session):
-    assert await get_or_create_entities([], db_session) == {}
-
-
 async def test_link_entities_to_news_entry_is_idempotent(db_session, feed_id):
     entry_id = await _make_news_entry(db_session, feed_id, "ext-link-1")
     ids = list(
@@ -162,16 +108,6 @@ async def test_select_entity_names_by_link_count_orders_by_link_count(
     assert names == ["Popular", "Middling", "Lonely"]
 
     assert await select_entity_names_by_link_count(1, db_session) == ["Popular"]
-
-
-async def test_select_entity_exists_is_true_for_a_stored_entity(db_session):
-    ids = await get_or_create_entities(["NATO"], db_session)
-
-    assert await select_entity_exists(ids["NATO"], db_session) is True
-
-
-async def test_select_entity_exists_is_false_for_an_unknown_id(db_session):
-    assert await select_entity_exists("no-such-entity", db_session) is False
 
 
 @pytest.fixture

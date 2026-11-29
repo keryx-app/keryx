@@ -17,8 +17,9 @@ of these names under another id (see seed_entities.py).
 import asyncio
 import logging
 
-from api.crud.entities import link_entities_to_news_entry, select_entity_exists
+from api.crud.entities import link_entities_to_news_entry
 from api.crud.news import select_news_entry_ids_by_external_ids
+from api.domains.taxonomy.crud.entities import select_entity_exists
 from api.platform.database import SessionLocal
 from scripts.seed_entities import E2E_ENTITIES
 

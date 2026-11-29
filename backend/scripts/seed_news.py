@@ -31,7 +31,8 @@ from api.crud.news import (
     insert_news_entries,
     select_news_entry_ids_by_external_ids,
 )
-from api.crud.tags import select_tag_by_title, set_news_entry_tag
+from api.crud.tags import set_news_entry_tag
+from api.domains.taxonomy.crud.tags import select_tag_by_title
 from api.platform.database import SessionLocal
 from api.services.news import list_news_feeds
 

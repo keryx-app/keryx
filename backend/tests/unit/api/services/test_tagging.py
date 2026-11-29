@@ -12,8 +12,7 @@ import pytest
 from pydantic import ValidationError
 
 from api.crud.news import NewsEntryItem, NewsFeedItem
-from api.crud.regions import RegionItem
-from api.crud.tags import TagCategoryItem, TagItem
+from api.domains.taxonomy.types import RegionItem, TagCategoryItem, TagItem
 from api.services.tagging import (
     _CONTENT_TRUNCATION_CHARS,
     _MAX_ENTRIES_PER_CLASSIFICATION_CALL,

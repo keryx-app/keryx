@@ -18,8 +18,8 @@ from api.crud.news import (
     select_news_entry_ids_by_external_ids,
 )
 from api.crud.stories import insert_missing_story_updates, insert_story_update
-from api.crud.tags import insert_tag, insert_tag_category
 from api.crud.user_feed import replace_user_feed_cache
+from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from api.services.news import list_news_for_user
 from infrastructure.models.news import FeedType
 

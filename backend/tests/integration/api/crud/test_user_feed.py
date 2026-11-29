@@ -19,13 +19,14 @@ from api.crud.news import (
 )
 from api.crud.stories import insert_missing_story_updates, insert_story_update
 from api.crud.story_bookmarks import insert_story_bookmark
-from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
+from api.crud.tags import set_news_entry_tag
 from api.crud.user_feed import (
     count_user_feed_cache,
     rebuild_user_feed_cache,
     replace_user_feed_cache,
     select_user_feed_cache_page,
 )
+from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import FeedType
 from tests.integration.api.story_helpers import StoryWorld
 

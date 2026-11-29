@@ -32,7 +32,8 @@ from api.crud.story_bookmarks import (
     select_story_bookmark,
     update_story_bookmark_seen,
 )
-from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
+from api.crud.tags import set_news_entry_tag
+from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import FeedType
 from infrastructure.models.user import StoryBookmark
 

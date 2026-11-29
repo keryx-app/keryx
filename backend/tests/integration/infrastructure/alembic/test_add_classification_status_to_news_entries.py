@@ -17,7 +17,8 @@ from api.crud.news import (
     insert_news_feed,
     insert_news_source,
 )
-from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
+from api.crud.tags import set_news_entry_tag
+from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import ClassificationStatus, FeedType, NewsEntryModel
 
 

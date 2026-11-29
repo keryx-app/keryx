@@ -9,7 +9,6 @@ import uuid
 import pytest
 from sqlalchemy import delete
 
-from api.crud.entities import get_or_create_entities
 from api.crud.entity_preferences import (
     delete_entity_preference,
     select_entity_preference,
@@ -17,6 +16,7 @@ from api.crud.entity_preferences import (
     select_muted_entity_ids,
     upsert_entity_preference,
 )
+from api.domains.taxonomy.crud.entities import get_or_create_entities
 from infrastructure.models.user import EntityRule, User
 
 

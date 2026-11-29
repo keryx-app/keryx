@@ -1,3 +1,8 @@
+"""Legacy: queries over `news_entry_tags` (owned by news): retagging entries,
+unlinking a tag, and the per-tag distribution for tagging health. They move to
+the news domain in KER-253. Tag and tag-category queries live in
+`api.domains.taxonomy.crud.tags`."""
+
 import logging
 from datetime import datetime
 
@@ -5,7 +10,6 @@ from pydantic import BaseModel
 from sqlalchemy import and_, delete, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from infrastructure.models.news import (
     ClassificationStatus,
@@ -16,137 +20,6 @@ from infrastructure.models.news import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-class TagCategoryItem(BaseModel):
-    class Config:
-        from_attributes = True
-
-    id: str
-    name: str
-
-
-class TagItem(BaseModel):
-    class Config:
-        from_attributes = True
-
-    id: str
-    title: str
-    category_id: str
-
-
-class TagWithCategoryItem(BaseModel):
-    class Config:
-        from_attributes = True
-
-    id: str
-    title: str
-    category: TagCategoryItem
-
-
-async def insert_tag_category(name: str, db: AsyncSession) -> TagCategoryItem:
-    stmt = insert(TagCategory).values(name=name).returning(TagCategory)
-    result = await db.execute(stmt)
-    await db.commit()
-    created = result.fetchone()[0]
-    return TagCategoryItem.model_validate(created)
-
-
-async def select_tag_categories(db: AsyncSession) -> list[TagCategoryItem]:
-    q = select(TagCategory)
-    result = await db.execute(q)
-    return [TagCategoryItem.model_validate(row[0]) for row in result.fetchall()]
-
-
-async def select_tag_category_by_id(
-    tag_category_id: str, db: AsyncSession
-) -> TagCategoryItem | None:
-    q = select(TagCategory).where(TagCategory.id == tag_category_id)
-    result = await db.execute(q)
-    row = result.fetchone()
-    return TagCategoryItem.model_validate(row[0]) if row else None
-
-
-async def select_tag_category_by_name(
-    name: str, db: AsyncSession
-) -> TagCategoryItem | None:
-    q = select(TagCategory).where(TagCategory.name == name)
-    result = await db.execute(q)
-    row = result.fetchone()
-    return TagCategoryItem.model_validate(row[0]) if row else None
-
-
-async def update_tag_category(
-    tag_category_id: str, name: str, db: AsyncSession
-) -> TagCategoryItem:
-    stmt = (
-        update(TagCategory)
-        .where(TagCategory.id == tag_category_id)
-        .values(name=name)
-        .returning(TagCategory)
-    )
-    result = await db.execute(stmt)
-    await db.commit()
-    updated = result.fetchone()[0]
-    return TagCategoryItem.model_validate(updated)
-
-
-async def delete_tag_category(tag_category_id: str, db: AsyncSession) -> None:
-    await db.execute(delete(TagCategory).where(TagCategory.id == tag_category_id))
-    await db.commit()
-
-
-async def select_tags_by_category_id(
-    tag_category_id: str, db: AsyncSession
-) -> list[TagItem]:
-    q = select(Tag).where(Tag.category_id == tag_category_id)
-    result = await db.execute(q)
-    return [TagItem.model_validate(row[0]) for row in result.fetchall()]
-
-
-async def insert_tag(title: str, category_id: str, db: AsyncSession) -> TagItem:
-    stmt = insert(Tag).values(title=title, category_id=category_id).returning(Tag)
-    result = await db.execute(stmt)
-    await db.commit()
-    created = result.fetchone()[0]
-    return TagItem.model_validate(created)
-
-
-async def select_tags(db: AsyncSession) -> list[TagItem]:
-    q = select(Tag)
-    result = await db.execute(q)
-    return [TagItem.model_validate(row[0]) for row in result.fetchall()]
-
-
-async def select_tags_with_category(db: AsyncSession) -> list[TagWithCategoryItem]:
-    q = select(Tag).options(selectinload(Tag.category))
-    result = await db.execute(q)
-    return [TagWithCategoryItem.model_validate(row[0]) for row in result.fetchall()]
-
-
-async def select_tag_by_id(tag_id: str, db: AsyncSession) -> TagItem | None:
-    q = select(Tag).where(Tag.id == tag_id)
-    result = await db.execute(q)
-    row = result.fetchone()
-    return TagItem.model_validate(row[0]) if row else None
-
-
-async def select_tag_by_title(title: str, db: AsyncSession) -> TagItem | None:
-    q = select(Tag).where(Tag.title == title)
-    result = await db.execute(q)
-    row = result.fetchone()
-    return TagItem.model_validate(row[0]) if row else None
-
-
-async def select_tags_by_titles(titles: list[str], db: AsyncSession) -> list[TagItem]:
-    """Only the tags among `titles` that currently exist -- used by the
-    merge-tags migration (api.services.tag_merging) to find whichever
-    source/target tags of a merge group are still present on a possibly
-    interrupted re-run; a title already merged away is silently absent
-    rather than erroring."""
-    q = select(Tag).where(Tag.title.in_(titles))
-    result = await db.execute(q)
-    return [TagItem.model_validate(row[0]) for row in result.fetchall()]
 
 
 async def reassign_news_entry_tags(
@@ -205,32 +78,6 @@ async def untag_and_mark_uncategorized(tag_id: str, db: AsyncSession) -> int:
     )
     await db.commit()
     return len(entry_ids)
-
-
-async def update_tag(
-    tag_id: str, title: str, category_id: str, db: AsyncSession
-) -> TagItem:
-    stmt = (
-        update(Tag)
-        .where(Tag.id == tag_id)
-        .values(title=title, category_id=category_id)
-        .returning(Tag)
-    )
-    result = await db.execute(stmt)
-    await db.commit()
-    updated = result.fetchone()[0]
-    return TagItem.model_validate(updated)
-
-
-async def delete_tag(tag_id: str, db: AsyncSession) -> None:
-    """Deletes the tag and, first, every `news_entry_tags` row pointing at
-    it -- the association table's `tag_id` foreign key has no `ON DELETE`
-    clause, so leaving that row in place would make the tag delete fail
-    with a foreign key violation whenever the tag is still applied to a
-    news entry."""
-    await db.execute(delete(news_entry_tags).where(news_entry_tags.c.tag_id == tag_id))
-    await db.execute(delete(Tag).where(Tag.id == tag_id))
-    await db.commit()
 
 
 async def set_news_entry_tag(news_entry_id: str, tag_id: str, db: AsyncSession) -> None:
@@ -311,3 +158,10 @@ async def select_tag_distribution(
         )
         for tag_id, tag_title, category_id, category_name, count in result.all()
     ]
+
+
+async def delete_news_entry_tags_for_tag(tag_id: str, db: AsyncSession) -> None:
+    """Drops every `news_entry_tags` row for `tag_id` without committing, so
+    the taxonomy tag delete that follows commits both together (the
+    `unlink_tag` callback of `api.domains.taxonomy.remove_tag`)."""
+    await db.execute(delete(news_entry_tags).where(news_entry_tags.c.tag_id == tag_id))

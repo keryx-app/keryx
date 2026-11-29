@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select
 
-from api.crud.entities import get_or_create_entities, link_entities_to_news_entry
+from api.crud.entities import link_entities_to_news_entry
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
@@ -25,7 +25,8 @@ from api.crud.reader_events import (
     select_user_ids_with_opens_since,
 )
 from api.crud.stories import insert_story_update
-from api.crud.tags import insert_tag, insert_tag_category
+from api.domains.taxonomy.crud.entities import get_or_create_entities
+from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import FeedType
 from infrastructure.models.user import (
     ReaderEvent,

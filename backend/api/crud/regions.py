@@ -1,99 +1,22 @@
-"""CRUD functions for the `regions` catalog and each user's region
-preferences.
-
-Regions are a fixed, script-seeded taxonomy (KER-138) -- there is no
-update/delete for the catalog itself, only the reads, the inserts the seed
-script (scripts/seed_regions.py) needs (`insert_region`,
-`insert_alliance_members`), `link_regions_to_news_entry` (KER-139), which
-persists the LLM's region tags, and
-`select_region_preferences`/`replace_region_preferences` (KER-141), which
-read and write each user's `selected_regions` row per region.
-"""
+"""Legacy: region queries tied to other domains -- linking regions to news
+entries (KER-139, moves to news in KER-253) and each user's region preferences
+(KER-141, moves to users in KER-252). The region catalog itself lives in
+`api.domains.taxonomy.crud.regions`."""
 
 import logging
 import uuid
 
-from pydantic import BaseModel
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infrastructure.models.news import (
-    Region,
-    RegionKind,
     RegionRole,
-    alliance_memberships,
     news_entry_regions,
 )
 from infrastructure.models.user import RegionPreference, User, selected_regions
 
 logger = logging.getLogger(__name__)
-
-
-class RegionItem(BaseModel):
-    class Config:
-        from_attributes = True
-
-    id: str
-    name: str
-    kind: RegionKind
-    parent_id: str | None
-
-
-async def insert_region(
-    name: str, kind: RegionKind, parent_id: str | None, db: AsyncSession
-) -> RegionItem:
-    stmt = (
-        insert(Region)
-        .values(name=name, kind=kind, parent_id=parent_id)
-        .returning(Region)
-    )
-    result = await db.execute(stmt)
-    await db.commit()
-    created = result.fetchone()[0]
-    return RegionItem.model_validate(created)
-
-
-async def insert_alliance_members(
-    alliance_id: str, country_ids: list[str], db: AsyncSession
-) -> None:
-    """Records each country in `country_ids` as a member of `alliance_id`.
-    Existing memberships are left untouched (ON CONFLICT DO NOTHING), so
-    re-running the seed script converges."""
-    if not country_ids:
-        return
-
-    await db.execute(
-        pg_insert(alliance_memberships)
-        .values(
-            [
-                {"alliance_id": alliance_id, "country_id": country_id}
-                for country_id in country_ids
-            ]
-        )
-        .on_conflict_do_nothing()
-    )
-    await db.commit()
-
-
-async def select_regions(db: AsyncSession) -> list[RegionItem]:
-    q = select(Region)
-    result = await db.execute(q)
-    return [RegionItem.model_validate(row[0]) for row in result.fetchall()]
-
-
-async def select_region_by_name(name: str, db: AsyncSession) -> RegionItem | None:
-    q = select(Region).where(Region.name == name)
-    result = await db.execute(q)
-    row = result.fetchone()
-    return RegionItem.model_validate(row[0]) if row else None
-
-
-async def select_region_by_id(region_id: str, db: AsyncSession) -> RegionItem | None:
-    q = select(Region).where(Region.id == region_id)
-    result = await db.execute(q)
-    row = result.fetchone()
-    return RegionItem.model_validate(row[0]) if row else None
 
 
 async def link_regions_to_news_entry(

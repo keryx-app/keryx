@@ -6,11 +6,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
-from api.crud.entities import get_or_create_entities
 from api.crud.entity_signals import (
     delete_entity_signals_computed_before,
     replace_user_entity_signals,
 )
+from api.domains.taxonomy.crud.entities import get_or_create_entities
 from infrastructure.models.user import UserEntitySignal
 
 RUN = datetime(2026, 11, 25, 3, 0, tzinfo=UTC)

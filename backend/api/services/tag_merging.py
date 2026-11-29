@@ -21,8 +21,8 @@ from api.crud.summaries import (
     reassign_summary_topic_tag,
 )
 from api.crud.tags import (
+    delete_news_entry_tags_for_tag,
     reassign_news_entry_tags,
-    select_tags_by_titles,
     untag_and_mark_uncategorized,
 )
 from api.crud.users import (
@@ -30,7 +30,7 @@ from api.crud.users import (
     select_tag_preferences_for_tags,
     upsert_tag_preference,
 )
-from api.services.tags import (
+from api.domains.taxonomy import (
     list_tag_categories,
     list_tags,
     modify_tag_category,
@@ -38,6 +38,7 @@ from api.services.tags import (
     register_tag_category,
     remove_tag,
 )
+from api.domains.taxonomy.crud.tags import select_tags_by_titles
 from infrastructure.models.user import TagPreference
 
 logger = logging.getLogger(__name__)
@@ -199,7 +200,7 @@ async def merge_tag_group(group: MergeGroup, db: AsyncSession) -> None:
         await reassign_news_entry_tags(source_tag.id, target_id, db)
         await reassign_story_tag(source_tag.id, target_id, db)
         await reassign_summary_topic_tag(source_tag.id, target_id, db)
-        await remove_tag(source_tag.id, db)
+        await remove_tag(source_tag.id, db, unlink_tag=delete_news_entry_tags_for_tag)
         logger.info("Merged tag %r into %r", source_tag.title, group.target_title)
 
 
@@ -221,7 +222,7 @@ async def remove_tag_entirely(title: str, db: AsyncSession) -> None:
     story_count = await delete_stories_by_tag_id(tag.id, db)
     topic_count = await delete_summary_topics_by_tag_id(tag.id, db)
     await delete_tag_preferences_for_tags([tag.id], db)
-    await remove_tag(tag.id, db)
+    await remove_tag(tag.id, db, unlink_tag=delete_news_entry_tags_for_tag)
     logger.info(
         "Removed tag %r: %d entries marked uncategorized, %d stories deleted, "
         "%d summary topics deleted",

@@ -15,7 +15,8 @@ from api.crud.news import (
     select_news_entry_ids_by_external_ids,
 )
 from api.crud.stories import insert_story_update, merge_stories
-from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
+from api.crud.tags import set_news_entry_tag
+from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from api.services.story_update_rules import (
     ArticleAssignment,
     NewUpdate,

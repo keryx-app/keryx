@@ -9,7 +9,6 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.entities import select_entity_exists
 from api.crud.entity_preferences import (
     EntityPreferenceItem,
     delete_entity_preference,
@@ -17,6 +16,7 @@ from api.crud.entity_preferences import (
     select_entity_preferences,
     upsert_entity_preference,
 )
+from api.domains.taxonomy.crud.entities import select_entity_exists
 from api.services.news import refresh_after_settings_change
 from infrastructure.models.user import EntityRule
 

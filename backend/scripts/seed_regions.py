@@ -5,12 +5,12 @@ import json
 import logging
 from pathlib import Path
 
-from api.platform.database import SessionLocal
-from api.services.regions import (
+from api.domains.taxonomy import (
     list_regions,
     register_alliance_members,
     register_region,
 )
+from api.platform.database import SessionLocal
 from infrastructure.models.news import RegionKind
 
 logging.basicConfig(level=logging.INFO)

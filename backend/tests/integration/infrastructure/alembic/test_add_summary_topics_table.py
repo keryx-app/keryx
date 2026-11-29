@@ -25,7 +25,7 @@ from api.crud.news import (
     insert_news_feed,
     insert_news_source,
 )
-from api.crud.tags import insert_tag, insert_tag_category
+from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import FeedType, NewsEntryModel
 from infrastructure.models.summary import Summary, SummaryTopic, summary_topic_entries
 from infrastructure.models.user import User

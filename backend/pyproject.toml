@@ -83,3 +83,47 @@ forbidden_modules = [
     "api.dependencies",
     "api.main",
 ]
+
+[[tool.importlinter.contracts]]
+name = "Domain order: delivery -> domains (lowest last) -> platform"
+type = "layers"
+layers = [
+    "api.routers : api.inngest",
+    "api.domains.taxonomy",
+    "api.platform",
+]
+
+[[tool.importlinter.contracts]]
+name = "taxonomy is the lowest domain: it imports only api.platform"
+type = "forbidden"
+source_modules = ["api.domains.taxonomy"]
+forbidden_modules = [
+    "api.services",
+    "api.crud",
+    "api.routers",
+    "api.inngest",
+    "api.auth",
+    "api.dependencies",
+    "api.main",
+]
+
+# Outside a domain, only its public API (`api.domains.<x>` / `.types`) may be
+# imported. The legacy api.services / api.crud trees are left out of the
+# sources on purpose until they are emptied (KER-258); tests and scripts are
+# outside the `api` root package.
+[[tool.importlinter.contracts]]
+name = "taxonomy is used only through its public API"
+type = "forbidden"
+source_modules = [
+    "api.routers",
+    "api.inngest",
+    "api.platform",
+    "api.auth",
+    "api.dependencies",
+    "api.main",
+]
+forbidden_modules = [
+    "api.domains.taxonomy.service",
+    "api.domains.taxonomy.crud",
+]
+allow_indirect_imports = true
