@@ -49,6 +49,7 @@ E2E_FIXTURE_SLUGS = [
     "newsletter",
     "top-stories",
     "story-page",
+    "story-bookmarks",
 ]
 E2E_FIXTURE_PROJECTS = ["chromium", "firefox", "webkit"]
 E2E_FIXTURE_EMAILS = [

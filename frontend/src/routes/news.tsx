@@ -11,6 +11,8 @@ import { Button } from '@/components/ui/button'
 import { RequireAuth } from '@/features/user/components/RequireAuth'
 import { HidePaywalledToggle } from '@/features/news/components/HidePaywalledToggle'
 import { NewsTabs } from '@/features/news/components/NewsTabs'
+import { useSavedStories } from '@/features/stories/api/queries/useSavedStories'
+import { SavedStoriesList } from '@/features/stories/components/SavedStoriesList'
 import { useMarkSeen } from '@/features/top-stories/api/queries/useMarkSeen'
 import { TopStoriesPanel } from '@/features/top-stories/components/TopStoriesPanel'
 
@@ -27,6 +29,7 @@ export const Route = createFileRoute('/news')({
     tag?: string
     hidePaywalled?: boolean
     tab?: string
+    saved?: 'stories'
     period?: Period
     personalized?: false
   } => ({
@@ -38,6 +41,8 @@ export const Route = createFileRoute('/news')({
     // Which tab is open (useNewsTabs). Any string passes here; NewsTabs
     // falls back to its default for a value it doesn't know.
     tab: typeof search.tab === 'string' ? search.tab : undefined,
+    // Bookmarked's sub-tab. News is the default and is left out of the URL.
+    saved: search.saved === 'stories' ? 'stories' : undefined,
     // Top stories' period. Missing or unknown means Past 24h, which is left
     // out of the URL.
     period: isPeriod(search.period) ? search.period : undefined,
@@ -66,6 +71,8 @@ function NewsContent() {
     from: '/news',
   })
   const navigate = useNavigate({ from: '/news' })
+  // For Bookmarked's badge, which counts saved news and stories together.
+  const { total: savedStoriesCount } = useSavedStories()
   const selectPeriod = (next: Period) =>
     navigate({
       search: (prev) => ({
@@ -107,6 +114,8 @@ function NewsContent() {
             previousSeenAt={previousSeenAt}
           />
         }
+        bookmarkedStoriesPanel={<SavedStoriesList />}
+        bookmarkedStoriesCount={savedStoriesCount}
       />
     </div>
   )

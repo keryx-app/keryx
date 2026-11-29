@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -13,9 +13,12 @@ vi.mock('./useNewsTabs', async () => {
   return {
     useNewsTabs: ({ hasTopStories }: { hasTopStories: boolean }) => {
       const [tab, setTab] = useState<string | undefined>()
+      const [saved, setSaved] = useState('news')
       return {
         activeTab: tab ?? (hasTopStories ? 'top' : 'recent'),
         selectTab: setTab,
+        savedTab: saved,
+        selectSavedTab: setSaved,
       }
     },
   }
@@ -156,5 +159,58 @@ describe('NewsTabs', () => {
 
     expect(screen.getByText('Recent list')).toBeInTheDocument()
     expect(screen.queryByText('Top stories panel')).not.toBeInTheDocument()
+  })
+
+  describe('with a saved stories panel', () => {
+    const renderWithStories = (count = 0) =>
+      render(
+        <NewsTabs
+          bookmarkedStoriesPanel={<div>Saved stories list</div>}
+          bookmarkedStoriesCount={count}
+        />,
+      )
+
+    it('counts saved news and stories together on the Bookmarked badge', () => {
+      useBookmarkedNewsMock.mockReturnValue(bookmarkedNewsState({ total: 3 }))
+
+      renderWithStories(2)
+
+      expect(
+        screen.getByRole('tab', { name: 'Bookmarked 5' }),
+      ).toBeInTheDocument()
+    })
+
+    it('splits Bookmarked into News and Stories, News first', async () => {
+      useBookmarkedNewsMock.mockReturnValue(bookmarkedNewsState({ total: 3 }))
+      renderWithStories(2)
+
+      await userEvent.click(screen.getByRole('tab', { name: /^Bookmarked/ }))
+
+      const subTabs = within(
+        screen.getByRole('tablist', { name: 'Bookmarked' }),
+      ).getAllByRole('tab')
+      expect(subTabs.map((t) => t.textContent)).toEqual(['News 3', 'Stories 2'])
+      expect(screen.getByText('Bookmarked list')).toBeInTheDocument()
+    })
+
+    it('shows the saved stories under the Stories sub-tab', async () => {
+      renderWithStories()
+
+      await userEvent.click(screen.getByRole('tab', { name: /^Bookmarked/ }))
+      await userEvent.click(screen.getByRole('tab', { name: /^Stories/ }))
+
+      expect(screen.getByText('Saved stories list')).toBeInTheDocument()
+    })
+
+    it('has no sub-tabs without a saved stories panel', async () => {
+      render(<NewsTabs />)
+
+      await userEvent.click(screen.getByRole('tab', { name: /^Bookmarked/ }))
+
+      expect(
+        screen.queryByRole('tablist', { name: 'Bookmarked' }),
+      ).not.toBeInTheDocument()
+      expect(screen.getByText('Bookmarked list')).toBeInTheDocument()
+    })
   })
 })

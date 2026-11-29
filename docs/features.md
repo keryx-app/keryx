@@ -55,6 +55,8 @@ What the app does today, in one list. How it works lives in
 ### Bookmarks
 - Article bookmarks and a Bookmarked tab
 - Save a story (from Top stories or the story page); bookmarks follow the story through merges
+- Bookmarked splits into News and Stories tabs (`?saved=stories`); the badge counts both
+- Saved stories list, most recently active first, with an Updated marker until the story is opened
 
 ## Personalisation
 

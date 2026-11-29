@@ -13,12 +13,29 @@ export type NewsTabsProps = {
    * imports `features/top-stories`. When given, it becomes the first,
    * default tab. */
   topStoriesPanel?: ReactNode
+  /** The saved stories list, composed by the route so this feature never
+   * imports `features/stories` (KER-247). When given, Bookmarked splits
+   * into News and Stories sub-tabs. */
+  bookmarkedStoriesPanel?: ReactNode
+  /** How many stories the reader saved, added to Bookmarked's badge. */
+  bookmarkedStoriesCount?: number
 }
 
-export const NewsTabs = ({ topStoriesPanel }: NewsTabsProps) => {
-  const { total } = useBookmarkedNews()
+const COUNT =
+  'flex size-5 items-center justify-center rounded-full bg-muted text-xs text-muted-foreground'
+
+export const NewsTabs = ({
+  topStoriesPanel,
+  bookmarkedStoriesPanel,
+  bookmarkedStoriesCount = 0,
+}: NewsTabsProps) => {
+  const { total: newsCount } = useBookmarkedNews()
   const hasTopStories = topStoriesPanel !== undefined
-  const { activeTab, selectTab } = useNewsTabs({ hasTopStories })
+  const hasSavedStories = bookmarkedStoriesPanel !== undefined
+  const { activeTab, selectTab, savedTab, selectSavedTab } = useNewsTabs({
+    hasTopStories,
+  })
+  const total = newsCount + (hasSavedStories ? bookmarkedStoriesCount : 0)
 
   return (
     <Tabs value={activeTab} onValueChange={(value) => selectTab(String(value))}>
@@ -35,11 +52,7 @@ export const NewsTabs = ({ topStoriesPanel }: NewsTabsProps) => {
         </TabsTab>
         <TabsTab value="bookmarked" className="whitespace-nowrap">
           {'Bookmarked '}
-          {total > 0 && (
-            <span className="flex size-5 items-center justify-center rounded-full bg-muted text-xs text-muted-foreground">
-              {total}
-            </span>
-          )}
+          {total > 0 && <span className={COUNT}>{total}</span>}
         </TabsTab>
       </TabsList>
       {hasTopStories && (
@@ -52,7 +65,32 @@ export const NewsTabs = ({ topStoriesPanel }: NewsTabsProps) => {
         <NewsList />
       </TabsPanel>
       <TabsPanel value="bookmarked">
-        <BookmarkedNewsList />
+        {hasSavedStories ? (
+          <Tabs
+            value={savedTab}
+            onValueChange={(value) => selectSavedTab(String(value))}
+            className="pt-4 sm:pt-6"
+          >
+            <TabsList aria-label="Bookmarked" className="gap-4 sm:gap-6">
+              <TabsTab value="news" className="whitespace-nowrap">
+                {'News '}
+                {newsCount > 0 && <span className={COUNT}>{newsCount}</span>}
+              </TabsTab>
+              <TabsTab value="stories" className="whitespace-nowrap">
+                {'Stories '}
+                {bookmarkedStoriesCount > 0 && (
+                  <span className={COUNT}>{bookmarkedStoriesCount}</span>
+                )}
+              </TabsTab>
+            </TabsList>
+            <TabsPanel value="news">
+              <BookmarkedNewsList />
+            </TabsPanel>
+            <TabsPanel value="stories">{bookmarkedStoriesPanel}</TabsPanel>
+          </Tabs>
+        ) : (
+          <BookmarkedNewsList />
+        )}
       </TabsPanel>
     </Tabs>
   )
