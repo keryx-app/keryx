@@ -1,9 +1,10 @@
 """Unit tests for the transactional email templates
-(api/services/email_templates.py). Rendering is pure, so no mocks are needed."""
+(api/domains/newsletters/service/email_templates.py). Rendering is pure, so no mocks are
+needed."""
 
 from datetime import UTC, datetime
 
-from api.services.email_templates import (
+from api.domains.newsletters.service.email_templates import (
     NewsletterArticle,
     NewsletterTopic,
     render_new_account_email,

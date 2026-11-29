@@ -1,4 +1,4 @@
-"""Unit tests for api/services/newsletters.py. `compute_next_send_at` is
+"""Unit tests for api/domains/newsletters/service/delivery.py. `compute_next_send_at` is
 pure; the service functions run with the crud layer mocked out."""
 
 import uuid
@@ -11,27 +11,30 @@ import jwt
 import pytest
 from fastapi_users.jwt import generate_jwt
 
-from api.crud.newsletters import NewsletterDeliveryItem, NewsletterPreferenceItem
-from api.crud.summaries import (
-    SummaryCandidateItem,
-    SummarySourceItem,
-    SummaryTopicWithSourcesItem,
-)
-from api.services.newsletters import (
-    UNSUBSCRIBE_TOKEN_AUDIENCE,
-    InvalidUnsubscribeTokenError,
+from api.domains.newsletters.service.delivery import (
     compute_newsletter_window,
-    compute_next_send_at,
-    disable_newsletter,
     fail_newsletter_delivery,
     generate_newsletter,
-    get_newsletter_preference,
     prepare_newsletter,
     send_newsletter,
+)
+from api.domains.newsletters.service.preferences import (
+    UNSUBSCRIBE_TOKEN_AUDIENCE,
+    InvalidUnsubscribeTokenError,
+    compute_next_send_at,
+    disable_newsletter,
+    get_newsletter_preference,
     sign_unsubscribe_token,
     unsubscribe_newsletter,
     update_newsletter_preference,
     verify_unsubscribe_token,
+)
+from api.domains.newsletters.types import (
+    NewsletterDeliveryItem,
+    NewsletterPreferenceItem,
+    SummaryCandidateItem,
+    SummarySourceItem,
+    SummaryTopicWithSourcesItem,
 )
 from infrastructure.models.newsletter import (
     NewsletterDeliveryStatus,
@@ -199,7 +202,7 @@ def test_compute_next_send_at_maps_every_weekday_to_its_calendar_day(
 async def test_update_newsletter_preference_stores_the_computed_next_send():
     now = utc(2026, 11, 8, 10, 0)
     with patch(
-        "api.services.newsletters.upsert_newsletter_preference",
+        "api.domains.newsletters.service.preferences.upsert_newsletter_preference",
         AsyncMock(return_value="stored-item"),
     ) as mock_upsert:
         result = await update_newsletter_preference(
@@ -221,7 +224,8 @@ async def test_update_newsletter_preference_stores_the_computed_next_send():
 async def test_update_newsletter_preference_defaults_now_to_the_current_time():
     before = datetime.now(UTC)
     with patch(
-        "api.services.newsletters.upsert_newsletter_preference", AsyncMock()
+        "api.domains.newsletters.service.preferences.upsert_newsletter_preference",
+        AsyncMock(),
     ) as mock_upsert:
         await update_newsletter_preference("user-id", DAILY, 7, None, "UTC", "db")
 
@@ -232,7 +236,7 @@ async def test_update_newsletter_preference_defaults_now_to_the_current_time():
 
 async def test_get_newsletter_preference_returns_the_stored_item():
     with patch(
-        "api.services.newsletters.select_newsletter_preference",
+        "api.domains.newsletters.service.preferences.select_newsletter_preference",
         AsyncMock(return_value="stored-item"),
     ) as mock_select:
         result = await get_newsletter_preference("user-id", "db")
@@ -243,7 +247,8 @@ async def test_get_newsletter_preference_returns_the_stored_item():
 
 async def test_disable_newsletter_deletes_the_preference():
     with patch(
-        "api.services.newsletters.delete_newsletter_preference", AsyncMock()
+        "api.domains.newsletters.service.preferences.delete_newsletter_preference",
+        AsyncMock(),
     ) as mock_delete:
         await disable_newsletter("user-id", "db")
 
@@ -258,7 +263,7 @@ def token_secret():
     """Unit tests have no TOKEN_SECRET env var, so the auth settings the
     token helpers read are patched in."""
     with patch(
-        "api.services.newsletters.get_auth_settings",
+        "api.domains.newsletters.service.preferences.get_auth_settings",
         return_value=SimpleNamespace(token_secret=SECRET),
     ):
         yield SECRET
@@ -343,7 +348,7 @@ async def test_unsubscribe_newsletter_disables_the_tokens_user(token_secret):
     db = AsyncMock()
 
     with patch(
-        "api.services.newsletters.delete_newsletter_preference",
+        "api.domains.newsletters.service.preferences.delete_newsletter_preference",
         new_callable=AsyncMock,
     ) as delete:
         await unsubscribe_newsletter(sign_unsubscribe_token(user_id), db)
@@ -358,7 +363,7 @@ async def test_unsubscribe_newsletter_rejects_an_invalid_token_without_touching_
 
     with (
         patch(
-            "api.services.newsletters.delete_newsletter_preference",
+            "api.domains.newsletters.service.preferences.delete_newsletter_preference",
             new_callable=AsyncMock,
         ) as delete,
         pytest.raises(InvalidUnsubscribeTokenError),
@@ -443,7 +448,7 @@ def deps():
     names = [
         "select_newsletter_delivery",
         "select_newsletter_preference",
-        "select_user_by_id",
+        "get_user",
         "select_ranked_topic_candidates",
         "insert_summary",
         "update_newsletter_delivery_summary",
@@ -457,25 +462,28 @@ def deps():
     with ExitStack() as stack:
         mocks = {
             name: stack.enter_context(
-                patch(f"api.services.newsletters.{name}", new_callable=AsyncMock)
+                patch(
+                    f"api.domains.newsletters.service.delivery.{name}",
+                    new_callable=AsyncMock,
+                )
             )
             for name in names
         }
         stack.enter_context(
             patch(
-                "api.services.newsletters.get_auth_settings",
+                "api.domains.newsletters.service.preferences.get_auth_settings",
                 return_value=SimpleNamespace(token_secret=SECRET),
             )
         )
         stack.enter_context(
             patch(
-                "api.services.newsletters.get_email_settings",
+                "api.domains.newsletters.service.delivery.get_email_settings",
                 return_value=SimpleNamespace(frontend_url="https://keryx.app"),
             )
         )
         mocks["select_newsletter_delivery"].return_value = make_delivery()
         mocks["select_newsletter_preference"].return_value = make_preference()
-        mocks["select_user_by_id"].return_value = make_reader()
+        mocks["get_user"].return_value = make_reader()
         mocks["select_ranked_topic_candidates"].return_value = [make_candidate()]
         mocks["insert_summary"].return_value = SimpleNamespace(id="summary-1")
         mocks["select_summary_status"].return_value = SummaryStatus.COMPLETED
@@ -573,7 +581,7 @@ async def test_prepare_ignores_a_missing_delivery(deps):
 
 
 async def test_prepare_skips_an_unverified_reader(deps):
-    deps.select_user_by_id.return_value = make_reader(is_verified=False)
+    deps.get_user.return_value = make_reader(is_verified=False)
 
     assert await prepare_newsletter("delivery-1", AsyncMock()) is None
     assert_outcome(
@@ -585,7 +593,7 @@ async def test_prepare_skips_an_unverified_reader(deps):
 
 
 async def test_prepare_skips_an_inactive_reader(deps):
-    deps.select_user_by_id.return_value = make_reader(is_active=False)
+    deps.get_user.return_value = make_reader(is_active=False)
 
     assert await prepare_newsletter("delivery-1", AsyncMock()) is None
 

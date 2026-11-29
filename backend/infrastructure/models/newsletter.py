@@ -57,7 +57,8 @@ class NewsletterPreference(Base):
     """A reader's newsletter schedule, one row per user. `send_hour` and
     `weekday` (weekly only) are local to `timezone`.
     `next_send_at` is the next send in UTC, recomputed on every save by
-    api.services.newsletters.compute_next_send_at, so the hourly scheduler
+    api.domains.newsletters.service.delivery.compute_next_send_at, so the hourly
+    scheduler
     can find due readers with one indexed query instead of doing timezone
     math per row (see docs/superpowers/specs/2026-11-08-newsletter-design.md).
     """
@@ -107,7 +108,7 @@ class NewsletterPreference(Base):
 
 class NewsletterDelivery(Base):
     """One scheduled newsletter for one reader. The hourly scheduler
-    (api.services.newsletters.schedule_due_newsletters) inserts it as
+    (api.domains.newsletters.service.delivery.schedule_due_newsletters) inserts it as
     `pending` with `scheduled_for` set to the slot that came due; the
     unique `(user_id, scheduled_for)` makes a repeated run a no-op. `id`
     doubles as the Resend idempotency key when the email is sent."""

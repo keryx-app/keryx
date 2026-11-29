@@ -15,14 +15,14 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.summaries import (
-    delete_summary_topics_by_tag_id,
-    reassign_summary_topic_tag,
-)
 from api.domains.news.crud.entry_tags import (
     delete_news_entry_tags_for_tag,
     reassign_news_entry_tags,
     untag_and_mark_uncategorized,
+)
+from api.domains.newsletters.crud.summaries import (
+    delete_summary_topics_by_tag_id,
+    reassign_summary_topic_tag,
 )
 from api.domains.stories.crud.updates import (
     delete_stories_by_tag_id,

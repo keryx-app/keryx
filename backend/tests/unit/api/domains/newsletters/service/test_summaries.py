@@ -1,4 +1,4 @@
-"""Unit tests for api/services/summaries.py. Pure-logic pieces
+"""Unit tests for api/domains/newsletters/service/summaries.py. Pure-logic pieces
 (candidate ranking/dedup) are tested directly with
 no mocking; anything that touches the database or the LLM is tested with
 those dependencies mocked, matching tests/unit/api/services/test_tagging.py.
@@ -7,10 +7,8 @@ those dependencies mocked, matching tests/unit/api/services/test_tagging.py.
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
-from api.crud.summaries import SummaryCandidateItem
 from api.domains.news.types import NewsEntryItem, NewsFeedItem
-from api.domains.taxonomy.types import TagItem
-from api.services.summaries import (
+from api.domains.newsletters.service.summaries import (
     _MAX_SUMMARY_TOPICS,
     _MODEL_NAME,
     SummaryGenerationResult,
@@ -18,6 +16,8 @@ from api.services.summaries import (
     _rank_and_dedupe_candidates,
     generate_summary_content,
 )
+from api.domains.newsletters.types import SummaryCandidateItem
+from api.domains.taxonomy.types import TagItem
 from infrastructure.models.news import FeedType
 
 _NOW = datetime(2026, 9, 20, 12, 0, tzinfo=UTC)
@@ -104,20 +104,28 @@ def patch_generation_dependencies(*, entries_by_id, tags_by_id, generation_resul
 
     return (
         patch(
-            "api.services.summaries.select_news_entries_by_ids",
+            "api.domains.newsletters.service.summaries.get_news_entries",
             AsyncMock(side_effect=fake_select_entries),
         ),
         patch(
-            "api.services.summaries.select_tag_by_id",
+            "api.domains.newsletters.service.summaries.find_tag",
             AsyncMock(side_effect=fake_select_tag),
         ),
         patch(
-            "api.services.summaries.generate_topic_paragraphs",
+            "api.domains.newsletters.service.summaries.generate_topic_paragraphs",
             AsyncMock(return_value=generation_result),
         ),
-        patch("api.services.summaries.insert_summary_topics", AsyncMock()),
-        patch("api.services.summaries.set_summary_completed", AsyncMock()),
-        patch("api.services.summaries.set_summary_failed", AsyncMock()),
+        patch(
+            "api.domains.newsletters.service.summaries.insert_summary_topics",
+            AsyncMock(),
+        ),
+        patch(
+            "api.domains.newsletters.service.summaries.set_summary_completed",
+            AsyncMock(),
+        ),
+        patch(
+            "api.domains.newsletters.service.summaries.set_summary_failed", AsyncMock()
+        ),
     )
 
 
@@ -241,7 +249,7 @@ async def test_generate_summary_content_marks_failed_on_llm_error():
         generation_result=SummaryGenerationResult(topics=[]),
     )
     p_generate_raises = patch(
-        "api.services.summaries.generate_topic_paragraphs",
+        "api.domains.newsletters.service.summaries.generate_topic_paragraphs",
         AsyncMock(side_effect=RuntimeError("Anthropic API timed out")),
     )
     with (

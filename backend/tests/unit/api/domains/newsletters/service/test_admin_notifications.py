@@ -1,4 +1,5 @@
-"""Unit tests for the admin notifications (api/services/admin_notifications.py).
+"""Unit tests for the admin notifications
+(api/domains/newsletters/service/admin_notifications.py).
 `send_email` and the settings are mocked, so nothing reaches Resend."""
 
 import uuid
@@ -8,8 +9,10 @@ from unittest.mock import AsyncMock, patch
 import pytest
 import resend
 
+from api.domains.newsletters.service.admin_notifications import (
+    notify_admin_of_new_account,
+)
 from api.platform.settings import EmailSettings
-from api.services.admin_notifications import notify_admin_of_new_account
 
 USER_ID = uuid.UUID("0b7c9f1e-1234-4abc-9def-0123456789ab")
 
@@ -27,10 +30,10 @@ async def test_sends_the_new_account_email_to_the_admin_address():
 
     with (
         patch(
-            "api.services.admin_notifications.get_email_settings",
+            "api.domains.newsletters.service.admin_notifications.get_email_settings",
             return_value=_settings("admin@keryx.app"),
         ),
-        patch("api.services.admin_notifications.send_email", send),
+        patch("api.domains.newsletters.service.admin_notifications.send_email", send),
     ):
         await notify_admin_of_new_account(USER_ID, "maria@example.com")
 
@@ -50,11 +53,13 @@ async def test_stamps_the_email_with_the_current_time():
 
     with (
         patch(
-            "api.services.admin_notifications.get_email_settings",
+            "api.domains.newsletters.service.admin_notifications.get_email_settings",
             return_value=_settings("admin@keryx.app"),
         ),
-        patch("api.services.admin_notifications.send_email", send),
-        patch("api.services.admin_notifications._now", return_value=now),
+        patch("api.domains.newsletters.service.admin_notifications.send_email", send),
+        patch(
+            "api.domains.newsletters.service.admin_notifications._now", return_value=now
+        ),
     ):
         await notify_admin_of_new_account(USER_ID, "maria@example.com")
 
@@ -66,10 +71,10 @@ async def test_does_nothing_when_no_admin_address_is_configured():
 
     with (
         patch(
-            "api.services.admin_notifications.get_email_settings",
+            "api.domains.newsletters.service.admin_notifications.get_email_settings",
             return_value=_settings(None),
         ),
-        patch("api.services.admin_notifications.send_email", send),
+        patch("api.domains.newsletters.service.admin_notifications.send_email", send),
     ):
         await notify_admin_of_new_account(USER_ID, "maria@example.com")
 
@@ -88,10 +93,10 @@ async def test_propagates_send_failures_to_the_caller():
 
     with (
         patch(
-            "api.services.admin_notifications.get_email_settings",
+            "api.domains.newsletters.service.admin_notifications.get_email_settings",
             return_value=_settings("admin@keryx.app"),
         ),
-        patch("api.services.admin_notifications.send_email", send),
+        patch("api.domains.newsletters.service.admin_notifications.send_email", send),
         pytest.raises(resend.exceptions.ResendError),
     ):
         await notify_admin_of_new_account(USER_ID, "maria@example.com")

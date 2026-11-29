@@ -1,11 +1,14 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.domains.newsletters.types import (
+    NewsletterDeliveryItem,
+    NewsletterPreferenceItem,
+)
 from infrastructure.models.newsletter import (
     NewsletterDelivery,
     NewsletterDeliveryStatus,
@@ -13,33 +16,6 @@ from infrastructure.models.newsletter import (
     NewsletterPreference,
     Weekday,
 )
-
-
-class NewsletterPreferenceItem(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    user_id: uuid.UUID
-    frequency: NewsletterFrequency
-    send_hour: int
-    weekday: Weekday | None
-    timezone: str
-    next_send_at: datetime
-    created_at: datetime
-    updated_at: datetime
-
-
-class NewsletterDeliveryItem(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    user_id: uuid.UUID
-    scheduled_for: datetime
-    summary_id: str | None
-    status: NewsletterDeliveryStatus
-    resend_id: str | None
-    error: str | None
-    created_at: datetime
-    sent_at: datetime | None
 
 
 async def select_newsletter_preference(

@@ -8,12 +8,17 @@ import logging
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from api.domains.news.types import NewsEntryTagItem
+from api.domains.newsletters.types import (
+    SummaryCandidateItem,
+    SummaryItem,
+    SummarySourceItem,
+    SummaryTopicItem,
+    SummaryTopicWithSourcesItem,
+)
 from infrastructure.models.news import (
     NewsEntryModel,
     NewsFeed,
@@ -28,61 +33,6 @@ from infrastructure.models.summary import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-class SummaryCandidateItem(BaseModel):
-    """One candidate topic for a summary -- a story update -- scoped to
-    whatever window it was queried for. `entry_ids` are only the articles
-    whose `date` fell inside that window, not the update's full history;
-    `source_count == len(entry_ids)`.
-    """
-
-    item_key: str
-    tag_id: str
-    source_count: int
-    most_recent_date: datetime
-    entry_ids: list[str]
-
-
-class SummaryTopicItem(BaseModel):
-    class Config:
-        from_attributes = True
-
-    id: str
-    position: int
-    tag: NewsEntryTagItem
-    text: str
-    sources_count: int
-
-
-class SummarySourceItem(BaseModel):
-    """One article behind a summary topic, as the newsletter links it."""
-
-    title: str
-    url: str
-    source_name: str
-
-
-class SummaryTopicWithSourcesItem(BaseModel):
-    position: int
-    tag_title: str
-    text: str
-    sources: list[SummarySourceItem]
-
-
-class SummaryItem(BaseModel):
-    class Config:
-        from_attributes = True
-
-    id: str
-    status: SummaryStatus
-    window_start: datetime
-    window_end: datetime
-    model: str | None
-    error: str | None
-    created_at: datetime
-    completed_at: datetime | None
-    topics: list[SummaryTopicItem] = []
 
 
 async def select_story_update_candidates(

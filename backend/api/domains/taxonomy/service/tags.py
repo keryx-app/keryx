@@ -156,3 +156,8 @@ async def remove_tag(tag_id: str, db: AsyncSession, *, unlink_tag: UnlinkTag) ->
         raise TagNotFoundError(tag_id)
     await unlink_tag(tag_id, db)
     await delete_tag(tag_id, db)
+
+
+async def find_tag(tag_id: str, db: AsyncSession) -> TagItem | None:
+    """The tag with this id, or None (unlike `get_tag`, which raises)."""
+    return await select_tag_by_id(tag_id, db)

@@ -9,12 +9,13 @@ from api.domains.users.crud.users import (
     replace_user_tag_preferences,
     select_active_user_ids,
     select_muted_tag_ids,
+    select_user_by_id,
     select_user_tag_preferences,
     set_user_onboarding_completed,
     update_user_last_seen_at,
 )
 from api.domains.users.types import TagPreferenceItem
-from infrastructure.models.user import TagPreference
+from infrastructure.models.user import TagPreference, User
 
 logger = logging.getLogger(__name__)
 
@@ -101,3 +102,8 @@ async def list_active_user_ids(since: datetime, db: AsyncSession) -> list[uuid.U
 async def muted_tag_ids(user_id: uuid.UUID, db: AsyncSession) -> list[str]:
     """Ids of the tags the reader muted."""
     return await select_muted_tag_ids(user_id, db)
+
+
+async def get_user(user_id: uuid.UUID, db: AsyncSession) -> User | None:
+    """The user with this id, or None."""
+    return await select_user_by_id(user_id, db)
