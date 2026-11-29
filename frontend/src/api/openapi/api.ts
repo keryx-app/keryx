@@ -346,6 +346,10 @@ export interface PaginatedNewsOut {
   items: Array<ItemsInner>
   pagination: PaginationOut
 }
+export interface PaginatedSavedStoriesOut {
+  items: Array<SavedStoryOut>
+  pagination: PaginationOut
+}
 export interface PaginationOut {
   total: number
   limit: number
@@ -418,6 +422,18 @@ export interface RegionPreferencesIn {
 export interface RegionsOut {
   regions: Array<RegionOut>
 }
+/**
+ * One of the reader\'s saved stories. `has_new_update`: one of its updates started after the reader last opened the story.
+ */
+export interface SavedStoryOut {
+  id: string
+  title: string
+  latest_headline: string
+  update_count: number
+  latest_entry_at: string
+  saved_at: string
+  has_new_update: boolean
+}
 export interface SeenOut {
   previous_seen_at: string | null
 }
@@ -429,6 +445,9 @@ export const SortDirection = {
 
 export type SortDirection = (typeof SortDirection)[keyof typeof SortDirection]
 
+export interface StoryBookmarkOut {
+  story_id: string
+}
 export interface StoryExpandIn {
   source: ReaderEventSource
 }
@@ -458,6 +477,7 @@ export interface StoryPageOut {
   tags: Array<StoryPageChipOut>
   regions: Array<StoryPageChipOut>
   updates: Array<StoryPageUpdateOut>
+  bookmarked: boolean
 }
 export interface StoryPageUpdateOut {
   id: string
@@ -567,6 +587,7 @@ export interface TopStoryItemOut {
   matched: TopStoryMatchedOut
   publishers: Array<string>
   publisher_count: number
+  bookmarked: boolean
   is_paywalled: boolean
   representative_entry_id: string
   articles: Array<TopStoryArticleOut>
@@ -5105,6 +5126,106 @@ export const StoriesApiAxiosParamCreator = function (
   return {
     /**
      *
+     * @summary Create Story Bookmark
+     * @param {string} storyId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    createStoryBookmark: async (
+      storyId: string,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'storyId' is not null or undefined
+      assertParamExists('createStoryBookmark', 'storyId', storyId)
+      const localVarPath = `/stories/{story_id}/bookmarks`.replace(
+        '{story_id}',
+        encodeURIComponent(String(storyId)),
+      )
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     * Records that the reader opened a saved story, which clears its \"new update\" flag. Does nothing when they haven\'t saved it.
+     * @summary Create Story Bookmark Seen
+     * @param {string} storyId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    createStoryBookmarkSeen: async (
+      storyId: string,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'storyId' is not null or undefined
+      assertParamExists('createStoryBookmarkSeen', 'storyId', storyId)
+      const localVarPath = `/stories/{story_id}/bookmarks/seen`.replace(
+        '{story_id}',
+        encodeURIComponent(String(storyId)),
+      )
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
      * @summary Create Story Expand
      * @param {string} itemId
      * @param {StoryExpandIn} storyExpandIn
@@ -5164,6 +5285,56 @@ export const StoriesApiAxiosParamCreator = function (
       }
     },
     /**
+     *
+     * @summary Delete Story Bookmark
+     * @param {string} storyId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    deleteStoryBookmark: async (
+      storyId: string,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'storyId' is not null or undefined
+      assertParamExists('deleteStoryBookmark', 'storyId', storyId)
+      const localVarPath = `/stories/{story_id}/bookmarks`.replace(
+        '{story_id}',
+        encodeURIComponent(String(storyId)),
+      )
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'DELETE',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
      * A story and its updates, for its landing page. Asks for any missing update summaries in the background.
      * @summary Get Story
      * @param {string} storyId
@@ -5196,6 +5367,61 @@ export const StoriesApiAxiosParamCreator = function (
       const localVarQueryParameter = {} as any
 
       // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     * The reader\'s saved stories, the most recently active first.
+     * @summary List Story Bookmarks
+     * @param {number} [limit]
+     * @param {number} [offset]
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    listStoryBookmarks: async (
+      limit?: number,
+      offset?: number,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/stories/bookmarks`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      if (limit !== undefined) {
+        localVarQueryParameter['limit'] = limit
+      }
+
+      if (offset !== undefined) {
+        localVarQueryParameter['offset'] = offset
+      }
 
       localVarHeaderParameter['Accept'] = 'application/json'
 
@@ -5274,6 +5500,68 @@ export const StoriesApiFp = function (configuration?: Configuration) {
   return {
     /**
      *
+     * @summary Create Story Bookmark
+     * @param {string} storyId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async createStoryBookmark(
+      storyId: string,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<StoryBookmarkOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.createStoryBookmark(storyId, options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['StoriesApi.createStoryBookmark']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     * Records that the reader opened a saved story, which clears its \"new update\" flag. Does nothing when they haven\'t saved it.
+     * @summary Create Story Bookmark Seen
+     * @param {string} storyId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async createStoryBookmarkSeen(
+      storyId: string,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.createStoryBookmarkSeen(
+          storyId,
+          options,
+        )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['StoriesApi.createStoryBookmarkSeen']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
      * @summary Create Story Expand
      * @param {string} itemId
      * @param {StoryExpandIn} storyExpandIn
@@ -5307,6 +5595,34 @@ export const StoriesApiFp = function (configuration?: Configuration) {
         )(axios, localVarOperationServerBasePath || basePath)
     },
     /**
+     *
+     * @summary Delete Story Bookmark
+     * @param {string} storyId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async deleteStoryBookmark(
+      storyId: string,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.deleteStoryBookmark(storyId, options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['StoriesApi.deleteStoryBookmark']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
      * A story and its updates, for its landing page. Asks for any missing update summaries in the background.
      * @summary Get Story
      * @param {string} storyId
@@ -5326,6 +5642,43 @@ export const StoriesApiFp = function (configuration?: Configuration) {
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
       const localVarOperationServerBasePath =
         operationServerMap['StoriesApi.getStory']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     * The reader\'s saved stories, the most recently active first.
+     * @summary List Story Bookmarks
+     * @param {number} [limit]
+     * @param {number} [offset]
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async listStoryBookmarks(
+      limit?: number,
+      offset?: number,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<PaginatedSavedStoriesOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.listStoryBookmarks(
+          limit,
+          offset,
+          options,
+        )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['StoriesApi.listStoryBookmarks']?.[
           localVarOperationServerIndex
         ]?.url
       return (axios, basePath) =>
@@ -5379,6 +5732,36 @@ export const StoriesApiFactory = function (
   return {
     /**
      *
+     * @summary Create Story Bookmark
+     * @param {string} storyId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    createStoryBookmark(
+      storyId: string,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<StoryBookmarkOut> {
+      return localVarFp
+        .createStoryBookmark(storyId, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     * Records that the reader opened a saved story, which clears its \"new update\" flag. Does nothing when they haven\'t saved it.
+     * @summary Create Story Bookmark Seen
+     * @param {string} storyId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    createStoryBookmarkSeen(
+      storyId: string,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<void> {
+      return localVarFp
+        .createStoryBookmarkSeen(storyId, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
      * @summary Create Story Expand
      * @param {string} itemId
      * @param {StoryExpandIn} storyExpandIn
@@ -5395,6 +5778,21 @@ export const StoriesApiFactory = function (
         .then((request) => request(axios, basePath))
     },
     /**
+     *
+     * @summary Delete Story Bookmark
+     * @param {string} storyId
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    deleteStoryBookmark(
+      storyId: string,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<void> {
+      return localVarFp
+        .deleteStoryBookmark(storyId, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
      * A story and its updates, for its landing page. Asks for any missing update summaries in the background.
      * @summary Get Story
      * @param {string} storyId
@@ -5407,6 +5805,23 @@ export const StoriesApiFactory = function (
     ): AxiosPromise<StoryPageOut> {
       return localVarFp
         .getStory(storyId, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     * The reader\'s saved stories, the most recently active first.
+     * @summary List Story Bookmarks
+     * @param {number} [limit]
+     * @param {number} [offset]
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    listStoryBookmarks(
+      limit?: number,
+      offset?: number,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<PaginatedSavedStoriesOut> {
+      return localVarFp
+        .listStoryBookmarks(limit, offset, options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -5433,6 +5848,35 @@ export const StoriesApiFactory = function (
 export class StoriesApi extends BaseAPI {
   /**
    *
+   * @summary Create Story Bookmark
+   * @param {string} storyId
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public createStoryBookmark(storyId: string, options?: RawAxiosRequestConfig) {
+    return StoriesApiFp(this.configuration)
+      .createStoryBookmark(storyId, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   * Records that the reader opened a saved story, which clears its \"new update\" flag. Does nothing when they haven\'t saved it.
+   * @summary Create Story Bookmark Seen
+   * @param {string} storyId
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public createStoryBookmarkSeen(
+    storyId: string,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return StoriesApiFp(this.configuration)
+      .createStoryBookmarkSeen(storyId, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
    * @summary Create Story Expand
    * @param {string} itemId
    * @param {StoryExpandIn} storyExpandIn
@@ -5450,6 +5894,19 @@ export class StoriesApi extends BaseAPI {
   }
 
   /**
+   *
+   * @summary Delete Story Bookmark
+   * @param {string} storyId
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public deleteStoryBookmark(storyId: string, options?: RawAxiosRequestConfig) {
+    return StoriesApiFp(this.configuration)
+      .deleteStoryBookmark(storyId, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
    * A story and its updates, for its landing page. Asks for any missing update summaries in the background.
    * @summary Get Story
    * @param {string} storyId
@@ -5459,6 +5916,24 @@ export class StoriesApi extends BaseAPI {
   public getStory(storyId: string, options?: RawAxiosRequestConfig) {
     return StoriesApiFp(this.configuration)
       .getStory(storyId, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   * The reader\'s saved stories, the most recently active first.
+   * @summary List Story Bookmarks
+   * @param {number} [limit]
+   * @param {number} [offset]
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public listStoryBookmarks(
+    limit?: number,
+    offset?: number,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return StoriesApiFp(this.configuration)
+      .listStoryBookmarks(limit, offset, options)
       .then((request) => request(this.axios, this.basePath))
   }
 

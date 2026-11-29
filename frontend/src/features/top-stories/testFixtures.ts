@@ -18,6 +18,7 @@ export const makeTopStoryItem = (
   matched: { tags: ['Motorsport'], regions: [], entities: [] },
   publishers: ['BBC', 'Reuters'],
   publisher_count: 12,
+  bookmarked: false,
   is_paywalled: false,
   representative_entry_id: 'entry-1',
   articles: [
