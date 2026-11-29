@@ -28,12 +28,12 @@ from api.crud.entity_signals import (
     delete_entity_signals_computed_before,
     replace_user_entity_signals,
 )
-from api.crud.news import count_entries_published_since
 from api.crud.reader_events import (
     count_opened_entries_since,
     select_entity_open_stats,
     select_user_ids_with_opens_since,
 )
+from api.domains.news.crud.entries import count_entries_published_since
 from api.services.entity_signal_rules import WINDOW_DAYS, weights_from_open_stats
 
 

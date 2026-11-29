@@ -14,12 +14,9 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import text
 
-from api.crud.news import (
-    NewsItem,
-    insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
-)
+from api.domains.news.crud.entries import insert_news_entries
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import NewsItem
 from infrastructure.models.news import FeedType
 
 _DOWN_REVISION = "f68c4cd627c9"  # revision immediately before this migration

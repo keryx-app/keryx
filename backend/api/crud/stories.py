@@ -19,9 +19,9 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
-from api.crud.news import NewsEntryItem, NewsEntryTagItem
 from api.crud.news_scoring import build_news_score_expression
 from api.crud.story_bookmarks import move_story_bookmarks
+from api.domains.news.types import NewsEntryItem, NewsEntryTagItem
 from infrastructure.models.news import (
     ClassificationStatus,
     NewsEntryModel,

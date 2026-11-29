@@ -1,5 +1,5 @@
-"""Unit tests for the legacy tagging-health service (api/services/tags.py),
-with the crud layer mocked.
+"""Unit tests for the tagging-health service
+(api/domains/news/service/tagging_health.py), with the crud layer mocked.
 """
 
 from datetime import UTC, date, datetime, timedelta
@@ -7,8 +7,11 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from api.crud.tags import TagDistributionItem
-from api.services.tags import InvalidDateRangeError, get_tagging_health
+from api.domains.news.service.tagging_health import (
+    InvalidDateRangeError,
+    get_tagging_health,
+)
+from api.domains.news.types import TagDistributionItem
 from infrastructure.models.news import ClassificationStatus
 
 
@@ -32,11 +35,11 @@ async def test_get_tagging_health_defaults_to_last_30_days_when_dates_omitted():
     distribution = [make_distribution_item("tag-1", "Football", 3)]
     with (
         patch(
-            "api.services.tags.select_tag_distribution",
+            "api.domains.news.service.tagging_health.select_tag_distribution",
             AsyncMock(return_value=distribution),
         ) as mock_select,
         patch(
-            "api.services.tags.count_news_entries_by_classification_status",
+            "api.domains.news.service.tagging_health.count_news_entries_by_classification_status",
             AsyncMock(return_value=2),
         ) as mock_count,
     ):
@@ -70,11 +73,11 @@ async def test_get_tagging_health_uses_explicit_dates_when_given():
     explicit_end = date(2026, 1, 31)
     with (
         patch(
-            "api.services.tags.select_tag_distribution",
+            "api.domains.news.service.tagging_health.select_tag_distribution",
             AsyncMock(return_value=distribution),
         ),
         patch(
-            "api.services.tags.count_news_entries_by_classification_status",
+            "api.domains.news.service.tagging_health.count_news_entries_by_classification_status",
             AsyncMock(return_value=0),
         ),
     ):
@@ -104,11 +107,11 @@ async def test_get_tagging_health_forwards_sort_params_to_select_tag_distributio
     distribution = [make_distribution_item("tag-1", "Football", 3)]
     with (
         patch(
-            "api.services.tags.select_tag_distribution",
+            "api.domains.news.service.tagging_health.select_tag_distribution",
             AsyncMock(return_value=distribution),
         ) as mock_select,
         patch(
-            "api.services.tags.count_news_entries_by_classification_status",
+            "api.domains.news.service.tagging_health.count_news_entries_by_classification_status",
             AsyncMock(return_value=0),
         ),
     ):
@@ -123,11 +126,11 @@ async def test_get_tagging_health_defaults_sort_params_when_omitted():
     distribution = [make_distribution_item("tag-1", "Football", 3)]
     with (
         patch(
-            "api.services.tags.select_tag_distribution",
+            "api.domains.news.service.tagging_health.select_tag_distribution",
             AsyncMock(return_value=distribution),
         ) as mock_select,
         patch(
-            "api.services.tags.count_news_entries_by_classification_status",
+            "api.domains.news.service.tagging_health.count_news_entries_by_classification_status",
             AsyncMock(return_value=0),
         ),
     ):
@@ -150,11 +153,11 @@ async def test_get_tagging_health_computes_each_tags_own_share_of_the_total():
     ]
     with (
         patch(
-            "api.services.tags.select_tag_distribution",
+            "api.domains.news.service.tagging_health.select_tag_distribution",
             AsyncMock(return_value=distribution),
         ),
         patch(
-            "api.services.tags.count_news_entries_by_classification_status",
+            "api.domains.news.service.tagging_health.count_news_entries_by_classification_status",
             AsyncMock(return_value=0),
         ),
     ):
@@ -173,11 +176,11 @@ async def test_get_tagging_health_zero_count_tag_gets_zero_percent_in_active_cat
     ]
     with (
         patch(
-            "api.services.tags.select_tag_distribution",
+            "api.domains.news.service.tagging_health.select_tag_distribution",
             AsyncMock(return_value=distribution),
         ),
         patch(
-            "api.services.tags.count_news_entries_by_classification_status",
+            "api.domains.news.service.tagging_health.count_news_entries_by_classification_status",
             AsyncMock(return_value=0),
         ),
     ):
@@ -195,11 +198,11 @@ async def test_get_tagging_health_rounds_tag_percentage_to_one_decimal():
     ]
     with (
         patch(
-            "api.services.tags.select_tag_distribution",
+            "api.domains.news.service.tagging_health.select_tag_distribution",
             AsyncMock(return_value=distribution),
         ),
         patch(
-            "api.services.tags.count_news_entries_by_classification_status",
+            "api.domains.news.service.tagging_health.count_news_entries_by_classification_status",
             AsyncMock(return_value=0),
         ),
     ):
@@ -216,11 +219,11 @@ async def test_get_tagging_health_sets_zero_percentage_when_total_is_zero():
     distribution = [make_distribution_item("tag-1", "Football", 0)]
     with (
         patch(
-            "api.services.tags.select_tag_distribution",
+            "api.domains.news.service.tagging_health.select_tag_distribution",
             AsyncMock(return_value=distribution),
         ),
         patch(
-            "api.services.tags.count_news_entries_by_classification_status",
+            "api.domains.news.service.tagging_health.count_news_entries_by_classification_status",
             AsyncMock(return_value=0),
         ),
     ):
@@ -238,11 +241,11 @@ async def test_get_tagging_health_does_not_forward_tag_percentage_sort_to_crud()
     distribution = [make_distribution_item("tag-1", "Football", 3)]
     with (
         patch(
-            "api.services.tags.select_tag_distribution",
+            "api.domains.news.service.tagging_health.select_tag_distribution",
             AsyncMock(return_value=distribution),
         ) as mock_select,
         patch(
-            "api.services.tags.count_news_entries_by_classification_status",
+            "api.domains.news.service.tagging_health.count_news_entries_by_classification_status",
             AsyncMock(return_value=0),
         ),
     ):
@@ -261,11 +264,11 @@ async def test_get_tagging_health_sorts_by_tag_percentage_descending():
     ]
     with (
         patch(
-            "api.services.tags.select_tag_distribution",
+            "api.domains.news.service.tagging_health.select_tag_distribution",
             AsyncMock(return_value=distribution),
         ),
         patch(
-            "api.services.tags.count_news_entries_by_classification_status",
+            "api.domains.news.service.tagging_health.count_news_entries_by_classification_status",
             AsyncMock(return_value=0),
         ),
     ):
@@ -288,11 +291,11 @@ async def test_get_tagging_health_sorts_by_tag_percentage_ascending():
     ]
     with (
         patch(
-            "api.services.tags.select_tag_distribution",
+            "api.domains.news.service.tagging_health.select_tag_distribution",
             AsyncMock(return_value=distribution),
         ),
         patch(
-            "api.services.tags.count_news_entries_by_classification_status",
+            "api.domains.news.service.tagging_health.count_news_entries_by_classification_status",
             AsyncMock(return_value=0),
         ),
     ):

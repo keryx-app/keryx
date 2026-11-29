@@ -1,8 +1,8 @@
-"""Unit tests for the shared Inngest client (api/inngest/client.py)."""
+"""Unit tests for the shared Inngest client (api/platform/inngest_client.py)."""
 
 import inngest
 
-from api.inngest.client import get_inngest_client
+from api.platform.inngest_client import get_inngest_client
 from api.platform.settings import get_inngest_settings
 
 

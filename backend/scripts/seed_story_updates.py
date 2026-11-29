@@ -21,13 +21,13 @@ Runs after `seed_news_groups`. Safe to re-run.
 import asyncio
 import logging
 
-from api.crud.news import select_news_entry_ids_by_external_ids
 from api.crud.stories import (
     insert_missing_story_updates,
     merge_stories,
     select_stories_of_entries,
     update_story_title,
 )
+from api.domains.news.crud.entries import select_news_entry_ids_by_external_ids
 from api.platform.database import SessionLocal
 
 logging.basicConfig(level=logging.INFO)

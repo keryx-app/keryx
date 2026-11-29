@@ -19,12 +19,9 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import select, text
 
-from api.crud.news import (
-    NewsItem,
-    insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
-)
+from api.domains.news.crud.entries import insert_news_entries
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import NewsItem
 from infrastructure.models.news import FeedType, NewsEntryModel
 from infrastructure.models.user import User
 

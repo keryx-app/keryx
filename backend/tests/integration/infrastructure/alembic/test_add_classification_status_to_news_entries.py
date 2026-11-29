@@ -11,13 +11,10 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import select, text
 
-from api.crud.news import (
-    NewsItem,
-    insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
-)
-from api.crud.tags import set_news_entry_tag
+from api.domains.news.crud.entries import insert_news_entries
+from api.domains.news.crud.entry_tags import set_news_entry_tag
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import NewsItem
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import ClassificationStatus, FeedType, NewsEntryModel
 
@@ -65,7 +62,7 @@ def _alembic_config() -> Config:
     `infrastructure/alembic/env.py` call `logging.config.fileConfig(...)`.
     That defaults to `disable_existing_loggers=True`, which silences every
     logger not explicitly listed in alembic.ini's [loggers] section (just
-    root/sqlalchemy/alembic) -- including api.services.tagging and
+    root/sqlalchemy/alembic) -- including api.domains.news.service.tagging and
     api.platform.readers.rss_reader -- for the rest of the pytest process. That
     broke unrelated caplog-based tests whenever they ran after this one.
     Setting script_location directly leaves config_file_name as None, so

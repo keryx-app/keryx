@@ -1,40 +1,21 @@
-"""Legacy: entity queries that join news entries or user preferences -- entity
-search ranked by coverage, the LLM vocabulary, linking entities to entries, and
-each entry's entities with the reader's rule. They move to news (KER-253) or
-users (KER-252). The entity catalog itself lives in
-`api.domains.taxonomy.crud.entities`."""
+"""Queries over `news_entry_entities`: linking entities to entries, each entry's
+entities with the reader's rule (joins `user_entity_preferences`), and entity
+search and the LLM vocabulary, both ranked by how many entries an entity is
+linked to. The entity catalog itself lives in `api.domains.taxonomy`."""
 
 import logging
 import uuid
 from collections import defaultdict
 
-from pydantic import BaseModel
 from sqlalchemy import and_, func, literal, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.domains.news.types import EntitySearchItem, EntryEntityItem
 from infrastructure.models.news import Entity, news_entry_entities
-from infrastructure.models.user import EntityRule, UserEntityPreference
+from infrastructure.models.user import UserEntityPreference
 
 logger = logging.getLogger(__name__)
-
-
-class EntryEntityItem(BaseModel):
-    """An entity linked to a news entry, with the reader's rule for it
-    (None when they set none)."""
-
-    id: str
-    name: str
-    rule: EntityRule | None
-
-
-class EntitySearchItem(BaseModel):
-    """An entity matched by a name search, with how many news entries it is
-    linked to."""
-
-    id: str
-    name: str
-    article_count: int
 
 
 async def select_entity_names_by_link_count(limit: int, db: AsyncSession) -> list[str]:

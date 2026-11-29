@@ -5,13 +5,13 @@ import json
 import logging
 from pathlib import Path
 
-from api.platform.database import SessionLocal
-from api.services.news import (
+from api.domains.news import (
     get_or_create_news_source,
     list_news_feeds,
     register_news_feed,
     sync_news_source_is_paywalled,
 )
+from api.platform.database import SessionLocal
 from infrastructure.models.news import FeedType
 
 logging.basicConfig(level=logging.INFO)

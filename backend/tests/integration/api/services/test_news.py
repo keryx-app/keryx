@@ -10,15 +10,14 @@ group, by definition, still has at least one free entry, so it is never
 excluded at the cache level).
 """
 
-from api.crud.news import (
-    NewsItem,
-    insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
-    select_news_entry_ids_by_external_ids,
-)
 from api.crud.stories import insert_missing_story_updates, insert_story_update
 from api.crud.user_feed import replace_user_feed_cache
+from api.domains.news.crud.entries import (
+    insert_news_entries,
+    select_news_entry_ids_by_external_ids,
+)
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import NewsItem
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from api.services.news import list_news_for_user
 from infrastructure.models.news import FeedType

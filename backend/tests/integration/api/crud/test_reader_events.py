@@ -9,14 +9,6 @@ from datetime import UTC, date, datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select
 
-from api.crud.entities import link_entities_to_news_entry
-from api.crud.news import (
-    NewsItem,
-    insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
-    select_news_entry_ids_by_external_ids,
-)
 from api.crud.reader_events import (
     count_opened_entries_since,
     insert_entry_open,
@@ -25,6 +17,13 @@ from api.crud.reader_events import (
     select_user_ids_with_opens_since,
 )
 from api.crud.stories import insert_story_update
+from api.domains.news.crud.entries import (
+    insert_news_entries,
+    select_news_entry_ids_by_external_ids,
+)
+from api.domains.news.crud.entry_entities import link_entities_to_news_entry
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import NewsItem
 from api.domains.taxonomy.crud.entities import get_or_create_entities
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import FeedType

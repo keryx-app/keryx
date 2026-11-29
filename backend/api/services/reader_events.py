@@ -14,8 +14,9 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.news import news_entry_exists, story_exists
+from api.crud.news import story_exists
 from api.crud.reader_events import insert_entry_open, insert_story_expand
+from api.domains.news.crud.entries import news_entry_exists
 from infrastructure.models.user import ReaderEventSource
 
 

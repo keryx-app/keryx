@@ -1,5 +1,6 @@
-"""Integration tests for the legacy region crud (api/crud/regions.py): linking
-regions to news entries. Real Postgres (see tests/integration/conftest.py).
+"""Integration tests for linking regions to news entries
+(api/domains/news/crud/entry_regions.py). Real Postgres (see
+tests/integration/conftest.py).
 """
 
 from datetime import UTC, datetime
@@ -7,13 +8,10 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import func, select
 
-from api.crud.news import (
-    NewsItem,
-    insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
-)
-from api.crud.regions import link_regions_to_news_entry
+from api.domains.news.crud.entries import insert_news_entries
+from api.domains.news.crud.entry_regions import link_regions_to_news_entry
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import NewsItem
 from api.domains.taxonomy.crud.regions import (
     insert_region,
 )

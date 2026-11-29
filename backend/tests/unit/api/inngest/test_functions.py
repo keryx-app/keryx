@@ -226,7 +226,7 @@ def _pipeline_patches(
     entries = [type("E", (), {"id": i, "url": f"https://x/{i}"})() for i in entry_ids]
     return {
         "SessionLocal": _AsyncSessionStub,
-        "select_news_entries_by_ids": AsyncMock(return_value=entries),
+        "get_news_entries": AsyncMock(return_value=entries),
         "extract_content_for_entry": extract or AsyncMock(),
         "classify_and_tag_news_entries": AsyncMock(),
         "group_news_entry": group or AsyncMock(),

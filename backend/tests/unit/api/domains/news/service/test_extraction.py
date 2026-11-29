@@ -1,5 +1,5 @@
 """Unit tests for article content extraction
-(api/services/content_extraction.py).
+(api/domains/news/service/extraction.py).
 
 The HTTP fetch is faked at the `httpx.AsyncClient` level -- no real network
 call is made. `trafilatura.extract` is exercised for real (not mocked) in
@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 
-from api.services.content_extraction import (
+from api.domains.news.service.extraction import (
     TransientExtractionError,
     _fetch_html,
     extract_content_for_entry,
@@ -65,7 +65,7 @@ class FakeAsyncClient:
 
 def patch_client(*, response=None, exc=None):
     return patch(
-        "api.services.content_extraction.httpx.AsyncClient",
+        "api.domains.news.service.extraction.httpx.AsyncClient",
         return_value=FakeAsyncClient(response=response, exc=exc),
     )
 
@@ -119,7 +119,7 @@ async def test_extract_content_for_entry_persists_extracted_text():
     with (
         patch_client(response=FakeResponse(200, ARTICLE_HTML)),
         patch(
-            "api.services.content_extraction.set_news_entry_content", AsyncMock()
+            "api.domains.news.service.extraction.set_news_entry_content", AsyncMock()
         ) as mock_set,
     ):
         await extract_content_for_entry("entry-1", URL, "db-session")
@@ -135,7 +135,7 @@ async def test_extract_content_for_entry_persists_none_when_blocked():
     with (
         patch_client(response=FakeResponse(403)),
         patch(
-            "api.services.content_extraction.set_news_entry_content", AsyncMock()
+            "api.domains.news.service.extraction.set_news_entry_content", AsyncMock()
         ) as mock_set,
     ):
         await extract_content_for_entry("entry-1", URL, "db-session")
@@ -147,7 +147,7 @@ async def test_extract_content_for_entry_persists_none_when_unparsable():
     with (
         patch_client(response=FakeResponse(200, "<html><body></body></html>")),
         patch(
-            "api.services.content_extraction.set_news_entry_content", AsyncMock()
+            "api.domains.news.service.extraction.set_news_entry_content", AsyncMock()
         ) as mock_set,
     ):
         await extract_content_for_entry("entry-1", URL, "db-session")
@@ -159,7 +159,7 @@ async def test_extract_content_propagates_transient_error_without_persisting():
     with (
         patch_client(response=FakeResponse(503)),
         patch(
-            "api.services.content_extraction.set_news_entry_content", AsyncMock()
+            "api.domains.news.service.extraction.set_news_entry_content", AsyncMock()
         ) as mock_set,
         pytest.raises(TransientExtractionError),
     ):

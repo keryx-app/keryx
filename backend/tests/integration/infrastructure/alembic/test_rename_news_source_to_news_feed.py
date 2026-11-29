@@ -9,7 +9,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import text
 
-from api.crud.news import insert_news_feed, insert_news_source
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
 from infrastructure.models.news import FeedType
 
 _DOWN_REVISION = "00b946e6357a"  # the revision immediately before this migration

@@ -1,16 +1,15 @@
-"""Legacy: queries over `news_entry_tags` (owned by news): retagging entries,
-unlinking a tag, and the per-tag distribution for tagging health. They move to
-the news domain in KER-253. Tag and tag-category queries live in
-`api.domains.taxonomy.crud.tags`."""
+"""Queries over `news_entry_tags`: setting and retagging an entry's tag,
+unlinking a tag, and the per-tag distribution for tagging health. Tag and
+tag-category queries live in `api.domains.taxonomy`."""
 
 import logging
 from datetime import datetime
 
-from pydantic import BaseModel
 from sqlalchemy import and_, delete, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.domains.news.types import TagDistributionItem
 from infrastructure.models.news import (
     ClassificationStatus,
     NewsEntryModel,
@@ -94,15 +93,6 @@ async def set_news_entry_tag(news_entry_id: str, tag_id: str, db: AsyncSession) 
         insert(news_entry_tags).values(news_entry_id=news_entry_id, tag_id=tag_id)
     )
     await db.commit()
-
-
-class TagDistributionItem(BaseModel):
-    tag_id: str
-    tag_title: str
-    category_id: str
-    category_name: str
-    count: int
-    tag_percentage: float = 0.0
 
 
 async def select_tag_distribution(

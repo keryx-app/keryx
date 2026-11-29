@@ -1,9 +1,7 @@
-"""Integration tests for the legacy `news_entry_tags` crud (api/crud/tags.py):
-retagging and unlinking entries, and the per-tag distribution.
-
-These run against a real Postgres instance (see tests/integration/conftest.py
-for connection settings and cleanup) so the real `news_entry_tags` foreign
-keys are exercised.
+"""Integration tests for the `news_entry_tags` crud
+(api/domains/news/crud/entry_tags.py): retagging and unlinking entries, and
+the per-tag distribution. Real Postgres (see tests/integration/conftest.py),
+so the real `news_entry_tags` foreign keys are exercised.
 """
 
 import uuid
@@ -11,21 +9,20 @@ from datetime import UTC, datetime
 
 from sqlalchemy import insert, select
 
-from api.crud.news import (
-    NewsItem,
+from api.domains.news.crud.entries import (
     insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
     select_news_entry_ids_by_external_ids,
     set_news_entries_classification_status,
 )
-from api.crud.tags import (
+from api.domains.news.crud.entry_tags import (
     delete_news_entry_tags_for_tag,
     reassign_news_entry_tags,
     select_tag_distribution,
     set_news_entry_tag,
     untag_and_mark_uncategorized,
 )
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import NewsItem
 from api.domains.taxonomy.crud.tags import (
     delete_tag,
     insert_tag,

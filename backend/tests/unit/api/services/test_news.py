@@ -10,12 +10,10 @@ import uuid
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, Mock, patch
 
-from api.crud.entities import EntryEntityItem
-from api.crud.news import NewsEntryItem, NewsFeedItem
 from api.crud.stories import StoryUpdateItem
+from api.domains.news.types import EntryEntityItem, NewsEntryItem, NewsFeedItem
 from api.services.news import (
     FEED_CACHE_SIZE,
-    attach_entities_to_entries,
     list_news_for_user,
     refresh_feed_cache_for_user,
 )
@@ -88,29 +86,6 @@ def _entry(entry_id: str) -> NewsEntryItem:
 NATO = EntryEntityItem(id="entity-nato", name="NATO", rule=EntityRule.FOLLOW)
 
 
-async def test_attach_entities_to_entries_sets_each_entrys_entities_in_one_call():
-    first, second = _entry("entry-1"), _entry("entry-2")
-    with patch(
-        "api.services.news.select_entities_with_rules_for_entries",
-        AsyncMock(return_value={"entry-1": [NATO]}),
-    ) as select_mock:
-        await attach_entities_to_entries([first, second], USER_ID, "db")
-
-    select_mock.assert_awaited_once_with(["entry-1", "entry-2"], USER_ID, "db")
-    assert first.entities_with_rules == [NATO]
-    assert second.entities_with_rules == []
-
-
-async def test_attach_entities_to_entries_skips_the_query_for_no_entries():
-    with patch(
-        "api.services.news.select_entities_with_rules_for_entries",
-        AsyncMock(return_value={}),
-    ) as select_mock:
-        await attach_entities_to_entries([], USER_ID, "db")
-
-    select_mock.assert_not_awaited()
-
-
 def _update(update_id: str, entries: list[NewsEntryItem]) -> StoryUpdateItem:
     # model_construct skips validation, so the update needs no tag here.
     return StoryUpdateItem.model_construct(id=update_id, headline="G", entries=entries)
@@ -135,7 +110,7 @@ def _patch_page(item_ids: list[str], updates: list[StoryUpdateItem]):
             AsyncMock(return_value=set()),
         ),
         patch(
-            "api.services.news.select_entities_with_rules_for_entries",
+            "api.domains.news.service.entries.select_entities_with_rules_for_entries",
             AsyncMock(return_value={}),
         ),
     )
@@ -160,7 +135,7 @@ async def test_list_news_for_user_loads_entities_once_for_the_whole_page():
             AsyncMock(return_value=set()),
         ),
         patch(
-            "api.services.news.select_entities_with_rules_for_entries",
+            "api.domains.news.service.entries.select_entities_with_rules_for_entries",
             AsyncMock(return_value={"entry-1": [NATO], "entry-3": [NATO]}),
         ) as select_mock,
     ):

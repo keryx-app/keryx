@@ -1,20 +1,18 @@
-"""Legacy: tagging health for the admin dashboard, and unlinking a tag from
-news entries. Both read or write `news_entry_tags`, which news owns, so they
-move to the news domain in KER-253. Tag and tag-category management lives in
-`api.domains.taxonomy`.
-"""
+"""Tagging health for the admin dashboard (per-tag distribution and the
+uncategorized count over a date range), and unlinking a tag from every entry
+-- the `unlink_tag` callback `api.domains.taxonomy.remove_tag` needs."""
 
 import logging
 from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.news import count_news_entries_by_classification_status
-from api.crud.tags import (
-    TagDistributionItem,
+from api.domains.news.crud.entries import count_news_entries_by_classification_status
+from api.domains.news.crud.entry_tags import (
     delete_news_entry_tags_for_tag,
     select_tag_distribution,
 )
+from api.domains.news.types import TagDistributionItem
 from infrastructure.models.news import ClassificationStatus
 
 logger = logging.getLogger(__name__)

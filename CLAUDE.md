@@ -48,7 +48,8 @@ Detailed rules live in `.claude/agents/clean-architect.md` and `.claude/agents/b
   domain has moved, its code still lives in `api/services/` and `api/crud/` (routers → services
   → crud, crud holds no business logic). New code for a moved domain goes in `api/domains/<name>/`.
 - **`api/platform/`** holds technical building blocks with no product knowledge: database,
-  settings, logger, the email client, embeddings, pubsub and the RSS readers. It never imports
+  settings, logger, the email client, embeddings, pubsub, the Inngest client and the RSS
+  readers. It never imports
   domains, services, crud, routers or Inngest.
 - **Domains** (`api/domains/<name>/`) sit in a fixed order, lowest first:
   `taxonomy | users → news → stories → engagement → ranking → newsletters`. A domain imports

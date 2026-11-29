@@ -16,8 +16,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from api.crud.bookmarks import BookmarkItem
-from api.crud.entities import EntryEntityItem
-from api.crud.news import NewsEntryItem, NewsFeedItem
+from api.domains.news.types import EntryEntityItem, NewsEntryItem, NewsFeedItem
 from api.services.bookmarks import (
     NewsEntryNotFoundError,
     add_bookmark,
@@ -120,7 +119,7 @@ async def test_list_bookmarked_news_loads_entities_once_for_the_whole_page():
             AsyncMock(return_value=entries),
         ),
         patch(
-            "api.services.news.select_entities_with_rules_for_entries",
+            "api.domains.news.service.entries.select_entities_with_rules_for_entries",
             AsyncMock(return_value={"entry-2": [mute]}),
         ) as select_mock,
     ):

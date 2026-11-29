@@ -11,7 +11,6 @@ authenticates these requests with its own signing key
 import fastapi
 import inngest.fast_api
 
-from api.inngest.client import get_inngest_client
 from api.inngest.functions import (
     deliver_newsletter,
     generate_story_texts,
@@ -21,6 +20,7 @@ from api.inngest.functions import (
     resplit_recent_stories,
     schedule_newsletters,
 )
+from api.platform.inngest_client import get_inngest_client
 
 
 def mount_inngest(app: fastapi.FastAPI) -> None:
