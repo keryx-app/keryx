@@ -70,7 +70,7 @@ async def select_ranked_topic_candidates(
     return _rank_and_dedupe_candidates(candidates)
 
 
-_MODEL_NAME = "claude-sonnet-4-5"
+_MODEL_NAME = "claude-sonnet-5"
 
 _CONTENT_TRUNCATION_CHARS = 1500
 """Cap on how much of each article's extracted content is included in the
