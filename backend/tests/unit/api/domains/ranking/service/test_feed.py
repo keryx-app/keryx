@@ -2,8 +2,8 @@
 
 The crud layer is mocked here; the real ranking/storage behavior is
 covered by the integration tests for `build_ranked_feed_query`
-(tests/integration/api/crud/test_news.py) and `rebuild_user_feed_cache`
-(tests/integration/api/crud/test_user_feed.py).
+(tests/integration/api/domains/ranking/crud/test_feed.py) and `rebuild_user_feed_cache`
+(tests/integration/api/domains/ranking/crud/test_user_feed.py).
 """
 
 import uuid

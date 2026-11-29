@@ -17,7 +17,8 @@ down_revision: str | Sequence[str] | None = "d70c22a4fe40"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-# Model currently configured for classification (api/services/tagging.py's
+# Model currently configured for classification
+# (api/domains/news/service/tagging/pipeline.py's
 # _MODEL_NAME). Hardcoded rather than imported: migrations are immutable
 # historical snapshots and must not depend on app code that can change
 # after this migration has already run against a real database.

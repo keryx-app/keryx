@@ -63,8 +63,7 @@ extend-select = [
 fixable = ["ALL"]
 
 # Backend import boundaries (docs: CLAUDE.md "Backend conventions").
-# Run with `uv run lint-imports`. Contracts for each domain are added as the
-# domain moves into api/domains (KER-251..258).
+# Run with `uv run lint-imports`.
 [tool.importlinter]
 root_packages = ["api"]
 include_external_packages = false
@@ -75,8 +74,6 @@ type = "forbidden"
 source_modules = ["api.platform"]
 forbidden_modules = [
     "api.domains",
-    "api.services",
-    "api.crud",
     "api.routers",
     "api.inngest",
     "api.auth",
@@ -104,8 +101,6 @@ name = "taxonomy is the lowest domain: it imports only api.platform"
 type = "forbidden"
 source_modules = ["api.domains.taxonomy"]
 forbidden_modules = [
-    "api.services",
-    "api.crud",
     "api.routers",
     "api.inngest",
     "api.auth",
@@ -114,9 +109,8 @@ forbidden_modules = [
 ]
 
 # Outside a domain, only its service modules and `types` may be imported;
-# `crud` and `rules` are private. The legacy api.services / api.crud trees are left out of the
-# sources on purpose until they are emptied (KER-258); tests and scripts are
-# outside the `api` root package.
+# `crud` and `rules` are private. Tests and scripts are outside the `api` root
+# package.
 [[tool.importlinter.contracts]]
 name = "taxonomy crud and rules are private to it"
 type = "forbidden"
@@ -144,8 +138,6 @@ name = "users imports only taxonomy and api.platform"
 type = "forbidden"
 source_modules = ["api.domains.users"]
 forbidden_modules = [
-    "api.services",
-    "api.crud",
     "api.routers",
     "api.inngest",
     "api.auth",
@@ -180,8 +172,6 @@ name = "news imports only users, taxonomy and api.platform"
 type = "forbidden"
 source_modules = ["api.domains.news"]
 forbidden_modules = [
-    "api.services",
-    "api.crud",
     "api.routers",
     "api.inngest",
     "api.auth",
@@ -216,8 +206,6 @@ name = "stories imports only news, users, taxonomy and api.platform"
 type = "forbidden"
 source_modules = ["api.domains.stories"]
 forbidden_modules = [
-    "api.services",
-    "api.crud",
     "api.routers",
     "api.inngest",
     "api.auth",
@@ -253,8 +241,6 @@ name = "engagement imports only stories, news, users, taxonomy and api.platform"
 type = "forbidden"
 source_modules = ["api.domains.engagement"]
 forbidden_modules = [
-    "api.services",
-    "api.crud",
     "api.routers",
     "api.inngest",
     "api.auth",
@@ -290,8 +276,6 @@ name = "ranking imports only lower domains and api.platform"
 type = "forbidden"
 source_modules = ["api.domains.ranking"]
 forbidden_modules = [
-    "api.services",
-    "api.crud",
     "api.routers",
     "api.inngest",
     "api.auth",
@@ -327,8 +311,6 @@ name = "newsletters imports only lower domains and api.platform"
 type = "forbidden"
 source_modules = ["api.domains.newsletters"]
 forbidden_modules = [
-    "api.services",
-    "api.crud",
     "api.routers",
     "api.inngest",
     "api.auth",

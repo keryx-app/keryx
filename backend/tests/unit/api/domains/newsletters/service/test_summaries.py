@@ -1,7 +1,7 @@
 """Unit tests for api/domains/newsletters/service/summaries.py. Pure-logic pieces
 (candidate ranking/dedup) are tested directly with
 no mocking; anything that touches the database or the LLM is tested with
-those dependencies mocked, matching tests/unit/api/services/test_tagging.py.
+those dependencies mocked, matching tests/unit/api/domains/news/service/test_tagging.py.
 """
 
 from datetime import UTC, datetime, timedelta

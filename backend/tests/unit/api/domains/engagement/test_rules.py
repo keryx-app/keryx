@@ -1,7 +1,7 @@
 """Unit tests for api/domains/engagement/rules.py: the pure rules that
 turn a reader's open counts into entity weights (KER-197). The 0.3 cap on
 the summed weights lives in the SQL scoring expression and is covered by
-tests/integration/api/crud/test_news_scoring.py."""
+tests/integration/api/domains/ranking/crud/test_scoring.py."""
 
 import math
 from dataclasses import dataclass

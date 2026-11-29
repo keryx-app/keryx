@@ -55,12 +55,12 @@ class _StubContext:
 
 
 async def test_schedule_newsletters_requests_one_delivery_per_new_delivery():
-    from api.inngest.functions import schedule_newsletters
+    from api.inngest.functions.newsletters import schedule_newsletters
 
     ctx = _StubContext()
 
     with patch(
-        "api.inngest.functions.schedule_due_newsletters",
+        "api.inngest.functions.newsletters.schedule_due_newsletters",
         AsyncMock(return_value=["delivery-1", "delivery-2"]),
     ) as mock_schedule:
         await schedule_newsletters._handler(ctx)
@@ -87,12 +87,12 @@ async def test_schedule_newsletters_requests_one_delivery_per_new_delivery():
 
 
 async def test_schedule_newsletters_sends_nothing_when_nobody_is_due():
-    from api.inngest.functions import schedule_newsletters
+    from api.inngest.functions.newsletters import schedule_newsletters
 
     ctx = _StubContext()
 
     with patch(
-        "api.inngest.functions.schedule_due_newsletters",
+        "api.inngest.functions.newsletters.schedule_due_newsletters",
         AsyncMock(return_value=[]),
     ):
         await schedule_newsletters._handler(ctx)
@@ -101,20 +101,23 @@ async def test_schedule_newsletters_sends_nothing_when_nobody_is_due():
 
 
 async def test_deliver_newsletter_runs_prepare_generate_send():
-    from api.inngest.functions import deliver_newsletter
+    from api.inngest.functions.newsletters import deliver_newsletter
 
     ctx = _StubContext({"delivery_id": "delivery-1"})
     prepared = {"summary_id": "summary-1", "topics": [{"tag_id": "t", "entry_ids": []}]}
 
     with (
         patch(
-            "api.inngest.functions.prepare_newsletter",
+            "api.inngest.functions.newsletters.prepare_newsletter",
             AsyncMock(return_value=prepared),
         ) as mock_prepare,
         patch(
-            "api.inngest.functions.generate_newsletter", AsyncMock(return_value=True)
+            "api.inngest.functions.newsletters.generate_newsletter",
+            AsyncMock(return_value=True),
         ) as mock_generate,
-        patch("api.inngest.functions.send_newsletter", AsyncMock()) as mock_send,
+        patch(
+            "api.inngest.functions.newsletters.send_newsletter", AsyncMock()
+        ) as mock_send,
     ):
         await deliver_newsletter._handler(ctx)
 
@@ -129,14 +132,21 @@ async def test_deliver_newsletter_runs_prepare_generate_send():
 
 
 async def test_deliver_newsletter_stops_when_there_is_nothing_to_send():
-    from api.inngest.functions import deliver_newsletter
+    from api.inngest.functions.newsletters import deliver_newsletter
 
     ctx = _StubContext({"delivery_id": "delivery-1"})
 
     with (
-        patch("api.inngest.functions.prepare_newsletter", AsyncMock(return_value=None)),
-        patch("api.inngest.functions.generate_newsletter", AsyncMock()) as mock_gen,
-        patch("api.inngest.functions.send_newsletter", AsyncMock()) as mock_send,
+        patch(
+            "api.inngest.functions.newsletters.prepare_newsletter",
+            AsyncMock(return_value=None),
+        ),
+        patch(
+            "api.inngest.functions.newsletters.generate_newsletter", AsyncMock()
+        ) as mock_gen,
+        patch(
+            "api.inngest.functions.newsletters.send_newsletter", AsyncMock()
+        ) as mock_send,
     ):
         await deliver_newsletter._handler(ctx)
 
@@ -146,19 +156,22 @@ async def test_deliver_newsletter_stops_when_there_is_nothing_to_send():
 
 
 async def test_deliver_newsletter_stops_when_generation_did_not_produce_an_email():
-    from api.inngest.functions import deliver_newsletter
+    from api.inngest.functions.newsletters import deliver_newsletter
 
     ctx = _StubContext({"delivery_id": "delivery-1"})
 
     with (
         patch(
-            "api.inngest.functions.prepare_newsletter",
+            "api.inngest.functions.newsletters.prepare_newsletter",
             AsyncMock(return_value={"summary_id": "summary-1", "topics": []}),
         ),
         patch(
-            "api.inngest.functions.generate_newsletter", AsyncMock(return_value=False)
+            "api.inngest.functions.newsletters.generate_newsletter",
+            AsyncMock(return_value=False),
         ),
-        patch("api.inngest.functions.send_newsletter", AsyncMock()) as mock_send,
+        patch(
+            "api.inngest.functions.newsletters.send_newsletter", AsyncMock()
+        ) as mock_send,
     ):
         await deliver_newsletter._handler(ctx)
 
@@ -167,7 +180,7 @@ async def test_deliver_newsletter_stops_when_generation_did_not_produce_an_email
 
 
 async def test_mark_newsletter_delivery_failed_records_the_final_error():
-    from api.inngest.functions import mark_newsletter_delivery_failed
+    from api.inngest.functions.newsletters import mark_newsletter_delivery_failed
 
     ctx = _StubContext(
         {
@@ -180,7 +193,7 @@ async def test_mark_newsletter_delivery_failed_records_the_final_error():
     )
 
     with patch(
-        "api.inngest.functions.fail_newsletter_delivery", AsyncMock()
+        "api.inngest.functions.newsletters.fail_newsletter_delivery", AsyncMock()
     ) as mock_fail:
         await mark_newsletter_delivery_failed(ctx)
 
@@ -188,12 +201,12 @@ async def test_mark_newsletter_delivery_failed_records_the_final_error():
 
 
 async def test_mark_newsletter_delivery_failed_has_a_fallback_message():
-    from api.inngest.functions import mark_newsletter_delivery_failed
+    from api.inngest.functions.newsletters import mark_newsletter_delivery_failed
 
     ctx = _StubContext({"event": {"data": {"delivery_id": "delivery-1"}}})
 
     with patch(
-        "api.inngest.functions.fail_newsletter_delivery", AsyncMock()
+        "api.inngest.functions.newsletters.fail_newsletter_delivery", AsyncMock()
     ) as mock_fail:
         await mark_newsletter_delivery_failed(ctx)
 
@@ -244,11 +257,11 @@ def _pipeline_patches(
 async def _run_pipeline(ctx, mocks):
     from contextlib import ExitStack
 
-    from api.inngest.functions import process_ingested_entries
+    from api.inngest.functions.ingestion import process_ingested_entries
 
     with ExitStack() as stack:
         for name, mock in mocks.items():
-            stack.enter_context(patch(f"api.inngest.functions.{name}", mock))
+            stack.enter_context(patch(f"api.inngest.functions.ingestion.{name}", mock))
         await process_ingested_entries._handler(ctx)
 
 
@@ -359,16 +372,18 @@ async def test_process_ingested_entries_rebuilds_only_recently_active_users():
 
 
 async def test_refresh_user_feed_cache_on_login_refreshes_without_debounce():
-    from api.inngest.functions import refresh_user_feed_cache_on_login
+    from api.inngest.functions.feed_cache import refresh_user_feed_cache_on_login
 
     assert refresh_user_feed_cache_on_login._opts.debounce is None
     ctx = _StubContext({"user_id": "user-1"})
     with (
-        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
+        patch("api.inngest.functions.feed_cache.SessionLocal", _AsyncSessionStub),
         patch(
-            "api.inngest.functions.refresh_feed_cache_for_user", AsyncMock()
+            "api.inngest.functions.feed_cache.refresh_feed_cache_for_user", AsyncMock()
         ) as refresh,
-        patch("api.inngest.functions.request_story_texts", AsyncMock()) as request,
+        patch(
+            "api.inngest.functions.feed_cache.request_story_texts", AsyncMock()
+        ) as request,
     ):
         await refresh_user_feed_cache_on_login._handler(ctx)
 
@@ -377,15 +392,17 @@ async def test_refresh_user_feed_cache_on_login_refreshes_without_debounce():
 
 
 async def test_generate_story_texts_writes_in_chunks_of_ten_then_notifies():
-    from api.inngest.functions import generate_story_texts
+    from api.inngest.functions.story_texts import generate_story_texts
 
     ids = [f"story-{i}" for i in range(23)]
     ctx = _StubContext({"item_ids": ids, "key": "k"})
     write = AsyncMock(side_effect=lambda chunk, db: chunk[:1])
     with (
-        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
-        patch("api.inngest.functions.write_story_texts", write),
-        patch("api.inngest.functions.notify_story_texts_ready", AsyncMock()) as notify,
+        patch("api.inngest.functions.story_texts.SessionLocal", _AsyncSessionStub),
+        patch("api.inngest.functions.story_texts.write_story_texts", write),
+        patch(
+            "api.inngest.functions.story_texts.notify_story_texts_ready", AsyncMock()
+        ) as notify,
     ):
         await generate_story_texts._handler(ctx)
 
@@ -400,13 +417,18 @@ async def test_generate_story_texts_writes_in_chunks_of_ten_then_notifies():
 
 
 async def test_generate_story_texts_skips_notify_when_nothing_was_written():
-    from api.inngest.functions import generate_story_texts
+    from api.inngest.functions.story_texts import generate_story_texts
 
     ctx = _StubContext({"item_ids": ["a"], "key": "k"})
     with (
-        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
-        patch("api.inngest.functions.write_story_texts", AsyncMock(return_value=[])),
-        patch("api.inngest.functions.notify_story_texts_ready", AsyncMock()) as notify,
+        patch("api.inngest.functions.story_texts.SessionLocal", _AsyncSessionStub),
+        patch(
+            "api.inngest.functions.story_texts.write_story_texts",
+            AsyncMock(return_value=[]),
+        ),
+        patch(
+            "api.inngest.functions.story_texts.notify_story_texts_ready", AsyncMock()
+        ) as notify,
     ):
         await generate_story_texts._handler(ctx)
 
@@ -415,7 +437,7 @@ async def test_generate_story_texts_skips_notify_when_nothing_was_written():
 
 
 def test_generate_story_texts_is_idempotent_on_the_event_key_and_runs_one_at_a_time():
-    from api.inngest.functions import generate_story_texts
+    from api.inngest.functions.story_texts import generate_story_texts
 
     opts = generate_story_texts._opts
     assert opts.idempotency == "event.data.key"
@@ -423,7 +445,7 @@ def test_generate_story_texts_is_idempotent_on_the_event_key_and_runs_one_at_a_t
 
 
 def test_learn_entity_signals_runs_one_at_a_time():
-    from api.inngest.functions import learn_entity_signals
+    from api.inngest.functions.entity_signals import learn_entity_signals
 
     assert [c.limit for c in learn_entity_signals._opts.concurrency] == [1]
 
@@ -440,20 +462,22 @@ def _signal_run(user_count):
 
 
 async def _run_learn_entity_signals(run, learn=None):
-    from api.inngest.functions import learn_entity_signals
+    from api.inngest.functions.entity_signals import learn_entity_signals
 
     ctx = _StubContext()
     learn = learn or AsyncMock(return_value=1)
     prune = AsyncMock(return_value=0)
     with (
-        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
+        patch("api.inngest.functions.entity_signals.SessionLocal", _AsyncSessionStub),
         patch(
-            "api.inngest.functions.prepare_entity_signal_run",
+            "api.inngest.functions.entity_signals.prepare_entity_signal_run",
             AsyncMock(return_value=run),
         ),
-        patch("api.inngest.functions.learn_entity_signals_for_user", learn),
-        patch("api.inngest.functions.prune_entity_signals", prune),
-        patch("api.inngest.functions.asyncio.sleep", AsyncMock()),
+        patch(
+            "api.inngest.functions.entity_signals.learn_entity_signals_for_user", learn
+        ),
+        patch("api.inngest.functions.entity_signals.prune_entity_signals", prune),
+        patch("api.inngest.functions.steps.asyncio.sleep", AsyncMock()),
     ):
         await learn_entity_signals._handler(ctx)
     return ctx, learn, prune
@@ -504,7 +528,7 @@ async def test_learn_entity_signals_fails_the_step_when_every_reader_fails():
 
 
 def test_learn_entity_signals_runs_daily():
-    from api.inngest.functions import learn_entity_signals
+    from api.inngest.functions.entity_signals import learn_entity_signals
 
     assert [t.cron for t in learn_entity_signals._triggers] == ["0 3 * * *"]
 
@@ -544,7 +568,7 @@ async def test_a_failure_to_find_stories_to_split_never_stops_the_run():
 
 
 async def test_resplit_recent_stories_replays_stories_in_small_steps():
-    from api.inngest.functions import resplit_recent_stories
+    from api.inngest.functions.resplit import resplit_recent_stories
 
     story_ids = [f"story-{i}" for i in range(7)]
 
@@ -556,13 +580,13 @@ async def test_resplit_recent_stories_replays_stories_in_small_steps():
     ctx = _StubContext()
     resplit_mock = AsyncMock(side_effect=resplit)
     with (
-        patch("api.inngest.functions.SessionLocal", _AsyncSessionStub),
+        patch("api.inngest.functions.resplit.SessionLocal", _AsyncSessionStub),
         patch(
-            "api.inngest.functions.find_stories_to_resplit",
+            "api.inngest.functions.resplit.find_stories_to_resplit",
             AsyncMock(return_value=story_ids),
         ),
-        patch("api.inngest.functions.resplit_story", resplit_mock),
-        patch("api.inngest.functions.asyncio.sleep", AsyncMock()),
+        patch("api.inngest.functions.resplit.resplit_story", resplit_mock),
+        patch("api.inngest.functions.steps.asyncio.sleep", AsyncMock()),
     ):
         result = await resplit_recent_stories._handler(ctx)
 

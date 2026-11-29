@@ -5,7 +5,8 @@ These functions own the one rule the crud layer doesn't: 404 an unknown
 news entry. There is no "already-bookmarked" rejection -- a repeat POST
 just confirms the same end state, since a bookmark has no value to conflict
 over. The crud layer is mocked here; its real DB behaviour is covered by
-`tests/integration/api/crud/test_bookmarks.py`. `list_bookmarked_news_for_user`
+`tests/integration/api/domains/engagement/crud/test_bookmarks.py`.
+`list_bookmarked_news_for_user`
 is exercised end to end by the `GET /news/bookmarks` integration test; its
 unit test here only pins that entities load in one call per page.
 """

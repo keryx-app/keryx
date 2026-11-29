@@ -11,15 +11,12 @@ authenticates these requests with its own signing key
 import fastapi
 import inngest.fast_api
 
-from api.inngest.functions import (
-    deliver_newsletter,
-    generate_story_texts,
-    learn_entity_signals,
-    process_ingested_entries,
-    refresh_user_feed_cache_on_login,
-    resplit_recent_stories,
-    schedule_newsletters,
-)
+from api.inngest.functions.entity_signals import learn_entity_signals
+from api.inngest.functions.feed_cache import refresh_user_feed_cache_on_login
+from api.inngest.functions.ingestion import process_ingested_entries
+from api.inngest.functions.newsletters import deliver_newsletter, schedule_newsletters
+from api.inngest.functions.resplit import resplit_recent_stories
+from api.inngest.functions.story_texts import generate_story_texts
 from api.platform.inngest_client import get_inngest_client
 
 

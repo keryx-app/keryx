@@ -1,6 +1,6 @@
 """Unit tests for api/domains/stories/service/bookmarks.py. The crud layer is
 mocked; its real behaviour is covered by
-tests/integration/api/crud/test_story_bookmarks.py, and the endpoints by
+tests/integration/api/domains/stories/crud/test_bookmarks.py, and the endpoints by
 tests/integration/api/routers/test_story_bookmarks.py."""
 
 from datetime import UTC, datetime

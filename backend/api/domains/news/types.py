@@ -84,8 +84,9 @@ class NewsEntryItem(BaseModel):
     news_feed: NewsFeedItem
     # Whether this entry's feed belongs to a paywalled source. Defaults to
     # False for the same reason `classification_status` below does --
-    # `tests/unit/api/services/test_tagging.py` and
-    # `tests/unit/api/services/test_summaries.py` construct `NewsEntryItem`
+    # `tests/unit/api/domains/news/service/test_tagging.py` and
+    # `tests/unit/api/domains/newsletters/service/test_summaries.py` construct
+    # `NewsEntryItem`
     # directly without it. Every real construction path goes through
     # `.model_validate()` against the ORM object, whose `is_paywalled`
     # property requires `news_feed`/`news_feed.news_source` to be
@@ -94,7 +95,7 @@ class NewsEntryItem(BaseModel):
     is_paywalled: bool = False
     tag: NewsEntryTagItem | None = None
     # Defaults to PENDING (matching the column's own DB default) rather
-    # than being required, since `tests/unit/api/services/test_tagging.py`
+    # than being required, since `tests/unit/api/domains/news/service/test_tagging.py`
     # constructs `NewsEntryItem` directly without it (see that file's
     # `make_entry` helper) -- a required field would break that existing
     # test. Every real construction path (`select_news_entries_by_ids` and

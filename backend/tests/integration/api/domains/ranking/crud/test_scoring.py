@@ -384,7 +384,8 @@ async def test_muted_tag_weight_equals_normal_since_exclusion_happens_upstream(
     tag scores exactly like one with a normal tag *if* it reaches this
     expression at all -- in production it never does, because
     `select_news_entries_excluding_tags`'s `_has_non_muted_tag` WHERE clause
-    (see tests/integration/api/crud/test_news.py) filters muted-tag entries
+    (see tests/integration/api/domains/ranking/crud/test_feed.py) filters muted-tag
+    entries
     out before scoring runs. This test is what pins that "muting is a
     WHERE-clause concern, not a scoring concern" split.
     """

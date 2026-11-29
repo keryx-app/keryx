@@ -1,4 +1,4 @@
-"""Unit tests for the Resend email wrapper (api/services/email.py). The
+"""Unit tests for the Resend email wrapper (api/platform/email.py). The
 Resend SDK call is mocked throughout -- exercising it for real means
 calling the live Resend API, which unit tests must never do."""
 
