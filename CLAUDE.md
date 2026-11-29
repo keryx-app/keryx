@@ -106,8 +106,8 @@ Detailed rules live in `.claude/agents/frontend-engineer.md` and the `react-comp
 
 [docs/features.md](docs/features.md) lists every supported feature, one line each. Update it
 in the same PR when a change adds, removes or changes something a reader or admin can see or
-use, or a pipeline step (ingestion, enrichment, ranking, newsletters). Move removed or
-rejected features to its "Not supported" section instead of deleting them.
+use, or a pipeline step (ingestion, enrichment, ranking, newsletters). Move removed
+features to its "Not supported" section instead of deleting them.
 
 Update `docs/architecture/c4.md` in the same PR when a change:
 

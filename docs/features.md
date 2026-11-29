@@ -93,10 +93,6 @@ What the app does today, in one list. How it works lives in
 
 ## Not supported
 
-### Removed
 - The daily Briefing (replaced by Top stories, KER-237)
 - Up/down votes (KER-189; learned entity signals replaced them)
 - On-demand article summaries (KER-183)
-
-### Decided against
-- Sentiment / good-news filtering, per-article bias scoring
