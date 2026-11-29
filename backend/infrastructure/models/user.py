@@ -198,7 +198,7 @@ class StoryBookmark(Base):
 
 class UserFeedItem(Base):
     """One row per `(user_id, rank)`: the `rank`-th story update (the item
-    key `api.crud.news.build_ranked_feed_query` ranks by) in a user's
+    key `api.domains.ranking.crud.feed.build_ranked_feed_query` ranks by) in a user's
     precomputed, ranked `/news` feed. No FK, so a rebuild never waits on
     update deletes; the feed skips ids whose update is gone.
     """
@@ -367,7 +367,7 @@ class UserEntitySignal(Base):
     `api/domains/engagement/rules.py`. Each run replaces a reader's rows
     and then deletes every row with an older `computed_at`, so a reader with
     no opens in the window ends up with none. Scoring adds the weights,
-    capped (`api/crud/news_scoring.py`).
+    capped (`api/domains/ranking/crud/scoring.py`).
 
     One row per (user, entity) via the composite primary key. Only positive
     weights are stored (`ck_user_entity_signals_weight_positive`). Both

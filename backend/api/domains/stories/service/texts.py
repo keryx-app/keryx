@@ -13,8 +13,8 @@ A failed call is recorded with `summary_failed_at`. It is retried on a later
 request after `RETRY_AFTER`.
 
 Requesting (KER-236): ranking picks the updates the given readers' Top
-stories show (the legacy `api.services.story_texts.request_story_texts`,
-moving to ranking in KER-256), `updates_needing_text` keeps the ones that
+stories show (`api.domains.ranking.service.story_texts.request_story_texts`),
+`updates_needing_text` keeps the ones that
 `needs_story_text`, and one `stories/texts.requested` event
 (`story_texts_event`) asks for them.
 The ingest stage sends one event for every active reader at once, after the
@@ -51,7 +51,7 @@ from api.domains.stories.crud.texts import (
 )
 from api.domains.stories.crud.views import select_story_ids_of_updates
 from api.domains.stories.rules.text_rules import needs_story_text
-from api.domains.stories.types import StoryArticleRow
+from api.domains.stories.types import StoryArticleRow, StoryTextRow
 from api.platform.pubsub import publish_story_event, publish_top_stories_event
 from api.platform.settings import get_anthropic_settings
 
@@ -236,3 +236,8 @@ async def record_story_text(
         replace_headline=True,
     )
     await notify_story_texts_ready([item_id], db)
+
+
+async def story_texts(item_ids: list[str], db: AsyncSession) -> dict[str, StoryTextRow]:
+    """The stored headline/summary state of these story updates."""
+    return await select_story_texts(item_ids, db)

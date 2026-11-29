@@ -19,7 +19,7 @@ ENTITIES_URL = "/users/me/entities"
 @pytest.fixture(autouse=True)
 def no_story_text_requests():
     """The settings refresh asks Inngest for story texts; keep it offline."""
-    with patch("api.services.news.request_story_texts", AsyncMock()):
+    with patch("api.domains.ranking.service.feed.request_story_texts", AsyncMock()):
         yield
 
 

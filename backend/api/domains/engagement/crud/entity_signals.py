@@ -1,7 +1,7 @@
 """Data-access layer for the `user_entity_signals` table: learned, never-
 shown entity weights per reader (KER-197). Written only by the daily
 `learn-entity-signals` job; read by the scoring expression in
-`api/crud/news_scoring.py`."""
+`api/domains/ranking/crud/scoring.py`."""
 
 import uuid
 from datetime import datetime

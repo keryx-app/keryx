@@ -8,6 +8,7 @@ from api.domains.taxonomy.service.tags import list_tags_with_category
 from api.domains.users.crud.users import (
     replace_user_tag_preferences,
     select_active_user_ids,
+    select_muted_tag_ids,
     select_user_tag_preferences,
     set_user_onboarding_completed,
     update_user_last_seen_at,
@@ -95,3 +96,8 @@ async def mark_news_seen(
 async def list_active_user_ids(since: datetime, db: AsyncSession) -> list[uuid.UUID]:
     """Users who logged in at or after `since` (see `select_active_user_ids`)."""
     return await select_active_user_ids(since, db)
+
+
+async def muted_tag_ids(user_id: uuid.UUID, db: AsyncSession) -> list[str]:
+    """Ids of the tags the reader muted."""
+    return await select_muted_tag_ids(user_id, db)

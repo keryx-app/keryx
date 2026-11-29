@@ -1,4 +1,4 @@
-"""Unit tests for api.services.news.get_or_create_news_source.
+"""Unit tests for api.domains.ranking.service.feed.get_or_create_news_source.
 
 Mocks the crud layer entirely -- no DB -- since this only tests the
 get-vs-create branching, not persistence (see

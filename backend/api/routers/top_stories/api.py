@@ -5,10 +5,11 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies import get_current_user, get_current_user_id_for_stream
+from api.domains.ranking.service.top_stories import get_top_stories
+from api.domains.ranking.types import Period
 from api.platform.database import get_db
 from api.platform.pubsub import SSE_HEADERS, stream_top_stories_events
 from api.routers.top_stories.schemas import TopStoriesOut
-from api.services.top_stories import Period, get_top_stories
 from infrastructure.models.user import User
 
 router = APIRouter()

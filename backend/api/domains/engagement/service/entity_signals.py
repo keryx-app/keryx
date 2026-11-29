@@ -14,7 +14,7 @@ A run has three parts, each its own Inngest step:
    readers with no opens in the window, or whose step failed.
 
 Muted and "less" entities are not filtered here. Scoring skips them
-(`api/crud/news_scoring.py`), so a rule change takes effect on the next feed
+(`api/domains/ranking/crud/scoring.py`), so a rule change takes effect on the next feed
 rebuild instead of the next run. The signal is never shown to the reader.
 """
 

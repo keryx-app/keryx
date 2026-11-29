@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies import get_current_user
+from api.domains.ranking.service.feed import refresh_after_settings_change
 from api.domains.users.service.entity_preferences import (
     UnknownEntityError,
     clear_entity_rule,
@@ -39,7 +40,6 @@ from api.routers.users_me.schemas import (
     TagPreferencesIn,
     TagsOut,
 )
-from api.services.news import refresh_after_settings_change
 from api.services.newsletters import (
     disable_newsletter,
     get_newsletter_preference,

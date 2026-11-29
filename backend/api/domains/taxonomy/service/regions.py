@@ -1,4 +1,4 @@
-"""The region catalog. Used by `GET /users/me/regions` (through the legacy
+"""The region catalog. Used by `GET /users/me/regions` (through the users
 preference service) and scripts/seed_regions.py, which is why there is no
 `modify`/`remove`: the catalog is static (KER-138, "Catalog seeding")."""
 

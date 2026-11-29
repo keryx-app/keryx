@@ -16,7 +16,7 @@ those would remove `AI update 1` -- and one page-1 slot -- from the default,
 nothing-muted feed view that `e2e/news-topics.spec.ts` already asserts on.
 The two oldest are seeded 7h/8h old, which scores well below every other
 seeded topic's ~1h-old entries (see `_RECENCY_WEIGHT`/`_HALF_LIFE_HOURS` in
-`api/crud/news_scoring.py`), so the resulting group never displaces
+`api/domains/ranking/crud/scoring.py`), so the resulting group never displaces
 anything on that default view's first page.
 
 Both grouped entries come from TechCrunch, the one source seeded as

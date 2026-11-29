@@ -108,7 +108,7 @@ class NewsEntryItem(BaseModel):
     # Extracted article body text (api.domains.news.service.extraction),
     content: str | None = None
     # The entry's entities with the requesting reader's rule for each, set
-    # by `api.services.news.attach_entities_to_entries`. Deliberately NOT
+    # by `api.domains.ranking.service.feed.attach_entities_to_entries`. Deliberately NOT
     # called `entities`: `NewsEntryModel.entities` is a lazy ORM
     # relationship, and `model_validate(orm_obj)` would read it under that
     # name, triggering a lazy load that fails in an async session.

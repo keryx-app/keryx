@@ -28,7 +28,7 @@ the window mentions the entity), and rarity is 0 for an entity in every
 article, so both give no weight.
 
 A weight is in (0, MAX_ENTITY_WEIGHT]. Scoring sums the weights of an entry's
-entities and caps the sum at 0.3 (`api/crud/news_scoring.py`), well below an
+entities and caps the sum at 0.3 (`api/domains/ranking/crud/scoring.py`), well below an
 explicit Follow's +1.
 """
 

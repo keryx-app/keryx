@@ -1,7 +1,7 @@
 """Seed the shared Top stories candidates for e2e tests (KER-180, KER-237).
 
 Real candidates come from the ingest pipeline
-(api.services.top_stories.compute_top_story_candidates, run after
+(api.domains.ranking.service.top_stories.compute_top_story_candidates, run after
 extraction, tagging and grouping). e2e's seeded entries skip that pipeline
 and have no extracted text. This gives each seeded entry a short body, then
 computes `top_story_candidates` once, so Top stories has something to rank.
@@ -18,8 +18,8 @@ from api.domains.news.crud.entries import (
     select_news_entry_ids_by_external_ids,
     set_news_entry_content,
 )
+from api.domains.ranking.service.top_stories import compute_top_story_candidates
 from api.platform.database import SessionLocal
-from api.services.top_stories import compute_top_story_candidates
 from scripts.seed_news import EXTERNAL_ID_PREFIX, SEED_NEWS_ENTRIES
 
 logging.basicConfig(level=logging.INFO)
