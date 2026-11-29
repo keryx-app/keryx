@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { PeriodSwitch } from '../PeriodSwitch'
 import { PersonalizedSwitch } from '../PersonalizedSwitch'
 import { SeenSummary } from '../SeenSummary'
+import { Timeline } from '../Timeline'
 import { TimelineDay } from '../TimelineDay'
 import { useTopStoriesPanel } from './useTopStoriesPanel'
 
@@ -36,6 +37,7 @@ export const TopStoriesPanel = ({
     retry,
     isEmpty,
     intro,
+    ranked,
     days,
     items,
     isOpen,
@@ -90,6 +92,15 @@ export const TopStoriesPanel = ({
       )}
 
       {intro && <p className="text-sm text-muted-foreground">{intro}</p>}
+
+      {ranked.length > 0 && (
+        <Timeline
+          entries={ranked}
+          isOpen={isOpen}
+          onToggle={toggle}
+          previousSeenAt={previousSeenAt}
+        />
+      )}
 
       {days.length > 0 && (
         <div>

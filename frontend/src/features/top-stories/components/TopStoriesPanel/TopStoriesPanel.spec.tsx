@@ -126,8 +126,43 @@ describe('TopStoriesPanel', () => {
     useTopStoriesMock.mockReturnValue(queryState({ topStories: STORIES }))
   })
 
-  it('groups stories by day, newest day first', () => {
-    renderPanel()
+  it('lists Past 24h by rank, with no day groups', () => {
+    // #1 is from the day before #2, so day groups would put #2 first.
+    useTopStoriesMock.mockReturnValue(
+      queryState({
+        topStories: makeTopStories({
+          items: [
+            makeTopStoryItem({
+              candidate_id: 'two',
+              rank: 2,
+              headline: 'Story two',
+              last_updated_at: '2026-11-22T09:00:00Z',
+            }),
+            makeTopStoryItem({
+              candidate_id: 'one',
+              rank: 1,
+              headline: 'Story one',
+              last_updated_at: '2026-11-21T20:00:00Z',
+            }),
+          ],
+        }),
+      }),
+    )
+    renderPanel('day')
+
+    expect(screen.queryByRole('region')).not.toBeInTheDocument()
+    expect(
+      screen
+        .getAllByRole('article')
+        .map((story) => within(story).getAllByRole('button')[0].textContent),
+    ).toEqual([
+      expect.stringContaining('Story one'),
+      expect.stringContaining('Story two'),
+    ])
+  })
+
+  it('groups longer periods by day, newest day first', () => {
+    renderPanel('week')
 
     const days = screen.getAllByRole('region')
     expect(

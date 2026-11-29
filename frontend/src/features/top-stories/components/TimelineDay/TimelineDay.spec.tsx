@@ -5,8 +5,8 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import { makeTopStoryItem } from '../../testFixtures'
+import type { TimelineEntry } from '../Timeline'
 import { TimelineDay } from '.'
-import type { TimelineEntry } from '.'
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactRouter>()

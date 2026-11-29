@@ -115,13 +115,8 @@ describe('TopStoryItem', () => {
     expect(titleButton('Verstappen wins in Las Vegas')).toBeInTheDocument()
   })
 
-  it('uses the larger title for ranks 1 to 3 only', () => {
-    renderItem({ item: { rank: 3 } })
-    expect(screen.getByText(/Las Vegas$/)).toHaveClass('text-2xl')
-  })
-
-  it('uses the smaller title from rank 4', () => {
-    renderItem({ item: { rank: 4 } })
+  it.each([1, 4])('uses the same title size at rank %i', (rank) => {
+    renderItem({ item: { rank } })
     expect(screen.getByText(/Las Vegas$/)).toHaveClass('text-lg')
   })
 
