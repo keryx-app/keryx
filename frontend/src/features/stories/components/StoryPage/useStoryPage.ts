@@ -1,8 +1,10 @@
 import { useEffect } from 'react'
 
+import { useStoryBookmark } from '@/hooks/useStoryBookmark'
 import { sourcesLabel } from '@/utils/storySources'
 
 import { useArticleBookmark } from '../../api/mutations/useArticleBookmark'
+import { useMarkStorySeen } from '../../api/mutations/useMarkStorySeen'
 import { useStory } from '../../api/queries/useStory'
 import { useStoryEvents } from '../../api/useStoryEvents'
 import { timeAgo } from '../../utils/storyDates'
@@ -12,6 +14,10 @@ type UseStoryPageArgs = { storyId: string }
 export const useStoryPage = ({ storyId }: UseStoryPageArgs) => {
   const { story, isLoading, isError, isNotFound, refetch } = useStory(storyId)
   const { toggleBookmark } = useArticleBookmark(storyId)
+  const saved = story?.bookmarked ?? false
+  const { isBookmarked: isStorySaved, toggleBookmark: toggleStorySaved } =
+    useStoryBookmark({ storyId, bookmarked: saved })
+  useMarkStorySeen(storyId, saved)
   useStoryEvents(storyId)
 
   // The API lists updates oldest first; the page shows the newest on top.
@@ -47,5 +53,7 @@ export const useStoryPage = ({ storyId }: UseStoryPageArgs) => {
     updates,
     latestId: latest?.id ?? null,
     toggleBookmark,
+    isStorySaved,
+    toggleStorySaved,
   }
 }

@@ -6,8 +6,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ReactRouter from '@tanstack/react-router'
 
 import type { StoryPageOut } from '@/api/openapi'
+import { useStoryBookmark } from '@/hooks/useStoryBookmark'
 
 import { useArticleBookmark } from '../../api/mutations/useArticleBookmark'
+import { useMarkStorySeen } from '../../api/mutations/useMarkStorySeen'
 import { useStory } from '../../api/queries/useStory'
 import { makeStory, makeUpdate } from '../../testFixtures'
 import { StoryPage } from '.'
@@ -36,10 +38,20 @@ vi.mock('../../api/useStoryEvents', () => ({ useStoryEvents: vi.fn() }))
 vi.mock('../../api/mutations/useArticleBookmark', () => ({
   useArticleBookmark: vi.fn(),
 }))
+vi.mock('../../api/mutations/useMarkStorySeen', () => ({
+  useMarkStorySeen: vi.fn(),
+}))
+vi.mock('@/hooks/useStoryBookmark', () => ({ useStoryBookmark: vi.fn() }))
 
 const useStoryMock = vi.mocked(useStory)
 const toggleBookmark = vi.fn()
+const toggleStorySaved = vi.fn()
 const refetch = vi.fn()
+
+const storySaved = (isBookmarked: boolean) =>
+  vi
+    .mocked(useStoryBookmark)
+    .mockReturnValue({ isBookmarked, toggleBookmark: toggleStorySaved })
 
 const respond = (
   overrides: Partial<ReturnType<typeof useStory>> & {
@@ -59,6 +71,50 @@ describe('StoryPage', () => {
   beforeEach(() => {
     vi.mocked(useArticleBookmark).mockReturnValue({ toggleBookmark })
     toggleBookmark.mockClear()
+    toggleStorySaved.mockClear()
+    vi.mocked(useMarkStorySeen).mockClear()
+    vi.mocked(useStoryBookmark).mockClear()
+    storySaved(false)
+  })
+
+  it('offers to bookmark a story the reader has not saved', async () => {
+    respond({ story: makeStory({ bookmarked: false }) })
+    render(<StoryPage storyId="story-1" />)
+
+    const button = screen.getByRole('button', { name: 'Bookmark story' })
+    expect(button).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(button)
+
+    expect(toggleStorySaved).toHaveBeenCalledOnce()
+    expect(useStoryBookmark).toHaveBeenCalledWith({
+      storyId: 'story-1',
+      bookmarked: false,
+    })
+  })
+
+  it('shows a saved story as bookmarked and marks it seen', () => {
+    storySaved(true)
+    respond({ story: makeStory({ bookmarked: true }) })
+    render(<StoryPage storyId="story-1" />)
+
+    expect(
+      screen.getByRole('button', { name: 'Remove story bookmark' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(useStoryBookmark).toHaveBeenCalledWith({
+      storyId: 'story-1',
+      bookmarked: true,
+    })
+    expect(useMarkStorySeen).toHaveBeenCalledWith('story-1', true)
+  })
+
+  it('does not mark anything seen before the story loads', () => {
+    respond({ isLoading: true })
+    render(<StoryPage storyId="story-1" />)
+
+    expect(useMarkStorySeen).toHaveBeenCalledWith('story-1', false)
+    expect(
+      screen.queryByRole('button', { name: 'Bookmark story' }),
+    ).not.toBeInTheDocument()
   })
 
   it('shows the story header and its updates newest first', () => {
