@@ -26,6 +26,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "debugpy>=1.8.21",
+    "import-linter>=2.17",
     "pre-commit>=4.6.0",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
@@ -60,3 +61,25 @@ extend-select = [
 ]
 
 fixable = ["ALL"]
+
+# Backend import boundaries (docs: CLAUDE.md "Backend conventions").
+# Run with `uv run lint-imports`. Contracts for each domain are added as the
+# domain moves into api/domains (KER-251..258).
+[tool.importlinter]
+root_packages = ["api"]
+include_external_packages = false
+
+[[tool.importlinter.contracts]]
+name = "api.platform is a leaf: it imports no domain, layer or delivery code"
+type = "forbidden"
+source_modules = ["api.platform"]
+forbidden_modules = [
+    "api.domains",
+    "api.services",
+    "api.crud",
+    "api.routers",
+    "api.inngest",
+    "api.auth",
+    "api.dependencies",
+    "api.main",
+]

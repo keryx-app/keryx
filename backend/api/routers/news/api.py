@@ -5,8 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.news import NewsEntryItem
 from api.crud.stories import StoryUpdateItem
-from api.database import get_db
 from api.dependencies import PaginationParams, get_current_user
+from api.platform.database import get_db
 from api.routers.news.schemas import (
     BookmarkOut,
     EntryOpenIn,

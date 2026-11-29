@@ -4,8 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.entity_preferences import EntityPreferenceItem
-from api.database import get_db
 from api.dependencies import get_current_user
+from api.platform.database import get_db
 from api.routers.users_me.schemas import (
     EntityRefOut,
     EntityRuleIn,

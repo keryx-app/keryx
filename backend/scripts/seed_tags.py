@@ -5,7 +5,7 @@ import json
 import logging
 from pathlib import Path
 
-from api.database import SessionLocal
+from api.platform.database import SessionLocal
 from api.services.tags import (
     list_tag_categories,
     list_tags,

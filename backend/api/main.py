@@ -3,7 +3,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from api.logger import configure_logging
+from api.platform.logger import configure_logging
+from api.platform.settings import get_app_settings
 from api.routers.admin import api as admin
 from api.routers.auth import api as auth
 from api.routers.entities import api as entities
@@ -16,7 +17,6 @@ from api.routers.tags import api as tags
 from api.routers.testing import api as testing
 from api.routers.top_stories import api as top_stories
 from api.routers.users_me import api as users_me
-from api.settings import get_app_settings
 from api.version import get_app_version
 
 configure_logging()

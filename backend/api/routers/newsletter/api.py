@@ -5,7 +5,7 @@ api/routers/users_me."""
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.database import get_db
+from api.platform.database import get_db
 from api.routers.newsletter.schemas import NewsletterUnsubscribeOut
 from api.services.newsletters import (
     InvalidUnsubscribeTokenError,

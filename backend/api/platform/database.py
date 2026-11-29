@@ -5,7 +5,7 @@ from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
 from fastapi_users_db_sqlalchemy.access_token import SQLAlchemyAccessTokenDatabase
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from api.settings import get_settings
+from api.platform.settings import get_settings
 from infrastructure.models.user import AccessToken, User
 
 SQLALCHEMY_DATABASE_URL = get_settings().database_url

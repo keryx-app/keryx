@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 import resend
 
-from api.settings import get_app_settings, get_email_settings
+from api.platform.settings import get_app_settings, get_email_settings
 
 logger = logging.getLogger(__name__)
 

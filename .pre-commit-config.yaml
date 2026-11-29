@@ -13,6 +13,12 @@ repos:
     -   id: ruff-format
 -   repo: local
     hooks:
+    -   id: import-linter
+        name: import-linter
+        entry: bash -c 'cd backend && uv run lint-imports'
+        language: system
+        files: ^backend/.*\.(py|toml)$
+        pass_filenames: false
     -   id: prettier
         name: prettier
         entry: bash -c 'cd frontend && npx prettier --write .'

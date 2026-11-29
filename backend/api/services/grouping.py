@@ -47,8 +47,8 @@ from api.crud.stories import (
     update_story_update_headline,
     upsert_standalone_story_update,
 )
-from api.services.embeddings import generate_embedding
-from api.settings import get_anthropic_settings
+from api.platform.embeddings import generate_embedding
+from api.platform.settings import get_anthropic_settings
 from infrastructure.models.news import ClassificationStatus
 
 logger = logging.getLogger(__name__)

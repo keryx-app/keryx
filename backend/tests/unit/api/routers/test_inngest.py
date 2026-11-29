@@ -1,7 +1,7 @@
 """Unit tests for the Inngest serving route setup (api/routers/inngest.py).
 
 `api.routers.inngest` imports `api.inngest.functions`, which imports
-`api.database` -- and that eagerly constructs `DatabaseSettings()` at import
+`api.platform.database` -- and that eagerly constructs `DatabaseSettings()` at import
 time (see `tests/integration/conftest.py` for the same rationale), which
 needs POSTGRES_USER/POSTGRES_PASSWORD set just to collect this file. Set
 before the `api.routers.inngest` import, not after -- otherwise the module

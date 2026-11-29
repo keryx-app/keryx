@@ -37,23 +37,46 @@ Local databases are kept separate on purpose: `kerykes_db` (dev), `kerykes_test_
 (integration), and `kerykes_e2e_db` (e2e, dropped and reseeded every run). Don't point tests at
 the dev database.
 
-Pre-commit runs ruff (check + format) on the backend and prettier + eslint on the frontend.
+Pre-commit runs ruff (check + format) and import-linter (`uv run lint-imports`) on the backend
+and prettier + eslint on the frontend.
 
 ## Backend conventions
 
 Detailed rules live in `.claude/agents/clean-architect.md` and `.claude/agents/backend-tester.md`.
 
-- Three layers, with dependencies pointing inward only: `api/routers/<resource>/{api,schemas}.py`
-  → `api/services/` → `api/crud/`. Routers hold no business logic and never touch the DB.
-  CRUD holds no business logic.
+- **Code is moving from flat layers to domains** (KER-250..258, one domain per PR). Until a
+  domain has moved, its code still lives in `api/services/` and `api/crud/` (routers → services
+  → crud, crud holds no business logic). New code for a moved domain goes in `api/domains/<name>/`.
+- **`api/platform/`** holds technical building blocks with no product knowledge: database,
+  settings, logger, the email client, embeddings, pubsub and the RSS readers. It never imports
+  domains, services, crud, routers or Inngest.
+- **Domains** (`api/domains/<name>/`) sit in a fixed order, lowest first:
+  `taxonomy | users → news → stories → engagement → ranking → newsletters`. A domain imports
+  only domains below it (users may import taxonomy, not the reverse). Routers and Inngest sit on
+  top and may call any domain.
+- **Public API only.** Outside a domain, import only `api.domains.<x>` (its `__init__`) or
+  `api.domains.<x>.types`, never `.service`, `.crud` or `.rules`. Tests may import internals.
+- Inside a domain: `types.py` (plain dataclasses/pydantic, no SQLAlchemy), `service` (business
+  logic), `crud` (SQL, returns `types` directly), `rules` (pure functions, no DB). `service`
+  and `crud` are packages (`service/<subject>.py`); split any module that passes ~400 lines.
+- **One owner per table.** Only the owning domain inserts, updates or deletes its tables (listed
+  in its `__init__` docstring). A higher domain's crud may read and join lower domains' tables.
+  Shared SQL builders are exported from the owner's public API, not copied.
+- **Upward effects** (a lower domain needing a higher one) use a callback parameter, or the call
+  moves up into the router or Inngest step that orchestrates both.
+- Routers hold no business logic, never touch the DB and never import crud. Their response
+  schemas (`routers/<area>/schemas.py`) are the only HTTP contract.
 - Naming by layer: routers use REST verbs (`create_`, `list_`, `get_`, `update_`, `delete_`),
   services use domain verbs (`register_`, `ingest_`), crud uses SQL verbs (`insert_`, `select_`,
   `update_`, `delete_`).
+- `uv run lint-imports` (in pre-commit and CI, contracts in `backend/pyproject.toml`) enforces
+  the boundaries. Never silence it with `ignore_imports` except the temporary allowances for the
+  legacy `api/services` / `api/crud` trees during the migration.
 - Async all the way from endpoint to DB. Never block the event loop.
 - ORM models live in `backend/infrastructure/models/`, migrations in `backend/infrastructure/alembic/`.
 - Tests: `tests/unit/` for logic (dependencies mocked) and `tests/integration/` for endpoints
-  and DB access (real database). Both mirror the source tree and share fixtures through
-  `conftest.py`.
+  and DB access (real database). Both mirror the source tree (`tests/unit/api/platform/…`,
+  `tests/unit/api/domains/<x>/…`) and share fixtures through `conftest.py`.
 - LLM calls go through `pydantic-ai` (Anthropic). Embeddings come from Voyage AI. Background
   jobs run on Inngest.
 

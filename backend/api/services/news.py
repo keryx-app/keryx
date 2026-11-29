@@ -39,7 +39,7 @@ from api.crud.user_feed import (
 )
 from api.crud.users import select_muted_tag_ids
 from api.inngest.client import get_inngest_client
-from api.readers.rss_reader import RssNewsReader
+from api.platform.readers.rss_reader import RssNewsReader
 from api.services.story_markers import StoryMarkerView, story_marker
 from api.services.story_texts import request_story_texts
 from infrastructure.models.news import FeedType, Tag

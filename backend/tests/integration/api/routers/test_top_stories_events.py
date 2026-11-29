@@ -10,7 +10,7 @@ import uvicorn
 from httpx import ASGITransport, AsyncClient
 
 from api.main import app
-from api.services.pubsub import publish_story_event, publish_top_stories_event
+from api.platform.pubsub import publish_story_event, publish_top_stories_event
 
 
 def _free_port() -> int:

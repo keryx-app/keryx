@@ -26,13 +26,13 @@ from api.crud.stories import (
     select_story_assignment_context,
     update_story_title,
 )
+from api.platform.settings import get_anthropic_settings
 from api.services.story_update_rules import (
     AssignmentPlan,
     StoryUpdateDecision,
     build_assignment_prompt,
     plan_assignment,
 )
-from api.settings import get_anthropic_settings
 
 logger = logging.getLogger(__name__)
 

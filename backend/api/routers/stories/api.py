@@ -4,12 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.database import get_db
 from api.dependencies import (
     PaginationParams,
     get_current_user,
     get_current_user_id_for_stream,
 )
+from api.platform.database import get_db
+from api.platform.pubsub import SSE_HEADERS, stream_story_events
 from api.routers.news.schemas import PaginationOut
 from api.routers.stories.schemas import (
     PaginatedSavedStoriesOut,
@@ -18,7 +19,6 @@ from api.routers.stories.schemas import (
     StoryExpandIn,
     StoryPageOut,
 )
-from api.services.pubsub import SSE_HEADERS, stream_story_events
 from api.services.reader_events import StoryNotFoundError, record_story_expand
 from api.services.story_bookmarks import (
     StoryNotFoundError as StoryBookmarkNotFoundError,

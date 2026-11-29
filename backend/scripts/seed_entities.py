@@ -15,7 +15,7 @@ import logging
 
 from sqlalchemy.dialects.postgresql import insert
 
-from api.database import SessionLocal
+from api.platform.database import SessionLocal
 from infrastructure.models.news import Entity
 
 logging.basicConfig(level=logging.INFO)

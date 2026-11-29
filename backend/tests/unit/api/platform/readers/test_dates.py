@@ -15,7 +15,7 @@ instead of "28 minutes ago".
 
 from datetime import UTC, datetime
 
-from api.readers.dates import parse_pub_date
+from api.platform.readers.dates import parse_pub_date
 
 
 def test_parses_unambiguous_gmt_offset():

@@ -1,7 +1,7 @@
 """Integration tests for the forgot-password / reset-password round trip
 (fastapi_users' built-in routers, wired in api/routers/auth/api.py).
 
-`UserManager.on_after_forgot_password` calls `api.services.email.send_email`
+`UserManager.on_after_forgot_password` calls `api.platform.email.send_email`
 directly. These tests patch that call so no real network call to Resend is
 made, and recover the reset token from the reset link embedded in the
 captured call's `html` argument (the real email would otherwise turn it

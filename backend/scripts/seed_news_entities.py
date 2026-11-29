@@ -19,7 +19,7 @@ import logging
 
 from api.crud.entities import link_entities_to_news_entry, select_entity_exists
 from api.crud.news import select_news_entry_ids_by_external_ids
-from api.database import SessionLocal
+from api.platform.database import SessionLocal
 from scripts.seed_entities import E2E_ENTITIES
 
 logging.basicConfig(level=logging.INFO)

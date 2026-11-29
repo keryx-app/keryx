@@ -35,7 +35,7 @@ from api.crud.tags import (
     select_tags,
     set_news_entry_tag,
 )
-from api.settings import get_anthropic_settings
+from api.platform.settings import get_anthropic_settings
 from infrastructure.models.news import ClassificationStatus, RegionKind, RegionRole
 
 logger = logging.getLogger(__name__)

@@ -8,7 +8,7 @@ handling) can only be observed against a real database engine.
 ## DB connection
 
 Connection settings are read the exact same way the app reads them, via
-`api.settings.DatabaseSettings` (`POSTGRES_USER` / `POSTGRES_PASSWORD` /
+`api.platform.settings.DatabaseSettings` (`POSTGRES_USER` / `POSTGRES_PASSWORD` /
 `POSTGRES_HOST` / `POSTGRES_PORT` / `POSTGRES_DB`). For local development the
 repo's root `docker-compose.yaml` `postgres` service exposes Postgres on
 `localhost:5433` with `kerykes_user` / `kerykes_pass`, and integration tests
@@ -26,7 +26,7 @@ postgres`, while any POSTGRES_* variables already present in the environment
 (e.g. in CI, which spins up its own disposable Postgres service) still take
 precedence.
 
-This *must* happen before `api.database` is imported anywhere, since it reads
+This *must* happen before `api.platform.database` is imported anywhere, since it reads
 settings at module import time.
 
 ## Isolation
@@ -66,7 +66,7 @@ import pytest
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.database import SessionLocal
+from api.platform.database import SessionLocal
 from infrastructure.models.news import (
     Entity,
     NewsEntryModel,

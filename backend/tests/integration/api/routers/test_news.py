@@ -40,8 +40,8 @@ from api.crud.stories import (
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.users import replace_user_tag_preferences
-from api.database import SessionLocal, engine
 from api.main import app
+from api.platform.database import SessionLocal, engine
 from api.services.news import refresh_feed_cache_for_user
 from infrastructure.models.news import FeedType
 from infrastructure.models.user import EntityRule, TagPreference, User
