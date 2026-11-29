@@ -8,7 +8,7 @@ is the request/response wiring and the persistence it triggers.
 import httpx
 from httpx import ASGITransport, AsyncClient
 
-from api.crud.news import insert_news_feed, insert_news_source
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
 from api.main import app
 from infrastructure.models.news import FeedType
 

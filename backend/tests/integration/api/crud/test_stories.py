@@ -5,13 +5,6 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
-from api.crud.news import (
-    NewsItem,
-    insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
-    select_news_entry_ids_by_external_ids,
-)
 from api.crud.stories import (
     add_entries_to_story_update,
     delete_stories_by_tag_id,
@@ -39,7 +32,13 @@ from api.crud.stories import (
     update_story_update_headline,
     upsert_standalone_story_update,
 )
-from api.crud.tags import set_news_entry_tag
+from api.domains.news.crud.entries import (
+    insert_news_entries,
+    select_news_entry_ids_by_external_ids,
+)
+from api.domains.news.crud.entry_tags import set_news_entry_tag
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import NewsItem
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import (
     ClassificationStatus,

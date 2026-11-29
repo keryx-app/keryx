@@ -30,7 +30,7 @@ class FeedType(enum.StrEnum):
 
 class ClassificationStatus(enum.StrEnum):
     """Outcome of the most recent LLM classification attempt for a news
-    entry (see api.services.tagging.classify_and_tag_news_entries)."""
+    entry (see api.domains.news.classify_and_tag_news_entries)."""
 
     PENDING = "pending"
     CLASSIFIED = "classified"

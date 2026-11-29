@@ -3,7 +3,8 @@ so a reader can find an entity to follow (`GET /entities?q=`)."""
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.entities import EntitySearchItem, select_entities_by_name_prefix
+from api.domains.news.crud.entry_entities import select_entities_by_name_prefix
+from api.domains.news.types import EntitySearchItem
 
 ENTITY_SEARCH_LIMIT = 10
 

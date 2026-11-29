@@ -34,7 +34,7 @@ from api.crud.stories import StoryPageItem, select_story_page
 from api.crud.story_articles import RegionChipRow, select_subject_regions
 from api.crud.story_bookmarks import select_story_bookmark
 from api.crud.story_texts import StoryTextRow
-from api.inngest.client import get_inngest_client
+from api.platform.inngest_client import get_inngest_client
 from api.services.story_text_rules import needs_story_text
 from api.services.story_texts import story_texts_event
 

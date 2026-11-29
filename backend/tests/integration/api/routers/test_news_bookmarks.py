@@ -15,14 +15,13 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from api.crud.bookmarks import insert_bookmark, select_bookmark
-from api.crud.entities import link_entities_to_news_entry
-from api.crud.news import (
-    NewsItem,
+from api.domains.news.crud.entries import (
     insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
+from api.domains.news.crud.entry_entities import link_entities_to_news_entry
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import NewsItem
 from api.domains.taxonomy.crud.entities import get_or_create_entities
 from api.domains.users.crud.entity_preferences import upsert_entity_preference
 from api.main import app

@@ -21,8 +21,9 @@ from api.crud.bookmarks import (
     insert_bookmark,
     select_bookmarked_entry_ids,
 )
-from api.crud.news import NewsEntryItem, news_entry_exists, select_news_entries_by_ids
-from api.services.news import SortDirection, attach_entities_to_entries
+from api.domains.news import SortDirection, attach_entities_to_entries
+from api.domains.news.crud.entries import news_entry_exists, select_news_entries_by_ids
+from api.domains.news.types import NewsEntryItem
 
 logger = logging.getLogger(__name__)
 

@@ -5,12 +5,12 @@ Run against a real Postgres instance (see tests/integration/conftest.py) so
 the round trip through the real `news_sources` table is exercised for real.
 """
 
-from api.crud.news import (
-    NewsSourceItem,
+from api.domains.news.crud.feeds import (
     insert_news_source,
     select_news_source_by_name,
     update_news_source_is_paywalled,
 )
+from api.domains.news.types import NewsSourceItem
 
 
 async def test_insert_news_source_persists_row_and_returns_it(db_session):

@@ -7,8 +7,8 @@ those dependencies mocked, matching tests/unit/api/services/test_tagging.py.
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
-from api.crud.news import NewsEntryItem, NewsFeedItem
 from api.crud.summaries import SummaryCandidateItem
+from api.domains.news.types import NewsEntryItem, NewsFeedItem
 from api.domains.taxonomy.types import TagItem
 from api.services.summaries import (
     _MAX_SUMMARY_TOPICS,

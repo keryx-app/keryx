@@ -8,14 +8,6 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from api.crud.news import (
-    NewsItem,
-    insert_news_entries,
-    insert_news_feed,
-    insert_news_source,
-    select_news_entry_ids_by_external_ids,
-    set_news_entry_content,
-)
 from api.crud.stories import (
     insert_story_update,
     merge_stories,
@@ -31,7 +23,14 @@ from api.crud.story_candidates import (
     select_top_candidates_computed_at,
     select_top_story_candidates,
 )
-from api.crud.tags import set_news_entry_tag
+from api.domains.news.crud.entries import (
+    insert_news_entries,
+    select_news_entry_ids_by_external_ids,
+    set_news_entry_content,
+)
+from api.domains.news.crud.entry_tags import set_news_entry_tag
+from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
+from api.domains.news.types import NewsItem
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import FeedType
 from tests.integration.api.story_helpers import StoryWorld, candidate_row

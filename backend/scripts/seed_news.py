@@ -2,7 +2,7 @@
 
 Real news entries only ever arrive via RSS ingestion (`ingest_news_entries`),
 followed by an async LLM classification pass that assigns each entry's tag
-(see `api.services.tagging`). Both are non-deterministic (network-dependent,
+(see `api.domains.news.service.tagging`). Both are non-deterministic (network-dependent,
 and the classifier can leave entries untagged) and the e2e stack doesn't even
 run the ingestion/classification pipeline (no `inngest`/cron-ingest service
 in the e2e docker-compose profile) -- so without this script, `/news` has
@@ -26,15 +26,15 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
-from api.crud.news import (
-    NewsItem,
+from api.domains.news import list_news_feeds
+from api.domains.news.crud.entries import (
     insert_news_entries,
     select_news_entry_ids_by_external_ids,
 )
-from api.crud.tags import set_news_entry_tag
+from api.domains.news.crud.entry_tags import set_news_entry_tag
+from api.domains.news.types import NewsItem
 from api.domains.taxonomy.crud.tags import select_tag_by_title
 from api.platform.database import SessionLocal
-from api.services.news import list_news_feeds
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)

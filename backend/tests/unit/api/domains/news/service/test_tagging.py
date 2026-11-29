@@ -1,4 +1,4 @@
-"""Unit tests for the news-tagging service (api/services/tagging.py).
+"""Unit tests for the news-tagging service (api/domains/news/service/tagging/).
 
 `classify_titles` -- the function that actually calls the LLM -- is mocked
 throughout, since exercising it for real means calling the live Anthropic
@@ -11,22 +11,24 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from pydantic import ValidationError
 
-from api.crud.news import NewsEntryItem, NewsFeedItem
-from api.domains.taxonomy.types import RegionItem, TagCategoryItem, TagItem
-from api.services.tagging import (
+from api.domains.news.service.tagging.classifier import (
     _CONTENT_TRUNCATION_CHARS,
-    _MAX_ENTRIES_PER_CLASSIFICATION_CALL,
-    _MODEL_NAME,
     _SYSTEM_PROMPT,
+    MODEL_NAME,
     ArticleTag,
     ClassificationResult,
     RegionTag,
     _build_output_type,
     _build_prompt,
+)
+from api.domains.news.service.tagging.pipeline import (
+    _MAX_ENTRIES_PER_CLASSIFICATION_CALL,
     _clean_entity_names,
     _clean_region_tags,
     classify_and_tag_news_entries,
 )
+from api.domains.news.types import NewsEntryItem, NewsFeedItem
+from api.domains.taxonomy.types import RegionItem, TagCategoryItem, TagItem
 from infrastructure.models.news import (
     ClassificationStatus,
     FeedType,
@@ -62,22 +64,28 @@ def make_category(id_: str, name: str) -> TagCategoryItem:
 
 def patch_dependencies(*, tags, entries, categories, classification):
     return (
-        patch("api.services.tagging.select_tags", AsyncMock(return_value=tags)),
         patch(
-            "api.services.tagging.select_news_entries_by_ids",
+            "api.domains.news.service.tagging.pipeline.list_tags",
+            AsyncMock(return_value=tags),
+        ),
+        patch(
+            "api.domains.news.service.tagging.pipeline.select_news_entries_by_ids",
             AsyncMock(return_value=entries),
         ),
         patch(
-            "api.services.tagging.select_tag_categories",
+            "api.domains.news.service.tagging.pipeline.list_tag_categories",
             AsyncMock(return_value=categories),
         ),
         patch(
-            "api.services.tagging.classify_titles",
+            "api.domains.news.service.tagging.pipeline.classify_titles",
             AsyncMock(return_value=classification),
         ),
-        patch("api.services.tagging.set_news_entry_tag", AsyncMock()),
         patch(
-            "api.services.tagging.set_news_entries_classification_status", AsyncMock()
+            "api.domains.news.service.tagging.pipeline.set_news_entry_tag", AsyncMock()
+        ),
+        patch(
+            "api.domains.news.service.tagging.pipeline.set_news_entries_classification_status",
+            AsyncMock(),
         ),
     )
 
@@ -114,7 +122,7 @@ async def test_classify_and_tag_news_entries_tags_confident_matches():
     # Last call wins: the chunk-wide default-to-FAILED sweep (see Step 3)
     # fires first, then this per-entry overwrite once the match is confirmed.
     mock_status.assert_awaited_with(
-        ["entry-1"], ClassificationStatus.CLASSIFIED, _MODEL_NAME, "db-session"
+        ["entry-1"], ClassificationStatus.CLASSIFIED, MODEL_NAME, "db-session"
     )
 
 
@@ -146,19 +154,26 @@ async def test_classify_and_tag_news_entries_leaves_unmatched_entries_untagged()
 
     mock_set.assert_not_awaited()
     mock_status.assert_awaited_with(
-        ["entry-1"], ClassificationStatus.UNCATEGORIZED, _MODEL_NAME, "db-session"
+        ["entry-1"], ClassificationStatus.UNCATEGORIZED, MODEL_NAME, "db-session"
     )
 
 
 async def test_classify_and_tag_news_entries_skips_llm_call_when_no_tags_configured():
     with (
-        patch("api.services.tagging.select_tags", AsyncMock(return_value=[])),
         patch(
-            "api.services.tagging.select_news_entries_by_ids", AsyncMock()
+            "api.domains.news.service.tagging.pipeline.list_tags",
+            AsyncMock(return_value=[]),
+        ),
+        patch(
+            "api.domains.news.service.tagging.pipeline.select_news_entries_by_ids",
+            AsyncMock(),
         ) as mock_select_entries,
-        patch("api.services.tagging.classify_titles", AsyncMock()) as mock_classify,
         patch(
-            "api.services.tagging.set_news_entries_classification_status", AsyncMock()
+            "api.domains.news.service.tagging.pipeline.classify_titles", AsyncMock()
+        ) as mock_classify,
+        patch(
+            "api.domains.news.service.tagging.pipeline.set_news_entries_classification_status",
+            AsyncMock(),
         ) as mock_status,
     ):
         await classify_and_tag_news_entries(["entry-1"], "db-session")
@@ -202,7 +217,7 @@ async def test_classify_and_tag_news_entries_marks_unknown_tag_from_llm_as_faile
     # Only the chunk-wide default-to-FAILED sweep fires -- an unrecognized
     # tag title is never overwritten to anything else.
     mock_status.assert_awaited_once_with(
-        ["entry-1"], ClassificationStatus.FAILED, _MODEL_NAME, "db-session"
+        ["entry-1"], ClassificationStatus.FAILED, MODEL_NAME, "db-session"
     )
 
 
@@ -238,7 +253,7 @@ async def test_classify_and_tag_news_entries_marks_out_of_range_index_as_failed(
     # An out-of-range index can't be tied back to a specific entry, so only
     # the chunk-wide default-to-FAILED sweep fires.
     mock_status.assert_awaited_once_with(
-        ["entry-1"], ClassificationStatus.FAILED, _MODEL_NAME, "db-session"
+        ["entry-1"], ClassificationStatus.FAILED, MODEL_NAME, "db-session"
     )
 
 
@@ -278,10 +293,10 @@ async def test_classify_and_tag_news_entries_marks_uncovered_entry_as_failed():
         await classify_and_tag_news_entries(["entry-1", "entry-2"], "db-session")
 
     mock_status.assert_any_await(
-        ["entry-1", "entry-2"], ClassificationStatus.FAILED, _MODEL_NAME, "db-session"
+        ["entry-1", "entry-2"], ClassificationStatus.FAILED, MODEL_NAME, "db-session"
     )
     mock_status.assert_awaited_with(
-        ["entry-1"], ClassificationStatus.CLASSIFIED, _MODEL_NAME, "db-session"
+        ["entry-1"], ClassificationStatus.CLASSIFIED, MODEL_NAME, "db-session"
     )
 
 
@@ -327,7 +342,7 @@ async def test_classify_and_tag_news_entries_logs_per_category_totals(caplog):
         patch_classify,
         patch_set_tag,
         patch_set_status,
-        caplog.at_level(logging.INFO, logger="api.services.tagging"),
+        caplog.at_level(logging.INFO, logger="api.domains.news.service.tagging"),
     ):
         await classify_and_tag_news_entries(
             ["entry-1", "entry-2", "entry-3"], "db-session"
@@ -367,22 +382,28 @@ async def test_classify_and_tag_news_entries_splits_large_batches_into_chunks():
 
     entry_ids = [entry.id for entry in entries]
     with (
-        patch("api.services.tagging.select_tags", AsyncMock(return_value=tags)),
         patch(
-            "api.services.tagging.select_news_entries_by_ids",
+            "api.domains.news.service.tagging.pipeline.list_tags",
+            AsyncMock(return_value=tags),
+        ),
+        patch(
+            "api.domains.news.service.tagging.pipeline.select_news_entries_by_ids",
             AsyncMock(return_value=entries),
         ),
         patch(
-            "api.services.tagging.select_tag_categories",
+            "api.domains.news.service.tagging.pipeline.list_tag_categories",
             AsyncMock(return_value=categories),
         ),
         patch(
-            "api.services.tagging.classify_titles",
+            "api.domains.news.service.tagging.pipeline.classify_titles",
             AsyncMock(side_effect=classify_titles_side_effect),
         ) as mock_classify,
-        patch("api.services.tagging.set_news_entry_tag", AsyncMock()) as mock_set,
         patch(
-            "api.services.tagging.set_news_entries_classification_status", AsyncMock()
+            "api.domains.news.service.tagging.pipeline.set_news_entry_tag", AsyncMock()
+        ) as mock_set,
+        patch(
+            "api.domains.news.service.tagging.pipeline.set_news_entries_classification_status",
+            AsyncMock(),
         ) as mock_status,
     ):
         await classify_and_tag_news_entries(entry_ids, "db-session")
@@ -429,22 +450,28 @@ async def test_classify_and_tag_news_entries_continues_after_a_chunk_fails():
 
     entry_ids = [entry.id for entry in entries]
     with (
-        patch("api.services.tagging.select_tags", AsyncMock(return_value=tags)),
         patch(
-            "api.services.tagging.select_news_entries_by_ids",
+            "api.domains.news.service.tagging.pipeline.list_tags",
+            AsyncMock(return_value=tags),
+        ),
+        patch(
+            "api.domains.news.service.tagging.pipeline.select_news_entries_by_ids",
             AsyncMock(return_value=entries),
         ),
         patch(
-            "api.services.tagging.select_tag_categories",
+            "api.domains.news.service.tagging.pipeline.list_tag_categories",
             AsyncMock(return_value=categories),
         ),
         patch(
-            "api.services.tagging.classify_titles",
+            "api.domains.news.service.tagging.pipeline.classify_titles",
             AsyncMock(side_effect=classify_titles_side_effect),
         ),
-        patch("api.services.tagging.set_news_entry_tag", AsyncMock()) as mock_set,
         patch(
-            "api.services.tagging.set_news_entries_classification_status", AsyncMock()
+            "api.domains.news.service.tagging.pipeline.set_news_entry_tag", AsyncMock()
+        ) as mock_set,
+        patch(
+            "api.domains.news.service.tagging.pipeline.set_news_entries_classification_status",
+            AsyncMock(),
         ) as mock_status,
     ):
         await classify_and_tag_news_entries(entry_ids, "db-session")
@@ -621,7 +648,7 @@ def test_system_prompt_instructs_rejecting_quizzes_polls_and_live_coverage():
 
 
 async def test_classify_titles_threads_known_entities_into_the_prompt():
-    from api.services.tagging import classify_titles
+    from api.domains.news.service.tagging.classifier import classify_titles
 
     entries = [make_entry("e1", "Antonelli penalty at Italian GP")]
     tags = [make_tag("t1", "Motorsport", "c1")]
@@ -633,7 +660,10 @@ async def test_classify_titles_threads_known_entities_into_the_prompt():
     fake_agent = MagicMock()
     fake_agent.run = AsyncMock(return_value=fake_output)
 
-    with patch("api.services.tagging._get_agent", return_value=fake_agent):
+    with patch(
+        "api.domains.news.service.tagging.classifier._get_agent",
+        return_value=fake_agent,
+    ):
         await classify_titles(entries, tags, {"c1": "Motorsport"}, ["Formula 1"], [])
 
     prompt_arg = fake_agent.run.await_args.args[0]
@@ -642,7 +672,7 @@ async def test_classify_titles_threads_known_entities_into_the_prompt():
 
 
 async def test_classify_titles_threads_regions_into_the_prompt():
-    from api.services.tagging import classify_titles
+    from api.domains.news.service.tagging.classifier import classify_titles
 
     entries = [make_entry("e1", "France raises retirement age")]
     tags = [make_tag("t1", "Politics", "c1")]
@@ -661,7 +691,10 @@ async def test_classify_titles_threads_regions_into_the_prompt():
     fake_agent = MagicMock()
     fake_agent.run = AsyncMock(return_value=fake_output)
 
-    with patch("api.services.tagging._get_agent", return_value=fake_agent):
+    with patch(
+        "api.domains.news.service.tagging.classifier._get_agent",
+        return_value=fake_agent,
+    ):
         await classify_titles(entries, tags, {"c1": "Politics"}, [], regions)
 
     prompt_arg = fake_agent.run.await_args.args[0]
@@ -708,30 +741,38 @@ def test_clean_region_tags_dedupes_and_caps():
 
 
 def _patch_entity_layer(*, vocab=None, id_map=None):
-    """Patches the three api.crud.entities functions imported into the
-    tagging service. Returns (select_names, get_or_create, link) patchers."""
+    """Patches the three entity functions (`crud.entry_entities`, plus
+    taxonomy's `ensure_entities`) the tagging pipeline calls.
+    Returns (select_names, get_or_create, link) patchers."""
     return (
         patch(
-            "api.services.tagging.select_entity_names_by_link_count",
+            "api.domains.news.service.tagging.pipeline.select_entity_names_by_link_count",
             AsyncMock(return_value=vocab if vocab is not None else []),
         ),
         patch(
-            "api.services.tagging.get_or_create_entities",
+            "api.domains.news.service.tagging.pipeline.ensure_entities",
             AsyncMock(return_value=id_map if id_map is not None else {}),
         ),
-        patch("api.services.tagging.link_entities_to_news_entry", AsyncMock()),
+        patch(
+            "api.domains.news.service.tagging.pipeline.link_entities_to_news_entry",
+            AsyncMock(),
+        ),
     )
 
 
 def _patch_region_layer(*, catalog=None):
-    """Patches the two api.crud.regions functions imported into the
-    tagging service. Returns (select_regions, link) patchers."""
+    """Patches the two region functions (taxonomy's `list_regions`,
+    `crud.entry_regions`) the tagging pipeline calls.
+    Returns (select_regions, link) patchers."""
     return (
         patch(
-            "api.services.tagging.select_regions",
+            "api.domains.news.service.tagging.pipeline.list_regions",
             AsyncMock(return_value=catalog if catalog is not None else []),
         ),
-        patch("api.services.tagging.link_regions_to_news_entry", AsyncMock()),
+        patch(
+            "api.domains.news.service.tagging.pipeline.link_regions_to_news_entry",
+            AsyncMock(),
+        ),
     )
 
 
@@ -802,7 +843,7 @@ async def test_classify_and_tag_persists_entities_even_when_tag_is_none():
     mock_goce.assert_awaited_once_with(["Greenland"], "db-session")
     mock_link.assert_awaited_once_with("entry-1", ["ent-1"], "db-session")
     mock_status.assert_awaited_with(
-        ["entry-1"], ClassificationStatus.UNCATEGORIZED, _MODEL_NAME, "db-session"
+        ["entry-1"], ClassificationStatus.UNCATEGORIZED, MODEL_NAME, "db-session"
     )
 
 
@@ -818,7 +859,7 @@ async def test_classify_and_tag_entity_failure_does_not_affect_tagging():
     )
     p_vocab, _p_goce, p_link = _patch_entity_layer()
     p_goce_raises = patch(
-        "api.services.tagging.get_or_create_entities",
+        "api.domains.news.service.tagging.pipeline.ensure_entities",
         AsyncMock(side_effect=RuntimeError("db exploded")),
     )
     with (
@@ -836,7 +877,7 @@ async def test_classify_and_tag_entity_failure_does_not_affect_tagging():
 
     mock_set.assert_awaited_once_with("entry-1", "tag-1", "db-session")
     mock_status.assert_awaited_with(
-        ["entry-1"], ClassificationStatus.CLASSIFIED, _MODEL_NAME, "db-session"
+        ["entry-1"], ClassificationStatus.CLASSIFIED, MODEL_NAME, "db-session"
     )
 
 
@@ -851,7 +892,7 @@ async def test_classify_and_tag_survives_vocabulary_load_failure():
         tags=tags, entries=entries, categories=categories, classification=classification
     )
     p_vocab_raises = patch(
-        "api.services.tagging.select_entity_names_by_link_count",
+        "api.domains.news.service.tagging.pipeline.select_entity_names_by_link_count",
         AsyncMock(side_effect=RuntimeError("db exploded")),
     )
     _p_v, p_goce, p_link = _patch_entity_layer()
@@ -1039,7 +1080,7 @@ async def test_classify_and_tag_persists_regions_even_when_tag_is_none():
         "entry-1", {"region-1": RegionRole.SUBJECT}, "db-session"
     )
     mock_status.assert_awaited_with(
-        ["entry-1"], ClassificationStatus.UNCATEGORIZED, _MODEL_NAME, "db-session"
+        ["entry-1"], ClassificationStatus.UNCATEGORIZED, MODEL_NAME, "db-session"
     )
 
 
@@ -1066,7 +1107,7 @@ async def test_classify_and_tag_region_failure_does_not_affect_tagging():
     ]
     p_catalog, _p_link = _patch_region_layer(catalog=catalog)
     p_link_raises = patch(
-        "api.services.tagging.link_regions_to_news_entry",
+        "api.domains.news.service.tagging.pipeline.link_regions_to_news_entry",
         AsyncMock(side_effect=RuntimeError("db exploded")),
     )
     with (
@@ -1083,7 +1124,7 @@ async def test_classify_and_tag_region_failure_does_not_affect_tagging():
 
     mock_set.assert_awaited_once_with("entry-1", "tag-1", "db-session")
     mock_status.assert_awaited_with(
-        ["entry-1"], ClassificationStatus.CLASSIFIED, _MODEL_NAME, "db-session"
+        ["entry-1"], ClassificationStatus.CLASSIFIED, MODEL_NAME, "db-session"
     )
 
 
@@ -1098,7 +1139,7 @@ async def test_classify_and_tag_survives_region_catalog_load_failure():
         tags=tags, entries=entries, categories=categories, classification=classification
     )
     p_catalog_raises = patch(
-        "api.services.tagging.select_regions",
+        "api.domains.news.service.tagging.pipeline.list_regions",
         AsyncMock(side_effect=RuntimeError("db exploded")),
     )
     with (
@@ -1146,7 +1187,7 @@ async def test_classify_and_tag_skips_unknown_region_name_from_llm(caplog):
         p_status,
         p_catalog,
         p_link as mock_link,
-        caplog.at_level(logging.WARNING, logger="api.services.tagging"),
+        caplog.at_level(logging.WARNING, logger="api.domains.news.service.tagging"),
     ):
         await classify_and_tag_news_entries(["entry-1"], "db-session")
 
@@ -1179,7 +1220,7 @@ async def test_classify_and_tag_marks_rejected_article_uncategorized_even_with_a
 
     mock_set_tag.assert_not_awaited()
     mock_status.assert_awaited_with(
-        ["entry-1"], ClassificationStatus.UNCATEGORIZED, _MODEL_NAME, "db-session"
+        ["entry-1"], ClassificationStatus.UNCATEGORIZED, MODEL_NAME, "db-session"
     )
 
 
@@ -1227,7 +1268,7 @@ async def test_classify_and_tag_skips_entities_and_regions_for_rejected_article(
     mock_link_entities.assert_not_awaited()
     mock_link_regions.assert_not_awaited()
     mock_status.assert_awaited_with(
-        ["entry-1"], ClassificationStatus.UNCATEGORIZED, _MODEL_NAME, "db-session"
+        ["entry-1"], ClassificationStatus.UNCATEGORIZED, MODEL_NAME, "db-session"
     )
 
 
@@ -1259,10 +1300,10 @@ async def test_classify_and_tag_still_tags_non_rejected_articles_in_the_same_chu
 
     mock_set_tag.assert_awaited_once_with("entry-2", "tag-1", "db-session")
     mock_status.assert_any_await(
-        ["entry-1"], ClassificationStatus.UNCATEGORIZED, _MODEL_NAME, "db-session"
+        ["entry-1"], ClassificationStatus.UNCATEGORIZED, MODEL_NAME, "db-session"
     )
     mock_status.assert_any_await(
-        ["entry-2"], ClassificationStatus.CLASSIFIED, _MODEL_NAME, "db-session"
+        ["entry-2"], ClassificationStatus.CLASSIFIED, MODEL_NAME, "db-session"
     )
 
 
@@ -1289,7 +1330,7 @@ async def test_classify_and_tag_logs_rejected_count(caplog):
         p_classify,
         p_set_tag,
         p_status,
-        caplog.at_level(logging.INFO, logger="api.services.tagging"),
+        caplog.at_level(logging.INFO, logger="api.domains.news.service.tagging"),
     ):
         await classify_and_tag_news_entries(["entry-1", "entry-2"], "db-session")
 

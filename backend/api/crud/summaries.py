@@ -13,7 +13,7 @@ from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from api.crud.news import NewsEntryTagItem
+from api.domains.news.types import NewsEntryTagItem
 from infrastructure.models.news import (
     NewsEntryModel,
     NewsFeed,

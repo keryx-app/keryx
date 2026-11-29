@@ -3,9 +3,10 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.news import NewsEntryItem
 from api.crud.stories import StoryUpdateItem
 from api.dependencies import PaginationParams, get_current_user
+from api.domains.news import SortDirection
+from api.domains.news.types import NewsEntryItem
 from api.platform.database import get_db
 from api.routers.news.schemas import (
     BookmarkOut,
@@ -29,7 +30,6 @@ from api.services.bookmarks import (
     remove_bookmark,
 )
 from api.services.news import (
-    SortDirection,
     feed_story_markers,
     list_feed_tags_for_user,
     list_news_for_user,

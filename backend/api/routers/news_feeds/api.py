@@ -3,9 +3,9 @@ import logging
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.domains.news import list_news_feeds
 from api.platform.database import get_db
 from api.routers.news_feeds.schemas import NewsFeedsOut
-from api.services.news import list_news_feeds
 
 logger = logging.getLogger(__name__)
 

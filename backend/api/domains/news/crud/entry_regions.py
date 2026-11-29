@@ -1,6 +1,5 @@
-"""Legacy: linking regions to news entries (KER-139). Moves to the news domain
-in KER-253; the region catalog lives in `api.domains.taxonomy` and region
-preferences in `api.domains.users`."""
+"""Queries over `news_entry_regions`: linking regions to news entries
+(KER-139). The region catalog lives in `api.domains.taxonomy`."""
 
 import logging
 
@@ -23,7 +22,7 @@ async def link_regions_to_news_entry(
     CONFLICT DO NOTHING) so an Inngest step retry re-running classification
     for the same entry converges rather than raising on the composite
     primary key -- same convention as `link_entities_to_news_entry`
-    (api/crud/entities.py)."""
+    (crud/entry_entities.py)."""
     if not region_roles:
         return
 

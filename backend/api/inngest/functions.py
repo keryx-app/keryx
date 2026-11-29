@@ -20,7 +20,7 @@ and tells open Top stories and story pages over SSE (`top_stories.updated`,
 `story.updated`).
 
 Kept intentionally thin -- the real logic lives in
-`api.services.content_extraction`, `api.services.tagging`,
+`api.domains.news.service.extraction`, `api.domains.news.service.tagging`,
 `api.services.grouping`, `api.services.story_updates` and
 `api.services.top_stories`, which is what
 gets unit tested. The tests in
@@ -47,11 +47,14 @@ from datetime import UTC, datetime, timedelta
 from itertools import batched
 
 import inngest
-from api.crud.news import select_news_entries_by_ids
+from api.domains.news import (
+    classify_and_tag_news_entries,
+    extract_content_for_entry,
+    get_news_entries,
+)
 from api.domains.users import list_active_user_ids
-from api.inngest.client import get_inngest_client
 from api.platform.database import SessionLocal
-from api.services.content_extraction import extract_content_for_entry
+from api.platform.inngest_client import get_inngest_client
 from api.services.entity_signals import (
     EntitySignalRun,
     learn_entity_signals_for_user,
@@ -83,7 +86,6 @@ from api.services.story_texts import (
     write_story_texts,
 )
 from api.services.story_updates import assign_story_updates, find_stories_to_assign
-from api.services.tagging import classify_and_tag_news_entries
 from api.services.top_stories import compute_top_story_candidates
 
 logger = logging.getLogger(__name__)
@@ -184,7 +186,7 @@ async def process_ingested_entries(ctx: inngest.Context) -> None:
 async def _extract_content(ctx: inngest.Context, entry_ids: list[str]) -> None:
     async def load_entries() -> list[dict[str, str]]:
         async with SessionLocal() as db:
-            entries = await select_news_entries_by_ids(entry_ids, db)
+            entries = await get_news_entries(entry_ids, db)
             return [{"id": entry.id, "url": entry.url} for entry in entries]
 
     entries = await ctx.step.run("load-entries", load_entries)

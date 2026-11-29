@@ -89,6 +89,7 @@ name = "Domain order: delivery -> domains (lowest last) -> platform"
 type = "layers"
 layers = [
     "api.routers : api.inngest",
+    "api.domains.news",
     "api.domains.users",
     "api.domains.taxonomy",
     "api.platform",
@@ -116,6 +117,7 @@ forbidden_modules = [
 name = "taxonomy is used only through its public API"
 type = "forbidden"
 source_modules = [
+    "api.domains.news",
     "api.domains.users",
     "api.routers",
     "api.inngest",
@@ -148,6 +150,7 @@ forbidden_modules = [
 name = "users is used only through its public API"
 type = "forbidden"
 source_modules = [
+    "api.domains.news",
     "api.domains.taxonomy",
     "api.routers",
     "api.inngest",
@@ -159,5 +162,38 @@ source_modules = [
 forbidden_modules = [
     "api.domains.users.service",
     "api.domains.users.crud",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "news imports only users, taxonomy and api.platform"
+type = "forbidden"
+source_modules = ["api.domains.news"]
+forbidden_modules = [
+    "api.services",
+    "api.crud",
+    "api.routers",
+    "api.inngest",
+    "api.auth",
+    "api.dependencies",
+    "api.main",
+]
+
+[[tool.importlinter.contracts]]
+name = "news is used only through its public API"
+type = "forbidden"
+source_modules = [
+    "api.domains.users",
+    "api.domains.taxonomy",
+    "api.routers",
+    "api.inngest",
+    "api.platform",
+    "api.auth",
+    "api.dependencies",
+    "api.main",
+]
+forbidden_modules = [
+    "api.domains.news.service",
+    "api.domains.news.crud",
 ]
 allow_indirect_imports = true

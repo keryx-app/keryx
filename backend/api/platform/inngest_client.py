@@ -11,6 +11,7 @@ import os
 from functools import lru_cache
 
 import inngest
+
 from api.platform.settings import get_inngest_settings
 
 _EMPTY_STRING_ENV_KEYS = ("INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY")
