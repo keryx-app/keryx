@@ -1,7 +1,7 @@
-"""Unit tests for api/services/pubsub.py. The Redis client is mocked
+"""Unit tests for api/platform/pubsub.py. The Redis client is mocked
 throughout -- exercising a real publish means calling a real Redis
 instance, which unit tests must never do (matches
-tests/unit/api/services/test_tagging.py's rationale for mocking the LLM
+tests/unit/api/domains/news/service/test_tagging.py's rationale for mocking the LLM
 call)."""
 
 from unittest.mock import AsyncMock, MagicMock, patch

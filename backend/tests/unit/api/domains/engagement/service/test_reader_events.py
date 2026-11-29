@@ -4,7 +4,7 @@
 The service owns two rules the crud layer doesn't: 404 an unknown target,
 and stamp the event with the current UTC time (which decides the day the
 once-a-day rule uses). The crud layer is mocked here; its real DB behaviour
-is covered by `tests/integration/api/crud/test_reader_events.py`.
+is covered by `tests/integration/api/domains/engagement/crud/test_reader_events.py`.
 """
 
 from datetime import UTC, datetime

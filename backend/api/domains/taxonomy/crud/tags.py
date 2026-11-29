@@ -104,7 +104,7 @@ async def select_tag_by_title(title: str, db: AsyncSession) -> TagItem | None:
 
 async def select_tags_by_titles(titles: list[str], db: AsyncSession) -> list[TagItem]:
     """Only the tags among `titles` that currently exist -- used by the
-    merge-tags migration (api.services.tag_merging) to find whichever
+    merge-tags migration (scripts.tag_merging) to find whichever
     source/target tags of a merge group are still present on a possibly
     interrupted re-run; a title already merged away is silently absent
     rather than erroring."""

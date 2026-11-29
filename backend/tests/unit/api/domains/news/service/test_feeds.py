@@ -2,7 +2,7 @@
 
 Mocks the crud layer entirely -- no DB -- since this only tests the
 get-vs-create branching, not persistence (see
-tests/integration/api/crud/test_news_sources.py for that).
+tests/integration/api/domains/news/crud/test_news_sources.py for that).
 """
 
 from unittest.mock import AsyncMock, patch

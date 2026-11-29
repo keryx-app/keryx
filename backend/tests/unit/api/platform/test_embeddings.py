@@ -1,4 +1,4 @@
-"""Unit tests for the Voyage AI embedding wrapper (api/services/embeddings.py).
+"""Unit tests for the Voyage AI embedding wrapper (api/platform/embeddings.py).
 
 The Voyage client is mocked throughout -- exercising it for real means
 calling the live Voyage API, which unit tests must never do.

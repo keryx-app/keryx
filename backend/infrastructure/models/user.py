@@ -31,7 +31,7 @@ class TagPreference(enum.StrEnum):
 
     `normal` is the default and is represented by the *absence* of a
     `selected_tags` row -- only `muted` and `priority` are ever persisted
-    (see api.crud.users.replace_user_tag_preferences).
+    (see api.domains.users.crud.users.replace_user_tag_preferences).
     """
 
     MUTED = "muted"
@@ -90,7 +90,7 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
     """Model representing an authenticated user.
 
     A user's per-tag feed preferences live in the `selected_tags` table
-    (see api.crud.users), not on a relationship here: the default `normal`
+    (see api.domains.users.crud.users), not on a relationship here: the default `normal`
     is the *absence* of a row, so an ORM collection would misrepresent it.
     """
 
@@ -324,7 +324,7 @@ class UserEntityPreference(Base):
 
     At most one row per (user, entity): the composite primary key makes that
     a schema invariant, and `upsert_entity_preference` in
-    `api/crud/entity_preferences.py` changes the rule in place, keeping
+    `api/domains/users/crud/entity_preferences.py` changes the rule in place, keeping
     `created_at` and bumping `updated_at`. Both foreign keys are
     `ON DELETE CASCADE`, so deleting a user or an entity removes their rows.
     `ix_user_entity_preferences_entity_id` keeps that entity cascade from

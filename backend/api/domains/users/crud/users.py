@@ -135,7 +135,7 @@ async def select_tag_preferences_for_tags(
 ) -> list[tuple[uuid.UUID, str, TagPreference]]:
     """`(user_id, tag_id, preference)` for every stored `selected_tags` row
     whose `tag_id` is in `tag_ids` -- used by the merge-tags migration
-    (api.services.tag_merging) to gather every affected user's preference
+    (scripts.tag_merging) to gather every affected user's preference
     across a whole merge group in one query, before resolving each user's
     merged preference."""
     stmt = select(

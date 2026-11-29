@@ -3,7 +3,8 @@
 
 The cache-level exclusion of fully-paywalled standalone entries and fully
 paywalled groups is already covered by
-tests/integration/api/crud/test_user_feed.py -- these tests check the one
+tests/integration/api/domains/ranking/crud/test_user_feed.py -- these tests check the
+one
 thing only the service layer does: stripping paywalled entries out of a
 *mixed* group's `entries` list while keeping the group itself (a mixed
 group, by definition, still has at least one free entry, so it is never

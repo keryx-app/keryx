@@ -1,5 +1,5 @@
 """Integration tests for the KER-145 tag-consolidation migration's business
-logic (api/services/tag_merging.py) -- merging several overly-granular Tag
+logic (scripts/tag_merging.py) -- merging several overly-granular Tag
 rows into one broader tag per group, and removing a tag entirely with no
 replacement.
 
@@ -34,14 +34,6 @@ from api.domains.users.crud.users import (
     replace_user_tag_preferences,
     select_tag_preferences_for_tags,
 )
-from api.services.tag_merging import (
-    MergeGroup,
-    _ensure_target_category_id,
-    _ensure_target_tag_id,
-    _merge_tag_preferences,
-    merge_tag_group,
-    remove_tag_entirely,
-)
 from infrastructure.models.news import (
     ClassificationStatus,
     FeedType,
@@ -51,6 +43,14 @@ from infrastructure.models.news import (
 )
 from infrastructure.models.summary import SummaryTopic
 from infrastructure.models.user import TagPreference, User
+from scripts.tag_merging import (
+    MergeGroup,
+    _ensure_target_category_id,
+    _ensure_target_tag_id,
+    _merge_tag_preferences,
+    merge_tag_group,
+    remove_tag_entirely,
+)
 
 
 async def test_ensure_target_category_id_creates_category_when_missing(db_session):

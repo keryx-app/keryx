@@ -44,13 +44,13 @@ and prettier + eslint on the frontend.
 
 Detailed rules live in `.claude/agents/clean-architect.md` and `.claude/agents/backend-tester.md`.
 
-- **Code is moving from flat layers to domains** (KER-250..258, one domain per PR). Until a
-  domain has moved, its code still lives in `api/services/` and `api/crud/` (routers → services
-  → crud, crud holds no business logic). New code for a moved domain goes in `api/domains/<name>/`.
+- Backend code lives in `api/platform/` (technical building blocks), `api/domains/<name>/`
+  (business logic and data access, one package per domain), and on top `api/routers/` (HTTP)
+  and `api/inngest/functions/` (background jobs, one module per Inngest function). One-off data
+  migrations live with their script in `backend/scripts/`.
 - **`api/platform/`** holds technical building blocks with no product knowledge: database,
   settings, logger, the email client, embeddings, pubsub, the Inngest client and the RSS
-  readers. It never imports
-  domains, services, crud, routers or Inngest.
+  readers. It never imports domains, routers or Inngest.
 - **Domains** (`api/domains/<name>/`) sit in a fixed order, lowest first:
   `taxonomy | users → news → stories → engagement → ranking → newsletters`. A domain imports
   only domains below it (users may import taxonomy, not the reverse). Routers and Inngest sit on
@@ -74,8 +74,8 @@ Detailed rules live in `.claude/agents/clean-architect.md` and `.claude/agents/b
   services use domain verbs (`register_`, `ingest_`), crud uses SQL verbs (`insert_`, `select_`,
   `update_`, `delete_`).
 - `uv run lint-imports` (in pre-commit and CI, contracts in `backend/pyproject.toml`) enforces
-  the boundaries. Never silence it with `ignore_imports` except the temporary allowances for the
-  legacy `api/services` / `api/crud` trees during the migration.
+  the boundaries. Never silence it with `ignore_imports`; fix the structure instead. A new
+  domain gets its own contracts and a place in the layers contract.
 - Async all the way from endpoint to DB. Never block the event loop.
 - ORM models live in `backend/infrastructure/models/`, migrations in `backend/infrastructure/alembic/`.
 - Tests: `tests/unit/` for logic (dependencies mocked) and `tests/integration/` for endpoints

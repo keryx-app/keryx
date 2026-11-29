@@ -7,19 +7,19 @@ You are a backend architecture reviewer and implementer. Your job is to ensure a
 
 ## Domains and platform
 
-The backend is moving from flat `api/services` + `api/crud` folders to domain packages, one domain per PR (KER-250..258). Until a domain has moved, its code stays in the legacy trees and follows the layering below. Code for a moved domain lives in `api/domains/<name>/`.
+Backend code lives in `api/platform/` (technical building blocks), `api/domains/<name>/` (one package per business domain), and on top `api/routers/` (HTTP) and `api/inngest/functions/` (background jobs, one module per Inngest function). One-off data migrations live with their script in `backend/scripts/`.
 
-- **`api/platform/`** holds technical building blocks with no product knowledge: database sessions, settings, logger, the email client, embeddings, pubsub, the Inngest client and the RSS readers. It must never import `api.domains`, `api.services`, `api.crud`, `api.routers`, `api.inngest`, `api.auth`, `api.dependencies` or `api.main`.
+- **`api/platform/`** holds technical building blocks with no product knowledge: database sessions, settings, logger, the email client, embeddings, pubsub, the Inngest client and the RSS readers. It must never import `api.domains`, `api.routers`, `api.inngest`, `api.auth`, `api.dependencies` or `api.main`.
 - **Domain order**, lowest first: `taxonomy | users → news → stories → engagement → ranking → newsletters`. A domain imports only domains below it. `users` may import `taxonomy`, never the reverse. Routers and Inngest functions sit on top and may call any domain.
 - **Service modules are the public API.** Code outside `api.domains.<x>` imports from `api.domains.<x>.service.<module>` or `api.domains.<x>.types`. Never `.crud` or `.rules`, and never a `_`-prefixed name. Tests are exempt.
 - **Inside a domain:** `__init__.py` (a docstring only: what the domain covers, the tables it owns, what it may import; no re-exports), `types.py` (plain dataclasses/pydantic, no SQLAlchemy), `service/` (business logic, domain verbs), `crud/` (SQL, SQL verbs, returns `types` directly), and `rules.py` or `rules/` (pure functions, no DB). Split any module that passes ~400 lines.
 - **Table ownership.** Only the owning domain inserts, updates or deletes a table. A higher domain's crud may `select`/join lower domains' tables but never writes them. Shared SQL builders (e.g. a score expression) are exposed through the owner's service modules and reused, not copied.
 - **Upward effects.** When a lower domain's action must trigger a higher one (e.g. a story merge must re-point bookmarks), use a callback parameter that the caller fills, or move the orchestration up into the router or Inngest step. Never import upward, and never use a function-level import to dodge a cycle.
-- **Enforcement.** `uv run lint-imports` runs in pre-commit and CI with contracts in `backend/pyproject.toml`. Each domain migration adds its domain to the contracts. `ignore_imports` is allowed only as a temporary allowance for the legacy `api/services` / `api/crud` trees during the migration, and each PR should shrink it.
+- **Enforcement.** `uv run lint-imports` runs in pre-commit and CI with contracts in `backend/pyproject.toml`. A new domain gets its own contracts and a place in the layers contract. Never add `ignore_imports`; fix the structure instead.
 
 ## Layered architecture
 
-Within a domain (and in the legacy trees until they move), code is organized into three layers, each with a single responsibility. Dependencies flow inward only: the application layer depends on the service layer, the service layer depends on the data access layer. Never let a lower layer reach up into a higher one, and never let a higher layer skip a layer.
+Within a domain, code is organized into three layers, each with a single responsibility. Dependencies flow inward only: the application layer depends on the service layer, the service layer depends on the data access layer. Never let a lower layer reach up into a higher one, and never let a higher layer skip a layer.
 
 1. **Application (API) layer** (`api/routers/`, `api/inngest/`). Exposes the HTTP endpoints and background jobs, and defines the request/response schemas (contracts). It handles routing, request validation, serialization/deserialization and dependency wiring. It contains NO business logic, performs NO direct database access and NEVER imports crud or crud types; it builds its response schemas from domain `types`. A router may compose several domains.
 
@@ -54,6 +54,6 @@ When invoked, verify:
 5. Endpoints are `async def`, and the async chain (endpoint → service → data access → database) is unbroken and fully awaited.
 6. No blocking IO or synchronous database calls appear on async paths.
 7. Cross-domain imports go downward only and through service modules or `.types` (never `.crud`/`.rules`); no domain writes another domain's tables.
-8. `uv run lint-imports` passes, and no new `ignore_imports` entry was added beyond the legacy-tree allowances.
+8. `uv run lint-imports` passes, with no `ignore_imports`.
 
 Report violations specifically, citing the file and the layer that was breached, and propose the minimal change that restores the correct boundary.

@@ -9,7 +9,7 @@ since this never needs to run again after the one time it's applied to
 production -- scripts/data/tags.json is updated alongside this script so a
 fresh environment's seed_tags.py run lands on the same end state without
 ever running this). Safe to re-run: every step below is guarded by a lookup
-against current state (api.services.tag_merging), so an interrupted run
+against current state (scripts.tag_merging), so an interrupted run
 picks up where it left off instead of erroring or duplicating work.
 
 Run this BEFORE any `seed_tags.py` run against the same database that uses
@@ -38,7 +38,7 @@ from api.domains.taxonomy.service.tags import (
 )
 from api.domains.users.crud.users import select_all_user_ids
 from api.platform.database import SessionLocal
-from api.services.tag_merging import MERGE_GROUPS, merge_tag_group, remove_tag_entirely
+from scripts.tag_merging import MERGE_GROUPS, merge_tag_group, remove_tag_entirely
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)

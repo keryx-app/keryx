@@ -371,7 +371,8 @@ class NewsEntryModel(Base):
         """The entry's single tag, if the LLM classifier has assigned one.
 
         `tags` is a many-to-many relationship for schema flexibility, but
-        `set_news_entry_tag` (`api.crud.tags`) enforces at most one tag per
+        `set_news_entry_tag` (`api.domains.news.crud.entry_tags`) enforces at most one
+        tag per
         entry at write time, so `tags[0]` is always the entry's current tag.
         Callers must eager-load `tags` (e.g. via `selectinload`) before
         touching this property -- an unloaded relationship accessed here

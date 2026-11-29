@@ -10,7 +10,7 @@ from infrastructure.base import Base
 
 class Plan(enum.StrEnum):
     """The plan a user is subscribed to. What each plan allows lives in
-    `api.services.subscriptions.PLAN_LIMITS`, not in the database, so a
+    `api.domains.users.service.subscriptions.PLAN_LIMITS`, not in the database, so a
     limit change is a deploy rather than a data migration. Adding a member
     here needs an `ALTER TYPE plan ADD VALUE` migration."""
 

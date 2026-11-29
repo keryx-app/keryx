@@ -15,8 +15,8 @@ only what the reader set themselves.
 - `tag_weight`: `1.0` when the user's stored preference for the entry's tag
   is `priority` (`infrastructure.models.user.TagPreference`, via the
   `selected_tags` table), `0.0` for `normal` or an absent row. `muted` never
-  reaches this expression -- `select_news_entries_excluding_tags` (api/crud/
-  news.py) already filters those entries out before this ever runs.
+  reaches this expression -- the feed query (`crud/feed.py`) already filters those
+  entries out before this ever runs.
 - `region_weight`: computed from every region the entry is tagged with
   (`infrastructure.models.news.news_entry_regions`, via `role`). For each
   tagged region `r`:
