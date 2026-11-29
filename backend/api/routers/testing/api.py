@@ -18,10 +18,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import UserManager, get_user_manager
 from api.dependencies import verify_test_api_key
+from api.domains.stories import (
+    StoryNotFoundError,
+    mark_saved_story_seen,
+    record_story_text,
+)
 from api.domains.users import mark_news_seen
 from api.platform.database import get_db
-from api.services.story_bookmarks import StoryNotFoundError, mark_saved_story_seen
-from api.services.story_texts import record_story_text
 
 router = APIRouter(dependencies=[Depends(verify_test_api_key)])
 

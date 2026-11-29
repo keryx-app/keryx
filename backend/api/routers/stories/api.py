@@ -9,6 +9,14 @@ from api.dependencies import (
     get_current_user,
     get_current_user_id_for_stream,
 )
+from api.domains.stories import StoryNotFoundError as StoryBookmarkNotFoundError
+from api.domains.stories import (
+    get_story_page,
+    list_saved_stories_for_user,
+    mark_saved_story_seen,
+    save_story,
+    unsave_story,
+)
 from api.platform.database import get_db
 from api.platform.pubsub import SSE_HEADERS, stream_story_events
 from api.routers.news.schemas import PaginationOut
@@ -19,17 +27,8 @@ from api.routers.stories.schemas import (
     StoryExpandIn,
     StoryPageOut,
 )
+from api.services.bookmarks import bookmarked_entry_ids
 from api.services.reader_events import StoryNotFoundError, record_story_expand
-from api.services.story_bookmarks import (
-    StoryNotFoundError as StoryBookmarkNotFoundError,
-)
-from api.services.story_bookmarks import (
-    list_saved_stories_for_user,
-    mark_saved_story_seen,
-    save_story,
-    unsave_story,
-)
-from api.services.story_pages import get_story_page
 from infrastructure.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -141,7 +140,9 @@ async def get_story(
 ):
     """A story and its updates, for its landing page. Asks for any missing
     update summaries in the background."""
-    page = await get_story_page(story_id, user.id, db)
+    page = await get_story_page(
+        story_id, user.id, db, bookmarked_entry_ids=bookmarked_entry_ids
+    )
     if page is None:
         raise HTTPException(status_code=404, detail="Story not found")
     return StoryPageOut.model_validate(page)

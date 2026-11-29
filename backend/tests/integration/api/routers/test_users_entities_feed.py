@@ -8,7 +8,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
-from api.crud.stories import insert_missing_story_updates
+from api.domains.stories.crud.updates import insert_missing_story_updates
 from api.main import app
 from infrastructure.models.user import UserFeedItem
 from tests.integration.api.story_helpers import StoryWorld

@@ -12,8 +12,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from api.crud.news import build_ranked_feed_query, story_exists
-from api.crud.stories import insert_missing_story_updates, insert_story_update
+from api.crud.news import build_ranked_feed_query
 from api.domains.news.crud.entries import (
     insert_news_entries,
     select_news_entry_ids_by_external_ids,
@@ -24,6 +23,11 @@ from api.domains.news.crud.feeds import (
     insert_news_source,
 )
 from api.domains.news.types import NewsItem
+from api.domains.stories.crud.updates import (
+    insert_missing_story_updates,
+    insert_story_update,
+)
+from api.domains.stories.crud.views import story_update_exists
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import FeedType
 from tests.integration.api.story_helpers import StoryWorld
@@ -97,7 +101,7 @@ async def test_build_ranked_feed_query_collapses_a_group_into_one_key(
     assert item_ids == [group_id]
 
 
-async def test_story_exists_for_a_shared_story_update_id(db_session, feed_id):
+async def test_story_update_exists_for_a_shared_story_update_id(db_session, feed_id):
     category = await insert_tag_category("Sports", db_session)
     tag = await insert_tag("Football", category.id, db_session)
     await insert_news_entries([make_news_item("ext-story-group")], feed_id, db_session)
@@ -106,10 +110,12 @@ async def test_story_exists_for_a_shared_story_update_id(db_session, feed_id):
     )
     group_id = await insert_story_update("A story", tag.id, [entry_id], db_session)
 
-    assert await story_exists(group_id, db_session) is True
+    assert await story_update_exists(group_id, db_session) is True
 
 
-async def test_story_exists_for_a_standalone_entrys_update_only(db_session, feed_id):
+async def test_story_update_exists_for_a_standalone_entrys_update_only(
+    db_session, feed_id
+):
     category = await insert_tag_category("Sports", db_session)
     tag = await insert_tag("Football", category.id, db_session)
     await insert_news_entries(
@@ -126,13 +132,14 @@ async def test_story_exists_for_a_standalone_entrys_update_only(db_session, feed
     await set_news_entry_tag(entry_id, tag.id, db_session)
     await insert_missing_story_updates(db_session)
 
-    assert await story_exists(entry_id, db_session) is True
-    assert await story_exists(untagged_id, db_session) is False
+    assert await story_update_exists(entry_id, db_session) is True
+    assert await story_update_exists(untagged_id, db_session) is False
 
 
-async def test_story_exists_is_false_for_an_unknown_id(db_session):
+async def test_story_update_exists_is_false_for_an_unknown_id(db_session):
     assert (
-        await story_exists("00000000-0000-0000-0000-000000000000", db_session) is False
+        await story_update_exists("00000000-0000-0000-0000-000000000000", db_session)
+        is False
     )
 
 

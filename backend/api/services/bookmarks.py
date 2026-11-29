@@ -20,6 +20,7 @@ from api.crud.bookmarks import (
     delete_bookmark,
     insert_bookmark,
     select_bookmarked_entry_ids,
+    select_bookmarked_entry_ids_for_entries,
 )
 from api.domains.news import SortDirection, attach_entities_to_entries
 from api.domains.news.crud.entries import news_entry_exists, select_news_entries_by_ids
@@ -78,3 +79,11 @@ async def list_bookmarked_news_for_user(
 
     items = [entries_by_id[entry_id] for entry_id in entry_ids]
     return items, total
+
+
+async def bookmarked_entry_ids(
+    user_id: uuid.UUID, news_entry_ids: list[str], db: AsyncSession
+) -> set[str]:
+    """Which of these entries the reader bookmarked -- the
+    `bookmarked_entry_ids` callback of `api.domains.stories.get_story_page`."""
+    return await select_bookmarked_entry_ids_for_entries(user_id, news_entry_ids, db)

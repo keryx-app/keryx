@@ -8,13 +8,6 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from api.crud.stories import (
-    insert_story_update,
-    merge_stories,
-    set_news_entry_embedding,
-    update_story_title,
-    upsert_standalone_story_update,
-)
 from api.crud.story_candidates import (
     replace_top_story_candidates,
     select_story_entries,
@@ -31,6 +24,13 @@ from api.domains.news.crud.entries import (
 from api.domains.news.crud.entry_tags import set_news_entry_tag
 from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
 from api.domains.news.types import NewsItem
+from api.domains.stories.crud.grouping import set_news_entry_embedding
+from api.domains.stories.crud.updates import (
+    insert_story_update,
+    merge_stories,
+    update_story_title,
+    upsert_standalone_story_update,
+)
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import FeedType
 from tests.integration.api.story_helpers import StoryWorld, candidate_row
@@ -95,7 +95,8 @@ def make_entry(db_session):
 
 
 async def _group(title: str, tag_id: str, entry_ids: list[str], db) -> str:
-    """Puts `entry_ids` in a shared story update, as `api.services.grouping`
+    """Puts `entry_ids` in a shared story update, as
+    `api.domains.stories.service.grouping`
     does."""
     return await insert_story_update(title, tag_id, entry_ids, db)
 

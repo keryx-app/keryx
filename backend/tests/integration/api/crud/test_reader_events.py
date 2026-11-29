@@ -16,7 +16,6 @@ from api.crud.reader_events import (
     select_entity_open_stats,
     select_user_ids_with_opens_since,
 )
-from api.crud.stories import insert_story_update
 from api.domains.news.crud.entries import (
     insert_news_entries,
     select_news_entry_ids_by_external_ids,
@@ -24,6 +23,7 @@ from api.domains.news.crud.entries import (
 from api.domains.news.crud.entry_entities import link_entities_to_news_entry
 from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
 from api.domains.news.types import NewsItem
+from api.domains.stories.crud.updates import insert_story_update
 from api.domains.taxonomy.crud.entities import get_or_create_entities
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import FeedType

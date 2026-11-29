@@ -10,12 +10,7 @@ import inngest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.bookmarks import select_bookmarked_entry_ids_for_entries
-from api.crud.stories import (
-    StoryUpdateItem,
-    select_story_overviews,
-    select_story_update_ids_of_entries,
-    select_story_updates_by_ids,
-)
+from api.crud.stories import select_story_updates_by_ids
 from api.crud.user_feed import (
     count_user_feed_cache,
     rebuild_user_feed_cache,
@@ -24,10 +19,15 @@ from api.crud.user_feed import (
 )
 from api.domains.news import attach_entities_to_entries
 from api.domains.news.types import NewsEntryItem
+from api.domains.stories import StoryMarkerView, story_marker
+from api.domains.stories.crud.views import (
+    select_story_overviews,
+    select_story_update_ids_of_entries,
+)
+from api.domains.stories.types import StoryUpdateItem
 from api.domains.users.crud.entity_preferences import select_muted_entity_ids
 from api.domains.users.crud.users import select_muted_tag_ids
 from api.platform.inngest_client import get_inngest_client
-from api.services.story_markers import StoryMarkerView, story_marker
 from api.services.story_texts import request_story_texts
 from infrastructure.models.news import Tag
 
@@ -90,7 +90,7 @@ async def feed_story_markers(
     """The "part of a bigger story" marker (KER-232) of each feed item whose
     update belongs to a story with two or more updates, keyed by the item's
     id: the update id for a group, the article id for a single article. See
-    `api.services.story_markers` for the rules."""
+    `api.domains.stories.service.markers` for the rules."""
     entry_ids = [item.id for item in items if isinstance(item, NewsEntryItem)]
     update_of = await select_story_update_ids_of_entries(entry_ids, db)
     update_ids = {

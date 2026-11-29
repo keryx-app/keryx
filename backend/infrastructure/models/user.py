@@ -163,7 +163,7 @@ class StoryBookmark(Base):
 
     Both foreign keys cascade. When a story's updates or articles move into
     another story (a merge, or its articles joining another story's update),
-    `api.crud.story_bookmarks.move_story_bookmarks` re-points its rows to
+    `api.domains.stories.crud.bookmarks.move_story_bookmarks` re-points its rows to
     that story first, so only a story that is removed outright (its tag
     deleted) takes its bookmarks with it. `story_id` has its own index
     because the unique index leads with `user_id`, and those moves and

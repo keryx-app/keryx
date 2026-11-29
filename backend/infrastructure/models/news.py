@@ -235,11 +235,11 @@ class Story(Base):
     same underlying story.
 
     A tagged article starts as a story of its own, sharing its id with its
-    one update. Story matching (`api.services.grouping`) joins matching
+    one update. Story matching (`api.domains.stories.service.grouping`) joins matching
     articles of any tag into a story's latest update, and merges stories an
     article bridges, so a story can hold several updates. `last_activity_at`
     is its latest article's date. `title` is written once, when the
-    story first holds two updates (`api.services.story_updates`); until then
+    story first holds two updates (`api.domains.stories.service.updates`); until then
     readers show the update's headline instead.
     """
 
@@ -292,7 +292,7 @@ class StoryUpdate(Base):
     # 1-2 sentence summary for Top stories and the story page (KER-224),
     # written by `generate-story-texts` and shared by every reader. A failed
     # attempt sets `summary_failed_at` and is retried after an hour
-    # (`api.services.story_text_rules`).
+    # (`api.domains.stories.rules.text_rules`).
     summary = mapped_column(Text, nullable=True)
     summary_generated_at = mapped_column(DateTime(timezone=True), nullable=True)
     summary_failed_at = mapped_column(DateTime(timezone=True), nullable=True)
@@ -360,7 +360,8 @@ class NewsEntryModel(Base):
     classification_model = mapped_column(String, nullable=True)
     # Best-effort extracted article body text
     content = mapped_column(Text, nullable=True)
-    # Embedding vector for similarity-based grouping (api.services.grouping),
+    # Embedding vector for similarity-based grouping
+    # (api.domains.stories.service.grouping),
     # computed once an entry is CLASSIFIED. NULL until then.
     embedding = mapped_column(ARRAY(Float), nullable=True)
 

@@ -8,10 +8,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from api.crud.news_scoring import SAVED_STORY_WEIGHT
-from api.crud.story_articles import RegionChipRow, StoryArticleRow
 from api.crud.story_candidates import StoryCandidateRow, StoryEntryRow
 from api.crud.story_scores import EntryAffinityRow, EntryMatchRow
-from api.crud.story_texts import StoryTextRow
+from api.domains.stories.types import RegionChipRow, StoryArticleRow, StoryTextRow
 from api.services.story_scoring import CandidateGroup, CandidateScore, Matched
 from api.services.top_stories import (
     MAX_ARTICLES,

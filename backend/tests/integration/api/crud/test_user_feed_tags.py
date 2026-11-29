@@ -17,7 +17,6 @@ uses. `NewsItem.pub_date` is a required `datetime` (not optional), so a
 real ISO string is passed even though these tests don't care about dates.
 """
 
-from api.crud.stories import insert_missing_story_updates, insert_story_update
 from api.crud.user_feed import replace_user_feed_cache, select_tag_counts_for_user_feed
 from api.domains.news.crud.entries import (
     insert_news_entries,
@@ -26,6 +25,10 @@ from api.domains.news.crud.entries import (
 from api.domains.news.crud.entry_tags import set_news_entry_tag
 from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
 from api.domains.news.types import NewsItem
+from api.domains.stories.crud.updates import (
+    insert_missing_story_updates,
+    insert_story_update,
+)
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import FeedType
 

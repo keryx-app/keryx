@@ -3,10 +3,11 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.stories import StoryUpdateItem
 from api.dependencies import PaginationParams, get_current_user
 from api.domains.news import SortDirection
 from api.domains.news.types import NewsEntryItem
+from api.domains.stories import StoryMarkerView
+from api.domains.stories.types import StoryUpdateItem
 from api.platform.database import get_db
 from api.routers.news.schemas import (
     BookmarkOut,
@@ -38,7 +39,6 @@ from api.services.reader_events import (
     NewsEntryNotFoundError as EntryOpenNotFoundError,
 )
 from api.services.reader_events import record_entry_open
-from api.services.story_markers import StoryMarkerView
 from infrastructure.models.user import User
 
 logger = logging.getLogger(__name__)

@@ -76,13 +76,6 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.news_scoring import SAVED_STORY_WEIGHT
-from api.crud.story_articles import (
-    RegionChipRow,
-    StoryArticleRow,
-    select_story_articles,
-    select_subject_regions,
-)
-from api.crud.story_bookmarks import select_bookmarked_story_ids_for_stories
 from api.crud.story_candidates import (
     StoryCandidateRow,
     StoryEntryRow,
@@ -101,7 +94,23 @@ from api.crud.story_scores import (
     select_item_ids_with_entities,
     select_top_candidate_entry_affinities,
 )
-from api.crud.story_texts import StoryTextRow, select_story_texts
+from api.domains.stories import (
+    ArticleView,
+    MatchedView,
+    RegionChip,
+    TagChip,
+    publisher_names,
+    region_chips,
+    representative_article,
+    tag_chips,
+)
+from api.domains.stories.crud.articles import (
+    select_story_articles,
+    select_subject_regions,
+)
+from api.domains.stories.crud.bookmarks import select_bookmarked_story_ids_for_stories
+from api.domains.stories.crud.texts import select_story_texts
+from api.domains.stories.types import RegionChipRow, StoryArticleRow, StoryTextRow
 from api.domains.users.crud.entity_preferences import select_muted_entity_ids
 from api.domains.users.crud.users import select_muted_tag_ids
 from api.services.story_candidates import (
@@ -117,16 +126,6 @@ from api.services.story_scoring import (
     Matched,
     best_entries,
     group_candidates,
-)
-from api.services.story_view import (
-    ArticleView,
-    MatchedView,
-    RegionChip,
-    TagChip,
-    publisher_names,
-    region_chips,
-    representative_article,
-    tag_chips,
 )
 
 logger = logging.getLogger(__name__)
@@ -381,7 +380,7 @@ def assemble_top_story_items(
     saved_story_ids: set[str] | None = None,
 ) -> list[TopStoryItem]:
     """Keeps the order of `ranked`. Tags, regions, publishers and the
-    representative article follow api.services.story_view; title and the
+    representative article follow api.domains.stories.service.view; title and the
     updates follow the module docstring. `headline` and `summary` come from
     the story's text when it has a headline, otherwise both are null. At most
     MAX_ARTICLES articles, newest first. A story none of whose stories has

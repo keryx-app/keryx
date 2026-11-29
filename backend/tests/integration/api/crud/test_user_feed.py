@@ -10,8 +10,6 @@ tests use plain string ids rather than persisting real news entries.
 `user_feed_items` via its foreign key, so no extra cleanup is needed here.
 """
 
-from api.crud.stories import insert_missing_story_updates, insert_story_update
-from api.crud.story_bookmarks import insert_story_bookmark
 from api.crud.user_feed import (
     count_user_feed_cache,
     rebuild_user_feed_cache,
@@ -25,6 +23,11 @@ from api.domains.news.crud.entries import (
 from api.domains.news.crud.entry_tags import set_news_entry_tag
 from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
 from api.domains.news.types import NewsItem
+from api.domains.stories.crud.bookmarks import insert_story_bookmark
+from api.domains.stories.crud.updates import (
+    insert_missing_story_updates,
+    insert_story_update,
+)
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import FeedType
 from tests.integration.api.story_helpers import StoryWorld

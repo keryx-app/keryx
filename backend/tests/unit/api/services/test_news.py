@@ -10,8 +10,8 @@ import uuid
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, Mock, patch
 
-from api.crud.stories import StoryUpdateItem
 from api.domains.news.types import EntryEntityItem, NewsEntryItem, NewsFeedItem
+from api.domains.stories.types import StoryUpdateItem
 from api.services.news import (
     FEED_CACHE_SIZE,
     list_news_for_user,
@@ -183,7 +183,7 @@ async def test_list_news_for_user_strips_paywalled_articles_from_a_mixed_update(
 
 
 async def test_feed_story_markers_key_groups_by_update_and_entries_by_article():
-    from api.crud.stories import StoryOverviewItem, StoryOverviewUpdateItem
+    from api.domains.stories.types import StoryOverviewItem, StoryOverviewUpdateItem
     from api.services.news import feed_story_markers
 
     def entry(entry_id):

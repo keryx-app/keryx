@@ -8,9 +8,9 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from api.crud.bookmarks import insert_bookmark
-from api.crud.stories import merge_stories, update_story_title
-from api.crud.story_bookmarks import insert_story_bookmark
-from api.crud.story_texts import upsert_story_text
+from api.domains.stories.crud.bookmarks import insert_story_bookmark
+from api.domains.stories.crud.texts import upsert_story_text
+from api.domains.stories.crud.updates import merge_stories, update_story_title
 from api.main import app
 from tests.integration.api.story_helpers import StoryWorld
 
@@ -24,7 +24,7 @@ async def get_story(story_id: str) -> httpx.Response:
 @pytest.fixture
 def inngest_send():
     send = AsyncMock()
-    with patch("api.services.story_pages.get_inngest_client") as client:
+    with patch("api.domains.stories.service.pages.get_inngest_client") as client:
         client.return_value.send = send
         yield send
 
