@@ -1,15 +1,15 @@
-"""Integration tests for api/crud/briefing_articles.py."""
+"""Integration tests for api/crud/story_articles.py."""
 
 from sqlalchemy import insert
 
-from api.crud.briefing_articles import select_story_articles, select_subject_regions
+from api.crud.story_articles import select_story_articles, select_subject_regions
 from infrastructure.models.news import RegionRole, news_entry_tags
-from tests.integration.api.briefing_helpers import BriefingWorld
+from tests.integration.api.story_helpers import StoryWorld
 
 
 async def test_select_story_articles_returns_every_article_of_each_story(db_session):
-    world = BriefingWorld(db_session)
-    politics = await world.tag("Briefing Politics")
+    world = StoryWorld(db_session)
+    politics = await world.tag("Story Politics")
     a = await world.entry(politics, source="Source A", title="Article A")
     b = await world.entry(
         politics, source="Paywalled B", title="Article B", paywalled=True
@@ -27,7 +27,7 @@ async def test_select_story_articles_returns_every_article_of_each_story(db_sess
     assert by_entry[a].source_name == "Source A"
     assert by_entry[a].is_paywalled is False
     assert by_entry[b].is_paywalled is True
-    assert by_entry[b].tag_title == "Briefing Politics"
+    assert by_entry[b].tag_title == "Story Politics"
     assert by_entry[alone].item_id == alone
     assert by_entry[alone].headline is None
     assert by_entry[alone].title == "Standalone"
@@ -40,8 +40,8 @@ async def test_select_story_articles_with_no_ids_returns_nothing(db_session):
 async def test_select_story_articles_ignores_a_grouped_articles_own_entry_id(
     db_session,
 ):
-    world = BriefingWorld(db_session)
-    politics = await world.tag("Briefing Politics")
+    world = StoryWorld(db_session)
+    politics = await world.tag("Story Politics")
     a = await world.entry(politics)
     b = await world.entry(politics)
     await world.group("Election group", politics, [a, b])
@@ -52,9 +52,9 @@ async def test_select_story_articles_ignores_a_grouped_articles_own_entry_id(
 async def test_select_story_articles_reports_the_updates_tag_not_the_entrys(
     db_session,
 ):
-    world = BriefingWorld(db_session)
-    politics = await world.tag("Briefing Politics")
-    sport = await world.tag("Briefing Sport")
+    world = StoryWorld(db_session)
+    politics = await world.tag("Story Politics")
+    sport = await world.tag("Story Sport")
     a = await world.entry(sport)
     group = await world.group("Election group", politics, [a])
 
@@ -62,15 +62,15 @@ async def test_select_story_articles_reports_the_updates_tag_not_the_entrys(
 
     assert row.entry_id == a
     assert row.tag_id == politics
-    assert row.tag_title == "Briefing Politics"
+    assert row.tag_title == "Story Politics"
 
 
 async def test_select_story_articles_lists_a_multi_tag_article_once_with_its_update_tag(
     db_session,
 ):
-    world = BriefingWorld(db_session)
-    first = await world.tag("Briefing Politics")
-    second = await world.tag("Briefing Sport")
+    world = StoryWorld(db_session)
+    first = await world.tag("Story Politics")
+    second = await world.tag("Story Sport")
     entry = await world.entry(first)
     await db_session.execute(
         insert(news_entry_tags).values(news_entry_id=entry, tag_id=second)
@@ -84,8 +84,8 @@ async def test_select_story_articles_lists_a_multi_tag_article_once_with_its_upd
 
 
 async def test_select_subject_regions_returns_only_subject_regions(db_session):
-    world = BriefingWorld(db_session)
-    politics = await world.tag("Briefing Politics")
+    world = StoryWorld(db_session)
+    politics = await world.tag("Story Politics")
     entry = await world.entry(politics)
     greece = await world.region("Greece")
     france = await world.region("France")

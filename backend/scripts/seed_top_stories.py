@@ -1,12 +1,10 @@
-"""Seed the shared Briefing candidates for e2e tests (KER-180).
+"""Seed the shared Top stories candidates for e2e tests (KER-180, KER-237).
 
-Real candidates come from the ingest pipeline (api.services.story_candidates,
-run after extraction, tagging and grouping). e2e's seeded entries skip that
-pipeline and have no extracted text, and a story with no readable text can
-only ever be an "Also" headline. This gives each seeded entry a short body,
-then computes `story_candidates` once, so a reader with a Priority topic gets
-expandable stories in "Your topics", and `top_story_candidates` once, so Top
-stories has something to rank.
+Real candidates come from the ingest pipeline
+(api.services.top_stories.compute_top_story_candidates, run after
+extraction, tagging and grouping). e2e's seeded entries skip that pipeline
+and have no extracted text. This gives each seeded entry a short body, then
+computes `top_story_candidates` once, so Top stories has something to rank.
 
 Runs after seed_news.py and seed_news_groups.py. Re-running converges: the
 body is overwritten with the same text, and the candidates are replaced.
@@ -18,7 +16,6 @@ from datetime import UTC, datetime
 
 from api.crud.news import select_news_entry_ids_by_external_ids, set_news_entry_content
 from api.database import SessionLocal
-from api.services.story_candidates import compute_story_candidates
 from api.services.top_stories import compute_top_story_candidates
 from scripts.seed_news import EXTERNAL_ID_PREFIX, SEED_NEWS_ENTRIES
 
@@ -39,7 +36,7 @@ def _seeded_external_ids() -> list[str]:
     return ids
 
 
-async def seed_briefing() -> None:
+async def seed_top_stories() -> None:
     async with SessionLocal() as db:
         entry_ids = await select_news_entry_ids_by_external_ids(
             _seeded_external_ids(), db
@@ -48,15 +45,12 @@ async def seed_briefing() -> None:
             await set_news_entry_content(entry_id, SEED_BODY, db)
         logger.info("Set a body on %d seeded entries", len(entry_ids))
 
-        count = await compute_story_candidates(datetime.now(UTC), db)
-        logger.info("Computed %d story candidates", count)
-
         count = await compute_top_story_candidates(datetime.now(UTC), db)
         logger.info("Computed %d top story candidates", count)
 
 
 def main() -> None:
-    asyncio.run(seed_briefing())
+    asyncio.run(seed_top_stories())
 
 
 if __name__ == "__main__":

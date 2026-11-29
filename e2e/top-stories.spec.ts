@@ -86,9 +86,9 @@ const setPreviousVisitInsideAStory = async (page: Page, email: string) => {
 const topStoriesPanel = (page: Page) =>
   page.getByRole('tabpanel', { name: 'Top stories' });
 
+// Top stories is News' default tab, so it is open without a `?tab=`.
 const openTopStories = async (page: Page) => {
-  await page.getByRole('tab', { name: 'Top stories' }).click();
-  await expect(page).toHaveURL(/tab=top/);
+  await expect(page).not.toHaveURL(/tab=/);
   await expect(
     topStoriesPanel(page).getByRole('article').first(),
   ).toBeVisible({ timeout: 15_000 });
@@ -271,7 +271,7 @@ test.describe('top stories', () => {
     const summary = `Live summary for ${testInfo.project.name}, ${Date.now()}.`;
     await expect(story.getByText(summary)).toHaveCount(0);
 
-    const write = await page.request.post('/api/testing/briefings/story-text', {
+    const write = await page.request.post('/api/testing/story-text', {
       headers: { 'X-API-Key': ADMIN_API_KEY },
       data: {
         item_id: target.candidate_id,

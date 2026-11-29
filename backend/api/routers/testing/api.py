@@ -1,7 +1,8 @@
 """Test-only endpoints that let e2e reach states it has no real inbox to
-obtain otherwise -- a valid email-verification token, and a Briefing story
-text that fills in live (KER-182). The token lets e2e exercise the real
-`POST /auth/verify` endpoint without clicking a real emailed link. Only
+obtain otherwise -- a valid email-verification token, and a story text
+that fills in live on Top stories and the story page. The token lets e2e
+exercise the real `POST /auth/verify` endpoint without clicking a real
+emailed link. Only
 mounted when `AppSettings.enable_test_endpoints` is true
 (api/main.py), and gated by `verify_test_api_key` on top of that
 (api/dependencies.py) -- unreachable in any environment twice over unless
@@ -95,7 +96,7 @@ class StoryTextIn(BaseModel):
 
 
 @router.post(
-    "/briefings/story-text",
+    "/story-text",
     status_code=204,
     operation_id="testingWriteStoryText",
 )

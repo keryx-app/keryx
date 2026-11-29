@@ -11,7 +11,7 @@ from api.crud.bookmarks import insert_bookmark
 from api.crud.stories import merge_stories, update_story_title
 from api.crud.story_texts import upsert_story_text
 from api.main import app
-from tests.integration.api.briefing_helpers import BriefingWorld
+from tests.integration.api.story_helpers import StoryWorld
 
 
 async def get_story(story_id: str) -> httpx.Response:
@@ -31,7 +31,7 @@ def inngest_send():
 @pytest.fixture
 async def strike(db_session):
     """A three-update story, oldest update first, plus a lone story."""
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Story Page Politics")
     announce = await world.entry(
         tag, source="Reuters", title="Strike called", hours_old=150
@@ -113,7 +113,7 @@ async def test_asks_for_missing_summaries_once_per_request(
         strike["updates"][2]: ("Services restart.", False),
     }
     [event] = inngest_send.await_args.args
-    assert event.name == "briefing/stories.selected"
+    assert event.name == "stories/texts.requested"
     assert event.data["item_ids"] == sorted(strike["updates"][:2])
 
 

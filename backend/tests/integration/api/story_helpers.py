@@ -1,4 +1,4 @@
-"""Test-data helpers shared by the briefing integration tests (KER-176)."""
+"""Test-data helpers shared by the story integration tests."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -13,7 +13,7 @@ from api.crud.news import (
     select_news_entry_ids_by_external_ids,
 )
 from api.crud.stories import insert_story_update, upsert_standalone_story_update
-from api.crud.story_candidates import StoryCandidateRow, replace_story_candidates
+from api.crud.story_candidates import StoryCandidateRow
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from infrastructure.models.news import (
     FeedType,
@@ -24,7 +24,7 @@ from infrastructure.models.news import (
 )
 
 
-class BriefingWorld:
+class StoryWorld:
     """Builds tags, sources, entries, regions and entities for one test."""
 
     def __init__(self, db):
@@ -39,7 +39,7 @@ class BriefingWorld:
 
     async def tag(self, title: str) -> str:
         if self._category_id is None:
-            category = await insert_tag_category("Briefing Category", self.db)
+            category = await insert_tag_category("Story Category", self.db)
             self._category_id = category.id
         return (await insert_tag(title, self._category_id, self.db)).id
 
@@ -62,7 +62,7 @@ class BriefingWorld:
                 self.db,
             )
             self._feeds[source] = feed.id
-        external_id = f"briefing-ext-{self._next()}"
+        external_id = f"story-ext-{self._next()}"
         item = NewsItem(
             title=title,
             link=f"https://example.com/{external_id}",
@@ -99,9 +99,6 @@ class BriefingWorld:
         entity_ids = await get_or_create_entities([name], self.db)
         await link_entities_to_news_entry(entry_id, list(entity_ids.values()), self.db)
         return next(iter(entity_ids.values()))
-
-    async def candidates(self, rows: list[StoryCandidateRow]) -> None:
-        await replace_story_candidates(rows, datetime.now(UTC), self.db)
 
 
 def candidate_row(

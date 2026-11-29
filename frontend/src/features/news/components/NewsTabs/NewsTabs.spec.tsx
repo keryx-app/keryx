@@ -11,10 +11,10 @@ import { NewsTabs } from '.'
 vi.mock('./useNewsTabs', async () => {
   const { useState } = await import('react')
   return {
-    useNewsTabs: ({ hasBriefing }: { hasBriefing: boolean }) => {
+    useNewsTabs: ({ hasTopStories }: { hasTopStories: boolean }) => {
       const [tab, setTab] = useState<string | undefined>()
       return {
-        activeTab: tab ?? (hasBriefing ? 'briefing' : 'recent'),
+        activeTab: tab ?? (hasTopStories ? 'top' : 'recent'),
         selectTab: setTab,
       }
     },
@@ -113,97 +113,48 @@ describe('NewsTabs', () => {
     expect(screen.queryByText('Recent list')).not.toBeInTheDocument()
   })
 
-  it('has no Briefing tab when no briefing panel is given', () => {
-    render(<NewsTabs />)
-
-    expect(
-      screen.queryByRole('tab', { name: 'Briefing' }),
-    ).not.toBeInTheDocument()
-  })
-
-  it('puts a Briefing tab first and shows its panel by default when given', () => {
-    render(<NewsTabs briefingPanel={<div>Briefing panel</div>} />)
-
-    const tabs = screen.getAllByRole('tab')
-    expect(tabs[0]).toHaveAccessibleName('Briefing')
-    expect(screen.getByText('Briefing panel')).toBeInTheDocument()
-    expect(screen.queryByText('Recent list')).not.toBeInTheDocument()
-  })
-
-  it('switches from the Briefing panel to All news', async () => {
-    render(<NewsTabs briefingPanel={<div>Briefing panel</div>} />)
-
-    await userEvent.click(screen.getByRole('tab', { name: 'All news' }))
-
-    expect(screen.getByText('Recent list')).toBeInTheDocument()
-    expect(screen.queryByText('Briefing panel')).not.toBeInTheDocument()
-  })
-
   it('labels the feed tab All news', () => {
     render(<NewsTabs />)
     expect(screen.getByRole('tab', { name: 'All news' })).toBeInTheDocument()
   })
 
-  it('shows the new-stories badge on the Briefing tab', () => {
-    render(<NewsTabs briefingPanel={<p>Briefing</p>} briefingBadge={3} />)
-    expect(screen.getByRole('tab', { name: 'Briefing 3' })).toBeInTheDocument()
-  })
-
-  it('shows no badge when nothing new is waiting', () => {
-    render(<NewsTabs briefingPanel={<p>Briefing</p>} briefingBadge={0} />)
-    expect(screen.getByRole('tab', { name: 'Briefing' })).toBeInTheDocument()
-  })
-
-  it('reports clicks on the Briefing tab, even when it is already active', async () => {
-    const onBriefingTabClick = vi.fn()
-    render(
-      <NewsTabs
-        briefingPanel={<p>Briefing</p>}
-        briefingBadge={3}
-        onBriefingTabClick={onBriefingTabClick}
-      />,
-    )
-
-    await userEvent.click(screen.getByRole('tab', { name: /^Briefing/ }))
-    expect(onBriefingTabClick).toHaveBeenCalledTimes(1)
-
-    await userEvent.click(screen.getByRole('tab', { name: 'All news' }))
-    await userEvent.click(screen.getByRole('tab', { name: /^Briefing/ }))
-    expect(onBriefingTabClick).toHaveBeenCalledTimes(2)
-  })
-
   it('has no Top stories tab when no panel is given', () => {
-    render(<NewsTabs briefingPanel={<p>Briefing</p>} />)
+    render(<NewsTabs />)
 
     expect(
       screen.queryByRole('tab', { name: 'Top stories' }),
     ).not.toBeInTheDocument()
   })
 
-  it('orders the tabs Briefing, Top stories, All news, Bookmarked', () => {
-    render(
-      <NewsTabs
-        briefingPanel={<p>Briefing</p>}
-        topStoriesPanel={<p>Top stories panel</p>}
-      />,
-    )
+  it('has no Briefing tab', () => {
+    render(<NewsTabs topStoriesPanel={<p>Top stories panel</p>} />)
+
+    expect(
+      screen.queryByRole('tab', { name: /Briefing/ }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('orders the tabs Top stories, All news, Bookmarked', () => {
+    render(<NewsTabs topStoriesPanel={<p>Top stories panel</p>} />)
 
     expect(
       screen.getAllByRole('tab').map((tab) => tab.textContent.trim()),
-    ).toEqual(['Briefing', 'Top stories', 'All news', 'Bookmarked'])
+    ).toEqual(['Top stories', 'All news', 'Bookmarked'])
   })
 
-  it('shows the Top stories panel when its tab is clicked', async () => {
-    render(
-      <NewsTabs
-        briefingPanel={<p>Briefing panel</p>}
-        topStoriesPanel={<p>Top stories panel</p>}
-      />,
-    )
-
-    await userEvent.click(screen.getByRole('tab', { name: 'Top stories' }))
+  it('shows the Top stories panel by default when given', () => {
+    render(<NewsTabs topStoriesPanel={<p>Top stories panel</p>} />)
 
     expect(screen.getByText('Top stories panel')).toBeInTheDocument()
-    expect(screen.queryByText('Briefing panel')).not.toBeInTheDocument()
+    expect(screen.queryByText('Recent list')).not.toBeInTheDocument()
+  })
+
+  it('switches from Top stories to All news', async () => {
+    render(<NewsTabs topStoriesPanel={<p>Top stories panel</p>} />)
+
+    await userEvent.click(screen.getByRole('tab', { name: 'All news' }))
+
+    expect(screen.getByText('Recent list')).toBeInTheDocument()
+    expect(screen.queryByText('Top stories panel')).not.toBeInTheDocument()
   })
 })

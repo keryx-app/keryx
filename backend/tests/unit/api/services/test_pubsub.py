@@ -9,60 +9,62 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import anyio
 
 
-async def test_publish_user_event_publishes_type_and_payload_on_the_events_channel():
-    from api.services.pubsub import publish_user_event
+async def test_publish_top_stories_event_publishes_type_and_payload_on_its_channel():
+    from api.services.pubsub import publish_top_stories_event
 
     mock_client = AsyncMock()
     with patch("api.services.pubsub.get_redis_client", return_value=mock_client):
-        await publish_user_event("user-1", "briefing.updated", {"item_ids": ["a"]})
+        await publish_top_stories_event("top_stories.updated", {"update_ids": ["a"]})
 
     channel, message = mock_client.publish.call_args.args
-    assert channel == "user:user-1:events"
-    assert message == '{"type": "briefing.updated", "payload": {"item_ids": ["a"]}}'
+    assert channel == "top-stories:events"
+    assert (
+        message == '{"type": "top_stories.updated", "payload": {"update_ids": ["a"]}}'
+    )
 
 
-async def test_publish_user_event_swallows_a_redis_failure():
-    from api.services.pubsub import publish_user_event
+async def test_publish_top_stories_event_swallows_a_redis_failure():
+    from api.services.pubsub import publish_top_stories_event
 
     mock_client = AsyncMock()
     mock_client.publish.side_effect = ConnectionError("redis unreachable")
     with patch("api.services.pubsub.get_redis_client", return_value=mock_client):
-        await publish_user_event("user-1", "briefing.updated", {"item_ids": []})
+        await publish_top_stories_event("top_stories.updated", {"update_ids": []})
 
 
-async def test_stream_user_events_formats_named_events_and_keep_alives():
-    from api.services.pubsub import stream_user_events
+async def test_stream_top_stories_events_formats_named_events_and_keep_alives():
+    from api.services.pubsub import stream_top_stories_events
 
     async def fake_stream(channel):
-        assert channel == "user:user-1:events"
-        yield '{"type": "briefing.updated", "payload": {"item_ids": ["a"]}}'
+        assert channel == "top-stories:events"
+        yield '{"type": "top_stories.updated", "payload": {"update_ids": ["a"]}}'
         yield None
 
     with patch("api.services.pubsub.stream_channel", fake_stream):
-        chunks = [chunk async for chunk in stream_user_events("user-1")]
+        chunks = [chunk async for chunk in stream_top_stories_events()]
 
     assert chunks == [
-        'event: briefing.updated\ndata: {"item_ids": ["a"]}\n\n',
+        'event: top_stories.updated\ndata: {"update_ids": ["a"]}\n\n',
         ": keep-alive\n\n",
     ]
 
 
-async def test_stream_user_events_skips_a_malformed_message():
-    from api.services.pubsub import stream_user_events
+async def test_stream_top_stories_events_skips_a_malformed_message():
+    from api.services.pubsub import stream_top_stories_events
 
     async def fake_stream(channel):
         yield "not json"
         yield '{"payload": {}}'
         yield '["a list"]'
-        yield '{"type": "briefing.updated", "payload": {"item_ids": ["a"]}}'
+        yield '{"type": "top_stories.updated", "payload": {"update_ids": ["a"]}}'
 
     with (
         patch("api.services.pubsub.stream_channel", fake_stream),
         patch("api.services.pubsub.logger") as logger,
     ):
-        chunks = [chunk async for chunk in stream_user_events("user-1")]
+        chunks = [chunk async for chunk in stream_top_stories_events()]
 
-    assert chunks == ['event: briefing.updated\ndata: {"item_ids": ["a"]}\n\n']
+    assert chunks == ['event: top_stories.updated\ndata: {"update_ids": ["a"]}\n\n']
     assert logger.warning.call_count == 3
 
 
@@ -104,14 +106,14 @@ async def test_stream_channel_yields_data_and_none_on_timeout():
     client = MagicMock()
     client.pubsub.return_value = pubsub
     with patch("api.services.pubsub.get_redis_client", return_value=client):
-        stream = stream_channel("user:u:events")
+        stream = stream_channel("story:s:events")
         first = await anext(stream)
         second = await anext(stream)
         await stream.aclose()
 
-    pubsub.subscribe.assert_awaited_once_with("user:u:events")
+    pubsub.subscribe.assert_awaited_once_with("story:s:events")
     assert (first, second) == (None, "hello")
-    assert pubsub.cleaned_up == ["unsubscribe:user:u:events", "aclose"]
+    assert pubsub.cleaned_up == ["unsubscribe:story:s:events", "aclose"]
 
 
 async def test_stream_channel_cleans_up_when_the_consumer_is_cancelled():
@@ -127,7 +129,7 @@ async def test_stream_channel_cleans_up_when_the_consumer_is_cancelled():
 
     async def consume():
         waiting.set()
-        async for _ in stream_channel("user:u:events"):
+        async for _ in stream_channel("story:s:events"):
             pass
 
     with patch("api.services.pubsub.get_redis_client", return_value=client):
@@ -137,7 +139,7 @@ async def test_stream_channel_cleans_up_when_the_consumer_is_cancelled():
             await anyio.sleep(0.01)
             task_group.cancel_scope.cancel()
 
-    assert pubsub.cleaned_up == ["unsubscribe:user:u:events", "aclose"]
+    assert pubsub.cleaned_up == ["unsubscribe:story:s:events", "aclose"]
 
 
 async def test_publish_story_event_publishes_on_the_storys_channel():

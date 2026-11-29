@@ -11,7 +11,7 @@ type UseEntityRulesOptions = {
 
 // The Entities settings tab: the reader's rules grouped for display, and
 // removing one. Removal applies straight away (no Save), and the shared
-// mutation refetches the list, the feed and the Briefing.
+// mutation refetches the list, the feed and Top stories.
 export const useEntityRules = ({
   enabled = true,
 }: UseEntityRulesOptions = {}) => {

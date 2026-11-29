@@ -83,8 +83,8 @@ e2e-db-reset:
 # sharing one stack's CPU is what caused flaky timeouts in the first
 # place, whereas sharding gives each slice of tests its own dedicated
 # runner instead). `inngest` is included so any e2e test that depends on a
-# real background job completing (e.g. e2e/briefing.spec.ts's
-# background work) actually gets one -- api_app's own event sends succeed either
+# real background job completing (e.g. a summary written by
+# `generate-story-texts`) actually gets one -- api_app's own event sends succeed either
 # way, but with no dev server listening, nothing ever runs the function and
 # the event's target just sits at whatever status it was created with.
 e2e shard="":

@@ -130,7 +130,7 @@ describe('entityPreferences', () => {
     expect(listMyEntitiesMock).not.toHaveBeenCalled()
   })
 
-  it('sets a rule and refreshes the rules, the feed and the Briefing', async () => {
+  it('sets a rule and refreshes the rules, the feed and Top stories', async () => {
     const { wrapper, queryClient } = createWrapper()
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
     const { result } = renderHook(() => useSetEntityRuleMutation(), {
@@ -145,13 +145,13 @@ describe('entityPreferences', () => {
     for (const key of [
       QueryKeys.UserEntities,
       QueryKeys.News,
-      QueryKeys.Briefing,
+      QueryKeys.TopStories,
     ]) {
       expect(invalidate).toHaveBeenCalledWith({ queryKey: [key] })
     }
   })
 
-  it('removes a rule and refreshes the rules, the feed and the Briefing', async () => {
+  it('removes a rule and refreshes the rules, the feed and Top stories', async () => {
     const { wrapper, queryClient } = createWrapper()
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
     const { result } = renderHook(() => useRemoveEntityRuleMutation(), {
@@ -164,7 +164,7 @@ describe('entityPreferences', () => {
     for (const key of [
       QueryKeys.UserEntities,
       QueryKeys.News,
-      QueryKeys.Briefing,
+      QueryKeys.TopStories,
     ]) {
       expect(invalidate).toHaveBeenCalledWith({ queryKey: [key] })
     }

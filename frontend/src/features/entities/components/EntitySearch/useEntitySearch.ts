@@ -22,8 +22,8 @@ const normalise = (text: string) => text.toLowerCase().replaceAll('ς', 'σ')
 
 // The search field on the Entities settings tab: suggests entities as the
 // reader types, labels each with the rule already set, and follows the one
-// they pick. The shared mutation refetches the rules list, the feed and the
-// Briefing, so the pick shows up in the list below.
+// they pick. The shared mutation refetches the rules list, the feed and
+// Top stories, so the pick shows up in the list below.
 export const useEntitySearch = () => {
   const [query, setQueryState] = useState('')
   const [isListOpen, setIsListOpen] = useState(false)

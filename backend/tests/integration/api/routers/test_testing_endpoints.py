@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.crud.story_texts import select_story_texts
 from api.main import app
 from infrastructure.models.user import User
-from tests.integration.api.briefing_helpers import BriefingWorld
+from tests.integration.api.story_helpers import StoryWorld
 
 ADMIN_API_KEY = "test-admin-api-key"
 _password_helper = PasswordHelper()
@@ -99,14 +99,14 @@ async def post_story_text(
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         return await client.post(
-            "/testing/briefings/story-text",
+            "/testing/story-text",
             json=body,
             headers={"X-API-Key": ADMIN_API_KEY} if headers is None else headers,
         )
 
 
 async def test_story_text_endpoint_stores_the_text(db_session: AsyncSession):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Testing Endpoint Tag")
     entries = [await world.entry(tag), await world.entry(tag)]
     update_id = await world.group("Grouping headline", tag, entries)

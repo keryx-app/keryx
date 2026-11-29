@@ -21,7 +21,8 @@ const GROUPS: Omit<EntityRuleGroup, 'rules'>[] = [
   {
     rule: 'follow',
     title: ENTITY_RULE_TITLES.follow,
-    description: 'Stories about these rank higher in your feed and Briefing.',
+    description:
+      'Stories about these rank higher in your feed and Top stories.',
   },
   {
     rule: 'less',
@@ -31,7 +32,8 @@ const GROUPS: Omit<EntityRuleGroup, 'rules'>[] = [
   {
     rule: 'mute',
     title: ENTITY_RULE_TITLES.mute,
-    description: 'Stories about these are hidden from your feed and Briefing.',
+    description:
+      'Stories about these are hidden from your feed and Top stories.',
   },
 ]
 

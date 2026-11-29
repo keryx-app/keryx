@@ -29,8 +29,8 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.bookmarks import select_bookmarked_entry_ids_for_entries
-from api.crud.briefing_articles import RegionChipRow, select_subject_regions
 from api.crud.stories import StoryPageItem, select_story_page
+from api.crud.story_articles import RegionChipRow, select_subject_regions
 from api.crud.story_texts import StoryTextRow
 from api.inngest.client import get_inngest_client
 from api.services.story_text_rules import needs_story_text

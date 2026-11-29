@@ -1,1 +1,0 @@
-export { BriefingPage } from './BriefingPage'

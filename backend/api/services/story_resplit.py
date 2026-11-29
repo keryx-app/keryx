@@ -7,8 +7,8 @@ assignment (`api.services.story_updates.assign_story_updates`) over its
 articles in date order:
 
 - The articles of the story's first UTC day stay in the original update, so
-  it keeps its id (feed rows, Briefing items and reader events still point
-  at it).
+  it keeps its id (feed rows, Top stories candidates and reader events
+  still point at it).
 - Each later day is one assignment call, split into batches of at most
   `MAX_ARTICLES_PER_CALL`. Articles of later days are hidden from the call,
   so it only sees what had happened by then.

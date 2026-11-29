@@ -7,12 +7,11 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from api.crud.briefing_articles import RegionChipRow, StoryArticleRow
-from api.crud.briefing_scores import EntryAffinityRow, EntryMatchRow
+from api.crud.story_articles import RegionChipRow, StoryArticleRow
 from api.crud.story_candidates import StoryCandidateRow, StoryEntryRow
+from api.crud.story_scores import EntryAffinityRow, EntryMatchRow
 from api.crud.story_texts import StoryTextRow
-from api.services.briefing_pool import CandidateGroup
-from api.services.briefing_selection import CandidateScore, Matched
+from api.services.story_scoring import CandidateGroup, CandidateScore, Matched
 from api.services.top_stories import (
     MAX_ARTICLES,
     PERIOD_LIMITS,
@@ -438,7 +437,7 @@ def test_matched_comes_from_the_best_articles_facts():
     assert item.matched.regions == []
 
 
-def test_regions_and_tags_follow_the_briefing_chips():
+def test_regions_and_tags_follow_the_story_view_chips():
     [item] = assemble(
         [ranked("a")],
         {"a": group("a")},

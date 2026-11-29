@@ -184,6 +184,7 @@ class ReaderEventSource(enum.StrEnum):
 
     FEED = "feed"
     BOOKMARKS = "bookmarks"
+    # The Briefing was removed (KER-237); past events still carry it.
     BRIEFING = "briefing"
     TOP_STORIES = "top_stories"
 
@@ -192,8 +193,8 @@ class ReaderEvent(Base):
     """One reader event: a user opening an article or expanding a story.
 
     An `open` targets a news entry (`entry_id`, FK). An `expand` targets a
-    story update (`story_update_id`, no FK), the same id a feed or Briefing
-    item carries.
+    story update (`story_update_id`, no FK), the same id a feed or Top
+    stories item carries.
     `ck_reader_events_target_matches_kind` makes each kind set exactly its
     own target column.
 

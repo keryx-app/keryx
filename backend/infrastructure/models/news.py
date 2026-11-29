@@ -263,7 +263,7 @@ class StoryUpdate(Base):
     """One development within a `Story`. Articles point to it through
     `NewsEntryModel.story_update_id`.
 
-    Its id is the item key the feed, story candidates, the Briefing and
+    Its id is the item key the feed, Top stories candidates and
     reader events use. `headline` is written by grouping and update
     assignment, or by the story text step for an update that has none; while
     it's NULL the update's own article title stands in.
@@ -289,7 +289,7 @@ class StoryUpdate(Base):
     latest_entry_at = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    # 1-2 sentence summary for the Briefing and Top stories (KER-224),
+    # 1-2 sentence summary for Top stories and the story page (KER-224),
     # written by `generate-story-texts` and shared by every reader. A failed
     # attempt sets `summary_failed_at` and is retried after an hour
     # (`api.services.story_text_rules`).
@@ -391,41 +391,13 @@ class NewsEntryModel(Base):
         return self.news_feed.news_source.is_paywalled
 
 
-class StoryCandidate(Base):
-    """One row per story update active in the last 72 h, the same item key
-    as `user_feed_items` -- recomputed for every user at once on each ingest
-    run by `api.services.story_candidates`.
-
-    Since KER-226 every update is its own candidate (`candidate_id` is its
-    own id) with its own `publisher_count`, `also_only` and entry date
-    range; `importance` adds a boost from the story's other updates. The
-    Briefing pool keeps one update per `story_id`. `tag_id` is the update's
-    own tag. `story_update_id` has no foreign key: the table is rebuilt
-    every run, like `UserFeedItem.story_update_id`."""
-
-    __tablename__ = "story_candidates"
-
-    story_update_id = mapped_column(String(36), primary_key=True)
-    # The update's story. Nullable only for rows from before KER-226; every
-    # ingest run rewrites the table.
-    story_id = mapped_column(String(36), nullable=True)
-    candidate_id = mapped_column(String(36), nullable=False, index=True)
-    tag_id = mapped_column(ForeignKey("tags.id", ondelete="cascade"), nullable=False)
-    publisher_count = mapped_column(Integer, nullable=False)
-    importance = mapped_column(Float, nullable=False)
-    also_only = mapped_column(Boolean, nullable=False)
-    earliest_entry_at = mapped_column(DateTime(timezone=True), nullable=False)
-    latest_entry_at = mapped_column(DateTime(timezone=True), nullable=False)
-    computed_at = mapped_column(DateTime(timezone=True), nullable=False)
-
-
 class TopStoryCandidateModel(Base):
     """The story candidates Top stories ranks from, one set per period
     (`day`, `week`, `month`), recomputed for every user at once on each
     ingest run by `api.services.top_stories.compute_top_story_candidates`.
 
     A period's set holds every story update with a tagged entry in its
-    window, with the same columns as `StoryCandidate`. Updates of one story
+    window. Updates of one story
     are merged into one candidate (the update with the most publishers
     represents it), within that window only."""
 

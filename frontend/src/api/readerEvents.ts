@@ -19,7 +19,7 @@ export const sendEntryOpen = async (
   await newsApi.createEntryOpen(entryId, { source }, KEEPALIVE)
 }
 
-/** Records that the reader expanded a story (a Briefing item's candidate id). */
+/** Records that the reader expanded a story (a Top stories item's candidate id). */
 export const sendStoryExpand = async (
   storyId: string,
   source: ReaderEventSource,

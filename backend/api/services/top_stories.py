@@ -7,14 +7,14 @@ shared by every reader. It loads the Month window's entries once
 their own window (`split_entries_by_period`), and merges each story's updates
 in each set into one candidate with `build_story_candidates`, off the event
 loop. The importance
-reference is built as `compute_story_candidates` builds it.
+reference comes from `api.services.story_candidates`.
 
 Per request (`get_top_stories`, KER-204), only the per-reader work runs:
 
 1. The period's stored set, grouped by candidate (`group_candidates`).
-2. Each candidate's affinity: its best article's, as in the Briefing pool
-   (`best_entries`). A candidate with an article carrying an entity the
-   reader muted is dropped, as in the Briefing.
+2. Each candidate's affinity: its best article's (`best_entries`). A
+   candidate with an article carrying an entity the reader muted is
+   dropped.
 3. `rank_top_stories` (KER-202, rules below).
 4. The winners' articles, regions, texts and `Matched` facts are loaded and
    assembled into `TopStoryItem`s (`assemble_top_story_items`). `Matched`
@@ -35,8 +35,8 @@ picks or orders stories. The rules:
 - Week and month keep only candidates covered by MIN_PUBLISHERS (2) or more
   publishers. Day keeps everything.
 - A candidate carrying any topic the reader has muted is dropped.
-- score = affinity + W_IMPORTANCE * importance, the Briefing Lead tier's
-  combined score (api.services.briefing_selection). A reader with no
+- score = affinity + W_IMPORTANCE * importance
+  (api.services.story_scoring). A reader with no
   preferences has affinity 0 everywhere, so importance alone decides.
 - Highest score first. Ties go to the newest article, then to
   `candidate_id`, so the order is stable.
@@ -71,20 +71,13 @@ from enum import StrEnum
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.briefing_articles import (
+from api.crud.entity_preferences import select_muted_entity_ids
+from api.crud.story_articles import (
     RegionChipRow,
     StoryArticleRow,
     select_story_articles,
     select_subject_regions,
 )
-from api.crud.briefing_scores import (
-    EntryAffinityRow,
-    EntryMatchRow,
-    select_entry_match_facts,
-    select_item_ids_with_entities,
-    select_top_candidate_entry_affinities,
-)
-from api.crud.entity_preferences import select_muted_entity_ids
 from api.crud.story_candidates import (
     StoryCandidateRow,
     StoryEntryRow,
@@ -96,12 +89,31 @@ from api.crud.story_candidates import (
     select_top_candidates_computed_at,
     select_top_story_candidates,
 )
+from api.crud.story_scores import (
+    EntryAffinityRow,
+    EntryMatchRow,
+    select_entry_match_facts,
+    select_item_ids_with_entities,
+    select_top_candidate_entry_affinities,
+)
 from api.crud.story_texts import StoryTextRow, select_story_texts
 from api.crud.users import select_muted_tag_ids
-from api.services.briefing_pool import CandidateGroup, best_entries, group_candidates
-from api.services.briefing_selection import W_IMPORTANCE, CandidateScore, Matched
-from api.services.briefing_view import (
-    BriefingArticle,
+from api.services.story_candidates import (
+    IMPORTANCE_WINDOW_DAYS,
+    build_stories,
+    build_story_candidates,
+    compute_importance_reference,
+)
+from api.services.story_scoring import (
+    W_IMPORTANCE,
+    CandidateGroup,
+    CandidateScore,
+    Matched,
+    best_entries,
+    group_candidates,
+)
+from api.services.story_view import (
+    ArticleView,
     MatchedView,
     RegionChip,
     TagChip,
@@ -109,12 +121,6 @@ from api.services.briefing_view import (
     region_chips,
     representative_article,
     tag_chips,
-)
-from api.services.story_candidates import (
-    IMPORTANCE_WINDOW_DAYS,
-    build_stories,
-    build_story_candidates,
-    compute_importance_reference,
 )
 
 logger = logging.getLogger(__name__)
@@ -276,7 +282,7 @@ class TopStoryItem(BaseModel):
     publisher_count: int
     is_paywalled: bool
     representative_entry_id: str
-    articles: list[BriefingArticle]
+    articles: list[ArticleView]
     update_count: int
     period_updates: list[TopStoryPeriodUpdate]
     earlier_updates: list[TopStoryEarlierUpdate]
@@ -358,10 +364,9 @@ def assemble_top_story_items(
     timelines: dict[str, StoryTimelineRow] | None = None,
 ) -> list[TopStoryItem]:
     """Keeps the order of `ranked`. Tags, regions, publishers and the
-    representative article follow the Briefing view
-    (api.services.briefing_view); title and the updates follow the module
-    docstring. `headline` and `summary` come from the
-    story's text when it has a headline, otherwise both are null. At most
+    representative article follow api.services.story_view; title and the
+    updates follow the module docstring. `headline` and `summary` come from
+    the story's text when it has a headline, otherwise both are null. At most
     MAX_ARTICLES articles, newest first. A story none of whose stories has
     articles any more is left out."""
     by_story: dict[str, list[StoryArticleRow]] = {}
@@ -403,7 +408,7 @@ def assemble_top_story_items(
                 is_paywalled=all(a.is_paywalled for a in own),
                 representative_entry_id=rep.entry_id,
                 articles=[
-                    BriefingArticle(
+                    ArticleView(
                         entry_id=a.entry_id,
                         title=a.title,
                         url=a.url,

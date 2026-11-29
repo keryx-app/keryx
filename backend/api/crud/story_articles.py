@@ -1,9 +1,9 @@
-"""Live data for the stories in a briefing (KER-177): their articles, with
-publisher, paywall, update headline and tag, and their subject regions.
-`api.services.briefing_view` turns these into what the reader sees.
+"""Live data for shown stories: their articles, with publisher, paywall,
+update headline and tag, and their subject regions.
+`api.services.story_view` turns these into what the reader sees.
 
 A story is keyed by its story update (KER-219), the same key
-`story_candidates` uses.
+`top_story_candidates` uses.
 """
 
 from datetime import datetime

@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from pydantic import ValidationError
 
-from api.crud.briefing_articles import StoryArticleRow
+from api.crud.story_articles import StoryArticleRow
 from api.crud.story_texts import StoryTextRow
 from api.services.story_texts import (
     GeneratedStoryText,
@@ -63,15 +63,13 @@ def existing(
 GENERATED = GeneratedStoryText(headline="New headline", summary="New summary.")
 
 
-def patches(articles, texts=None, merged=None, contents=None, generate=None):
+def patches(articles, texts=None, contents=None, generate=None):
     if texts is None:
         texts = {
-            item_id: existing(item_id)
-            for item_id in {a.item_id for a in articles} | set(merged or {})
+            item_id: existing(item_id) for item_id in {a.item_id for a in articles}
         }
     return {
         "select_story_texts": AsyncMock(return_value=texts),
-        "select_merged_item_ids": AsyncMock(return_value=merged or {}),
         "select_story_articles": AsyncMock(return_value=articles),
         "select_entry_contents": AsyncMock(return_value=contents or {}),
         "generate_story_text": generate or AsyncMock(return_value=GENERATED),
@@ -146,19 +144,17 @@ async def test_an_update_without_a_summary_gets_one():
     )
 
 
-async def test_articles_of_merged_stories_go_into_the_prompt():
+async def test_only_the_updates_own_articles_go_into_its_prompt():
     mocks = patches(
         [article("e1"), article("e2", item_id="story-2", source="AP")],
-        merged={"story-1": ["story-1", "story-2"]},
+        texts={"story-1": existing("story-1")},
     )
 
     await run(["story-1"], mocks)
 
-    mocks["select_story_articles"].assert_awaited_once_with(
-        ["story-1", "story-2"], "db"
-    )
+    mocks["select_story_articles"].assert_awaited_once_with(["story-1"], "db")
     prompt = mocks["generate_story_text"].await_args.args[0]
-    assert "Title e1" in prompt and "Title e2" in prompt
+    assert "Title e1" in prompt and "Title e2" not in prompt
 
 
 async def test_an_update_with_a_summary_is_never_rewritten():
@@ -224,7 +220,7 @@ def test_the_event_key_is_stable_for_the_same_ids_in_the_same_hour():
     first = story_texts_event(["b", "a", "a"], NOW)
     second = story_texts_event(["a", "b"], NOW + timedelta(minutes=30))
 
-    assert first.name == "briefing/stories.selected"
+    assert first.name == "stories/texts.requested"
     assert first.data["item_ids"] == ["a", "b"]
     assert first.data["key"] == second.data["key"]
 

@@ -34,10 +34,10 @@ describe('readerEvents', () => {
   })
 
   it('sends an expand with its source', async () => {
-    await sendStoryExpand('story-1', 'briefing')
+    await sendStoryExpand('story-1', 'top_stories')
 
     expect(createStoryExpandMock).toHaveBeenCalledWith('story-1', {
-      source: 'briefing',
+      source: 'top_stories',
     })
   })
 

@@ -249,3 +249,23 @@ async def test_feed_story_markers_key_groups_by_update_and_entries_by_article():
     assert [u.id for u in markers["u-group"].earlier_updates] == ["u-lone"]
     assert markers["e-lone"].earlier_updates == []
     assert sorted(overviews.await_args.args[0]) == ["u-group", "u-lone", "u-solo"]
+
+
+async def test_refresh_after_settings_change_rebuilds_the_feed_then_asks_for_text():
+    from api.services.news import refresh_after_settings_change
+
+    calls = []
+
+    async def refresh(user_id, db):
+        calls.append(("feed", user_id))
+
+    async def request(user_ids, db):
+        calls.append(("texts", user_ids))
+
+    with (
+        patch("api.services.news.refresh_feed_cache_for_user", refresh),
+        patch("api.services.news.request_story_texts", request),
+    ):
+        await refresh_after_settings_change("user-1", "db")
+
+    assert calls == [("feed", "user-1"), ("texts", ["user-1"])]

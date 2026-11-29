@@ -20,7 +20,7 @@ from api.crud.entity_preferences import (
 from api.crud.stories import insert_missing_story_updates
 from api.main import app
 from infrastructure.models.user import EntityRule, UserFeedItem
-from tests.integration.api.briefing_helpers import BriefingWorld
+from tests.integration.api.story_helpers import StoryWorld
 
 ENTITIES_URL = "/users/me/entities"
 
@@ -28,7 +28,7 @@ ENTITIES_URL = "/users/me/entities"
 @pytest.fixture(autouse=True)
 def no_story_text_requests():
     """The settings refresh asks Inngest for story texts; keep it offline."""
-    with patch("api.services.briefings.request_story_texts", AsyncMock()):
+    with patch("api.services.news.request_story_texts", AsyncMock()):
         yield
 
 
@@ -150,7 +150,7 @@ async def test_put_without_a_rule_returns_422(authenticated_user, entity_ids):
 
 
 async def test_put_mute_immediately_refreshes_the_feed(authenticated_user, db_session):
-    world = BriefingWorld(db_session)
+    world = StoryWorld(db_session)
     tag = await world.tag("Endpoint Politics")
     muted_story = await world.entry(tag)
     other_story = await world.entry(tag)
