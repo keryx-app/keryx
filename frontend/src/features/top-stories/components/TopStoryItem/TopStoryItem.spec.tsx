@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { TopStoryItemOut } from '@/api/openapi'
 import { sendEntryOpen, sendStoryExpand } from '@/api/readerEvents'
+import { useStoryBookmark } from '@/hooks/useStoryBookmark'
 
 import { makeTopStoryItem } from '../../testFixtures'
 import type { StoryStatus } from '../../utils/storyStatus'
@@ -47,6 +48,16 @@ vi.mock('@/api/readerEvents', () => ({
   sendStoryExpand: vi.fn(() => Promise.resolve()),
 }))
 
+vi.mock('@/hooks/useStoryBookmark', () => ({ useStoryBookmark: vi.fn() }))
+
+const useStoryBookmarkMock = vi.mocked(useStoryBookmark)
+const toggleSaved = vi.fn()
+const savedState = (isBookmarked: boolean) =>
+  useStoryBookmarkMock.mockReturnValue({
+    isBookmarked,
+    toggleBookmark: toggleSaved,
+  })
+
 const sendEntryOpenMock = vi.mocked(sendEntryOpen)
 const sendStoryExpandMock = vi.mocked(sendStoryExpand)
 
@@ -81,6 +92,48 @@ describe('TopStoryItem', () => {
   beforeEach(() => {
     sendEntryOpenMock.mockClear()
     sendStoryExpandMock.mockClear()
+    toggleSaved.mockClear()
+    useStoryBookmarkMock.mockClear()
+    savedState(false)
+  })
+
+  it('offers to bookmark the story beside its title', async () => {
+    const onToggle = vi.fn()
+    render(
+      <TopStoryItem
+        item={makeTopStoryItem({ story_id: 'story-9', bookmarked: false })}
+        status="seen"
+        isOpen={false}
+        onToggle={onToggle}
+      />,
+    )
+
+    const save = screen.getByRole('button', { name: 'Bookmark story' })
+    expect(save).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(save)
+
+    expect(toggleSaved).toHaveBeenCalledOnce()
+    // Saving doesn't expand or collapse the story.
+    expect(onToggle).not.toHaveBeenCalled()
+    expect(useStoryBookmarkMock).toHaveBeenCalledWith({
+      storyId: 'story-9',
+      bookmarked: false,
+    })
+  })
+
+  it('shows a saved story as bookmarked', () => {
+    savedState(true)
+    renderItem({ item: { bookmarked: true } })
+
+    expect(
+      screen.getByRole('button', { name: 'Remove story bookmark' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('keeps the title row as the first button, for expanding', () => {
+    renderItem({})
+
+    expect(screen.getAllByRole('button')[0]).toHaveAttribute('aria-expanded')
   })
 
   it('shows only the rank, headline and chips while collapsed', () => {
@@ -259,11 +312,16 @@ describe('TopStoryItem', () => {
     expect(screen.queryByText(/updates$/)).not.toBeInTheDocument()
   })
 
-  it('has no bookmark or vote buttons', () => {
+  it('bookmarks only the whole story, with no vote buttons', () => {
     renderItem({ isOpen: true })
 
     expect(
-      screen.queryByRole('button', { name: /bookmark|vote|upvote/i }),
+      screen
+        .getAllByRole('button', { name: /bookmark/i })
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Bookmark story'])
+    expect(
+      screen.queryByRole('button', { name: /vote|upvote/i }),
     ).not.toBeInTheDocument()
   })
 })

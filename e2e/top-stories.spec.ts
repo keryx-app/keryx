@@ -19,6 +19,7 @@ const PROJECTS = ['chromium', 'firefox', 'webkit'];
 
 type TopStoryItem = {
   candidate_id: string;
+  story_id: string;
   rank: number;
   update_count: number;
   period_updates: { id: string; date: string }[];
@@ -291,6 +292,45 @@ test.describe('top stories', () => {
 
     // Arrives over SSE (top_stories.updated -> refetch), with no reload.
     await expect(story.getByText(summary)).toBeVisible({ timeout: 20_000 });
+  });
+
+  test('bookmarks a story from the list', async ({ page }) => {
+    await openTopStories(page);
+    const response = await page.request.get('/api/top-stories?period=day');
+    const { items } = (await response.json()) as { items: TopStoryItem[] };
+    const first = items.find((item) => item.rank === 1);
+    if (!first) throw new Error('Past 24h has no stories');
+    const savedIds = async () => {
+      const list = await page.request.get('/api/stories/bookmarks');
+      const { items: saved } = (await list.json()) as {
+        items: { id: string }[];
+      };
+      return saved.map((item) => item.id);
+    };
+
+    const story = topStoriesPanel(page).getByRole('article').first();
+    const save = story.getByRole('button', { name: 'Bookmark story' });
+    await expect(save).toHaveAttribute('aria-pressed', 'false');
+    await save.click();
+    const unsave = story.getByRole('button', { name: 'Remove story bookmark' });
+    await expect(unsave).toHaveAttribute('aria-pressed', 'true');
+    // Saving doesn't expand or collapse the story.
+    await expect(story.getByRole('button').first()).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    await expect.poll(savedIds).toContain(first.story_id);
+
+    // Survives a reload: it was saved, not just drawn.
+    await page.reload();
+    await expect(unsave).toHaveAttribute('aria-pressed', 'true', {
+      timeout: 15_000,
+    });
+
+    // Unsaving leaves the account as it was for the next run.
+    await unsave.click();
+    await expect(save).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(savedIds).not.toContain(first.story_id);
   });
 
     test('fits a 375 px screen without horizontal scroll', async ({ page }) => {

@@ -8,6 +8,13 @@ import { makeTopStoryItem } from '../../testFixtures'
 import { Timeline } from '.'
 import type { TimelineEntry } from '.'
 
+vi.mock('@/hooks/useStoryBookmark', () => ({
+  useStoryBookmark: vi.fn(() => ({
+    isBookmarked: false,
+    toggleBookmark: vi.fn(),
+  })),
+}))
+
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactRouter>()
   return {

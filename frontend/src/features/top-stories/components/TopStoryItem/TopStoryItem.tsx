@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowRight, ChevronDown, ChevronRight, Lock } from 'lucide-react'
 
 import type { TopStoryItemOut } from '@/api/openapi'
+import { BookmarkToggle } from '@/components/BookmarkToggle'
 import { StoryMarker } from '@/components/StoryMarker'
 import { cn } from '@/lib/utils'
 
@@ -31,9 +32,9 @@ const STATUS_CHIP: Record<
   },
 }
 
-/** One story in the Top stories timeline. Display only
- * item: no bookmark or vote buttons, and tags are static chips. Collapsed,
- * it shows only the title row and the chips. */
+/** One story in the Top stories timeline. The title row expands it, and
+ * the bookmark beside it saves the whole story (KER-246); tags are static
+ * chips. Collapsed, it shows only the title row and the chips. */
 export const TopStoryItem = ({
   item,
   status,
@@ -55,35 +56,47 @@ export const TopStoryItem = ({
     showSources,
     toggleSources,
     openLinkProps,
+    isSaved,
+    saveLabel,
+    toggleSaved,
   } = useTopStoryItem({ item, isOpen, onToggle, previousSeenAt })
 
   return (
     <article className="py-4">
-      <button
-        type="button"
-        aria-expanded={isOpen}
-        onClick={toggle}
-        className="flex w-full items-start gap-2.5 text-left"
-      >
-        <span className="mt-[0.4em] flex-none text-xs font-medium text-muted-foreground tabular-nums">
-          {`#${item.rank}`}
-        </span>
-        <span className="min-w-0 flex-1 text-lg leading-snug font-semibold tracking-tight text-foreground">
-          {title}
-        </span>
-        {updateCountLabel && (
-          <span className="mt-[0.4em] flex-none text-xs font-medium whitespace-nowrap text-muted-foreground">
-            {updateCountLabel}
+      <div className="flex items-start gap-1.5">
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          onClick={toggle}
+          className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+        >
+          <span className="mt-[0.4em] flex-none text-xs font-medium text-muted-foreground tabular-nums">
+            {`#${item.rank}`}
           </span>
-        )}
-        <ChevronDown
-          aria-hidden="true"
-          className={cn(
-            'mt-[0.3em] size-5 flex-none text-muted-foreground transition-transform',
-            isOpen && 'rotate-180',
+          <span className="min-w-0 flex-1 text-lg leading-snug font-semibold tracking-tight text-foreground">
+            {title}
+          </span>
+          {updateCountLabel && (
+            <span className="mt-[0.4em] flex-none text-xs font-medium whitespace-nowrap text-muted-foreground">
+              {updateCountLabel}
+            </span>
           )}
-        />
-      </button>
+          <ChevronDown
+            aria-hidden="true"
+            className={cn(
+              'mt-[0.3em] size-5 flex-none text-muted-foreground transition-transform',
+              isOpen && 'rotate-180',
+            )}
+          />
+        </button>
+        <div className="mt-[0.1em] flex-none">
+          <BookmarkToggle
+            pressed={isSaved}
+            onToggle={toggleSaved}
+            label={saveLabel}
+          />
+        </div>
+      </div>
 
       <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px]">
         {item.tags.map((tag) => (

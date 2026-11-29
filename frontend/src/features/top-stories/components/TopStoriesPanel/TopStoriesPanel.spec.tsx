@@ -10,6 +10,13 @@ import { useTopStories } from '../../api/queries/useTopStories'
 import { makeTopStories, makeTopStoryItem } from '../../testFixtures'
 import { TopStoriesPanel } from '.'
 
+vi.mock('@/hooks/useStoryBookmark', () => ({
+  useStoryBookmark: vi.fn(() => ({
+    isBookmarked: false,
+    toggleBookmark: vi.fn(),
+  })),
+}))
+
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactRouter>()
   return {
