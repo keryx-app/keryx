@@ -10,7 +10,7 @@ frontend serving it, so it shows broken in mail sent from a local stack."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -72,6 +72,22 @@ def render_password_reset_email(*, to: str, reset_url: str) -> RenderedEmail:
         preheader="Use this link to choose a new password. It expires in 1 hour.",
         to=to,
         action_url=reset_url,
+    )
+
+
+def render_new_account_email(
+    *, email: str, user_id: str, registered_at: datetime, admin_url: str
+) -> RenderedEmail:
+    """The admin's notice that someone created an account. `registered_at`
+    is shown in UTC so it reads the same wherever the admin is."""
+    return _render(
+        "new_account",
+        subject=f"New Keryx account: {email}",
+        preheader=f"{email} just signed up for Keryx.",
+        email=email,
+        user_id=user_id,
+        registered_at=registered_at.astimezone(UTC).strftime("%d %b %Y, %H:%M UTC"),
+        action_url=admin_url,
     )
 
 

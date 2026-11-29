@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block heading %}New account created{% endblock %}
+{% block intro %}<strong>{{ email }}</strong> just created a Keryx account.<br>User id: {{ user_id }}<br>Signed up: {{ registered_at }}{% endblock %}
+{% block button_label %}Open the admin area{% endblock %}
+{% block expiry %}A verification email has been sent to them.{% endblock %}
+{% block ignore_note %}This is an automated notification. No action is needed.{% endblock %}
+{% block footer_reason %}You received this email because this address is set as Keryx's admin notification address.{% endblock %}

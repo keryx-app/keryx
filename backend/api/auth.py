@@ -14,6 +14,7 @@ from fastapi_users.authentication.strategy.db import (
 from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
 
 from api.database import AccessToken, User, get_access_token_db, get_user_db
+from api.services.admin_notifications import notify_admin_of_new_account
 from api.services.email import send_email
 from api.services.email_templates import (
     render_password_reset_email,
@@ -43,6 +44,11 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             await self.request_verify(user, request)
         except Exception:
             logger.exception("Failed to start email verification for user %s", user.id)
+        # Best-effort too: the admin missing a notice must never fail signup.
+        try:
+            await notify_admin_of_new_account(user.id, user.email)
+        except Exception:
+            logger.exception("Failed to notify the admin of new user %s", user.id)
 
     async def on_after_login(
         self,
