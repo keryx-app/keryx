@@ -36,8 +36,11 @@ picks or orders stories. The rules:
   publishers. Day keeps everything.
 - A candidate carrying any topic the reader has muted is dropped.
 - score = affinity + W_IMPORTANCE * importance
-  (api.services.story_scoring). A reader with no
-  preferences has affinity 0 everywhere, so importance alone decides.
+  (api.services.story_scoring), plus SAVED_STORY_WEIGHT
+  (api.crud.news_scoring, the same boost All news gives) when the reader
+  saved the story (KER-243). A reader with no preferences has affinity 0
+  everywhere, so importance alone decides. Unpersonalized, the saved boost
+  is skipped as affinity is. The rules above still drop a saved story.
 - Highest score first. Ties go to the newest article, then to
   `candidate_id`, so the order is stable.
 - The top PERIOD_LIMITS[period] are returned, each with a 1-based `rank`.
@@ -64,7 +67,7 @@ import logging
 import time
 import uuid
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -73,6 +76,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.entity_preferences import select_muted_entity_ids
+from api.crud.news_scoring import SAVED_STORY_WEIGHT
 from api.crud.story_articles import (
     RegionChipRow,
     StoryArticleRow,
@@ -158,6 +162,8 @@ class TopStoryCandidate:
 
     score: CandidateScore
     tag_ids: frozenset[str]
+    # The candidate's story, so a saved one can rank higher (KER-243).
+    story_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -192,6 +198,7 @@ def rank_top_stories(
     period: Period,
     *,
     muted_tag_ids: set[str],
+    saved_story_ids: Set[str] = frozenset(),
 ) -> list[RankedStory]:
     """See the module docstring for the rules. Duplicate `candidate_id`s
     raise `ValueError`."""
@@ -203,17 +210,21 @@ def rank_top_stories(
     if duplicates:
         raise ValueError(f"Duplicate candidate_id(s): {', '.join(duplicates)}")
 
+    def score(c: TopStoryCandidate) -> float:
+        saved = c.story_id is not None and c.story_id in saved_story_ids
+        return _combined(c.score) + (SAVED_STORY_WEIGHT if saved else 0.0)
+
     kept = [c for c in candidates if _eligible(c, period, muted_tag_ids)]
     ordered = sorted(
         kept,
         key=lambda c: (
-            -_combined(c.score),
+            -score(c),
             -c.score.latest_entry_at.timestamp(),
             c.score.candidate_id,
         ),
     )
     return [
-        RankedStory(candidate=c, rank=position, score=_combined(c.score))
+        RankedStory(candidate=c, rank=position, score=score(c))
         for position, c in enumerate(ordered[: PERIOD_LIMITS[period]], start=1)
     ]
 
@@ -249,6 +260,7 @@ def build_top_story_candidates(
                     latest_entry_at=group.latest_entry_at,
                 ),
                 tag_ids=group.tag_ids,
+                story_id=group.story_key,
             )
         )
     return candidates
@@ -499,19 +511,23 @@ async def _rank_for_reader(
     db: AsyncSession,
 ) -> tuple[dict[str, EntryAffinityRow], list[RankedStory]]:
     """Steps 2 and 3 of the module docstring: each candidate's best article
-    for the reader (none when unpersonalized), then the ranking."""
-    best = (
-        best_entries(
+    and the reader's saved stories (neither when unpersonalized), then the
+    ranking."""
+    best: dict[str, EntryAffinityRow] = {}
+    saved: set[str] = set()
+    if personalized:
+        best = best_entries(
             groups,
             await select_top_candidate_entry_affinities(period.value, user_id, db),
         )
-        if personalized
-        else {}
-    )
+        saved = await select_bookmarked_story_ids_for_stories(
+            user_id, sorted({g.story_key for g in groups.values()}), db
+        )
     ranked = rank_top_stories(
         build_top_story_candidates(groups, best, mutes.item_ids),
         period,
         muted_tag_ids=mutes.tag_ids,
+        saved_story_ids=saved,
     )
     return best, ranked
 
