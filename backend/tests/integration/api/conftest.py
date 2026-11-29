@@ -45,6 +45,7 @@ from infrastructure.models.subscription import Plan
 from infrastructure.models.user import (
     AccessToken,
     Bookmark,
+    StoryBookmark,
     User,
     selected_regions,
     selected_tags,
@@ -90,6 +91,7 @@ async def test_user(db_session: AsyncSession) -> User:
         yield user
     finally:
         await db_session.execute(delete(Bookmark))
+        await db_session.execute(delete(StoryBookmark))
         await db_session.execute(delete(selected_tags))
         await db_session.execute(delete(selected_regions))
         await db_session.execute(delete(User))
@@ -137,6 +139,7 @@ async def superuser(db_session: AsyncSession) -> User:
         yield user
     finally:
         await db_session.execute(delete(Bookmark))
+        await db_session.execute(delete(StoryBookmark))
         await db_session.execute(delete(selected_tags))
         await db_session.execute(delete(selected_regions))
         await db_session.execute(delete(User))

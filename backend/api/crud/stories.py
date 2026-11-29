@@ -21,6 +21,7 @@ from sqlalchemy.orm import aliased, selectinload
 
 from api.crud.news import NewsEntryItem, NewsEntryTagItem
 from api.crud.news_scoring import build_news_score_expression
+from api.crud.story_bookmarks import move_story_bookmarks
 from infrastructure.models.news import (
     ClassificationStatus,
     NewsEntryModel,
@@ -237,8 +238,9 @@ async def merge_stories(
     surviving_story_id: str, absorbed_story_ids: list[str], db: AsyncSession
 ) -> None:
     """Moves every update of `absorbed_story_ids` into `surviving_story_id`
-    (the updates keep their ids), deletes the absorbed stories, and
-    refreshes the surviving story's activity."""
+    (the updates keep their ids), moves their readers' bookmarks with them,
+    deletes the absorbed stories, and refreshes the surviving story's
+    activity."""
     if not absorbed_story_ids:
         return
     await db.execute(
@@ -246,6 +248,7 @@ async def merge_stories(
         .where(StoryUpdate.story_id.in_(absorbed_story_ids))
         .values(story_id=surviving_story_id)
     )
+    await move_story_bookmarks(surviving_story_id, absorbed_story_ids, db)
     await db.execute(delete(Story).where(Story.id.in_(absorbed_story_ids)))
     update_ids = (
         (
@@ -638,8 +641,9 @@ async def insert_missing_story_updates(db: AsyncSession) -> None:
 
 async def _move_entries(update_id: str, entry_ids: list[str], db: AsyncSession) -> None:
     """Points `entry_ids` at `update_id`, deletes the updates and stories
-    they leave empty, and refreshes the date bounds of `update_id` and of
-    the updates they left. Doesn't commit."""
+    they leave empty (moving the emptied stories' bookmarks to `update_id`'s
+    story), and refreshes the date bounds of `update_id` and of the updates
+    they left. Doesn't commit."""
     previous_update_ids: list[str] = []
     if entry_ids:
         previous_update_ids = (
@@ -663,13 +667,23 @@ async def _move_entries(update_id: str, entry_ids: list[str], db: AsyncSession) 
             .where(NewsEntryModel.id.in_(entry_ids))
             .values(story_update_id=update_id)
         )
-        await _delete_empty_updates(previous_update_ids, db)
+        target_story_id = (
+            await db.execute(
+                select(StoryUpdate.story_id).where(StoryUpdate.id == update_id)
+            )
+        ).scalar_one()
+        await _delete_empty_updates(previous_update_ids, target_story_id, db)
     await _refresh_update_bounds([update_id, *previous_update_ids], db)
 
 
-async def _delete_empty_updates(update_ids: Iterable[str], db: AsyncSession) -> None:
+async def _delete_empty_updates(
+    update_ids: Iterable[str], successor_story_id: str, db: AsyncSession
+) -> None:
     """Deletes the updates in `update_ids` that no article points to any
-    more, then the stories left without updates."""
+    more, then the stories left without updates. Their articles moved to
+    `successor_story_id`, so their bookmarks move there first, as in a
+    merge: a reader who saved a one-article story keeps it once the article
+    joins a bigger story."""
     update_ids = list(update_ids)
     if not update_ids:
         return
@@ -681,13 +695,24 @@ async def _delete_empty_updates(update_ids: Iterable[str], db: AsyncSession) -> 
             ~exists().where(NewsEntryModel.story_update_id == StoryUpdate.id),
         )
     )
-    if story_ids:
-        await db.execute(
-            delete(Story).where(
-                Story.id.in_(story_ids),
-                ~exists().where(StoryUpdate.story_id == Story.id),
+    if not story_ids:
+        return
+    emptied_story_ids = (
+        (
+            await db.execute(
+                select(Story.id).where(
+                    Story.id.in_(story_ids),
+                    ~exists().where(StoryUpdate.story_id == Story.id),
+                )
             )
         )
+        .scalars()
+        .all()
+    )
+    if not emptied_story_ids:
+        return
+    await move_story_bookmarks(successor_story_id, list(emptied_story_ids), db)
+    await db.execute(delete(Story).where(Story.id.in_(emptied_story_ids)))
 
 
 async def _refresh_update_bounds(update_ids: list[str], db: AsyncSession) -> None:
