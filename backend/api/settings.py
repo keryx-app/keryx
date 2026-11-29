@@ -112,6 +112,13 @@ class EmailSettings(BaseSettings):
             "emails (e.g. the password-reset link)"
         ),
     )
+    admin_notification_email: str | None = Field(
+        default=None,
+        description=(
+            "Address that gets a notification email whenever someone "
+            "creates an account. Unset means no notifications are sent"
+        ),
+    )
 
 
 @lru_cache

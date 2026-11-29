@@ -1,0 +1,16 @@
+New account created
+
+{{ email }} just created a Keryx account.
+
+User id: {{ user_id }}
+Signed up: {{ registered_at }}
+
+Open the admin area:
+{{ action_url }}
+
+A verification email has been sent to them.
+
+This is an automated notification. No action is needed.
+
+--
+Keryx · The news that matters to you, all in one feed.

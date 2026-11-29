@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from api.services.email_templates import (
     NewsletterArticle,
     NewsletterTopic,
+    render_new_account_email,
     render_newsletter_email,
     render_password_reset_email,
     render_verification_email,
@@ -240,3 +241,53 @@ def test_newsletter_embeds_the_logo_inline():
 
     assert 'src="cid:keryx-logo"' in email.html
     assert [image.content_id for image in email.inline_images] == ["keryx-logo"]
+
+
+ADMIN_URL = "https://keryx.app/admin"
+REGISTERED_AT = datetime(2026, 11, 29, 14, 5, tzinfo=UTC)
+
+
+def _new_account():
+    return render_new_account_email(
+        email="maria@example.com",
+        user_id="0b7c9f1e-1234-4abc-9def-0123456789ab",
+        registered_at=REGISTERED_AT,
+        admin_url=ADMIN_URL,
+    )
+
+
+def test_new_account_email_subject_names_the_new_user():
+    assert _new_account().subject == "New Keryx account: maria@example.com"
+
+
+def test_new_account_email_html_contents():
+    html = _new_account().html
+
+    assert "New account created" in html
+    assert "maria@example.com" in html
+    assert "0b7c9f1e-1234-4abc-9def-0123456789ab" in html
+    assert "29 Nov 2026, 14:05 UTC" in html
+    assert f'href="{ADMIN_URL}"' in html
+    assert 'src="cid:keryx-logo"' in html
+
+
+def test_new_account_email_text_contents():
+    text = _new_account().text
+
+    assert "maria@example.com" in text
+    assert "0b7c9f1e-1234-4abc-9def-0123456789ab" in text
+    assert "29 Nov 2026, 14:05 UTC" in text
+    assert ADMIN_URL in text
+    assert "<" not in text
+
+
+def test_new_account_email_escapes_the_user_email_in_html():
+    html = render_new_account_email(
+        email="<script>@example.com",
+        user_id="id",
+        registered_at=REGISTERED_AT,
+        admin_url=ADMIN_URL,
+    ).html
+
+    assert "<script>" not in html
+    assert "&lt;script&gt;@example.com" in html

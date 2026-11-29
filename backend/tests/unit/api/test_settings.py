@@ -85,3 +85,17 @@ def test_email_settings_frontend_url_defaults_to_localhost(monkeypatch):
     monkeypatch.delenv("FRONTEND_URL", raising=False)
 
     assert EmailSettings().frontend_url == "http://localhost"
+
+
+def test_email_settings_admin_notification_email_is_unset_by_default(monkeypatch):
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
+    monkeypatch.delenv("ADMIN_NOTIFICATION_EMAIL", raising=False)
+
+    assert EmailSettings().admin_notification_email is None
+
+
+def test_email_settings_reads_admin_notification_email_from_environment(monkeypatch):
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
+    monkeypatch.setenv("ADMIN_NOTIFICATION_EMAIL", "admin@keryx.app")
+
+    assert EmailSettings().admin_notification_email == "admin@keryx.app"
