@@ -20,7 +20,8 @@ const PROJECTS = ['chromium', 'firefox', 'webkit'];
 type TopStoryItem = {
   candidate_id: string;
   rank: number;
-  period_updates: { date: string }[];
+  update_count: number;
+  period_updates: { id: string; date: string }[];
 };
 
 const emailFor = (testInfo: TestInfo) =>
@@ -271,10 +272,17 @@ test.describe('top stories', () => {
     const summary = `Live summary for ${testInfo.project.name}, ${Date.now()}.`;
     await expect(story.getByText(summary)).toHaveCount(0);
 
+    // A story with several updates shows only its newest period update's
+    // summary, so that's the text to write; a one-update story shows its
+    // own (the candidate's).
+    const shownUpdateId =
+      target.update_count > 1
+        ? target.period_updates[target.period_updates.length - 1].id
+        : target.candidate_id;
     const write = await page.request.post('/api/testing/story-text', {
       headers: { 'X-API-Key': ADMIN_API_KEY },
       data: {
-        item_id: target.candidate_id,
+        item_id: shownUpdateId,
         headline: `Live headline for ${testInfo.project.name}`,
         summary,
       },
