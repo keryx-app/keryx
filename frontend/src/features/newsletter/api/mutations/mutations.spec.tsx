@@ -6,15 +6,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { usersApi } from '@/api/users'
 import { QueryKeys } from '@/lib/query-keys'
 
+import { newsletterApi } from '../newsletterApi'
 import { useDisableNewsletterMutation } from './useDisableNewsletterMutation'
+import { useUnsubscribeNewsletterMutation } from './useUnsubscribeNewsletterMutation'
 import { useUpdateNewsletterPreferenceMutation } from './useUpdateNewsletterPreferenceMutation'
 
 vi.mock('@/api/users', () => ({
   usersApi: { updateMyNewsletter: vi.fn(), deleteMyNewsletter: vi.fn() },
 }))
 
+vi.mock('../newsletterApi', () => ({
+  newsletterApi: { unsubscribeNewsletter: vi.fn() },
+}))
+
 const updateMock = vi.mocked(usersApi.updateMyNewsletter)
 const deleteMock = vi.mocked(usersApi.deleteMyNewsletter)
+const unsubscribeMock = vi.mocked(newsletterApi.unsubscribeNewsletter)
 
 const setup = () => {
   const queryClient = new QueryClient()
@@ -36,6 +43,7 @@ describe('newsletter mutations', () => {
   beforeEach(() => {
     updateMock.mockReset()
     deleteMock.mockReset()
+    unsubscribeMock.mockReset()
   })
 
   it('PUTs the preference and caches what the server stored', async () => {
@@ -80,5 +88,23 @@ describe('newsletter mutations', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(deleteMock).toHaveBeenCalled()
     expect(queryClient.getQueryData([QueryKeys.Newsletter])).toBeNull()
+  })
+
+  it('POSTs the unsubscribe token and refetches the preference', async () => {
+    // @ts-expect-error only the fields the hook reads matter here
+    unsubscribeMock.mockResolvedValue({ data: { unsubscribed: true } })
+    const { queryClient, wrapper } = setup()
+    queryClient.setQueryData([QueryKeys.Newsletter], stored)
+    const { result } = renderHook(() => useUnsubscribeNewsletterMutation(), {
+      wrapper,
+    })
+
+    act(() => result.current.mutate('a-token'))
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(unsubscribeMock).toHaveBeenCalledWith('a-token')
+    expect(
+      queryClient.getQueryState([QueryKeys.Newsletter])?.isInvalidated,
+    ).toBe(true)
   })
 })

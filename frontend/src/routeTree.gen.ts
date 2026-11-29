@@ -21,6 +21,7 @@ import { Route as AuthResetPasswordRouteImport } from './routes/auth/reset-passw
 import { Route as AuthSignupRouteImport } from './routes/auth/signup'
 import { Route as AuthVerifyRouteImport } from './routes/auth/verify'
 import { Route as AuthVerifyEmailRouteImport } from './routes/auth/verify-email'
+import { Route as NewsletterUnsubscribeRouteImport } from './routes/newsletter/unsubscribe'
 import { Route as OnboardingRegionsRouteImport } from './routes/onboarding/regions'
 import { Route as OnboardingTopicsRouteImport } from './routes/onboarding/topics'
 import { Route as SettingsPreferencesRouteImport } from './routes/settings/preferences'
@@ -86,6 +87,11 @@ const AuthVerifyEmailRoute = AuthVerifyEmailRouteImport.update({
   path: '/auth/verify-email',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NewsletterUnsubscribeRoute = NewsletterUnsubscribeRouteImport.update({
+  id: '/newsletter/unsubscribe',
+  path: '/newsletter/unsubscribe',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OnboardingRegionsRoute = OnboardingRegionsRouteImport.update({
   id: '/onboarding/regions',
   path: '/onboarding/regions',
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/auth/signup': typeof AuthSignupRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/auth/verify-email': typeof AuthVerifyEmailRoute
+  '/newsletter/unsubscribe': typeof NewsletterUnsubscribeRoute
   '/onboarding/regions': typeof OnboardingRegionsRoute
   '/onboarding/topics': typeof OnboardingTopicsRoute
   '/settings/preferences': typeof SettingsPreferencesRoute
@@ -136,6 +143,7 @@ export interface FileRoutesByTo {
   '/auth/signup': typeof AuthSignupRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/auth/verify-email': typeof AuthVerifyEmailRoute
+  '/newsletter/unsubscribe': typeof NewsletterUnsubscribeRoute
   '/onboarding/regions': typeof OnboardingRegionsRoute
   '/onboarding/topics': typeof OnboardingTopicsRoute
   '/settings/preferences': typeof SettingsPreferencesRoute
@@ -155,6 +163,7 @@ export interface FileRoutesById {
   '/auth/signup': typeof AuthSignupRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/auth/verify-email': typeof AuthVerifyEmailRoute
+  '/newsletter/unsubscribe': typeof NewsletterUnsubscribeRoute
   '/onboarding/regions': typeof OnboardingRegionsRoute
   '/onboarding/topics': typeof OnboardingTopicsRoute
   '/settings/preferences': typeof SettingsPreferencesRoute
@@ -175,6 +184,7 @@ export interface FileRouteTypes {
     | '/auth/signup'
     | '/auth/verify'
     | '/auth/verify-email'
+    | '/newsletter/unsubscribe'
     | '/onboarding/regions'
     | '/onboarding/topics'
     | '/settings/preferences'
@@ -192,6 +202,7 @@ export interface FileRouteTypes {
     | '/auth/signup'
     | '/auth/verify'
     | '/auth/verify-email'
+    | '/newsletter/unsubscribe'
     | '/onboarding/regions'
     | '/onboarding/topics'
     | '/settings/preferences'
@@ -210,6 +221,7 @@ export interface FileRouteTypes {
     | '/auth/signup'
     | '/auth/verify'
     | '/auth/verify-email'
+    | '/newsletter/unsubscribe'
     | '/onboarding/regions'
     | '/onboarding/topics'
     | '/settings/preferences'
@@ -227,6 +239,7 @@ export interface RootRouteChildren {
   AuthSignupRoute: typeof AuthSignupRoute
   AuthVerifyRoute: typeof AuthVerifyRoute
   AuthVerifyEmailRoute: typeof AuthVerifyEmailRoute
+  NewsletterUnsubscribeRoute: typeof NewsletterUnsubscribeRoute
   OnboardingRegionsRoute: typeof OnboardingRegionsRoute
   OnboardingTopicsRoute: typeof OnboardingTopicsRoute
   SettingsPreferencesRoute: typeof SettingsPreferencesRoute
@@ -319,6 +332,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthVerifyEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/newsletter/unsubscribe': {
+      id: '/newsletter/unsubscribe'
+      path: '/newsletter/unsubscribe'
+      fullPath: '/newsletter/unsubscribe'
+      preLoaderRoute: typeof NewsletterUnsubscribeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/onboarding/regions': {
       id: '/onboarding/regions'
       path: '/onboarding/regions'
@@ -374,6 +394,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthSignupRoute: AuthSignupRoute,
   AuthVerifyRoute: AuthVerifyRoute,
   AuthVerifyEmailRoute: AuthVerifyEmailRoute,
+  NewsletterUnsubscribeRoute: NewsletterUnsubscribeRoute,
   OnboardingRegionsRoute: OnboardingRegionsRoute,
   OnboardingTopicsRoute: OnboardingTopicsRoute,
   SettingsPreferencesRoute: SettingsPreferencesRoute,

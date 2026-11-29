@@ -70,6 +70,7 @@ What the app does today, in one list. How it works lives in
 - Daily or weekly, at a chosen local hour (and weekday for weekly), in the reader's timezone
 - Topic paragraphs written by Claude Sonnet, sent via Resend
 - One-click unsubscribe (List-Unsubscribe headers and a public endpoint)
+- Unsubscribe link in the email opens a public page that unsubscribes without login
 - Skipped when there's no news in the window or the email isn't verified
 
 ## Accounts
