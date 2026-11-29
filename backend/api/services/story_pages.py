@@ -16,6 +16,7 @@
   says it needs text, and the request asks `generate-story-texts` for
   those updates (one event, best effort, de-duplicated per hour by its
   key). A failed attempt shows no spinner until it may retry.
+- `bookmarked`: whether the reader saved the story (KER-241), read live.
 - A story that doesn't exist (never did, or was merged into another) is
   not found.
 """
@@ -31,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.crud.bookmarks import select_bookmarked_entry_ids_for_entries
 from api.crud.stories import StoryPageItem, select_story_page
 from api.crud.story_articles import RegionChipRow, select_subject_regions
+from api.crud.story_bookmarks import select_story_bookmark
 from api.crud.story_texts import StoryTextRow
 from api.inngest.client import get_inngest_client
 from api.services.story_text_rules import needs_story_text
@@ -75,6 +77,7 @@ class StoryPage(BaseModel):
     tags: list[StoryPageChip]
     regions: list[StoryPageChip]
     updates: list[StoryPageUpdate]
+    bookmarked: bool = False
 
 
 def _text(update) -> StoryTextRow:
@@ -110,6 +113,7 @@ def assemble_story_page(
     bookmarked: set[str],
     now: datetime,
     subject_regions: dict[str, list[RegionChipRow]] | None = None,
+    story_bookmarked: bool = False,
 ) -> tuple[StoryPage, list[str]]:
     """The page, plus the ids of the updates whose summary should be
     requested. See the module docstring."""
@@ -152,6 +156,7 @@ def assemble_story_page(
             tags=list(tags.values()),
             regions=_region_chips([a.id for a in articles], subject_regions or {}),
             updates=updates,
+            bookmarked=story_bookmarked,
         ),
         pending,
     )
@@ -179,7 +184,8 @@ async def get_story_page(
     entry_ids = [a.id for update in page.updates for a in update.articles]
     bookmarked = await select_bookmarked_entry_ids_for_entries(user_id, entry_ids, db)
     regions = await select_subject_regions(entry_ids, db)
-    story, pending = assemble_story_page(page, bookmarked, now, regions)
+    saved = await select_story_bookmark(user_id, story_id, db) is not None
+    story, pending = assemble_story_page(page, bookmarked, now, regions, saved)
     if pending:
         await _request_summaries(pending, now)
     return story

@@ -5,10 +5,30 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.database import get_db
-from api.dependencies import get_current_user, get_current_user_id_for_stream
-from api.routers.stories.schemas import StoryExpandIn, StoryPageOut
+from api.dependencies import (
+    PaginationParams,
+    get_current_user,
+    get_current_user_id_for_stream,
+)
+from api.routers.news.schemas import PaginationOut
+from api.routers.stories.schemas import (
+    PaginatedSavedStoriesOut,
+    SavedStoryOut,
+    StoryBookmarkOut,
+    StoryExpandIn,
+    StoryPageOut,
+)
 from api.services.pubsub import SSE_HEADERS, stream_story_events
 from api.services.reader_events import StoryNotFoundError, record_story_expand
+from api.services.story_bookmarks import (
+    StoryNotFoundError as StoryBookmarkNotFoundError,
+)
+from api.services.story_bookmarks import (
+    list_saved_stories_for_user,
+    mark_saved_story_seen,
+    save_story,
+    unsave_story,
+)
 from api.services.story_pages import get_story_page
 from infrastructure.models.user import User
 
@@ -31,6 +51,81 @@ async def create_story_expand(
     try:
         await record_story_expand(user.id, item_id, body.source, db)
     except StoryNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+# Declared before `GET /{story_id}`, which would otherwise match it.
+@router.get(
+    "/bookmarks",
+    response_model=PaginatedSavedStoriesOut,
+    operation_id="listStoryBookmarks",
+)
+async def list_story_bookmarks(
+    pagination: PaginationParams = Depends(),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """The reader's saved stories, the most recently active first."""
+    items, total = await list_saved_stories_for_user(
+        user.id, pagination.limit, pagination.offset, db
+    )
+    return PaginatedSavedStoriesOut(
+        items=[SavedStoryOut.model_validate(item) for item in items],
+        pagination=PaginationOut(
+            total=total, limit=pagination.limit, offset=pagination.offset
+        ),
+    )
+
+
+@router.post(
+    "/{story_id}/bookmarks",
+    status_code=201,
+    response_model=StoryBookmarkOut,
+    operation_id="createStoryBookmark",
+)
+async def create_story_bookmark(
+    story_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        bookmark = await save_story(user.id, story_id, db)
+    except StoryBookmarkNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return StoryBookmarkOut(story_id=bookmark.story_id)
+
+
+@router.delete(
+    "/{story_id}/bookmarks",
+    status_code=204,
+    operation_id="deleteStoryBookmark",
+)
+async def delete_story_bookmark(
+    story_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        await unsave_story(user.id, story_id, db)
+    except StoryBookmarkNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{story_id}/bookmarks/seen",
+    status_code=204,
+    operation_id="createStoryBookmarkSeen",
+)
+async def create_story_bookmark_seen(
+    story_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Records that the reader opened a saved story, which clears its
+    "new update" flag. Does nothing when they haven't saved it."""
+    try:
+        await mark_saved_story_seen(user.id, story_id, db)
+    except StoryBookmarkNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 

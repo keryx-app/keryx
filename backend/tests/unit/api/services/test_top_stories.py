@@ -576,6 +576,7 @@ def crud():
         "select_subject_regions": AsyncMock(return_value={}),
         "select_story_texts": AsyncMock(return_value={}),
         "select_story_timelines": AsyncMock(return_value={}),
+        "select_bookmarked_story_ids_for_stories": AsyncMock(return_value=set()),
         "select_entry_match_facts": AsyncMock(return_value={}),
     }
     patches = [patch(f"{module}.{name}", mock) for name, mock in mocks.items()]
@@ -900,3 +901,17 @@ def test_a_single_update_story_has_no_earlier_updates():
     assert item.update_count == 1
     assert [u.id for u in item.period_updates] == ["a"]
     assert item.earlier_updates == []
+
+
+async def test_get_top_stories_marks_the_stories_the_reader_saved(crud):
+    crud["select_bookmarked_story_ids_for_stories"].return_value = {"small"}
+
+    result = await get_top_stories("user-id", Period.DAY, "db", now=NOW)
+
+    assert [(i.story_id, i.bookmarked) for i in result.items] == [
+        ("big", False),
+        ("small", True),
+    ]
+    crud["select_bookmarked_story_ids_for_stories"].assert_awaited_once_with(
+        "user-id", ["big", "small"], "db"
+    )

@@ -9,6 +9,7 @@ from httpx import ASGITransport, AsyncClient
 
 from api.crud.bookmarks import insert_bookmark
 from api.crud.stories import merge_stories, update_story_title
+from api.crud.story_bookmarks import insert_story_bookmark
 from api.crud.story_texts import upsert_story_text
 from api.main import app
 from tests.integration.api.story_helpers import StoryWorld
@@ -152,3 +153,13 @@ async def test_returns_404_for_an_unknown_story(authenticated_user, inngest_send
     response = await get_story("00000000-0000-0000-0000-000000000000")
 
     assert response.status_code == 404
+
+
+async def test_says_whether_the_reader_saved_the_story(
+    authenticated_user, db_session, strike, inngest_send
+):
+    assert (await get_story(strike["story"])).json()["bookmarked"] is False
+
+    await insert_story_bookmark(authenticated_user.id, strike["story"], db_session)
+
+    assert (await get_story(strike["story"])).json()["bookmarked"] is True
