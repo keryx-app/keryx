@@ -4,7 +4,7 @@
 Each test isolates one term of the formula
 
     affinity = tag_weight + region_weight + entity_weight + entity_signal_weight
-    score    = affinity + 2.0 * (0.5 ** (hours_old / 12))
+    score    = affinity + saved_story_weight + 2.0 * (0.5 ** (hours_old / 12))
 
 by holding the other terms equal (or zero) between the entries under
 comparison, so a failing test points at exactly one term. Runs against a
@@ -46,9 +46,12 @@ from api.crud.news import (
     insert_news_source,
 )
 from api.crud.news_scoring import (
+    SAVED_STORY_WEIGHT,
     build_affinity_expression,
     build_news_score_expression,
 )
+from api.crud.stories import insert_story_update, upsert_standalone_story_update
+from api.crud.story_bookmarks import insert_story_bookmark
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.users import replace_user_tag_preferences
 from infrastructure.models.news import (
@@ -1027,3 +1030,62 @@ async def test_score_is_affinity_plus_recency(
 
     assert affinity == pytest.approx(2.0, abs=1e-6)
     assert score - affinity == pytest.approx(expected_recency(12), abs=1e-3)
+
+
+async def test_an_article_of_a_saved_story_scores_the_saved_story_weight(
+    db_session, test_user, make_entry, general_tag_id
+):
+    """`hours_old=100_000` zeroes recency (see module docstring)."""
+    entry_id = await make_entry("ext-saved", hours_old=100_000)
+    await upsert_standalone_story_update(entry_id, general_tag_id, db_session)
+    await insert_story_bookmark(test_user.id, entry_id, db_session)
+
+    assert await score_for(test_user.id, "ext-saved", db_session) == (
+        pytest.approx(SAVED_STORY_WEIGHT, abs=1e-6)
+    )
+    # Top stories adds the same weight itself (KER-243), so affinity leaves
+    # it out.
+    assert await affinity_for(test_user.id, "ext-saved", db_session) == pytest.approx(
+        0.0, abs=1e-6
+    )
+
+
+async def test_every_article_of_a_saved_story_gets_the_boost(
+    db_session, test_user, make_entry, general_tag_id
+):
+    first = await make_entry("ext-arc-1", hours_old=100_000)
+    second = await make_entry("ext-arc-2", hours_old=100_000)
+    story_id = await insert_story_update(
+        "Arc", general_tag_id, [first, second], db_session
+    )
+    await insert_story_bookmark(test_user.id, story_id, db_session)
+
+    for external_id in ("ext-arc-1", "ext-arc-2"):
+        assert await score_for(test_user.id, external_id, db_session) == (
+            pytest.approx(SAVED_STORY_WEIGHT, abs=1e-6)
+        )
+
+
+async def test_another_readers_saved_story_does_not_count(
+    db_session, test_user, second_user_id, make_entry, general_tag_id
+):
+    entry_id = await make_entry("ext-theirs", hours_old=100_000)
+    await upsert_standalone_story_update(entry_id, general_tag_id, db_session)
+    await insert_story_bookmark(second_user_id, entry_id, db_session)
+
+    assert await score_for(test_user.id, "ext-theirs", db_session) == pytest.approx(
+        0.0, abs=1e-6
+    )
+    assert await score_for(second_user_id, "ext-theirs", db_session) == (
+        pytest.approx(SAVED_STORY_WEIGHT, abs=1e-6)
+    )
+
+
+async def test_an_article_without_a_story_gets_no_boost(
+    db_session, test_user, make_entry
+):
+    await make_entry("ext-no-story", hours_old=100_000)
+
+    assert await score_for(test_user.id, "ext-no-story", db_session) == pytest.approx(
+        0.0, abs=1e-6
+    )

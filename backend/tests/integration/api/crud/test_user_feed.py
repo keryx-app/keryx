@@ -18,6 +18,7 @@ from api.crud.news import (
     select_news_entry_ids_by_external_ids,
 )
 from api.crud.stories import insert_missing_story_updates, insert_story_update
+from api.crud.story_bookmarks import insert_story_bookmark
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.crud.user_feed import (
     count_user_feed_cache,
@@ -537,3 +538,20 @@ async def test_rebuild_feed_cache_leaves_out_muted_entities(db_session, test_use
     await rebuild_user_feed_cache(test_user.id, [], [entity_id], 10, db_session)
 
     assert await select_user_feed_cache_page(test_user.id, 10, 0, db_session) == [kept]
+
+
+async def test_a_saved_story_ranks_above_a_slightly_newer_one(db_session, test_user):
+    """KER-242: saving a story adds `SAVED_STORY_WEIGHT` to its articles,
+    more than the recency gap between a 1- and a 3-hour-old article."""
+    world = StoryWorld(db_session)
+    tag = await world.tag("Feed Politics")
+    newer = await world.entry(tag, source="A", hours_old=1)
+    saved = await world.entry(tag, source="B", hours_old=3)
+    await insert_story_bookmark(test_user.id, saved, db_session)
+
+    await rebuild_user_feed_cache(test_user.id, [], [], 10, db_session)
+
+    assert await select_user_feed_cache_page(test_user.id, 10, 0, db_session) == [
+        saved,
+        newer,
+    ]

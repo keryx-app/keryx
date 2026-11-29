@@ -33,7 +33,7 @@ What the app does today, in one list. How it works lives in
 ## News
 
 ### All news
-- Ranked feed: tag weight + region weight + entity rules + learned entity signal + recency decay (12 h half-life)
+- Ranked feed: tag weight + region weight + entity rules + learned entity signal + saved story boost (+1) + recency decay (12 h half-life)
 - Precomputed per reader (top 1,000 items), rebuilt on ingest, login and settings changes
 - Grouped items: an update with several articles shows as one group
 - Story marker: items from a multi-update story show the story title and earlier updates, linking to the story page
