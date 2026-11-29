@@ -42,7 +42,7 @@ What the app does today, in one list. How it works lives in
 
 ### Top stories
 - Default tab on `/news`: top 10 / 15 / 20 stories for the past day, week or month
-- Score: affinity + 2 × importance (distinct publishers); week and month need 2+ publishers
+- Score: affinity + 2 × importance (distinct publishers), +1 for a saved story when personalized; week and month need 2+ publishers
 - Personalized switch (off = importance only; mutes still apply)
 - Timeline by day, with New and Updated markers since the last visit
 - Live refresh over SSE when new summaries are written
