@@ -42,6 +42,7 @@ export const makeStory = (
   latest_entry_at: '2026-11-28T09:15:00Z',
   tags: [{ id: 'politics', name: 'Politics' }],
   regions: [{ id: 'portugal', name: 'Portugal' }],
+  bookmarked: false,
   updates: [
     makeUpdate({
       id: 'update-0',

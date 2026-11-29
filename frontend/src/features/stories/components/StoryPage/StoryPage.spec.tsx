@@ -7,7 +7,7 @@ import type * as ReactRouter from '@tanstack/react-router'
 
 import type { StoryPageOut } from '@/api/openapi'
 
-import { useStoryBookmark } from '../../api/mutations/useStoryBookmark'
+import { useArticleBookmark } from '../../api/mutations/useArticleBookmark'
 import { useStory } from '../../api/queries/useStory'
 import { makeStory, makeUpdate } from '../../testFixtures'
 import { StoryPage } from '.'
@@ -33,8 +33,8 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 })
 vi.mock('../../api/queries/useStory', () => ({ useStory: vi.fn() }))
 vi.mock('../../api/useStoryEvents', () => ({ useStoryEvents: vi.fn() }))
-vi.mock('../../api/mutations/useStoryBookmark', () => ({
-  useStoryBookmark: vi.fn(),
+vi.mock('../../api/mutations/useArticleBookmark', () => ({
+  useArticleBookmark: vi.fn(),
 }))
 
 const useStoryMock = vi.mocked(useStory)
@@ -57,7 +57,7 @@ const respond = (
 
 describe('StoryPage', () => {
   beforeEach(() => {
-    vi.mocked(useStoryBookmark).mockReturnValue({ toggleBookmark })
+    vi.mocked(useArticleBookmark).mockReturnValue({ toggleBookmark })
     toggleBookmark.mockClear()
   })
 

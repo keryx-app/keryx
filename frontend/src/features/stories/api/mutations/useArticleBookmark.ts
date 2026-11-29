@@ -23,7 +23,7 @@ const patchArticle = (
 /** Bookmarks or un-bookmarks one of the story's articles, updating the
  * page straight away and rolling back if the request fails. The feed and
  * the Bookmarked tab hold their own copies, so they're marked stale. */
-export const useStoryBookmark = (storyId: string) => {
+export const useArticleBookmark = (storyId: string) => {
   const queryClient = useQueryClient()
   const queryKey = [QueryKeys.Story, storyId]
 
