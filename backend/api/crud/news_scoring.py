@@ -56,7 +56,7 @@ only what the reader set themselves.
   entity the reader set to `mute` or `less` contributes nothing, whatever
   its stored weight, so a rule change takes effect without waiting for
   the daily `learn-entity-signals` job. How weights are learned lives in
-  `api/services/entity_signal_rules.py`.
+  `api/domains/engagement/rules.py`.
 - `saved_story_weight` (KER-242): `SAVED_STORY_WEIGHT = 1.0`, as much as
   following one entity, when the entry's story update belongs to a story
   the reader saved (`infrastructure.models.user.StoryBookmark`), else

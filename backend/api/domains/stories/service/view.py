@@ -15,7 +15,9 @@ from collections import Counter
 from datetime import datetime
 
 from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.domains.stories.crud.views import story_update_exists
 from api.domains.stories.types import RegionChipRow, StoryArticleRow
 
 MAX_PUBLISHER_NAMES = 3
@@ -90,3 +92,9 @@ def publisher_names(articles: list[StoryArticleRow]) -> tuple[list[str], int]:
     for a in articles:
         names.setdefault(a.source_id, a.source_name)
     return list(names.values())[:MAX_PUBLISHER_NAMES], len(names)
+
+
+async def update_exists(update_id: str, db: AsyncSession) -> bool:
+    """Whether `update_id` is a story update id (the id feed and Top stories
+    items carry)."""
+    return await story_update_exists(update_id, db)

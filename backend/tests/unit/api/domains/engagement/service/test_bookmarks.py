@@ -1,5 +1,5 @@
 """Unit tests for `add_bookmark` / `remove_bookmark`
-(api/services/bookmarks.py).
+(api/domains/engagement/service/bookmarks.py).
 
 These functions own the one rule the crud layer doesn't: 404 an unknown
 news entry. There is no "already-bookmarked" rejection -- a repeat POST
@@ -15,14 +15,14 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from api.crud.bookmarks import BookmarkItem
-from api.domains.news.types import EntryEntityItem, NewsEntryItem, NewsFeedItem
-from api.services.bookmarks import (
-    NewsEntryNotFoundError,
+from api.domains.engagement.service.bookmarks import (
     add_bookmark,
     list_bookmarked_news_for_user,
     remove_bookmark,
 )
+from api.domains.engagement.service.errors import NewsEntryNotFoundError
+from api.domains.engagement.types import BookmarkItem
+from api.domains.news.types import EntryEntityItem, NewsEntryItem, NewsFeedItem
 from infrastructure.models.news import FeedType
 from infrastructure.models.user import EntityRule
 
@@ -33,10 +33,11 @@ USER_ID = "user-1"
 def _patches(*, exists=True, insert_return=None):
     return (
         patch(
-            "api.services.bookmarks.news_entry_exists", AsyncMock(return_value=exists)
+            "api.domains.engagement.service.bookmarks.entry_exists",
+            AsyncMock(return_value=exists),
         ),
         patch(
-            "api.services.bookmarks.insert_bookmark",
+            "api.domains.engagement.service.bookmarks.insert_bookmark",
             AsyncMock(
                 return_value=insert_return
                 or BookmarkItem(
@@ -68,9 +69,12 @@ async def test_add_bookmark_inserts_when_entry_exists():
 async def test_remove_bookmark_raises_not_found_when_entry_missing():
     with (
         patch(
-            "api.services.bookmarks.news_entry_exists", AsyncMock(return_value=False)
+            "api.domains.engagement.service.bookmarks.entry_exists",
+            AsyncMock(return_value=False),
         ),
-        patch("api.services.bookmarks.delete_bookmark", AsyncMock()) as delete_mock,
+        patch(
+            "api.domains.engagement.service.bookmarks.delete_bookmark", AsyncMock()
+        ) as delete_mock,
         pytest.raises(NewsEntryNotFoundError),
     ):
         await remove_bookmark(USER_ID, ENTRY_ID, "db")
@@ -79,8 +83,13 @@ async def test_remove_bookmark_raises_not_found_when_entry_missing():
 
 async def test_remove_bookmark_deletes_when_entry_exists():
     with (
-        patch("api.services.bookmarks.news_entry_exists", AsyncMock(return_value=True)),
-        patch("api.services.bookmarks.delete_bookmark", AsyncMock()) as delete_mock,
+        patch(
+            "api.domains.engagement.service.bookmarks.entry_exists",
+            AsyncMock(return_value=True),
+        ),
+        patch(
+            "api.domains.engagement.service.bookmarks.delete_bookmark", AsyncMock()
+        ) as delete_mock,
     ):
         await remove_bookmark(USER_ID, ENTRY_ID, "db")
     delete_mock.assert_awaited_once_with(USER_ID, ENTRY_ID, "db")
@@ -107,15 +116,15 @@ async def test_list_bookmarked_news_loads_entities_once_for_the_whole_page():
     mute = EntryEntityItem(id="entity-1", name="NATO", rule=EntityRule.MUTE)
     with (
         patch(
-            "api.services.bookmarks.count_bookmarks_for_user",
+            "api.domains.engagement.service.bookmarks.count_bookmarks_for_user",
             AsyncMock(return_value=2),
         ),
         patch(
-            "api.services.bookmarks.select_bookmarked_entry_ids",
+            "api.domains.engagement.service.bookmarks.select_bookmarked_entry_ids",
             AsyncMock(return_value=["entry-2", "entry-1"]),
         ),
         patch(
-            "api.services.bookmarks.select_news_entries_by_ids",
+            "api.domains.engagement.service.bookmarks.get_news_entries",
             AsyncMock(return_value=entries),
         ),
         patch(

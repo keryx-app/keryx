@@ -10,18 +10,18 @@ the random primary key.
 
 The reads at the bottom serve the daily `learn-entity-signals` job
 (KER-197). They only count; the weight rules live in
-`api/services/entity_signal_rules.py`.
+`api/domains/engagement/rules.py`.
 """
 
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel
 from sqlalchemy import distinct, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from api.domains.engagement.types import EntityOpenStatsRow
 from infrastructure.models.news import (
     NewsEntryModel,
     news_entry_entities,
@@ -93,18 +93,6 @@ async def insert_story_expand(
         occurred_at=occurred_at,
         item_id=item_id,
     )
-
-
-class EntityOpenStatsRow(BaseModel):
-    """One entity's open counts for one reader since a cutoff. See
-    `select_entity_open_stats`."""
-
-    entity_id: str
-    opened_entries: int
-    stories: int
-    first_opened_at: datetime
-    last_opened_at: datetime
-    published_entries: int
 
 
 def _opens_since(user_id: uuid.UUID, since: datetime):

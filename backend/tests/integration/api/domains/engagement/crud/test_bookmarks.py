@@ -1,4 +1,5 @@
-"""Integration tests for `api/crud/bookmarks.py` against a real Postgres
+"""Integration tests for `api/domains/engagement/crud/bookmarks.py` against a real
+Postgres
 instance -- the `on_conflict_do_update` upsert and the unique constraint it
 targets can only be exercised for real, so these are integration tests, not
 unit tests. See `tests/integration/conftest.py` for connection + cleanup and
@@ -10,7 +11,7 @@ from uuid import uuid4
 
 import pytest
 
-from api.crud.bookmarks import (
+from api.domains.engagement.crud.bookmarks import (
     count_bookmarks_for_user,
     delete_bookmark,
     insert_bookmark,

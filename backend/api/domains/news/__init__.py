@@ -19,6 +19,8 @@ from api.domains.news.service.entity_search import ENTITY_SEARCH_LIMIT, search_e
 from api.domains.news.service.entries import (
     IncompatibleFilterError,
     attach_entities_to_entries,
+    count_entries_published_between,
+    entry_exists,
     get_news_entries,
     list_news_entries_admin,
 )
@@ -74,6 +76,8 @@ __all__ = [
     "TransientExtractionError",
     "attach_entities_to_entries",
     "classify_and_tag_news_entries",
+    "count_entries_published_between",
+    "entry_exists",
     "extract_content_for_entry",
     "get_news_entries",
     "get_or_create_news_source",

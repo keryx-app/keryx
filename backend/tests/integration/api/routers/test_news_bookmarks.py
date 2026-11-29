@@ -14,7 +14,7 @@ import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from api.crud.bookmarks import insert_bookmark, select_bookmark
+from api.domains.engagement.crud.bookmarks import insert_bookmark, select_bookmark
 from api.domains.news.crud.entries import (
     insert_news_entries,
     select_news_entry_ids_by_external_ids,

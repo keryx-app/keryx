@@ -9,8 +9,13 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import delete, select
 
-from api.crud.entity_signals import replace_user_entity_signals
-from api.crud.reader_events import insert_entry_open
+from api.domains.engagement.crud.entity_signals import replace_user_entity_signals
+from api.domains.engagement.crud.reader_events import insert_entry_open
+from api.domains.engagement.service.entity_signals import (
+    learn_entity_signals_for_user,
+    prepare_entity_signal_run,
+    prune_entity_signals,
+)
 from api.domains.news.crud.entries import (
     insert_news_entries,
     select_news_entry_ids_by_external_ids,
@@ -21,11 +26,6 @@ from api.domains.news.types import NewsItem
 from api.domains.stories.crud.updates import insert_story_update
 from api.domains.taxonomy.crud.entities import get_or_create_entities
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
-from api.services.entity_signals import (
-    learn_entity_signals_for_user,
-    prepare_entity_signal_run,
-    prune_entity_signals,
-)
 from infrastructure.models.news import FeedType
 from infrastructure.models.user import ReaderEventSource, User, UserEntitySignal
 

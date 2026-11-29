@@ -9,13 +9,15 @@ import uuid
 import inngest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.bookmarks import select_bookmarked_entry_ids_for_entries
 from api.crud.stories import select_story_updates_by_ids
 from api.crud.user_feed import (
     count_user_feed_cache,
     rebuild_user_feed_cache,
     select_tag_counts_for_user_feed,
     select_user_feed_cache_page,
+)
+from api.domains.engagement.crud.bookmarks import (
+    select_bookmarked_entry_ids_for_entries,
 )
 from api.domains.news import attach_entities_to_entries
 from api.domains.news.types import NewsEntryItem

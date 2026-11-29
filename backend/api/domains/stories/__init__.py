@@ -83,6 +83,7 @@ from api.domains.stories.service.view import (
     region_chips,
     representative_article,
     tag_chips,
+    update_exists,
 )
 from api.domains.stories.types import (
     ContextArticleItem,
@@ -174,6 +175,7 @@ __all__ = [
     "story_texts_event",
     "tag_chips",
     "unsave_story",
+    "update_exists",
     "updates_needing_text",
     "write_story_texts",
 ]

@@ -8,22 +8,13 @@ upserts by rewriting `news_entry_id` to its own value on conflict, purely so
 """
 
 import uuid
-from datetime import datetime
 
-from pydantic import BaseModel
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.domains.engagement.types import BookmarkItem
 from infrastructure.models.user import Bookmark
-
-
-class BookmarkItem(BaseModel):
-    class Config:
-        from_attributes = True
-
-    news_entry_id: str
-    created_at: datetime
 
 
 async def select_bookmark(

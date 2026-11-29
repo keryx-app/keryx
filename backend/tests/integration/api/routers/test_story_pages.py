@@ -7,7 +7,7 @@ import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from api.crud.bookmarks import insert_bookmark
+from api.domains.engagement.crud.bookmarks import insert_bookmark
 from api.domains.stories.crud.bookmarks import insert_story_bookmark
 from api.domains.stories.crud.texts import upsert_story_text
 from api.domains.stories.crud.updates import merge_stories, update_story_title

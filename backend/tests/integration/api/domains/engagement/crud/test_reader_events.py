@@ -1,4 +1,5 @@
-"""Integration tests for `api/crud/reader_events.py` against a real Postgres
+"""Integration tests for `api/domains/engagement/crud/reader_events.py` against a real
+Postgres
 instance -- the once-a-day rule lives in a unique expression index that only
 a real database enforces. See `tests/integration/api/conftest.py` for the
 persisted `test_user` and `superuser` fixtures.
@@ -9,7 +10,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select
 
-from api.crud.reader_events import (
+from api.domains.engagement.crud.reader_events import (
     count_opened_entries_since,
     insert_entry_open,
     insert_story_expand,
