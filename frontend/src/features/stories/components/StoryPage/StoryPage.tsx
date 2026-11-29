@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { ChevronLeft } from 'lucide-react'
 
+import { BookmarkToggle } from '@/components/BookmarkToggle'
 import { LoadingIndicator } from '@/components/LoadingIndicator'
 import { Button } from '@/components/ui/button'
 
@@ -27,6 +28,8 @@ export const StoryPage = ({ storyId, timeZone }: StoryPageProps) => {
     updates,
     latestId,
     toggleBookmark,
+    isStorySaved,
+    toggleStorySaved,
   } = useStoryPage({ storyId })
 
   return (
@@ -66,9 +69,20 @@ export const StoryPage = ({ storyId, timeZone }: StoryPageProps) => {
           <p className="mt-6 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
             Story
           </p>
-          <h1 className="mt-2 text-3xl leading-tight font-bold tracking-tight sm:text-4xl">
-            {story.title}
-          </h1>
+          <div className="mt-2 flex items-start justify-between gap-3">
+            <h1 className="text-3xl leading-tight font-bold tracking-tight sm:text-4xl">
+              {story.title}
+            </h1>
+            <div className="mt-1.5 flex-none sm:mt-2.5">
+              <BookmarkToggle
+                pressed={isStorySaved}
+                onToggle={toggleStorySaved}
+                label={
+                  isStorySaved ? 'Remove story bookmark' : 'Bookmark story'
+                }
+              />
+            </div>
+          </div>
           <div className="mt-3.5 flex flex-wrap items-center gap-2 text-[13px]">
             {story.tags.map((tag) => (
               <span key={tag.id} className={`${CHIP} text-foreground/80`}>

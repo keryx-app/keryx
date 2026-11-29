@@ -125,6 +125,39 @@ test.describe('story page', () => {
     await expect(page).toHaveURL(/\/news/);
   });
 
+  test('bookmarks the story from its header', async ({ page }) => {
+    const storyId = await seededStoryId(page);
+    const saved = async () => {
+      const response = await page.request.get('/api/stories/bookmarks');
+      expect(response.ok()).toBe(true);
+      const { items } = (await response.json()) as {
+        items: { id: string; has_new_update: boolean }[];
+      };
+      return items.find((item) => item.id === storyId);
+    };
+    await page.goto(`/stories/${storyId}`);
+
+    const save = page.getByRole('button', { name: 'Bookmark story' });
+    await expect(save).toHaveAttribute('aria-pressed', 'false', {
+      timeout: 15_000,
+    });
+    await save.click();
+    const unsave = page.getByRole('button', { name: 'Remove story bookmark' });
+    await expect(unsave).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(saved).toMatchObject({ has_new_update: false });
+
+    // Survives a reload: it was saved, not just drawn.
+    await page.reload();
+    await expect(unsave).toHaveAttribute('aria-pressed', 'true', {
+      timeout: 15_000,
+    });
+
+    // Unsaving leaves the account as it was for the next run.
+    await unsave.click();
+    await expect(save).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(saved).toBeUndefined();
+  });
+
   test('says when a story is not available', async ({ page }) => {
     await page.goto('/stories/00000000-0000-0000-0000-000000000000');
 
