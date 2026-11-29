@@ -102,7 +102,7 @@ class StoryTextIn(BaseModel):
 async def write_story_text(
     body: StoryTextIn, db: AsyncSession = Depends(get_db)
 ) -> None:
-    """Writes a story's text and publishes `briefing.updated`, as
+    """Writes a story's text and publishes `top_stories.updated`, as
     `generate-story-texts` would, so e2e can watch a pending summary fill in
     without an LLM."""
     await record_story_text(body.item_id, body.headline, body.summary, db)

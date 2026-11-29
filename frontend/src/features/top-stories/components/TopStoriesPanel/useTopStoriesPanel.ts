@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { Period, TopStoriesOut, TopStoryItemOut } from '@/api/openapi'
 
 import { useTopStories } from '../../api/queries/useTopStories'
+import { useTopStoriesEvents } from '../../api/useTopStoriesEvents'
 import { formatDay } from '../../utils/formatDay'
 import { groupByDay } from '../../utils/groupByDay'
 import { storyStatus } from '../../utils/storyStatus'
@@ -61,6 +62,7 @@ export const useTopStoriesPanel = ({
   previousSeenAt,
   timeZone,
 }: UseTopStoriesPanelArgs) => {
+  useTopStoriesEvents()
   const { topStories, isLoading, isError, refetch } = useTopStories(
     period,
     personalized,

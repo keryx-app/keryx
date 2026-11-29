@@ -15,10 +15,11 @@ retried on its own inside the step, so a single blocked site or failed
 embedding never affects the rest of the batch. Each per-user refresh rebuilds
 the reader's feed and their briefing draft (`api.services.briefings`).
 After the per-user refreshes, the ingest stage asks once for headline and
-summary text for every active reader's new briefing stories
-(`briefing/stories.selected`). The login refresh asks for its one reader.
-`generate_story_texts` writes the texts (`api.services.story_texts`) and
-tells the affected readers over SSE (`briefing.updated`).
+summary text for the updates in every active reader's Top stories
+(`briefing/stories.selected`, KER-236). The login refresh asks for its one
+reader. `generate_story_texts` writes the texts (`api.services.story_texts`)
+and tells open Top stories and story pages over SSE (`top_stories.updated`,
+`story.updated`).
 
 Kept intentionally thin -- the real logic lives in
 `api.services.content_extraction`, `api.services.tagging`,
