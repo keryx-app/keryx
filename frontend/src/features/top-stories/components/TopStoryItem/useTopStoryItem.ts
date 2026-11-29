@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import type { TopStoryItemOut } from '@/api/openapi'
+import { useStoryBookmark } from '@/hooks/useStoryBookmark'
 import { useTrackExpand } from '@/hooks/useTrackExpand'
 import { useTrackOpen } from '@/hooks/useTrackOpen'
 import { publisherLinks, sourcesLabel } from '@/utils/storySources'
@@ -41,6 +42,8 @@ export const useTopStoryItem = ({
   const [showSources, setShowSources] = useState(false)
   const { openLinkProps } = useTrackOpen('top_stories')
   const { trackExpand } = useTrackExpand('top_stories')
+  const { isBookmarked: isSaved, toggleBookmark: toggleSaved } =
+    useStoryBookmark({ storyId: item.story_id, bookmarked: item.bookmarked })
   const sources = sourcesLabel(item.publisher_count)
   const matched = matchedLabel(item.matched)
 
@@ -75,5 +78,8 @@ export const useTopStoryItem = ({
     showSources,
     toggleSources: () => setShowSources((shown) => !shown),
     openLinkProps,
+    isSaved,
+    saveLabel: isSaved ? 'Remove story bookmark' : 'Bookmark story',
+    toggleSaved,
   }
 }
