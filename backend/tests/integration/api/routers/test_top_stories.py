@@ -10,6 +10,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from api.crud.stories import merge_stories, update_story_title
+from api.crud.story_bookmarks import insert_story_bookmark
 from api.crud.story_candidates import replace_top_story_candidates
 from api.crud.story_texts import upsert_story_text
 from api.crud.users import replace_user_tag_preferences
@@ -280,3 +281,16 @@ async def test_an_invalid_personalized_value_returns_422(authenticated_user):
     response = await get_top("day", personalized="maybe")
 
     assert response.status_code == 422
+
+
+async def test_items_say_whether_the_reader_saved_the_story(
+    authenticated_user, db_session, world
+):
+    await insert_story_bookmark(authenticated_user.id, world["solo"], db_session)
+
+    items = (await get_top("day")).json()["items"]
+
+    assert {i["story_id"]: i["bookmarked"] for i in items} == {
+        world["election"]: False,
+        world["solo"]: True,
+    }

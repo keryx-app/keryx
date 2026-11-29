@@ -140,3 +140,12 @@ def test_the_header_sums_up_topics_regions_publishers_and_the_latest_article():
     assert [r.name for r in story.regions] == ["Lisbon", "Portugal"]
     assert story.publisher_count == 2
     assert story.latest_entry_at == datetime(2026, 11, 25, 6, tzinfo=UTC)
+
+
+def test_the_page_says_whether_the_reader_saved_the_story():
+    saved, _ = assemble_story_page(
+        page(update("u1")), set(), NOW, story_bookmarked=True
+    )
+    unsaved, _ = assemble_story_page(page(update("u1")), set(), NOW)
+
+    assert (saved.bookmarked, unsaved.bookmarked) == (True, False)

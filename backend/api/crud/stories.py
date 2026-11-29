@@ -346,6 +346,13 @@ async def insert_update_into_story(
     return update_id
 
 
+async def story_exists(story_id: str, db: AsyncSession) -> bool:
+    """Whether a `stories` row with this id exists, so the story bookmark
+    service can 404 an unknown id instead of hitting the foreign key."""
+    stmt = select(exists().where(Story.id == story_id))
+    return bool((await db.execute(stmt)).scalar())
+
+
 async def update_story_title(story_id: str, title: str, db: AsyncSession) -> None:
     await db.execute(update(Story).where(Story.id == story_id).values(title=title))
     await db.commit()

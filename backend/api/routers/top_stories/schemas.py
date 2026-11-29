@@ -75,6 +75,7 @@ class TopStoryItemOut(BaseModel):
     matched: TopStoryMatchedOut
     publishers: list[str]
     publisher_count: int
+    bookmarked: bool
     is_paywalled: bool
     representative_entry_id: str
     articles: list[TopStoryArticleOut]

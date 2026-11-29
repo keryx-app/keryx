@@ -56,6 +56,7 @@ happened to them inside the period. Each item then shows:
 - `earlier_updates`: up to MAX_EARLIER_UPDATES of the story's updates that
   started before the window, newest first, and `update_count`, every update
   of the story. These feed the "part of a bigger story" marker.
+- `bookmarked`: whether the reader saved the story (KER-241), read live.
 """
 
 import asyncio
@@ -78,6 +79,7 @@ from api.crud.story_articles import (
     select_story_articles,
     select_subject_regions,
 )
+from api.crud.story_bookmarks import select_bookmarked_story_ids_for_stories
 from api.crud.story_candidates import (
     StoryCandidateRow,
     StoryEntryRow,
@@ -286,6 +288,8 @@ class TopStoryItem(BaseModel):
     update_count: int
     period_updates: list[TopStoryPeriodUpdate]
     earlier_updates: list[TopStoryEarlierUpdate]
+    # Whether the reader saved the story (KER-241), read live.
+    bookmarked: bool = False
 
 
 class TopStories(BaseModel):
@@ -362,6 +366,7 @@ def assemble_top_story_items(
     texts: dict[str, StoryTextRow],
     window_start: datetime | None = None,
     timelines: dict[str, StoryTimelineRow] | None = None,
+    saved_story_ids: set[str] | None = None,
 ) -> list[TopStoryItem]:
     """Keeps the order of `ranked`. Tags, regions, publishers and the
     representative article follow api.services.story_view; title and the
@@ -423,6 +428,7 @@ def assemble_top_story_items(
                 earlier_updates=earlier_updates(
                     timeline, start, {u.id for u in in_period}
                 ),
+                bookmarked=group.story_key in (saved_story_ids or set()),
             )
         )
     return items
@@ -583,9 +589,9 @@ async def _rank_top_stories(
     articles = await select_story_articles(item_ids, db)
     regions = await select_subject_regions([a.entry_id for a in articles], db)
     texts = await select_story_texts(item_ids, db)
-    timelines = await select_story_timelines(
-        sorted({groups[cid].story_key for cid in winners}), db
-    )
+    story_ids = sorted({groups[cid].story_key for cid in winners})
+    timelines = await select_story_timelines(story_ids, db)
+    saved = await select_bookmarked_story_ids_for_stories(user_id, story_ids, db)
     best_entry_ids = [best[cid].entry_id for cid in winners if cid in best]
     matches = (
         await select_entry_match_facts(best_entry_ids, user_id, db)
@@ -606,5 +612,6 @@ async def _rank_top_stories(
             texts,
             window_start,
             timelines,
+            saved,
         ),
     )
