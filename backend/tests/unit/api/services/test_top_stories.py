@@ -646,7 +646,55 @@ async def test_get_top_stories_logs_its_duration_by_period(crud, caplog):
 
     await get_top_stories("user-id", Period.MONTH, "db", now=NOW)
 
-    assert "Top stories computed (period=month) in" in caplog.text
+    assert "Top stories computed (period=month, personalized=True) in" in caplog.text
+
+
+async def test_unpersonalized_ranks_by_importance_alone(crud):
+    # Personalized, a strong interest lifts the small story above the big one.
+    crud["select_top_candidate_entry_affinities"].return_value = [
+        affinity("small", "small-bbc", 2.0),
+    ]
+    personal = await get_top_stories("user-id", Period.DAY, "db", now=NOW)
+    assert [i.candidate_id for i in personal.items] == ["small", "big"]
+
+    result = await get_top_stories(
+        "user-id", Period.DAY, "db", now=NOW, personalized=False
+    )
+
+    assert [(i.candidate_id, i.rank) for i in result.items] == [
+        ("big", 1),
+        ("small", 2),
+    ]
+
+
+async def test_unpersonalized_loads_no_affinities_or_match_facts(crud):
+    result = await get_top_stories(
+        "user-id", Period.DAY, "db", now=NOW, personalized=False
+    )
+
+    crud["select_top_candidate_entry_affinities"].assert_not_awaited()
+    crud["select_entry_match_facts"].assert_not_awaited()
+    assert all(
+        (i.matched.tags, i.matched.regions, i.matched.entities) == ([], [], [])
+        for i in result.items
+    )
+
+
+async def test_unpersonalized_still_drops_muted_topics_and_entities(crud):
+    crud["select_top_story_candidates"].return_value = [
+        stored("big", 3, 0.9, 2),
+        stored("small", 1, 0.3, 1),
+        stored("other", 2, 0.5, 1),
+    ]
+    crud["select_muted_entity_ids"].return_value = ["entity-1"]
+    crud["select_item_ids_with_entities"].return_value = {"big"}
+    crud["select_muted_tag_ids"].return_value = ["politics"]
+
+    result = await get_top_stories(
+        "user-id", Period.DAY, "db", now=NOW, personalized=False
+    )
+
+    assert result.items == []
 
 
 # --- Whole stories: period and earlier updates (KER-225) ---------------------

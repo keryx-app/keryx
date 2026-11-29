@@ -6414,14 +6414,16 @@ export const TopStoriesApiAxiosParamCreator = function (
 ) {
   return {
     /**
-     * The reader\'s ranked top stories for the past day, week or month.
+     * The reader\'s ranked top stories for the past day, week or month. With `personalized=false` they are ranked only by how widely they were covered; muted topics and entities are still left out.
      * @summary List Top Stories
      * @param {Period} [period]
+     * @param {boolean} [personalized]
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     listTopStories: async (
       period?: Period,
+      personalized?: boolean,
       options: RawAxiosRequestConfig = {},
     ): Promise<RequestArgs> => {
       const localVarPath = `/top-stories`
@@ -6444,6 +6446,10 @@ export const TopStoriesApiAxiosParamCreator = function (
 
       if (period !== undefined) {
         localVarQueryParameter['period'] = period
+      }
+
+      if (personalized !== undefined) {
+        localVarQueryParameter['personalized'] = personalized
       }
 
       localVarHeaderParameter['Accept'] = 'application/json'
@@ -6473,20 +6479,23 @@ export const TopStoriesApiFp = function (configuration?: Configuration) {
     TopStoriesApiAxiosParamCreator(configuration)
   return {
     /**
-     * The reader\'s ranked top stories for the past day, week or month.
+     * The reader\'s ranked top stories for the past day, week or month. With `personalized=false` they are ranked only by how widely they were covered; muted topics and entities are still left out.
      * @summary List Top Stories
      * @param {Period} [period]
+     * @param {boolean} [personalized]
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     async listTopStories(
       period?: Period,
+      personalized?: boolean,
       options?: RawAxiosRequestConfig,
     ): Promise<
       (axios?: AxiosInstance, basePath?: string) => AxiosPromise<TopStoriesOut>
     > {
       const localVarAxiosArgs = await localVarAxiosParamCreator.listTopStories(
         period,
+        personalized,
         options,
       )
       const localVarOperationServerIndex = configuration?.serverIndex ?? 0
@@ -6516,18 +6525,20 @@ export const TopStoriesApiFactory = function (
   const localVarFp = TopStoriesApiFp(configuration)
   return {
     /**
-     * The reader\'s ranked top stories for the past day, week or month.
+     * The reader\'s ranked top stories for the past day, week or month. With `personalized=false` they are ranked only by how widely they were covered; muted topics and entities are still left out.
      * @summary List Top Stories
      * @param {Period} [period]
+     * @param {boolean} [personalized]
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
     listTopStories(
       period?: Period,
+      personalized?: boolean,
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<TopStoriesOut> {
       return localVarFp
-        .listTopStories(period, options)
+        .listTopStories(period, personalized, options)
         .then((request) => request(axios, basePath))
     },
   }
@@ -6538,15 +6549,20 @@ export const TopStoriesApiFactory = function (
  */
 export class TopStoriesApi extends BaseAPI {
   /**
-   * The reader\'s ranked top stories for the past day, week or month.
+   * The reader\'s ranked top stories for the past day, week or month. With `personalized=false` they are ranked only by how widely they were covered; muted topics and entities are still left out.
    * @summary List Top Stories
    * @param {Period} [period]
+   * @param {boolean} [personalized]
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  public listTopStories(period?: Period, options?: RawAxiosRequestConfig) {
+  public listTopStories(
+    period?: Period,
+    personalized?: boolean,
+    options?: RawAxiosRequestConfig,
+  ) {
     return TopStoriesApiFp(this.configuration)
-      .listTopStories(period, options)
+      .listTopStories(period, personalized, options)
       .then((request) => request(this.axios, this.basePath))
   }
 }

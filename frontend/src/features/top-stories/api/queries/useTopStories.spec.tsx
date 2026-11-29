@@ -23,7 +23,7 @@ const topStories = (period: Period): TopStoriesOut => ({
   items: [],
 })
 
-const setup = (initialPeriod: Period = 'day') => {
+const setup = (initialPeriod: Period = 'day', initialPersonalized = true) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -32,10 +32,16 @@ const setup = (initialPeriod: Period = 'day') => {
   )
   return {
     queryClient,
-    ...renderHook(({ period }) => useTopStories(period), {
-      wrapper,
-      initialProps: { period: initialPeriod },
-    }),
+    ...renderHook(
+      ({ period, personalized }) => useTopStories(period, personalized),
+      {
+        wrapper,
+        initialProps: {
+          period: initialPeriod,
+          personalized: initialPersonalized,
+        },
+      },
+    ),
   }
 }
 
@@ -52,7 +58,7 @@ describe('useTopStories', () => {
     const { result } = setup('week')
 
     await waitFor(() => expect(result.current.isLoading).toBe(false))
-    expect(listTopStoriesMock).toHaveBeenCalledWith('week')
+    expect(listTopStoriesMock).toHaveBeenCalledWith('week', true)
     expect(result.current.topStories?.period).toBe('week')
     expect(result.current.isError).toBe(false)
   })
@@ -61,24 +67,40 @@ describe('useTopStories', () => {
     const { result, rerender, queryClient } = setup('day')
     await waitFor(() => expect(result.current.isLoading).toBe(false))
 
-    rerender({ period: 'month' })
+    rerender({ period: 'month', personalized: true })
     await waitFor(() => expect(result.current.topStories?.period).toBe('month'))
 
     expect(
-      queryClient.getQueryData([QueryKeys.TopStories, 'day']),
+      queryClient.getQueryData([QueryKeys.TopStories, 'day', true]),
     ).toBeDefined()
     expect(
-      queryClient.getQueryData([QueryKeys.TopStories, 'month']),
+      queryClient.getQueryData([QueryKeys.TopStories, 'month', true]),
     ).toBeDefined()
+  })
+
+  it('fetches and caches the unpersonalized list separately', async () => {
+    const { result, rerender, queryClient } = setup('day')
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    rerender({ period: 'day', personalized: false })
+
+    await waitFor(() =>
+      expect(listTopStoriesMock).toHaveBeenLastCalledWith('day', false),
+    )
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryData([QueryKeys.TopStories, 'day', false]),
+      ).toBeDefined(),
+    )
   })
 
   it('reuses a cached period instead of refetching it', async () => {
     const { result, rerender } = setup('day')
     await waitFor(() => expect(result.current.isLoading).toBe(false))
-    rerender({ period: 'week' })
+    rerender({ period: 'week', personalized: true })
     await waitFor(() => expect(result.current.topStories?.period).toBe('week'))
 
-    rerender({ period: 'day' })
+    rerender({ period: 'day', personalized: true })
 
     expect(result.current.topStories?.period).toBe('day')
     expect(listTopStoriesMock).toHaveBeenCalledTimes(2)

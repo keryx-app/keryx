@@ -6,7 +6,7 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 // so the projects don't stamp each other's visits.
 //
 // The stories come from seed_news.py. A Priority on AI puts the AI stories at
-// the top of Today: standalone entries 1 to 6 hours old, and the seeded
+// the top of Past 24h: standalone entries 1 to 6 hours old, and the seeded
 // group "AI and the future of work" (seed_news_groups.py) with articles 7 and
 // 8 hours old. seed_story_updates.py also joins three updates 5 and 6 hours
 // old, from two publishers, into "Seeded Politics story". Setting the
@@ -54,7 +54,7 @@ const prioritiseAi = async (page: Page) => {
 };
 
 /** Places the reader's previous visit halfway between the first and last
- * update of the first Today story with more than one update. */
+ * update of the first Past 24h story with more than one update. */
 const setPreviousVisitInsideAStory = async (page: Page, email: string) => {
   const response = await page.request.get('/api/top-stories?period=day');
   if (!response.ok()) {
@@ -152,7 +152,7 @@ test.describe('top stories', () => {
     );
     await expect(story.getByText('Updated', { exact: true })).toBeVisible();
 
-    await panel.getByRole('radio', { name: 'Today' }).click();
+    await panel.getByRole('radio', { name: 'Past 24h' }).click();
     await expect(page).not.toHaveURL(/period=/);
     await expect(
       panel.getByText('Updated', { exact: true }).first(),
@@ -193,7 +193,35 @@ test.describe('top stories', () => {
     });
   });
 
-  test('fits a 375 px screen without horizontal scroll', async ({ page }) => {
+  test('the Personalized switch ranks by coverage alone, and the URL keeps it', async ({
+    page,
+  }) => {
+    await openTopStories(page);
+    const panel = topStoriesPanel(page);
+    const toggle = panel.getByRole('switch', { name: 'Personalized' });
+
+    // Personalized: the AI Priority puts an AI story at #1, which starts open
+    // and says why it matched.
+    await expect(toggle).toBeChecked();
+    await expect(panel.getByText(/ranked by your interests/)).toBeVisible();
+    await expect(panel.getByText(/AI \(Priority\)/)).toBeVisible();
+
+    await toggle.click();
+
+    await expect(page).toHaveURL(/personalized=false/);
+    await expect(toggle).not.toBeChecked();
+    await expect(
+      panel.getByText(/ranked by how widely they were covered\.$/),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(panel.getByText(/\(Priority\)/)).toHaveCount(0);
+
+    await page.reload();
+    await expect(
+      topStoriesPanel(page).getByRole('switch', { name: 'Personalized' }),
+    ).not.toBeChecked({ timeout: 15_000 });
+  });
+
+    test('fits a 375 px screen without horizontal scroll', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await openTopStories(page);
 

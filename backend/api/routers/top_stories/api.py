@@ -18,9 +18,12 @@ router = APIRouter()
 )
 async def list_top_stories(
     period: Period = Query(Period.DAY),
+    personalized: bool = Query(True),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """The reader's ranked top stories for the past day, week or month."""
-    top = await get_top_stories(user.id, period, db)
+    """The reader's ranked top stories for the past day, week or month.
+    With `personalized=false` they are ranked only by how widely they were
+    covered; muted topics and entities are still left out."""
+    top = await get_top_stories(user.id, period, db, personalized=personalized)
     return TopStoriesOut.model_validate(top, from_attributes=True)

@@ -100,17 +100,21 @@ const queryState = (overrides: Partial<ReturnType<typeof useTopStories>>) => ({
 const renderPanel = (
   period: Period = 'day',
   previousSeenAt: string | null = SEEN_AT,
+  personalized = true,
 ) => {
   const onPeriodChange = vi.fn()
+  const onPersonalizedChange = vi.fn()
   const view = render(
     <TopStoriesPanel
       period={period}
       onPeriodChange={onPeriodChange}
+      personalized={personalized}
+      onPersonalizedChange={onPersonalizedChange}
       previousSeenAt={previousSeenAt}
       timeZone="UTC"
     />,
   )
-  return { onPeriodChange, ...view }
+  return { onPeriodChange, onPersonalizedChange, ...view }
 }
 
 const storyButton = (name: string) =>
@@ -158,6 +162,8 @@ describe('TopStoriesPanel', () => {
       <TopStoriesPanel
         period="week"
         onPeriodChange={vi.fn()}
+        personalized
+        onPersonalizedChange={vi.fn()}
         previousSeenAt={SEEN_AT}
         timeZone="UTC"
       />,
@@ -165,6 +171,32 @@ describe('TopStoriesPanel', () => {
 
     expect(storyButton('Story one')).toHaveAttribute('aria-expanded', 'true')
     expect(storyButton('Story two')).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('resets to rank #1 open when Personalized changes', async () => {
+    const { rerender } = renderPanel('day')
+    await userEvent.click(storyButton('Story one'))
+    await userEvent.click(storyButton('Story two'))
+
+    rerender(
+      <TopStoriesPanel
+        period="day"
+        onPeriodChange={vi.fn()}
+        personalized={false}
+        onPersonalizedChange={vi.fn()}
+        previousSeenAt={SEEN_AT}
+        timeZone="UTC"
+      />,
+    )
+
+    expect(storyButton('Story one')).toHaveAttribute('aria-expanded', 'true')
+    expect(storyButton('Story two')).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('asks for the personalized or unpersonalized list', () => {
+    renderPanel('week', SEEN_AT, false)
+
+    expect(useTopStoriesMock).toHaveBeenLastCalledWith('week', false)
   })
 
   it('marks new and updated stories and sums them in the pill', () => {
@@ -185,7 +217,7 @@ describe('TopStoriesPanel', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
-  it('introduces Today with the window start time', () => {
+  it('introduces Past 24h with the window start time', () => {
     renderPanel()
 
     expect(
@@ -212,6 +244,26 @@ describe('TopStoriesPanel', () => {
         /^The 3 biggest stories for you since Mon 16 Nov, ranked/,
       ),
     ).toBeInTheDocument()
+  })
+
+  it('introduces the unpersonalized list without the reader', () => {
+    renderPanel('day', SEEN_AT, false)
+
+    expect(
+      screen.getByText(
+        'The 3 biggest stories since Sat 21 Nov, 14:05, ranked by how widely they were covered.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('passes the Personalized switch through to the route', async () => {
+    const { onPersonalizedChange } = renderPanel()
+
+    const toggle = screen.getByRole('switch', { name: 'Personalized' })
+    expect(toggle).toBeChecked()
+    await userEvent.click(toggle)
+
+    expect(onPersonalizedChange).toHaveBeenCalledWith(false)
   })
 
   it('passes the period switch through to the route', async () => {

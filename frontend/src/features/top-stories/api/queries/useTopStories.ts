@@ -11,16 +11,18 @@ export const TOP_STORIES_STALE_TIME_MS = 5 * 60 * 1000
 
 export const fetchTopStories = async (
   period: Period,
+  personalized: boolean,
 ): Promise<TopStoriesOut> => {
-  const response = await topStoriesApi.listTopStories(period)
+  const response = await topStoriesApi.listTopStories(period, personalized)
   return response.data
 }
 
-/** The reader's ranked top stories for `period` (GET /top-stories). */
-export const useTopStories = (period: Period) => {
+/** The reader's ranked top stories for `period` (GET /top-stories).
+ * Unpersonalized, they are ranked only by how widely they were covered. */
+export const useTopStories = (period: Period, personalized = true) => {
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: [QueryKeys.TopStories, period],
-    queryFn: () => fetchTopStories(period),
+    queryKey: [QueryKeys.TopStories, period, personalized],
+    queryFn: () => fetchTopStories(period, personalized),
     staleTime: TOP_STORIES_STALE_TIME_MS,
   })
 

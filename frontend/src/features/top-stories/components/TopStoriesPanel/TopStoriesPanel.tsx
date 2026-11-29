@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { PeriodSwitch } from '../PeriodSwitch'
+import { PersonalizedSwitch } from '../PersonalizedSwitch'
 import { SeenSummary } from '../SeenSummary'
 import { TimelineDay } from '../TimelineDay'
 import { useTopStoriesPanel } from './useTopStoriesPanel'
@@ -11,16 +12,21 @@ export type TopStoriesPanelProps = {
   /** Owned by the route (`?period`). */
   period: Period
   onPeriodChange: (period: Period) => void
+  /** Owned by the route (`?personalized=false`). */
+  personalized: boolean
+  onPersonalizedChange: (personalized: boolean) => void
   /** The reader's previous visit to News, null on their first. */
   previousSeenAt: string | null
   timeZone?: string
 }
 
 /** The Top stories tab: the toolbar, the intro line and the timeline. The
- * states sit below the toolbar so the period switch stays usable. */
+ * states sit below the toolbar so its switches stay usable. */
 export const TopStoriesPanel = ({
   period,
   onPeriodChange,
+  personalized,
+  onPersonalizedChange,
   previousSeenAt,
   timeZone,
 }: TopStoriesPanelProps) => {
@@ -34,12 +40,18 @@ export const TopStoriesPanel = ({
     items,
     isOpen,
     toggle,
-  } = useTopStoriesPanel({ period, previousSeenAt, timeZone })
+  } = useTopStoriesPanel({ period, personalized, previousSeenAt, timeZone })
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PeriodSwitch value={period} onChange={onPeriodChange} />
+        <div className="flex flex-wrap items-center gap-3">
+          <PeriodSwitch value={period} onChange={onPeriodChange} />
+          <PersonalizedSwitch
+            checked={personalized}
+            onCheckedChange={onPersonalizedChange}
+          />
+        </div>
         {!isLoading && !isError && (
           <SeenSummary
             items={items}
