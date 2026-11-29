@@ -20,7 +20,7 @@ type UseTopStoriesPanelArgs = {
  * open. */
 type Expansion = { list: string; ids: Set<string> }
 
-/** "Sat 21 Nov, 14:05" for Today, "Mon 16 Nov" otherwise. */
+/** "Sat 21 Nov, 14:05" for Past 24h, "Mon 16 Nov" otherwise. */
 const formatWindowStart = (
   iso: string,
   period: Period,

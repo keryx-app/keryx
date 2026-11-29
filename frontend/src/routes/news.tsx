@@ -41,7 +41,7 @@ export const Route = createFileRoute('/news')({
     // Which tab is open (useNewsTabs). Any string passes here; NewsTabs
     // falls back to its default for a value it doesn't know.
     tab: typeof search.tab === 'string' ? search.tab : undefined,
-    // Top stories' period. Missing or unknown means Today, which is left
+    // Top stories' period. Missing or unknown means Past 24h, which is left
     // out of the URL.
     period: isPeriod(search.period) ? search.period : undefined,
     // Top stories' Personalized switch. On is the default and is left out

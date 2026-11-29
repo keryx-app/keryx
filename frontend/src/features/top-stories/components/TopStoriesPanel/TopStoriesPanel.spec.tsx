@@ -217,7 +217,7 @@ describe('TopStoriesPanel', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
-  it('introduces Today with the window start time', () => {
+  it('introduces Past 24h with the window start time', () => {
     renderPanel()
 
     expect(

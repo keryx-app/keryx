@@ -81,7 +81,7 @@ describe('/news route', () => {
     expect(props.previousSeenAt).toBe('2026-11-20T12:00:00Z')
   })
 
-  it('defaults Top stories to Today', () => {
+  it('defaults Top stories to Past 24h', () => {
     expect(topStoriesProps().period).toBe('day')
   })
 
@@ -90,7 +90,7 @@ describe('/news route', () => {
     expect(topStoriesProps().period).toBe('week')
   })
 
-  it('writes a period to the URL, leaving Today out', () => {
+  it('writes a period to the URL, leaving Past 24h out', () => {
     const { onPeriodChange } = topStoriesProps()
     type Search = { tab?: string; period?: string }
 
