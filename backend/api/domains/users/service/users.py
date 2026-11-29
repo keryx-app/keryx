@@ -4,22 +4,18 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.users import (
+from api.domains.taxonomy import list_tags_with_category
+from api.domains.users.crud.users import (
     replace_user_tag_preferences,
+    select_active_user_ids,
     select_user_tag_preferences,
     set_user_onboarding_completed,
     update_user_last_seen_at,
 )
-from api.domains.taxonomy.crud.tags import select_tags_with_category
-from api.domains.taxonomy.types import TagWithCategoryItem
-from api.services.news import refresh_after_settings_change
+from api.domains.users.types import TagPreferenceItem
 from infrastructure.models.user import TagPreference
 
 logger = logging.getLogger(__name__)
-
-
-class TagPreferenceItem(TagWithCategoryItem):
-    preference: TagPreference
 
 
 class UnknownTagsError(ValueError):
@@ -37,7 +33,7 @@ class DuplicateTagIdsError(ValueError):
 async def list_tag_preferences(
     user_id: uuid.UUID, db: AsyncSession
 ) -> list[TagPreferenceItem]:
-    tags = await select_tags_with_category(db)
+    tags = await list_tags_with_category(db)
     overrides = await select_user_tag_preferences(user_id, db)
     return [
         TagPreferenceItem(
@@ -51,18 +47,17 @@ async def list_tag_preferences(
 
 
 async def complete_onboarding(user_id: uuid.UUID, db: AsyncSession) -> None:
-    """Record that the user has finished (or skipped) onboarding, then
-    synchronously (re)builds their feed cache.
+    """Record that the user has finished (or skipped) onboarding. The router
+    then synchronously (re)builds their feed cache.
     `complete_onboarding` is called from the last onboarding step,
     `/onboarding/regions`, on both its "Save & finish" and "Skip for now" paths (see
     frontend/src/routes/onboarding/regions.tsx and
     frontend/src/features/user/api/mutations/useCompleteOnboardingMutation.ts,
     which invalidates and immediately refetches `/news` right after
-    either), so this is what guarantees a brand-new user's feed cache
+    either), so that refresh is what guarantees a brand-new user's feed cache
     exists before their first `/news` call.
     """
     await set_user_onboarding_completed(user_id, db)
-    await refresh_after_settings_change(user_id, db)
 
 
 async def set_tag_preferences(
@@ -79,13 +74,12 @@ async def set_tag_preferences(
     if duplicates:
         raise DuplicateTagIdsError(duplicates)
 
-    known_ids = {tag.id for tag in await select_tags_with_category(db)}
+    known_ids = {tag.id for tag in await list_tags_with_category(db)}
     unknown = seen - known_ids
     if unknown:
         raise UnknownTagsError(unknown)
 
     await replace_user_tag_preferences(user_id, dict(requested), db)
-    await refresh_after_settings_change(user_id, db)
     return await list_tag_preferences(user_id, db)
 
 
@@ -96,3 +90,8 @@ async def mark_news_seen(
     or None on their first. Top stories compares stories against it to mark
     them New or Updated."""
     return await update_user_last_seen_at(user_id, now or datetime.now(UTC), db)
+
+
+async def list_active_user_ids(since: datetime, db: AsyncSession) -> list[uuid.UUID]:
+    """Users who logged in at or after `since` (see `select_active_user_ids`)."""
+    return await select_active_user_ids(since, db)

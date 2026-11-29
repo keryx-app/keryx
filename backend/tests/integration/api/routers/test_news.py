@@ -23,7 +23,6 @@ from sqlalchemy import event
 
 from api.crud.bookmarks import insert_bookmark
 from api.crud.entities import link_entities_to_news_entry
-from api.crud.entity_preferences import upsert_entity_preference
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
@@ -39,9 +38,10 @@ from api.crud.stories import (
     upsert_standalone_story_update,
 )
 from api.crud.tags import set_news_entry_tag
-from api.crud.users import replace_user_tag_preferences
 from api.domains.taxonomy.crud.entities import get_or_create_entities
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
+from api.domains.users.crud.entity_preferences import upsert_entity_preference
+from api.domains.users.crud.users import replace_user_tag_preferences
 from api.main import app
 from api.platform.database import SessionLocal, engine
 from api.services.news import refresh_feed_cache_for_user
@@ -58,7 +58,7 @@ async def get_news(
     """`GET /news` now reads a precomputed cache instead of scoring live,
     so any test that expects the endpoint to reflect data it just set up
     (via crud calls that bypass the trigger points in
-    api.services.users) must pass `user=` to refresh that user's
+    api.routers.users_me) must pass `user=` to refresh that user's
     cache first, using a separate connection -- exactly like the real
     background refresh would, and safe because every crud write this test
     suite uses already commits internally (see insert_news_entries et al.)."""

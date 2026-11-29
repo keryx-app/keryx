@@ -14,7 +14,7 @@ from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import UserManager
-from api.crud.subscriptions import select_subscription_by_user_id
+from api.domains.users.crud.subscriptions import select_subscription_by_user_id
 from api.main import app
 from infrastructure.models.subscription import Plan
 from infrastructure.models.user import Bookmark, User, selected_tags

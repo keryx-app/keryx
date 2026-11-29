@@ -1,5 +1,5 @@
 """Integration tests for `select_user_tag_preferences`, `select_muted_tag_ids`,
-and `replace_user_tag_preferences` (api/crud/users.py).
+and `replace_user_tag_preferences` (api/domains/users/crud/users.py).
 
 Run against real Postgres (see tests/integration/conftest.py and
 tests/integration/api/conftest.py for the persisted `test_user` fixture) so
@@ -12,7 +12,9 @@ from datetime import UTC, datetime, timedelta
 from fastapi_users.password import PasswordHelper
 from sqlalchemy import select
 
-from api.crud.users import (
+from api.domains.taxonomy.crud.tags import select_tag_category_by_name
+from api.domains.taxonomy.service.tags import register_tag, register_tag_category
+from api.domains.users.crud.users import (
     delete_tag_preferences_for_tags,
     replace_user_tag_preferences,
     select_active_user_ids,
@@ -24,8 +26,6 @@ from api.crud.users import (
     update_user_last_seen_at,
     upsert_tag_preference,
 )
-from api.domains.taxonomy.crud.tags import select_tag_category_by_name
-from api.domains.taxonomy.service.tags import register_tag, register_tag_category
 from infrastructure.models.user import AccessToken, TagPreference, User, selected_tags
 
 

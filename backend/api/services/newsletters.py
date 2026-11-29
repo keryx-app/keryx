@@ -36,7 +36,7 @@ from api.crud.summaries import (
     select_summary_topics_with_sources,
     select_summary_window,
 )
-from api.crud.users import select_user_by_id
+from api.domains.users.crud.users import select_user_by_id
 from api.platform.email import send_email
 from api.platform.settings import get_auth_settings, get_email_settings
 from api.services.email_templates import (

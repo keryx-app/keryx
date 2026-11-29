@@ -1,8 +1,8 @@
-"""Legacy: each user's region preferences (KER-141), mirroring
-`list_tag_preferences`/`set_tag_preferences` (api/services/users.py).
+"""Each user's region preferences (KER-141), mirroring
+`list_tag_preferences`/`set_tag_preferences` (service/users.py).
 `set_region_preferences` owns the validation (duplicate ids, unknown ids) and
-the replace-then-refresh orchestration. Moves to the users domain in KER-252;
-the region catalog lives in `api.domains.taxonomy`.
+the replace. Rebuilding the feed afterwards is the caller's job (the
+`/users/me/regions` router), since users can't import news.
 
 Only countries and alliances can carry a preference (KER-149). Areas are still
 listed -- a country's `parent_id` is its area, which the settings UI groups
@@ -14,10 +14,12 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.regions import replace_region_preferences, select_region_preferences
-from api.domains.taxonomy.crud.regions import select_regions
-from api.domains.taxonomy.types import RegionItem
-from api.services.news import refresh_after_settings_change
+from api.domains.taxonomy import list_regions
+from api.domains.users.crud.region_preferences import (
+    replace_region_preferences,
+    select_region_preferences,
+)
+from api.domains.users.types import RegionPreferenceItem
 from infrastructure.models.news import RegionKind
 from infrastructure.models.user import RegionPreference
 
@@ -34,14 +36,10 @@ class DuplicateRegionIdsError(ValueError):
         super().__init__(f"Duplicate region ids: {sorted(duplicate_ids)}")
 
 
-class RegionPreferenceItem(RegionItem):
-    preference: RegionPreference
-
-
 async def list_region_preferences(
     user_id: uuid.UUID, db: AsyncSession
 ) -> list[RegionPreferenceItem]:
-    regions = await select_regions(db)
+    regions = await list_regions(db)
     overrides = await select_region_preferences(user_id, db)
     return [
         RegionPreferenceItem(
@@ -70,14 +68,11 @@ async def set_region_preferences(
         raise DuplicateRegionIdsError(duplicates)
 
     known_ids = {
-        region.id
-        for region in await select_regions(db)
-        if region.kind != RegionKind.AREA
+        region.id for region in await list_regions(db) if region.kind != RegionKind.AREA
     }
     unknown = seen - known_ids
     if unknown:
         raise UnknownRegionsError(unknown)
 
     await replace_region_preferences(user_id, dict(requested), db)
-    await refresh_after_settings_change(user_id, db)
     return await list_region_preferences(user_id, db)

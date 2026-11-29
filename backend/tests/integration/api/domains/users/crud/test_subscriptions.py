@@ -1,4 +1,4 @@
-"""Integration tests for api/crud/subscriptions.py against the real test
+"""Integration tests for api/domains/users/crud/subscriptions.py against the real test
 DB. The `test_user` fixture (tests/integration/api/conftest.py) deletes
 every user on teardown, which cascades to `subscriptions`."""
 
@@ -6,7 +6,10 @@ import uuid
 
 from sqlalchemy import func, select
 
-from api.crud.subscriptions import insert_subscription, select_subscription_by_user_id
+from api.domains.users.crud.subscriptions import (
+    insert_subscription,
+    select_subscription_by_user_id,
+)
 from infrastructure.models.subscription import Plan, Subscription
 
 

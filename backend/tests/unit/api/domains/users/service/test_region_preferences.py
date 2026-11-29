@@ -1,5 +1,7 @@
-"""Unit tests for the legacy region-preference service
-(api/services/regions.py), with the crud layer mocked.
+"""Unit tests for the region-preference service
+(api/domains/users/service/region_preferences.py), with the crud layer
+mocked. The feed refresh after a change is the router's
+(tests/unit/api/routers/test_users_me.py).
 """
 
 from unittest.mock import AsyncMock, patch
@@ -7,7 +9,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from api.domains.taxonomy.types import RegionItem
-from api.services.regions import (
+from api.domains.users.service.region_preferences import (
     DuplicateRegionIdsError,
     UnknownRegionsError,
     list_region_preferences,
@@ -32,9 +34,12 @@ async def test_list_region_preferences_lists_every_region_with_areas_at_normal()
         make_region("r-3", "Europe", RegionKind.AREA),
     ]
     with (
-        patch("api.services.regions.select_regions", AsyncMock(return_value=regions)),
         patch(
-            "api.services.regions.select_region_preferences",
+            "api.domains.users.service.region_preferences.list_regions",
+            AsyncMock(return_value=regions),
+        ),
+        patch(
+            "api.domains.users.service.region_preferences.select_region_preferences",
             AsyncMock(return_value={"r-1": RegionPreference.PRIORITY}),
         ),
     ):
@@ -53,15 +58,18 @@ async def test_set_region_preferences_persists_and_returns_full_list():
         make_region("r-2", "Germany", RegionKind.COUNTRY),
     ]
     with (
-        patch("api.services.regions.select_regions", AsyncMock(return_value=regions)),
         patch(
-            "api.services.regions.replace_region_preferences", AsyncMock()
+            "api.domains.users.service.region_preferences.list_regions",
+            AsyncMock(return_value=regions),
+        ),
+        patch(
+            "api.domains.users.service.region_preferences.replace_region_preferences",
+            AsyncMock(),
         ) as mock_replace,
         patch(
-            "api.services.regions.select_region_preferences",
+            "api.domains.users.service.region_preferences.select_region_preferences",
             AsyncMock(return_value={"r-1": RegionPreference.FEWER}),
         ),
-        patch("api.services.regions.refresh_after_settings_change", AsyncMock()),
     ):
         result = await set_region_preferences(
             "user-id",
@@ -83,9 +91,13 @@ async def test_set_region_preferences_persists_and_returns_full_list():
 async def test_set_region_preferences_raises_on_unknown_region_id():
     regions = [make_region("r-1", "France", RegionKind.COUNTRY)]
     with (
-        patch("api.services.regions.select_regions", AsyncMock(return_value=regions)),
         patch(
-            "api.services.regions.replace_region_preferences", AsyncMock()
+            "api.domains.users.service.region_preferences.list_regions",
+            AsyncMock(return_value=regions),
+        ),
+        patch(
+            "api.domains.users.service.region_preferences.replace_region_preferences",
+            AsyncMock(),
         ) as mock_replace,
         pytest.raises(UnknownRegionsError) as exc,
     ):
@@ -100,9 +112,13 @@ async def test_set_region_preferences_raises_on_unknown_region_id():
 async def test_set_region_preferences_treats_an_area_as_unknown():
     regions = [make_region("r-1", "Europe", RegionKind.AREA)]
     with (
-        patch("api.services.regions.select_regions", AsyncMock(return_value=regions)),
         patch(
-            "api.services.regions.replace_region_preferences", AsyncMock()
+            "api.domains.users.service.region_preferences.list_regions",
+            AsyncMock(return_value=regions),
+        ),
+        patch(
+            "api.domains.users.service.region_preferences.replace_region_preferences",
+            AsyncMock(),
         ) as mock_replace,
         pytest.raises(UnknownRegionsError) as exc,
     ):
@@ -117,9 +133,13 @@ async def test_set_region_preferences_treats_an_area_as_unknown():
 async def test_set_region_preferences_raises_on_duplicate_region_id():
     regions = [make_region("r-1", "France", RegionKind.COUNTRY)]
     with (
-        patch("api.services.regions.select_regions", AsyncMock(return_value=regions)),
         patch(
-            "api.services.regions.replace_region_preferences", AsyncMock()
+            "api.domains.users.service.region_preferences.list_regions",
+            AsyncMock(return_value=regions),
+        ),
+        patch(
+            "api.domains.users.service.region_preferences.replace_region_preferences",
+            AsyncMock(),
         ) as mock_replace,
         pytest.raises(DuplicateRegionIdsError) as exc,
     ):
@@ -135,35 +155,20 @@ async def test_set_region_preferences_raises_on_duplicate_region_id():
 
 async def test_set_region_preferences_empty_request_clears_everything():
     with (
-        patch("api.services.regions.select_regions", AsyncMock(return_value=[])),
         patch(
-            "api.services.regions.replace_region_preferences", AsyncMock()
+            "api.domains.users.service.region_preferences.list_regions",
+            AsyncMock(return_value=[]),
+        ),
+        patch(
+            "api.domains.users.service.region_preferences.replace_region_preferences",
+            AsyncMock(),
         ) as mock_replace,
         patch(
-            "api.services.regions.select_region_preferences",
+            "api.domains.users.service.region_preferences.select_region_preferences",
             AsyncMock(return_value={}),
         ),
-        patch("api.services.regions.refresh_after_settings_change", AsyncMock()),
     ):
         result = await set_region_preferences("user-id", [], "db")
 
     assert result == []
     mock_replace.assert_awaited_once_with("user-id", {}, "db")
-
-
-async def test_set_region_preferences_refreshes_the_feed_cache():
-    regions = [make_region("r-1", "France", RegionKind.COUNTRY)]
-    with (
-        patch("api.services.regions.select_regions", AsyncMock(return_value=regions)),
-        patch("api.services.regions.replace_region_preferences", AsyncMock()),
-        patch(
-            "api.services.regions.select_region_preferences",
-            AsyncMock(return_value={"r-1": RegionPreference.FEWER}),
-        ),
-        patch(
-            "api.services.regions.refresh_after_settings_change", AsyncMock()
-        ) as refresh_mock,
-    ):
-        await set_region_preferences("user-id", [("r-1", RegionPreference.FEWER)], "db")
-
-    refresh_mock.assert_awaited_once_with("user-id", "db")

@@ -3,8 +3,24 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.entity_preferences import EntityPreferenceItem
 from api.dependencies import get_current_user
+from api.domains.users import (
+    DuplicateRegionIdsError,
+    DuplicateTagIdsError,
+    UnknownEntityError,
+    UnknownRegionsError,
+    UnknownTagsError,
+    clear_entity_rule,
+    complete_onboarding,
+    list_entity_rules,
+    list_region_preferences,
+    list_tag_preferences,
+    mark_news_seen,
+    set_entity_rule,
+    set_region_preferences,
+    set_tag_preferences,
+)
+from api.domains.users.types import EntityPreferenceItem
 from api.platform.database import get_db
 from api.routers.users_me.schemas import (
     EntityRefOut,
@@ -19,30 +35,11 @@ from api.routers.users_me.schemas import (
     TagPreferencesIn,
     TagsOut,
 )
-from api.services.entity_preferences import (
-    UnknownEntityError,
-    clear_entity_rule,
-    list_entity_rules,
-    set_entity_rule,
-)
+from api.services.news import refresh_after_settings_change
 from api.services.newsletters import (
     disable_newsletter,
     get_newsletter_preference,
     update_newsletter_preference,
-)
-from api.services.regions import (
-    DuplicateRegionIdsError,
-    UnknownRegionsError,
-    list_region_preferences,
-    set_region_preferences,
-)
-from api.services.users import (
-    DuplicateTagIdsError,
-    UnknownTagsError,
-    complete_onboarding,
-    list_tag_preferences,
-    mark_news_seen,
-    set_tag_preferences,
 )
 from infrastructure.models.user import User
 
@@ -83,6 +80,7 @@ async def update_my_tags(
         )
     except (UnknownTagsError, DuplicateTagIdsError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    await refresh_after_settings_change(user.id, db)
     return TagsOut(tags=tags)
 
 
@@ -118,6 +116,7 @@ async def update_my_regions(
         )
     except (UnknownRegionsError, DuplicateRegionIdsError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    await refresh_after_settings_change(user.id, db)
     return RegionsOut(regions=regions)
 
 
@@ -158,6 +157,7 @@ async def update_my_entity(
         item = await set_entity_rule(user.id, entity_id, payload.rule, db)
     except UnknownEntityError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await refresh_after_settings_change(user.id, db)
     return _entity_rule_out(item)
 
 
@@ -172,9 +172,11 @@ async def delete_my_entity(
     db: AsyncSession = Depends(get_db),
 ) -> None:
     try:
-        await clear_entity_rule(user.id, entity_id, db)
+        removed = await clear_entity_rule(user.id, entity_id, db)
     except UnknownEntityError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if removed:
+        await refresh_after_settings_change(user.id, db)
 
 
 @router.get(
@@ -236,6 +238,7 @@ async def complete_my_onboarding(
     db: AsyncSession = Depends(get_db),
 ) -> None:
     await complete_onboarding(user.id, db)
+    await refresh_after_settings_change(user.id, db)
 
 
 @router.post(

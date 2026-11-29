@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.subscriptions import insert_subscription
+from api.domains.users.crud.subscriptions import insert_subscription
 from infrastructure.models.subscription import Plan
 
 

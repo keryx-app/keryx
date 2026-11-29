@@ -25,11 +25,6 @@ from api.crud.tags import (
     reassign_news_entry_tags,
     untag_and_mark_uncategorized,
 )
-from api.crud.users import (
-    delete_tag_preferences_for_tags,
-    select_tag_preferences_for_tags,
-    upsert_tag_preference,
-)
 from api.domains.taxonomy import (
     list_tag_categories,
     list_tags,
@@ -39,6 +34,11 @@ from api.domains.taxonomy import (
     remove_tag,
 )
 from api.domains.taxonomy.crud.tags import select_tags_by_titles
+from api.domains.users.crud.users import (
+    delete_tag_preferences_for_tags,
+    select_tag_preferences_for_tags,
+    upsert_tag_preference,
+)
 from infrastructure.models.user import TagPreference
 
 logger = logging.getLogger(__name__)

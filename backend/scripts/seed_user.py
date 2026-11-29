@@ -10,9 +10,9 @@ from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
 from sqlalchemy import delete, update
 
 from api.auth import UserManager
+from api.domains.users import register_free_subscription
 from api.platform.database import SessionLocal
 from api.routers.auth.schemas import UserUpdate
-from api.services.subscriptions import register_free_subscription
 
 # Imported (but unused directly) so the `tags` table (defined by the `Tag`
 # model) is registered in Base.metadata before `selected_tags`'s foreign key
