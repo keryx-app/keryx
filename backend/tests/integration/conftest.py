@@ -85,6 +85,7 @@ from infrastructure.models.news import (
 from infrastructure.models.user import (
     Bookmark,
     ReaderEvent,
+    StoryBookmark,
     selected_regions,
     selected_tags,
 )
@@ -111,7 +112,7 @@ async def db_session() -> AsyncSession:
     """A real AsyncSession bound to the live test Postgres instance.
 
     Clears `news_entry_tags`, `news_entry_entities`,
-    `news_entry_regions`, `bookmarks`, `reader_events`,
+    `news_entry_regions`, `bookmarks`, `story_bookmarks`, `reader_events`,
     `news_entries`,
     `selected_tags`, `selected_regions`, `story_updates`,
     `stories`, `tags`,
@@ -128,6 +129,7 @@ async def db_session() -> AsyncSession:
         await session.execute(delete(news_entry_entities))
         await session.execute(delete(news_entry_regions))
         await session.execute(delete(Bookmark))
+        await session.execute(delete(StoryBookmark))
         await session.execute(delete(ReaderEvent))
         await session.execute(delete(NewsEntryModel))
         await session.execute(delete(selected_tags))
@@ -150,6 +152,7 @@ async def db_session() -> AsyncSession:
             await session.execute(delete(news_entry_entities))
             await session.execute(delete(news_entry_regions))
             await session.execute(delete(Bookmark))
+            await session.execute(delete(StoryBookmark))
             await session.execute(delete(ReaderEvent))
             await session.execute(delete(NewsEntryModel))
             await session.execute(delete(selected_tags))

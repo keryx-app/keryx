@@ -153,6 +153,48 @@ class Bookmark(Base):
     )
 
 
+class StoryBookmark(Base):
+    """A reader's saved story (KER-240). At most one row per (user, story),
+    enforced by `uq_story_bookmarks_user_id_story_id`.
+
+    `seen_at` is when the reader last opened the story's page, set to the
+    save time at first. The story counts as updated while it has an update
+    whose first article came after it.
+
+    Both foreign keys cascade. When a story's updates or articles move into
+    another story (a merge, or its articles joining another story's update),
+    `api.crud.story_bookmarks.move_story_bookmarks` re-points its rows to
+    that story first, so only a story that is removed outright (its tag
+    deleted) takes its bookmarks with it. `story_id` has its own index
+    because the unique index leads with `user_id`, and those moves and
+    cascades look rows up by story.
+    """
+
+    __tablename__ = "story_bookmarks"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id", "story_id", name="uq_story_bookmarks_user_id_story_id"
+        ),
+    )
+
+    id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    user_id = mapped_column(
+        GUID, ForeignKey("users.id", ondelete="cascade"), nullable=False
+    )
+    story_id = mapped_column(
+        String(36),
+        ForeignKey("stories.id", ondelete="cascade"),
+        nullable=False,
+        index=True,
+    )
+    created_at = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    seen_at = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class UserFeedItem(Base):
     """One row per `(user_id, rank)`: the `rank`-th story update (the item
     key `api.crud.news.build_ranked_feed_query` ranks by) in a user's
