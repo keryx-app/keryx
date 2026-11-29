@@ -37,7 +37,8 @@ from api.crud.summaries import (
     select_summary_window,
 )
 from api.crud.users import select_user_by_id
-from api.services.email import send_email
+from api.platform.email import send_email
+from api.platform.settings import get_auth_settings, get_email_settings
 from api.services.email_templates import (
     NewsletterArticle,
     NewsletterTopic,
@@ -47,7 +48,6 @@ from api.services.summaries import (
     generate_summary_content,
     select_ranked_topic_candidates,
 )
-from api.settings import get_auth_settings, get_email_settings
 from infrastructure.models.newsletter import (
     NewsletterDeliveryStatus,
     NewsletterFrequency,

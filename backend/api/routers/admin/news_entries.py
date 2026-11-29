@@ -3,8 +3,8 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.database import get_db
 from api.dependencies import PaginationParams
+from api.platform.database import get_db
 from api.routers.admin.schemas import AdminNewsEntriesOut
 from api.routers.news.schemas import PaginationOut
 from api.services.news import IncompatibleFilterError, list_news_entries_admin

@@ -65,7 +65,7 @@ def _alembic_config() -> Config:
     That defaults to `disable_existing_loggers=True`, which silences every
     logger not explicitly listed in alembic.ini's [loggers] section (just
     root/sqlalchemy/alembic) -- including api.services.tagging and
-    api.readers.rss_reader -- for the rest of the pytest process. That
+    api.platform.readers.rss_reader -- for the rest of the pytest process. That
     broke unrelated caplog-based tests whenever they ran after this one.
     Setting script_location directly leaves config_file_name as None, so
     env.py's `if config.config_file_name is not None` guard skips

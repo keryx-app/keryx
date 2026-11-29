@@ -49,8 +49,8 @@ from itertools import batched
 import inngest
 from api.crud.news import select_news_entries_by_ids
 from api.crud.users import select_active_user_ids
-from api.database import SessionLocal
 from api.inngest.client import get_inngest_client
+from api.platform.database import SessionLocal
 from api.services.content_extraction import extract_content_for_entry
 from api.services.entity_signals import (
     EntitySignalRun,

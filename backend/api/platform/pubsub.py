@@ -21,7 +21,7 @@ from functools import lru_cache
 import anyio
 import redis.asyncio as redis
 
-from api.settings import get_pubsub_settings
+from api.platform.settings import get_pubsub_settings
 
 logger = logging.getLogger(__name__)
 

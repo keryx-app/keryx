@@ -24,6 +24,10 @@ jobs:
         run: uv run ruff format --check .
         working-directory: backend
 
+      - name: Import boundaries
+        run: uv run lint-imports
+        working-directory: backend
+
   frontend:
     runs-on: ubuntu-latest
     steps:

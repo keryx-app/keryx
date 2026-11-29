@@ -3,7 +3,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.database import get_db
+from api.platform.database import get_db
 from api.routers.admin.schemas import TagIn, TagOut, TagsOut
 from api.services.tags import (
     DuplicateTagTitleError,

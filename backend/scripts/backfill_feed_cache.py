@@ -16,7 +16,7 @@ import asyncio
 import logging
 
 from api.crud.users import select_all_user_ids
-from api.database import SessionLocal
+from api.platform.database import SessionLocal
 from api.services.news import refresh_feed_cache_for_user
 
 logging.basicConfig(level=logging.INFO)

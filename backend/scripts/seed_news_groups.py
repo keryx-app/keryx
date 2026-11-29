@@ -35,7 +35,7 @@ import logging
 from api.crud.news import select_news_entry_ids_by_external_ids
 from api.crud.stories import insert_story_update, select_story_update_id_by_headline
 from api.crud.tags import select_tag_by_title
-from api.database import SessionLocal
+from api.platform.database import SessionLocal
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)

@@ -26,7 +26,7 @@ from api.crud.tags import select_tag_by_id
 from api.crud.users import (
     select_muted_tag_ids,
 )
-from api.settings import get_anthropic_settings
+from api.platform.settings import get_anthropic_settings
 
 logger = logging.getLogger(__name__)
 

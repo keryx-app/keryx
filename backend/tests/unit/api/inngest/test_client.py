@@ -3,7 +3,7 @@
 import inngest
 
 from api.inngest.client import get_inngest_client
-from api.settings import get_inngest_settings
+from api.platform.settings import get_inngest_settings
 
 
 def test_get_inngest_client_uses_the_keryx_app_id():

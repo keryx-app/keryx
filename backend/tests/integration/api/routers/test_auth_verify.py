@@ -3,7 +3,7 @@ router, already wired in api/routers/auth/api.py).
 
 `UserManager.on_after_register` starts verification by calling
 `self.request_verify(...)`, and `on_after_request_verify` calls
-`api.services.email.send_email` directly. These tests patch that call so no
+`api.platform.email.send_email` directly. These tests patch that call so no
 real network call to Resend is made, and recover the verification token
 from the verification link embedded in the captured call's `html` argument
 (the real email would otherwise turn it into a clickable link for the

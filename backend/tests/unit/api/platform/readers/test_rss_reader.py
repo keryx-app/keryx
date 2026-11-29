@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
-from api.readers.rss_reader import RssNewsItem, RssNewsReader
+from api.platform.readers.rss_reader import RssNewsItem, RssNewsReader
 
 RSS_URL = "https://example.com/feed.xml"
 
@@ -68,7 +68,7 @@ async def test_read_yields_one_item_per_well_formed_entry():
 async def test_read_normalizes_a_named_us_timezone_abbreviation_to_utc():
     """Regression test for American sources (e.g. ESPN) that stamp pubDate
     with a static `EST` even while their real local clock is on daylight
-    saving -- see api.readers.dates.parse_pub_date for the full story."""
+    saving -- see api.platform.readers.dates.parse_pub_date for the full story."""
     feed_xml = """<?xml version="1.0"?>
     <rss version="2.0">
       <channel>
@@ -164,7 +164,7 @@ async def test_read_falls_back_to_current_time_when_pub_date_is_missing(monkeypa
         def now(cls, tz=None):
             return fixed_now
 
-    monkeypatch.setattr("api.readers.rss_reader.datetime", FixedDateTime)
+    monkeypatch.setattr("api.platform.readers.rss_reader.datetime", FixedDateTime)
 
     feed_xml = """<?xml version="1.0"?>
     <rss version="2.0">

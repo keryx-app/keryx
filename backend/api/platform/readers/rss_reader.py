@@ -5,8 +5,8 @@ from xml.etree import ElementTree as ET
 
 import httpx
 
-from api.readers.dates import parse_pub_date
-from api.readers.reader import Reader
+from api.platform.readers.dates import parse_pub_date
+from api.platform.readers.reader import Reader
 
 logger = logging.getLogger(__name__)
 

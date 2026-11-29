@@ -13,16 +13,16 @@ from fastapi_users.authentication.strategy.db import (
 )
 from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
 
-from api.database import AccessToken, User, get_access_token_db, get_user_db
+from api.platform.database import AccessToken, User, get_access_token_db, get_user_db
+from api.platform.email import send_email
+from api.platform.settings import get_auth_settings, get_email_settings
 from api.services.admin_notifications import notify_admin_of_new_account
-from api.services.email import send_email
 from api.services.email_templates import (
     render_password_reset_email,
     render_verification_email,
 )
 from api.services.news import request_login_refresh
 from api.services.subscriptions import register_free_subscription
-from api.settings import get_auth_settings, get_email_settings
 
 AUTH_TOKEN_LIFETIME_SECONDS = 60 * 60 * 24 * 7  # 7 days
 

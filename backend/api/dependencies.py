@@ -7,8 +7,8 @@ from fastapi.security import APIKeyHeader
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import fastapi_users
-from api.database import get_async_session
-from api.settings import get_admin_settings
+from api.platform.database import get_async_session
+from api.platform.settings import get_admin_settings
 from infrastructure.models.user import User
 
 get_current_user = fastapi_users.current_user(active=True)

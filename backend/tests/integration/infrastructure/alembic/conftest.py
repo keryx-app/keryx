@@ -2,7 +2,7 @@
 
 import pytest
 
-from api.database import engine
+from api.platform.database import engine
 
 
 @pytest.fixture(autouse=True)

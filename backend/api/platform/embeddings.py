@@ -9,7 +9,7 @@ from functools import lru_cache
 
 import voyageai
 
-from api.settings import get_voyage_settings
+from api.platform.settings import get_voyage_settings
 
 _EMBEDDING_MODEL = "voyage-3.5"
 

@@ -12,7 +12,7 @@ from api.crud.news import (
 )
 from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
 from api.main import app
-from api.readers.rss_reader import RssNewsReader
+from api.platform.readers.rss_reader import RssNewsReader
 from infrastructure.models.news import ClassificationStatus, FeedType, NewsEntryModel
 
 

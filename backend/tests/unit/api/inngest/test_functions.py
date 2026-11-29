@@ -13,7 +13,7 @@ Inngest's full execution/middleware machinery -- too heavy for a unit test.
 function underneath, so calling it directly with a stubbed `ctx` exercises
 the same code path a real Inngest run would, without that machinery.
 
-`api.inngest.functions` imports `api.database`, which eagerly constructs
+`api.inngest.functions` imports `api.platform.database`, which eagerly constructs
 `DatabaseSettings()` at import time (see
 tests/unit/api/routers/test_inngest.py for the same rationale) -- needs
 POSTGRES_USER/POSTGRES_PASSWORD set just to collect this file. Set before

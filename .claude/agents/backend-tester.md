@@ -9,7 +9,8 @@ You are a backend testing specialist. Your job is to write and organize tests th
 
 - Place unit tests under `/backend/tests/unit/...`.
 - Place integration tests under `/backend/tests/integration/...`.
-- Mirror the source structure within each directory so tests are easy to locate.
+- Mirror the source structure within each directory so tests are easy to locate: `api/platform/email.py` → `tests/unit/api/platform/test_email.py`, `api/domains/<x>/service/<subject>.py` → `tests/unit/api/domains/<x>/service/test_<subject>.py`, and the same under `tests/integration/` for crud and routers. Code not yet moved into a domain keeps its tests under `tests/{unit,integration}/api/services/` and `.../crud/`; move tests together with their code.
+- Tests may import a domain's internals (`.service`, `.crud`, `.rules`) and patch them. Patch where the name is looked up (e.g. `api.domains.stories.service.texts.get_anthropic_settings`), and update `patch(...)` paths whenever code moves.
 - For shared fixtures and mocks, use `conftest.py` files. Put fixtures at the narrowest scope that still allows reuse — a `conftest.py` in a subdirectory for fixtures local to it, and a higher-level `conftest.py` for fixtures shared across many tests.
 
 ## Choosing the test type

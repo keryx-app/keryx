@@ -10,10 +10,10 @@ import anyio
 
 
 async def test_publish_top_stories_event_publishes_type_and_payload_on_its_channel():
-    from api.services.pubsub import publish_top_stories_event
+    from api.platform.pubsub import publish_top_stories_event
 
     mock_client = AsyncMock()
-    with patch("api.services.pubsub.get_redis_client", return_value=mock_client):
+    with patch("api.platform.pubsub.get_redis_client", return_value=mock_client):
         await publish_top_stories_event("top_stories.updated", {"update_ids": ["a"]})
 
     channel, message = mock_client.publish.call_args.args
@@ -24,23 +24,23 @@ async def test_publish_top_stories_event_publishes_type_and_payload_on_its_chann
 
 
 async def test_publish_top_stories_event_swallows_a_redis_failure():
-    from api.services.pubsub import publish_top_stories_event
+    from api.platform.pubsub import publish_top_stories_event
 
     mock_client = AsyncMock()
     mock_client.publish.side_effect = ConnectionError("redis unreachable")
-    with patch("api.services.pubsub.get_redis_client", return_value=mock_client):
+    with patch("api.platform.pubsub.get_redis_client", return_value=mock_client):
         await publish_top_stories_event("top_stories.updated", {"update_ids": []})
 
 
 async def test_stream_top_stories_events_formats_named_events_and_keep_alives():
-    from api.services.pubsub import stream_top_stories_events
+    from api.platform.pubsub import stream_top_stories_events
 
     async def fake_stream(channel):
         assert channel == "top-stories:events"
         yield '{"type": "top_stories.updated", "payload": {"update_ids": ["a"]}}'
         yield None
 
-    with patch("api.services.pubsub.stream_channel", fake_stream):
+    with patch("api.platform.pubsub.stream_channel", fake_stream):
         chunks = [chunk async for chunk in stream_top_stories_events()]
 
     assert chunks == [
@@ -50,7 +50,7 @@ async def test_stream_top_stories_events_formats_named_events_and_keep_alives():
 
 
 async def test_stream_top_stories_events_skips_a_malformed_message():
-    from api.services.pubsub import stream_top_stories_events
+    from api.platform.pubsub import stream_top_stories_events
 
     async def fake_stream(channel):
         yield "not json"
@@ -59,8 +59,8 @@ async def test_stream_top_stories_events_skips_a_malformed_message():
         yield '{"type": "top_stories.updated", "payload": {"update_ids": ["a"]}}'
 
     with (
-        patch("api.services.pubsub.stream_channel", fake_stream),
-        patch("api.services.pubsub.logger") as logger,
+        patch("api.platform.pubsub.stream_channel", fake_stream),
+        patch("api.platform.pubsub.logger") as logger,
     ):
         chunks = [chunk async for chunk in stream_top_stories_events()]
 
@@ -100,12 +100,12 @@ def _fake_pubsub(messages: list[dict | None]) -> MagicMock:
 
 
 async def test_stream_channel_yields_data_and_none_on_timeout():
-    from api.services.pubsub import stream_channel
+    from api.platform.pubsub import stream_channel
 
     pubsub = _fake_pubsub([None, {"data": "hello"}])
     client = MagicMock()
     client.pubsub.return_value = pubsub
-    with patch("api.services.pubsub.get_redis_client", return_value=client):
+    with patch("api.platform.pubsub.get_redis_client", return_value=client):
         stream = stream_channel("story:s:events")
         first = await anext(stream)
         second = await anext(stream)
@@ -120,7 +120,7 @@ async def test_stream_channel_cleans_up_when_the_consumer_is_cancelled():
     # Starlette's StreamingResponse cancels an anyio cancel scope when the
     # client disconnects. That cancellation is level-triggered: every await
     # inside the scope is cancelled again, including the ones in `finally`.
-    from api.services.pubsub import stream_channel
+    from api.platform.pubsub import stream_channel
 
     pubsub = _fake_pubsub([])
     client = MagicMock()
@@ -132,7 +132,7 @@ async def test_stream_channel_cleans_up_when_the_consumer_is_cancelled():
         async for _ in stream_channel("story:s:events"):
             pass
 
-    with patch("api.services.pubsub.get_redis_client", return_value=client):
+    with patch("api.platform.pubsub.get_redis_client", return_value=client):
         async with anyio.create_task_group() as task_group:
             task_group.start_soon(consume)
             await waiting.wait()
@@ -143,10 +143,10 @@ async def test_stream_channel_cleans_up_when_the_consumer_is_cancelled():
 
 
 async def test_publish_story_event_publishes_on_the_storys_channel():
-    from api.services.pubsub import publish_story_event
+    from api.platform.pubsub import publish_story_event
 
     mock_client = AsyncMock()
-    with patch("api.services.pubsub.get_redis_client", return_value=mock_client):
+    with patch("api.platform.pubsub.get_redis_client", return_value=mock_client):
         await publish_story_event("story-1", "story.updated", {"update_ids": ["u"]})
 
     channel, message = mock_client.publish.call_args.args
@@ -155,14 +155,14 @@ async def test_publish_story_event_publishes_on_the_storys_channel():
 
 
 async def test_stream_story_events_formats_events_from_the_storys_channel():
-    from api.services.pubsub import stream_story_events
+    from api.platform.pubsub import stream_story_events
 
     async def fake_stream(channel):
         assert channel == "story:story-1:events"
         yield '{"type": "story.updated", "payload": {"update_ids": ["u"]}}'
         yield None
 
-    with patch("api.services.pubsub.stream_channel", fake_stream):
+    with patch("api.platform.pubsub.stream_channel", fake_stream):
         chunks = [chunk async for chunk in stream_story_events("story-1")]
 
     assert chunks == [

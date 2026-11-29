@@ -15,7 +15,7 @@ import logging
 from datetime import UTC, datetime
 
 from api.crud.news import select_news_entry_ids_by_external_ids, set_news_entry_content
-from api.database import SessionLocal
+from api.platform.database import SessionLocal
 from api.services.top_stories import compute_top_story_candidates
 from scripts.seed_news import EXTERNAL_ID_PREFIX, SEED_NEWS_ENTRIES
 

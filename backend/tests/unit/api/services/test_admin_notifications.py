@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 import resend
 
+from api.platform.settings import EmailSettings
 from api.services.admin_notifications import notify_admin_of_new_account
-from api.settings import EmailSettings
 
 USER_ID = uuid.UUID("0b7c9f1e-1234-4abc-9def-0123456789ab")
 

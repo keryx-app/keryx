@@ -17,7 +17,7 @@ import pytest
 from sqlalchemy import delete, select
 
 from api.crud.newsletters import upsert_newsletter_preference
-from api.database import SessionLocal
+from api.platform.database import SessionLocal
 from api.services.newsletters import schedule_due_newsletters
 from infrastructure.models.newsletter import (
     NewsletterDelivery,

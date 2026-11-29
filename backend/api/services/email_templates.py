@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
-from api.services.email import InlineImage
+from api.platform.email import InlineImage
 from infrastructure.models.newsletter import NewsletterFrequency
 
 _TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates" / "email"

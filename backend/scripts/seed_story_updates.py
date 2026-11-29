@@ -28,7 +28,7 @@ from api.crud.stories import (
     select_stories_of_entries,
     update_story_title,
 )
-from api.database import SessionLocal
+from api.platform.database import SessionLocal
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)

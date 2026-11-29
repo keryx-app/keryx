@@ -40,7 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.crud.subscriptions import insert_subscription
 from api.dependencies import get_current_user, get_current_user_optional
 from api.main import app
-from api.services.pubsub import get_redis_client
+from api.platform.pubsub import get_redis_client
 from infrastructure.models.subscription import Plan
 from infrastructure.models.user import (
     AccessToken,

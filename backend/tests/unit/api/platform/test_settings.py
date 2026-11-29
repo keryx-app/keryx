@@ -1,6 +1,6 @@
 """Unit tests for `AppSettings` (api/settings.py)."""
 
-from api.settings import (
+from api.platform.settings import (
     AnthropicSettings,
     AppSettings,
     AuthSettings,

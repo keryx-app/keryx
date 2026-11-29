@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 import resend
 
-from api.services.email import InlineImage, send_email
-from api.settings import AppSettings, EmailSettings
+from api.platform.email import InlineImage, send_email
+from api.platform.settings import AppSettings, EmailSettings
 
 
 def _fake_settings() -> EmailSettings:
@@ -27,9 +27,9 @@ async def test_send_email_calls_resend_with_expected_payload():
     mock_send = AsyncMock(return_value={"id": "email-id"})
 
     with (
-        patch("api.services.email.get_email_settings", return_value=_fake_settings()),
+        patch("api.platform.email.get_email_settings", return_value=_fake_settings()),
         patch(
-            "api.services.email.get_app_settings",
+            "api.platform.email.get_app_settings",
             return_value=_fake_app_settings(enable_test_endpoints=False),
         ),
         patch.object(resend.Emails, "send_async", mock_send),
@@ -61,9 +61,9 @@ async def test_send_email_propagates_resend_errors():
     )
 
     with (
-        patch("api.services.email.get_email_settings", return_value=_fake_settings()),
+        patch("api.platform.email.get_email_settings", return_value=_fake_settings()),
         patch(
-            "api.services.email.get_app_settings",
+            "api.platform.email.get_app_settings",
             return_value=_fake_app_settings(enable_test_endpoints=False),
         ),
         patch.object(resend.Emails, "send_async", mock_send),
@@ -78,9 +78,9 @@ async def test_send_email_skips_the_real_send_when_test_endpoints_are_enabled():
     mock_send = AsyncMock(return_value={"id": "email-id"})
 
     with (
-        patch("api.services.email.get_email_settings", return_value=_fake_settings()),
+        patch("api.platform.email.get_email_settings", return_value=_fake_settings()),
         patch(
-            "api.services.email.get_app_settings",
+            "api.platform.email.get_app_settings",
             return_value=_fake_app_settings(enable_test_endpoints=True),
         ),
         patch.object(resend.Emails, "send_async", mock_send),
@@ -97,9 +97,9 @@ async def test_send_email_attaches_inline_images_as_base64():
     logo = InlineImage(content_id="logo", filename="logo.png", content=b"\x89PNG")
 
     with (
-        patch("api.services.email.get_email_settings", return_value=_fake_settings()),
+        patch("api.platform.email.get_email_settings", return_value=_fake_settings()),
         patch(
-            "api.services.email.get_app_settings",
+            "api.platform.email.get_app_settings",
             return_value=_fake_app_settings(enable_test_endpoints=False),
         ),
         patch.object(resend.Emails, "send_async", mock_send),
@@ -122,9 +122,9 @@ async def test_send_email_returns_the_resend_id():
     mock_send = AsyncMock(return_value={"id": "email-id"})
 
     with (
-        patch("api.services.email.get_email_settings", return_value=_fake_settings()),
+        patch("api.platform.email.get_email_settings", return_value=_fake_settings()),
         patch(
-            "api.services.email.get_app_settings",
+            "api.platform.email.get_app_settings",
             return_value=_fake_app_settings(enable_test_endpoints=False),
         ),
         patch.object(resend.Emails, "send_async", mock_send),
@@ -142,9 +142,9 @@ async def test_send_email_passes_custom_headers():
     }
 
     with (
-        patch("api.services.email.get_email_settings", return_value=_fake_settings()),
+        patch("api.platform.email.get_email_settings", return_value=_fake_settings()),
         patch(
-            "api.services.email.get_app_settings",
+            "api.platform.email.get_app_settings",
             return_value=_fake_app_settings(enable_test_endpoints=False),
         ),
         patch.object(resend.Emails, "send_async", mock_send),
@@ -161,9 +161,9 @@ async def test_send_email_passes_the_idempotency_key_as_a_send_option():
     mock_send = AsyncMock(return_value={"id": "email-id"})
 
     with (
-        patch("api.services.email.get_email_settings", return_value=_fake_settings()),
+        patch("api.platform.email.get_email_settings", return_value=_fake_settings()),
         patch(
-            "api.services.email.get_app_settings",
+            "api.platform.email.get_app_settings",
             return_value=_fake_app_settings(enable_test_endpoints=False),
         ),
         patch.object(resend.Emails, "send_async", mock_send),
@@ -183,9 +183,9 @@ async def test_send_email_returns_none_when_test_endpoints_are_enabled():
     mock_send = AsyncMock(return_value={"id": "email-id"})
 
     with (
-        patch("api.services.email.get_email_settings", return_value=_fake_settings()),
+        patch("api.platform.email.get_email_settings", return_value=_fake_settings()),
         patch(
-            "api.services.email.get_app_settings",
+            "api.platform.email.get_app_settings",
             return_value=_fake_app_settings(enable_test_endpoints=True),
         ),
         patch.object(resend.Emails, "send_async", mock_send),

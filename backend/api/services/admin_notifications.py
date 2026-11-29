@@ -6,9 +6,9 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
-from api.services.email import send_email
+from api.platform.email import send_email
+from api.platform.settings import get_email_settings
 from api.services.email_templates import render_new_account_email
-from api.settings import get_email_settings
 
 logger = logging.getLogger(__name__)
 
