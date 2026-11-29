@@ -1,22 +1,11 @@
 import uuid
-from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.domains.users.types import SubscriptionItem
 from infrastructure.models.subscription import Plan, Subscription
-
-
-class SubscriptionItem(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    user_id: uuid.UUID
-    plan: Plan
-    created_at: datetime
-    updated_at: datetime
 
 
 async def insert_subscription(user_id: uuid.UUID, plan: Plan, db: AsyncSession) -> None:

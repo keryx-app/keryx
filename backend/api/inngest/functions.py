@@ -48,7 +48,7 @@ from itertools import batched
 
 import inngest
 from api.crud.news import select_news_entries_by_ids
-from api.crud.users import select_active_user_ids
+from api.domains.users import list_active_user_ids
 from api.inngest.client import get_inngest_client
 from api.platform.database import SessionLocal
 from api.services.content_extraction import extract_content_for_entry
@@ -131,7 +131,7 @@ Claude call per day it was active, so steps stay small."""
 
 _ACTIVE_USER_WINDOW_DAYS = 14
 """Feeds are rebuilt on ingest only for users who logged in within this
-window (see `select_active_user_ids`). Anyone else gets a refresh when they
+window (see `list_active_user_ids`). Anyone else gets a refresh when they
 next log in (`UserManager.on_after_login` in api/auth.py)."""
 
 _ENTITY_SIGNAL_USERS_PER_STEP = 25
@@ -298,7 +298,7 @@ async def _refresh_active_feed_caches(ctx: inngest.Context) -> list[str]:
     async def load_user_ids() -> list[str]:
         since = datetime.now(UTC) - timedelta(days=_ACTIVE_USER_WINDOW_DAYS)
         async with SessionLocal() as db:
-            user_ids = await select_active_user_ids(since, db)
+            user_ids = await list_active_user_ids(since, db)
             return [str(user_id) for user_id in user_ids]
 
     user_ids = await ctx.step.run("load-active-user-ids", load_user_ids)

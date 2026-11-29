@@ -1,6 +1,6 @@
 """Shared fixtures for tests under `tests/integration/api/crud` and
 `tests/integration/api/routers` that need a real, persisted user:
-`test_user` for crud-layer tests that call `api/crud/users.py` functions
+`test_user` for crud-layer tests that call `api/domains/users/crud/users.py` functions
 directly, `authenticated_user` for router-layer tests that go through
 the ASGI app, and `superuser`/`authenticated_superuser`/
 `authenticated_non_superuser` for `/admin/*` cookie-auth tests (see
@@ -37,8 +37,8 @@ from fastapi_users.password import PasswordHelper
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.subscriptions import insert_subscription
 from api.dependencies import get_current_user, get_current_user_optional
+from api.domains.users.crud.subscriptions import insert_subscription
 from api.main import app
 from api.platform.pubsub import get_redis_client
 from infrastructure.models.subscription import Plan

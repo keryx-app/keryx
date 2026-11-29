@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import insert
 
-from api.crud.entity_preferences import upsert_entity_preference
 from api.crud.news_scoring import (
     select_positive_region_ids,
 )
@@ -17,7 +16,8 @@ from api.crud.story_scores import (
     select_item_ids_with_entities,
     select_top_candidate_entry_affinities,
 )
-from api.crud.users import replace_user_tag_preferences
+from api.domains.users.crud.entity_preferences import upsert_entity_preference
+from api.domains.users.crud.users import replace_user_tag_preferences
 from infrastructure.models.news import RegionKind, RegionRole
 from infrastructure.models.user import (
     EntityRule,

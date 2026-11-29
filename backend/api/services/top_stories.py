@@ -75,7 +75,6 @@ from enum import StrEnum
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.entity_preferences import select_muted_entity_ids
 from api.crud.news_scoring import SAVED_STORY_WEIGHT
 from api.crud.story_articles import (
     RegionChipRow,
@@ -103,7 +102,8 @@ from api.crud.story_scores import (
     select_top_candidate_entry_affinities,
 )
 from api.crud.story_texts import StoryTextRow, select_story_texts
-from api.crud.users import select_muted_tag_ids
+from api.domains.users.crud.entity_preferences import select_muted_entity_ids
+from api.domains.users.crud.users import select_muted_tag_ids
 from api.services.story_candidates import (
     IMPORTANCE_WINDOW_DAYS,
     build_stories,

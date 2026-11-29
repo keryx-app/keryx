@@ -1,4 +1,4 @@
-"""Integration tests for `api/crud/entity_preferences.py` against a real
+"""Integration tests for `api/domains/users/crud/entity_preferences.py` against a real
 Postgres instance -- the upsert relies on ON CONFLICT against the
 `(user_id, entity_id)` primary key, which only a real database enforces. See
 `tests/integration/api/conftest.py` for the persisted `test_user` fixture.
@@ -9,14 +9,14 @@ import uuid
 import pytest
 from sqlalchemy import delete
 
-from api.crud.entity_preferences import (
+from api.domains.taxonomy.crud.entities import get_or_create_entities
+from api.domains.users.crud.entity_preferences import (
     delete_entity_preference,
     select_entity_preference,
     select_entity_preferences,
     select_muted_entity_ids,
     upsert_entity_preference,
 )
-from api.domains.taxonomy.crud.entities import get_or_create_entities
 from infrastructure.models.user import EntityRule, User
 
 

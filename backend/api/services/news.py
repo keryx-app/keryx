@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.bookmarks import select_bookmarked_entry_ids_for_entries
 from api.crud.entities import select_entities_with_rules_for_entries
-from api.crud.entity_preferences import select_muted_entity_ids
 from api.crud.news import (
     NewsEntryItem,
     NewsFeedItem,
@@ -37,7 +36,8 @@ from api.crud.user_feed import (
     select_tag_counts_for_user_feed,
     select_user_feed_cache_page,
 )
-from api.crud.users import select_muted_tag_ids
+from api.domains.users.crud.entity_preferences import select_muted_entity_ids
+from api.domains.users.crud.users import select_muted_tag_ids
 from api.inngest.client import get_inngest_client
 from api.platform.readers.rss_reader import RssNewsReader
 from api.services.story_markers import StoryMarkerView, story_marker
@@ -238,9 +238,8 @@ made the request slow (KER-211)."""
 async def refresh_feed_cache_for_user(user_id: uuid.UUID, db: AsyncSession) -> None:
     """Recomputes `user_id`'s complete ranked feed and replaces their
     `user_feed_items` cache rows with it. Called synchronously after an
-    onboarding/tag-preference change (api.services.users) or a
-    region-preference change (api.services.regions), an entity-rule change
-    (api.services.entity_preferences), and asynchronously, via
+    onboarding, tag-, region- or entity-rule change (the
+    `/users/me` router, after the `api.domains.users` call), and asynchronously, via
     Inngest, after each ingestion batch finishes tagging + grouping
     (api.inngest.functions).
     """

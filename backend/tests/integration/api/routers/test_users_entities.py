@@ -12,12 +12,12 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
-from api.crud.entity_preferences import (
+from api.crud.stories import insert_missing_story_updates
+from api.domains.taxonomy.crud.entities import get_or_create_entities
+from api.domains.users.crud.entity_preferences import (
     select_entity_preferences,
     upsert_entity_preference,
 )
-from api.crud.stories import insert_missing_story_updates
-from api.domains.taxonomy.crud.entities import get_or_create_entities
 from api.main import app
 from infrastructure.models.user import EntityRule, UserFeedItem
 from tests.integration.api.story_helpers import StoryWorld

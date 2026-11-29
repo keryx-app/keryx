@@ -22,10 +22,8 @@ from api.crud.summaries import (
     set_summary_completed,
     set_summary_failed,
 )
-from api.crud.users import (
-    select_muted_tag_ids,
-)
 from api.domains.taxonomy.crud.tags import select_tag_by_id
+from api.domains.users.crud.users import select_muted_tag_ids
 from api.platform.settings import get_anthropic_settings
 
 logger = logging.getLogger(__name__)

@@ -20,7 +20,6 @@ from api.crud.entities import (
     select_entities_with_rules_for_entries,
     select_entity_names_by_link_count,
 )
-from api.crud.entity_preferences import upsert_entity_preference
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
@@ -30,6 +29,7 @@ from api.crud.news import (
 from api.domains.taxonomy.crud.entities import (
     get_or_create_entities,
 )
+from api.domains.users.crud.entity_preferences import upsert_entity_preference
 from infrastructure.models.news import (
     Entity,
     FeedType,

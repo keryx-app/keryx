@@ -8,23 +8,14 @@ row.
 """
 
 import uuid
-from datetime import datetime
 
-from pydantic import BaseModel
 from sqlalchemy import Select, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.domains.users.types import EntityPreferenceItem
 from infrastructure.models.news import Entity
 from infrastructure.models.user import EntityRule, UserEntityPreference
-
-
-class EntityPreferenceItem(BaseModel):
-    entity_id: str
-    entity_name: str
-    rule: EntityRule
-    created_at: datetime
-    updated_at: datetime
 
 
 def _build_preferences_query(user_id: uuid.UUID) -> Select:

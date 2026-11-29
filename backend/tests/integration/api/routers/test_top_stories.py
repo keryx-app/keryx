@@ -13,7 +13,7 @@ from api.crud.stories import merge_stories, update_story_title
 from api.crud.story_bookmarks import insert_story_bookmark
 from api.crud.story_candidates import replace_top_story_candidates
 from api.crud.story_texts import upsert_story_text
-from api.crud.users import replace_user_tag_preferences
+from api.domains.users.crud.users import replace_user_tag_preferences
 from api.main import app
 from api.services.top_stories import compute_top_story_candidates
 from infrastructure.models.user import TagPreference

@@ -234,7 +234,7 @@ def _pipeline_patches(
         "find_stories_to_assign": AsyncMock(return_value=stories or {}),
         "assign_story_updates": assign or AsyncMock(),
         "compute_top_story_candidates": AsyncMock(return_value=0),
-        "select_active_user_ids": AsyncMock(return_value=list(user_ids)),
+        "list_active_user_ids": AsyncMock(return_value=list(user_ids)),
         "refresh_feed_cache_for_user": AsyncMock(),
         "request_story_texts": AsyncMock(),
         "asyncio.sleep": AsyncMock(),
@@ -351,7 +351,7 @@ async def test_process_ingested_entries_rebuilds_only_recently_active_users():
     await _run_pipeline(ctx, mocks)
     after = datetime.now(UTC)
 
-    since = mocks["select_active_user_ids"].await_args.args[0]
+    since = mocks["list_active_user_ids"].await_args.args[0]
     assert before - timedelta(days=14) <= since <= after - timedelta(days=14)
     mocks["compute_top_story_candidates"].assert_awaited_once()
     refreshed = mocks["refresh_feed_cache_for_user"].await_args_list
