@@ -23,6 +23,9 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 vi.mock('../../api/queries/useTopStories', () => ({
   useTopStories: vi.fn(),
 }))
+vi.mock('../../api/useTopStoriesEvents', () => ({
+  useTopStoriesEvents: vi.fn(),
+}))
 vi.mock('@/api/readerEvents', () => ({
   sendEntryOpen: vi.fn(() => Promise.resolve()),
   sendStoryExpand: vi.fn(() => Promise.resolve()),

@@ -15,9 +15,11 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 // puts it, alone, in Past week.
 const TEST_PASSWORD = 'super-secret-1';
 const ADMIN_API_KEY = process.env.ADMIN_API_KEY as string;
+const PROJECTS = ['chromium', 'firefox', 'webkit'];
 
 type TopStoryItem = {
   candidate_id: string;
+  rank: number;
   period_updates: { date: string }[];
 };
 
@@ -241,6 +243,46 @@ test.describe('top stories', () => {
     await expect(
       topStoriesPanel(page).getByRole('switch', { name: 'Personalized' }),
     ).not.toBeChecked({ timeout: 15_000 });
+  });
+
+  test('shows a story summary as soon as it is written, with no reload', async ({
+    page,
+  }, testInfo) => {
+    await openTopStories(page);
+    const panel = topStoriesPanel(page);
+
+    // Story texts are shared, and the browser projects run at once, so each
+    // project fills its own story, counted from the bottom of Past 24h.
+    const index = PROJECTS.indexOf(testInfo.project.name);
+    if (index === -1) {
+      throw new Error(`Unknown browser project ${testInfo.project.name}`);
+    }
+    const response = await page.request.get('/api/top-stories?period=day');
+    const { items } = (await response.json()) as { items: TopStoryItem[] };
+    const ranked = [...items].sort((a, b) => a.rank - b.rank);
+    const position = ranked.length - 1 - index;
+    const target = ranked[position];
+    if (!target || position === 0) {
+      throw new Error(`Not enough Past 24h stories for ${testInfo.project.name}`);
+    }
+
+    const story = panel.getByRole('article').nth(position);
+    await story.getByRole('button').first().click();
+    const summary = `Live summary for ${testInfo.project.name}, ${Date.now()}.`;
+    await expect(story.getByText(summary)).toHaveCount(0);
+
+    const write = await page.request.post('/api/testing/briefings/story-text', {
+      headers: { 'X-API-Key': ADMIN_API_KEY },
+      data: {
+        item_id: target.candidate_id,
+        headline: `Live headline for ${testInfo.project.name}`,
+        summary,
+      },
+    });
+    expect(write.status()).toBe(204);
+
+    // Arrives over SSE (top_stories.updated -> refetch), with no reload.
+    await expect(story.getByText(summary)).toBeVisible({ timeout: 20_000 });
   });
 
     test('fits a 375 px screen without horizontal scroll', async ({ page }) => {

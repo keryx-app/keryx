@@ -3,6 +3,10 @@
 - `user:{id}:events` (KER-184) carries a reader's typed events, such as
   `briefing.updated`, published with `publish_user_event` and streamed by
   `GET /briefings/subscribe`.
+- `top-stories:events` (KER-236) carries `top_stories.updated` when updates
+  get summaries, published with `publish_top_stories_event` and streamed by
+  `GET /top-stories/subscribe`. One channel for everyone: summaries and the
+  candidate sets are shared, so the client just refetches.
 - `story:{id}:events` (KER-233) carries a story's events, such as
   `story.updated` when its updates get summaries, published with
   `publish_story_event` and streamed by `GET /stories/{id}/subscribe`. It's
@@ -50,6 +54,9 @@ def story_events_channel(story_id: str) -> str:
     return f"story:{story_id}:events"
 
 
+TOP_STORIES_EVENTS_CHANNEL = "top-stories:events"
+
+
 async def publish_user_event(
     user_id: uuid.UUID | str, event_type: str, payload: dict
 ) -> None:
@@ -58,6 +65,10 @@ async def publish_user_event(
 
 async def publish_story_event(story_id: str, event_type: str, payload: dict) -> None:
     await _publish(story_events_channel(story_id), event_type, payload)
+
+
+async def publish_top_stories_event(event_type: str, payload: dict) -> None:
+    await _publish(TOP_STORIES_EVENTS_CHANNEL, event_type, payload)
 
 
 async def _publish(channel: str, event_type: str, payload: dict) -> None:
@@ -100,6 +111,12 @@ async def stream_user_events(user_id: uuid.UUID | str) -> AsyncIterator[str]:
 async def stream_story_events(story_id: str) -> AsyncIterator[str]:
     """SSE text for a story's events channel."""
     async for text in stream_events(story_events_channel(story_id)):
+        yield text
+
+
+async def stream_top_stories_events() -> AsyncIterator[str]:
+    """SSE text for the shared Top stories channel."""
+    async for text in stream_events(TOP_STORIES_EVENTS_CHANNEL):
         yield text
 
 

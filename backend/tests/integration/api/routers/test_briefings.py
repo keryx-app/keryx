@@ -193,17 +193,6 @@ async def test_get_current_returns_the_generated_text(
     assert item["summary_pending"] is False
 
 
-async def test_get_current_asks_for_text_for_the_rebuilt_draft(
-    authenticated_user, stories, story_texts_inngest_client
-):
-    response = await get_current()
-
-    assert response.status_code == 200
-    [event] = story_texts_inngest_client.send.await_args.args
-    assert event.name == "briefing/stories.selected"
-    assert event.data["item_ids"] == [stories["group"]]
-
-
 def _free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))

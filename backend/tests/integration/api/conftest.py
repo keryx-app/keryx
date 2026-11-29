@@ -40,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.crud.subscriptions import insert_subscription
 from api.dependencies import get_current_user, get_current_user_optional
 from api.main import app
+from api.services.pubsub import get_redis_client
 from infrastructure.models.subscription import Plan
 from infrastructure.models.user import (
     AccessToken,
@@ -50,6 +51,17 @@ from infrastructure.models.user import (
 )
 
 _password_helper = PasswordHelper()
+
+
+@pytest.fixture(autouse=True)
+def fresh_redis_client():
+    """`get_redis_client` is cached, and its connections belong to the event
+    loop of the test that first published. Each test gets its own loop, so a
+    later SSE test would read through a dead connection. A fresh client per
+    test keeps them independent."""
+    get_redis_client.cache_clear()
+    yield
+    get_redis_client.cache_clear()
 
 
 @pytest.fixture

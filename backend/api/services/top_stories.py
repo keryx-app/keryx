@@ -464,6 +464,75 @@ async def compute_top_story_candidates(now: datetime, db: AsyncSession) -> int:
     return sum(len(rows) for rows in sets.values())
 
 
+@dataclass(frozen=True)
+class _Mutes:
+    item_ids: set[str]
+    tag_ids: set[str]
+
+
+async def _load_mutes(user_id: uuid.UUID, db: AsyncSession) -> _Mutes:
+    return _Mutes(
+        item_ids=await select_item_ids_with_entities(
+            await select_muted_entity_ids(user_id, db), db
+        ),
+        tag_ids=set(await select_muted_tag_ids(user_id, db)),
+    )
+
+
+async def _rank_for_reader(
+    user_id: uuid.UUID,
+    period: Period,
+    groups: dict[str, CandidateGroup],
+    mutes: _Mutes,
+    personalized: bool,
+    db: AsyncSession,
+) -> tuple[dict[str, EntryAffinityRow], list[RankedStory]]:
+    """Steps 2 and 3 of the module docstring: each candidate's best article
+    for the reader (none when unpersonalized), then the ranking."""
+    best = (
+        best_entries(
+            groups,
+            await select_top_candidate_entry_affinities(period.value, user_id, db),
+        )
+        if personalized
+        else {}
+    )
+    ranked = rank_top_stories(
+        build_top_story_candidates(groups, best, mutes.item_ids),
+        period,
+        muted_tag_ids=mutes.tag_ids,
+    )
+    return best, ranked
+
+
+async def find_top_story_update_ids(
+    user_ids: Sequence[uuid.UUID | str], db: AsyncSession
+) -> list[str]:
+    """Every update these readers' Top stories show right now: for each
+    reader and period, personalized and not, the updates of each ranked
+    story. Sorted. This is what story summaries are requested for (KER-236).
+    Each period's stored set is loaded once and shared by every reader."""
+    if not user_ids:
+        return []
+    groups_by_period = {
+        period: group_candidates(await select_top_story_candidates(period.value, db))
+        for period in Period
+    }
+    shown: set[str] = set()
+    for user_id in (uuid.UUID(str(u)) for u in user_ids):
+        mutes = await _load_mutes(user_id, db)
+        for period, groups in groups_by_period.items():
+            if not groups:
+                continue
+            for personalized in (True, False):
+                _, ranked = await _rank_for_reader(
+                    user_id, period, groups, mutes, personalized, db
+                )
+                for story in ranked:
+                    shown.update(groups[story.candidate_id].item_ids)
+    return sorted(shown)
+
+
 async def get_top_stories(
     user_id: uuid.UUID,
     period: Period,
@@ -499,21 +568,9 @@ async def _rank_top_stories(
     window_start = window_end - PERIOD_WINDOWS[period]
 
     groups = group_candidates(await select_top_story_candidates(period.value, db))
-    best = (
-        best_entries(
-            groups,
-            await select_top_candidate_entry_affinities(period.value, user_id, db),
-        )
-        if personalized
-        else {}
-    )
-    muted_items = await select_item_ids_with_entities(
-        await select_muted_entity_ids(user_id, db), db
-    )
-    ranked = rank_top_stories(
-        build_top_story_candidates(groups, best, muted_items),
-        period,
-        muted_tag_ids=set(await select_muted_tag_ids(user_id, db)),
+    mutes = await _load_mutes(user_id, db)
+    best, ranked = await _rank_for_reader(
+        user_id, period, groups, mutes, personalized, db
     )
 
     winners = [story.candidate_id for story in ranked]

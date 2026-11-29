@@ -6133,7 +6133,7 @@ export const TestingApiAxiosParamCreator = function (
       }
     },
     /**
-     * Writes a story\'s text and publishes `briefing.updated`, as `generate-story-texts` would, so e2e can watch a pending summary fill in without an LLM.
+     * Writes a story\'s text and publishes `top_stories.updated`, as `generate-story-texts` would, so e2e can watch a pending summary fill in without an LLM.
      * @summary Write Story Text
      * @param {StoryTextIn} storyTextIn
      * @param {*} [options] Override http request option.
@@ -6262,7 +6262,7 @@ export const TestingApiFp = function (configuration?: Configuration) {
         )(axios, localVarOperationServerBasePath || basePath)
     },
     /**
-     * Writes a story\'s text and publishes `briefing.updated`, as `generate-story-texts` would, so e2e can watch a pending summary fill in without an LLM.
+     * Writes a story\'s text and publishes `top_stories.updated`, as `generate-story-texts` would, so e2e can watch a pending summary fill in without an LLM.
      * @summary Write Story Text
      * @param {StoryTextIn} storyTextIn
      * @param {*} [options] Override http request option.
@@ -6336,7 +6336,7 @@ export const TestingApiFactory = function (
         .then((request) => request(axios, basePath))
     },
     /**
-     * Writes a story\'s text and publishes `briefing.updated`, as `generate-story-texts` would, so e2e can watch a pending summary fill in without an LLM.
+     * Writes a story\'s text and publishes `top_stories.updated`, as `generate-story-texts` would, so e2e can watch a pending summary fill in without an LLM.
      * @summary Write Story Text
      * @param {StoryTextIn} storyTextIn
      * @param {*} [options] Override http request option.
@@ -6390,7 +6390,7 @@ export class TestingApi extends BaseAPI {
   }
 
   /**
-   * Writes a story\'s text and publishes `briefing.updated`, as `generate-story-texts` would, so e2e can watch a pending summary fill in without an LLM.
+   * Writes a story\'s text and publishes `top_stories.updated`, as `generate-story-texts` would, so e2e can watch a pending summary fill in without an LLM.
    * @summary Write Story Text
    * @param {StoryTextIn} storyTextIn
    * @param {*} [options] Override http request option.
@@ -6468,6 +6468,49 @@ export const TopStoriesApiAxiosParamCreator = function (
         options: localVarRequestOptions,
       }
     },
+    /**
+     * SSE on the shared `top-stories:events` channel (KER-236). Emits `top_stories.updated` with `{\"update_ids\": [...]}` when story updates get new summaries. Signed-in readers only.
+     * @summary Subscribe To Top Stories
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    subscribeToTopStoriesEvents: async (
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/top-stories/subscribe`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
   }
 }
 
@@ -6511,6 +6554,32 @@ export const TopStoriesApiFp = function (configuration?: Configuration) {
           configuration,
         )(axios, localVarOperationServerBasePath || basePath)
     },
+    /**
+     * SSE on the shared `top-stories:events` channel (KER-236). Emits `top_stories.updated` with `{\"update_ids\": [...]}` when story updates get new summaries. Signed-in readers only.
+     * @summary Subscribe To Top Stories
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async subscribeToTopStoriesEvents(
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<any>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.subscribeToTopStoriesEvents(options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['TopStoriesApi.subscribeToTopStoriesEvents']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
   }
 }
 
@@ -6541,6 +6610,19 @@ export const TopStoriesApiFactory = function (
         .listTopStories(period, personalized, options)
         .then((request) => request(axios, basePath))
     },
+    /**
+     * SSE on the shared `top-stories:events` channel (KER-236). Emits `top_stories.updated` with `{\"update_ids\": [...]}` when story updates get new summaries. Signed-in readers only.
+     * @summary Subscribe To Top Stories
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    subscribeToTopStoriesEvents(
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<any> {
+      return localVarFp
+        .subscribeToTopStoriesEvents(options)
+        .then((request) => request(axios, basePath))
+    },
   }
 }
 
@@ -6563,6 +6645,18 @@ export class TopStoriesApi extends BaseAPI {
   ) {
     return TopStoriesApiFp(this.configuration)
       .listTopStories(period, personalized, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   * SSE on the shared `top-stories:events` channel (KER-236). Emits `top_stories.updated` with `{\"update_ids\": [...]}` when story updates get new summaries. Signed-in readers only.
+   * @summary Subscribe To Top Stories
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public subscribeToTopStoriesEvents(options?: RawAxiosRequestConfig) {
+    return TopStoriesApiFp(this.configuration)
+      .subscribeToTopStoriesEvents(options)
       .then((request) => request(this.axios, this.basePath))
   }
 }

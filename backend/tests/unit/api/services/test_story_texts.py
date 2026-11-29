@@ -213,7 +213,6 @@ async def test_a_failed_generation_is_recorded_and_the_others_still_run():
     mocks["upsert_story_text"].assert_awaited_once()
 
 
-from api.crud.briefings import TierItemRow  # noqa: E402
 from api.services.story_texts import (  # noqa: E402
     find_story_ids_needing_text,
     request_story_texts,
@@ -237,12 +236,7 @@ def test_the_event_key_changes_with_the_hour_and_the_ids():
     assert story_texts_event(["a", "b"], NOW).data["key"] != key
 
 
-async def test_find_keeps_only_stories_that_need_text():
-    rows = [
-        TierItemRow(candidate_id="new", publisher_count=1),
-        TierItemRow(candidate_id="fresh", publisher_count=3),
-        TierItemRow(candidate_id="doubled", publisher_count=4),
-    ]
+async def test_find_keeps_only_top_story_updates_that_need_text():
     texts = {
         "new": existing("new"),
         "fresh": existing("fresh", summary="Done."),
@@ -250,9 +244,9 @@ async def test_find_keeps_only_stories_that_need_text():
     }
     with (
         patch(
-            "api.services.story_texts.select_visible_items_in_tiers",
-            AsyncMock(return_value=rows),
-        ) as visible,
+            "api.services.story_texts.find_top_story_update_ids",
+            AsyncMock(return_value=["doubled", "fresh", "new"]),
+        ) as shown,
         patch(
             "api.services.story_texts.select_story_texts",
             AsyncMock(return_value=texts),
@@ -262,8 +256,7 @@ async def test_find_keeps_only_stories_that_need_text():
 
     # A summary is written once, however many publishers join later.
     assert ids == ["new"]
-    tiers = visible.await_args.args[1]
-    assert set(tiers) == {"lead", "topics", "world"}
+    assert shown.await_args.args == (["user-1"], "db")
 
 
 async def test_request_sends_one_event_when_stories_need_text():
@@ -307,35 +300,28 @@ async def test_request_never_raises_and_rolls_back(caplog):
     assert "Failed to request story texts" in caplog.text
 
 
-def _notify_patches(readers, stories):
+def _notify_patches(stories):
     return (
-        patch(
-            "api.services.story_texts.select_readers_showing_candidates",
-            AsyncMock(return_value=readers),
-        ),
         patch(
             "api.services.story_texts.select_story_ids_of_updates",
             AsyncMock(return_value=stories),
         ),
-        patch("api.services.story_texts.publish_user_event", AsyncMock()),
+        patch("api.services.story_texts.publish_top_stories_event", AsyncMock()),
         patch("api.services.story_texts.publish_story_event", AsyncMock()),
     )
 
 
-async def test_notify_publishes_each_reader_their_updated_stories():
-    p = _notify_patches({"user-1": ["a", "b"], "user-2": ["b"]}, {})
-    with p[0], p[1], p[2] as publish, p[3]:
+async def test_notify_publishes_the_updated_ids_to_top_stories():
+    p = _notify_patches({})
+    with p[0], p[1] as publish, p[2]:
         await notify_story_texts_ready(["a", "b"], "db")
 
-    assert [call.args for call in publish.await_args_list] == [
-        ("user-1", "briefing.updated", {"item_ids": ["a", "b"]}),
-        ("user-2", "briefing.updated", {"item_ids": ["b"]}),
-    ]
+    publish.assert_awaited_once_with("top_stories.updated", {"update_ids": ["a", "b"]})
 
 
 async def test_notify_publishes_each_story_its_updated_updates():
-    p = _notify_patches({}, {"story-1": ["a", "b"], "story-2": ["c"]})
-    with p[0], p[1], p[2], p[3] as publish_story:
+    p = _notify_patches({"story-1": ["a", "b"], "story-2": ["c"]})
+    with p[0], p[1], p[2] as publish_story:
         await notify_story_texts_ready(["a", "b", "c"], "db")
 
     assert [call.args for call in publish_story.await_args_list] == [
@@ -344,12 +330,11 @@ async def test_notify_publishes_each_story_its_updated_updates():
     ]
 
 
-async def test_notify_publishes_nothing_when_nobody_shows_the_stories():
-    p = _notify_patches({}, {})
-    with p[0], p[1], p[2] as publish, p[3] as publish_story:
+async def test_notify_publishes_no_story_event_for_updates_in_no_story():
+    p = _notify_patches({})
+    with p[0], p[1], p[2] as publish_story:
         await notify_story_texts_ready(["a"], "db")
 
-    publish.assert_not_awaited()
     publish_story.assert_not_awaited()
 
 

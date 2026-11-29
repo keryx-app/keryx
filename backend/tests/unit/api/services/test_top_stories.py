@@ -1,6 +1,7 @@
 """Unit tests for api/services/top_stories.py. Ranking and assembly are pure
 functions; `get_top_stories` runs with its CRUD mocked."""
 
+import uuid
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
@@ -21,6 +22,7 @@ from api.services.top_stories import (
     assemble_top_story_items,
     build_top_story_candidates,
     compute_top_story_candidates,
+    find_top_story_update_ids,
     get_top_stories,
     rank_top_stories,
     split_entries_by_period,
@@ -695,6 +697,63 @@ async def test_unpersonalized_still_drops_muted_topics_and_entities(crud):
     )
 
     assert result.items == []
+
+
+# --- find_top_story_update_ids (KER-236) -------------------------------------
+
+READER_1 = uuid.UUID("00000000-0000-0000-0000-000000000001")
+READER_2 = uuid.UUID("00000000-0000-0000-0000-000000000002")
+
+
+async def test_find_update_ids_collects_every_periods_ranked_updates(crud):
+    # Week and month drop "small" (one publisher); day keeps both.
+    result = await find_top_story_update_ids([READER_1], "db")
+
+    assert result == ["big", "small"]
+    assert crud["select_top_story_candidates"].await_count == len(Period)
+
+
+async def test_find_update_ids_covers_both_personalized_and_unpersonalized(crud):
+    # 25 one-publisher stories: Day shows 10. A strong interest pulls the
+    # weakest into the reader's own list; unpersonalized shows the 10 biggest.
+    crud["select_top_story_candidates"].return_value = [
+        stored(f"s{i:02}", 1, i / 100, 1) for i in range(25)
+    ]
+    crud["select_top_candidate_entry_affinities"].return_value = [
+        affinity("s00", "s00-bbc", 5.0),
+    ]
+
+    result = await find_top_story_update_ids([READER_1], "db")
+
+    assert result == sorted(["s00"] + [f"s{i:02}" for i in range(15, 25)])
+
+
+async def test_find_update_ids_leaves_out_what_each_reader_muted(crud):
+    crud["select_muted_tag_ids"].side_effect = lambda user_id, db: (
+        ["politics"] if user_id == READER_1 else []
+    )
+
+    assert await find_top_story_update_ids([READER_1], "db") == []
+    assert await find_top_story_update_ids([READER_1, READER_2], "db") == [
+        "big",
+        "small",
+    ]
+
+
+async def test_find_update_ids_loads_each_periods_set_once_for_all_readers(crud):
+    await find_top_story_update_ids([str(READER_1), READER_2], "db")
+
+    assert crud["select_top_story_candidates"].await_count == len(Period)
+    readers = {
+        call.args[1]
+        for call in crud["select_top_candidate_entry_affinities"].await_args_list
+    }
+    assert readers == {READER_1, READER_2}
+
+
+async def test_find_update_ids_for_no_readers_loads_nothing(crud):
+    assert await find_top_story_update_ids([], "db") == []
+    crud["select_top_story_candidates"].assert_not_awaited()
 
 
 # --- Whole stories: period and earlier updates (KER-225) ---------------------

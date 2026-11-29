@@ -1,6 +1,6 @@
-"""Generated headlines and summaries for Briefing stories (KER-179).
+"""Generated headlines and summaries for story updates (KER-179, KER-236).
 
-Each picked story (lead, topics or world) gets a headline of 12 words or
+Each update a reader's Top stories show gets a headline of 12 words or
 fewer and a 1-2 sentence summary, written once by Claude Haiku and shared by
 every reader. The LLM only writes text. It never picks or orders stories.
 
@@ -12,17 +12,20 @@ merged into it, newest first) and stores the result on the story update
 A failed call is recorded with `summary_failed_at`. It is retried on a later
 request after `RETRY_AFTER`.
 
-Requesting: after any rebuild, `request_story_texts` looks at the given
-readers' draft and current briefings, keeps the lead/topics/world stories
+Requesting (KER-236): `request_story_texts` ranks the given readers' Top
+stories for every period, personalized and not
+(`api.services.top_stories.find_top_story_update_ids`), keeps the updates
 that `needs_story_text`, and sends one `briefing/stories.selected` event.
-The ingest stage sends one event for every active reader at once. Its
-`key` (the sorted ids plus the UTC hour) is the function's idempotency
-key, so the same set is generated at most once an hour.
+The ingest stage sends one event for every active reader at once, after the
+candidate sets are recomputed. Its `key` (the sorted ids plus the UTC hour)
+is the function's idempotency key, so the same set is generated at most
+once an hour. A story page asks for its own updates
+(`api.services.story_pages`).
 
-Notifying (KER-184): once texts are written, `notify_story_texts_ready`
-publishes `briefing.updated` with the reader's own updated ids on
-`user:{id}:events`, for each reader whose draft or current briefing shows
-one of them.
+Notifying: once texts are written, `notify_story_texts_ready` publishes
+`top_stories.updated` with the updated ids on the shared `top-stories:events`
+channel (the text and the candidate sets are the same for every reader), and
+`story.updated` on each affected story's channel (KER-233).
 """
 
 import asyncio
@@ -41,10 +44,6 @@ from pydantic_ai.providers.anthropic import AnthropicProvider
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.briefing_articles import StoryArticleRow, select_story_articles
-from api.crud.briefings import (
-    select_readers_showing_candidates,
-    select_visible_items_in_tiers,
-)
 from api.crud.stories import select_story_ids_of_updates
 from api.crud.story_candidates import select_merged_item_ids
 from api.crud.story_texts import (
@@ -54,8 +53,9 @@ from api.crud.story_texts import (
     upsert_story_text,
 )
 from api.inngest.client import get_inngest_client
-from api.services.pubsub import publish_story_event, publish_user_event
-from api.services.story_text_rules import TEXT_TIERS, needs_story_text
+from api.services.pubsub import publish_story_event, publish_top_stories_event
+from api.services.story_text_rules import needs_story_text
+from api.services.top_stories import find_top_story_update_ids
 from api.settings import get_anthropic_settings
 
 logger = logging.getLogger(__name__)
@@ -187,7 +187,7 @@ async def write_story_texts(
 
 
 STORIES_SELECTED_EVENT = "briefing/stories.selected"
-BRIEFING_UPDATED = "briefing.updated"
+TOP_STORIES_UPDATED = "top_stories.updated"
 STORY_UPDATED = "story.updated"
 
 
@@ -203,13 +203,13 @@ def story_texts_event(item_ids: list[str], now: datetime) -> inngest.Event:
 async def find_story_ids_needing_text(
     user_ids: Sequence[uuid.UUID | str], db: AsyncSession, now: datetime
 ) -> list[str]:
-    rows = await select_visible_items_in_tiers(user_ids, sorted(TEXT_TIERS), db)
-    texts = await select_story_texts([row.candidate_id for row in rows], db)
-    return sorted(
-        row.candidate_id
-        for row in rows
-        if needs_story_text(texts.get(row.candidate_id), now)
-    )
+    update_ids = await find_top_story_update_ids(user_ids, db)
+    texts = await select_story_texts(update_ids, db)
+    return [
+        update_id
+        for update_id in update_ids
+        if needs_story_text(texts.get(update_id), now)
+    ]
 
 
 async def request_story_texts(
@@ -228,11 +228,9 @@ async def request_story_texts(
 
 
 async def notify_story_texts_ready(item_ids: list[str], db: AsyncSession) -> None:
-    """Tells the readers whose briefings show these stories, and anyone with
-    one of their story pages open (KER-233), that their text is ready."""
-    readers = await select_readers_showing_candidates(item_ids, db)
-    for user_id, ids in readers.items():
-        await publish_user_event(user_id, BRIEFING_UPDATED, {"item_ids": ids})
+    """Tells anyone with Top stories open, and anyone with one of these
+    updates' story pages open (KER-233), that their text is ready."""
+    await publish_top_stories_event(TOP_STORIES_UPDATED, {"update_ids": item_ids})
     stories = await select_story_ids_of_updates(item_ids, db)
     for story_id, update_ids in stories.items():
         await publish_story_event(story_id, STORY_UPDATED, {"update_ids": update_ids})
@@ -245,8 +243,8 @@ async def record_story_text(
     db: AsyncSession,
     now: datetime | None = None,
 ) -> None:
-    """Stores a story's text the way `write_story_texts` does, then tells the
-    readers showing it. Only e2e uses this (through `/testing`), to watch a
+    """Stores a story's text the way `write_story_texts` does, then tells
+    anyone showing it. Only e2e uses this (through `/testing`), to watch a
     pending summary fill in without a real LLM call. Unlike a real run it
     always replaces the headline, so the test can see it change."""
     await upsert_story_text(
