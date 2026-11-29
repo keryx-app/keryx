@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import insert
 
-from api.crud.entities import get_or_create_entities, link_entities_to_news_entry
+from api.crud.entities import link_entities_to_news_entry
 from api.crud.news import (
     NewsItem,
     insert_news_entries,
@@ -14,7 +14,9 @@ from api.crud.news import (
 )
 from api.crud.stories import insert_story_update, upsert_standalone_story_update
 from api.crud.story_candidates import StoryCandidateRow
-from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
+from api.crud.tags import set_news_entry_tag
+from api.domains.taxonomy.crud.entities import get_or_create_entities
+from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import (
     FeedType,
     Region,

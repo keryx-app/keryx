@@ -31,7 +31,8 @@ from api.crud.story_candidates import (
     select_top_candidates_computed_at,
     select_top_story_candidates,
 )
-from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
+from api.crud.tags import set_news_entry_tag
+from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import FeedType
 from tests.integration.api.story_helpers import StoryWorld, candidate_row
 

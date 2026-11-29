@@ -14,7 +14,8 @@ from api.crud.news import (
     select_news_entry_ids_by_external_ids,
     set_news_entries_classification_status,
 )
-from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
+from api.crud.tags import set_news_entry_tag
+from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from api.services.grouping import group_news_entry, load_candidate_pool
 from infrastructure.models.news import (
     ClassificationStatus,

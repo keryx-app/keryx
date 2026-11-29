@@ -39,7 +39,8 @@ from api.crud.stories import (
     update_story_update_headline,
     upsert_standalone_story_update,
 )
-from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
+from api.crud.tags import set_news_entry_tag
+from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import (
     ClassificationStatus,
     FeedType,

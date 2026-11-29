@@ -30,7 +30,8 @@ from api.crud.summaries import (
     select_summary_topics_with_sources,
     select_summary_window,
 )
-from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
+from api.crud.tags import set_news_entry_tag
+from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import FeedType, NewsEntryModel
 from infrastructure.models.summary import (
     Summary,

@@ -11,7 +11,7 @@ from sqlalchemy.orm import aliased, selectinload
 
 from api.crud.entities import EntryEntityItem
 from api.crud.news_scoring import build_news_score_expression
-from api.crud.tags import TagCategoryItem
+from api.domains.taxonomy.types import TagCategoryItem
 from infrastructure.models.news import (
     ClassificationStatus,
     FeedType,

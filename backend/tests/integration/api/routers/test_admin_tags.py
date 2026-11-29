@@ -10,7 +10,7 @@ import httpx
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
-from api.crud.tags import insert_tag, insert_tag_category
+from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from api.main import app
 from infrastructure.models.news import Tag
 

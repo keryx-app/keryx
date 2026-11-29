@@ -3,9 +3,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.platform.database import get_db
-from api.routers.admin.schemas import TagIn, TagOut, TagsOut
-from api.services.tags import (
+from api.domains.taxonomy import (
     DuplicateTagTitleError,
     TagCategoryNotFoundError,
     TagNotFoundError,
@@ -15,6 +13,9 @@ from api.services.tags import (
     register_tag,
     remove_tag,
 )
+from api.platform.database import get_db
+from api.routers.admin.schemas import TagIn, TagOut, TagsOut
+from api.services.tags import unlink_tag_from_news_entries
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +85,6 @@ async def update_tag(tag_id: str, tag_in: TagIn, db: AsyncSession = Depends(get_
 )
 async def delete_tag(tag_id: str, db: AsyncSession = Depends(get_db)):
     try:
-        await remove_tag(tag_id, db)
+        await remove_tag(tag_id, db, unlink_tag=unlink_tag_from_news_entries)
     except TagNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

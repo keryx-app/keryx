@@ -19,7 +19,6 @@ from pydantic_ai.providers.anthropic import AnthropicProvider
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.crud.entities import (
-    get_or_create_entities,
     link_entities_to_news_entry,
     select_entity_names_by_link_count,
 )
@@ -28,13 +27,12 @@ from api.crud.news import (
     select_news_entries_by_ids,
     set_news_entries_classification_status,
 )
-from api.crud.regions import RegionItem, link_regions_to_news_entry, select_regions
-from api.crud.tags import (
-    TagItem,
-    select_tag_categories,
-    select_tags,
-    set_news_entry_tag,
-)
+from api.crud.regions import link_regions_to_news_entry
+from api.crud.tags import set_news_entry_tag
+from api.domains.taxonomy.crud.entities import get_or_create_entities
+from api.domains.taxonomy.crud.regions import select_regions
+from api.domains.taxonomy.crud.tags import select_tag_categories, select_tags
+from api.domains.taxonomy.types import RegionItem, TagItem
 from api.platform.settings import get_anthropic_settings
 from infrastructure.models.news import ClassificationStatus, RegionKind, RegionRole
 

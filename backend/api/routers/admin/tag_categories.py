@@ -3,9 +3,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.platform.database import get_db
-from api.routers.admin.schemas import TagCategoriesOut, TagCategoryIn, TagCategoryOut
-from api.services.tags import (
+from api.domains.taxonomy import (
     DuplicateTagCategoryNameError,
     TagCategoryInUseError,
     TagCategoryNotFoundError,
@@ -15,6 +13,8 @@ from api.services.tags import (
     register_tag_category,
     remove_tag_category,
 )
+from api.platform.database import get_db
+from api.routers.admin.schemas import TagCategoriesOut, TagCategoryIn, TagCategoryOut
 
 logger = logging.getLogger(__name__)
 

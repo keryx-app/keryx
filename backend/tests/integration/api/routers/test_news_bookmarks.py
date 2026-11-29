@@ -15,7 +15,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from api.crud.bookmarks import insert_bookmark, select_bookmark
-from api.crud.entities import get_or_create_entities, link_entities_to_news_entry
+from api.crud.entities import link_entities_to_news_entry
 from api.crud.entity_preferences import upsert_entity_preference
 from api.crud.news import (
     NewsItem,
@@ -24,6 +24,7 @@ from api.crud.news import (
     insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
+from api.domains.taxonomy.crud.entities import get_or_create_entities
 from api.main import app
 from infrastructure.models.news import FeedType
 from infrastructure.models.user import EntityRule

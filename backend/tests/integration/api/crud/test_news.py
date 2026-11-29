@@ -31,7 +31,8 @@ from api.crud.news import (
     story_exists,
 )
 from api.crud.stories import insert_missing_story_updates, insert_story_update
-from api.crud.tags import insert_tag, insert_tag_category, set_news_entry_tag
+from api.crud.tags import set_news_entry_tag
+from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from infrastructure.models.news import ClassificationStatus, FeedType, NewsEntryModel
 from tests.integration.api.story_helpers import StoryWorld
 

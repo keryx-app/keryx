@@ -24,14 +24,14 @@ from api.crud.news import (
 )
 from api.crud.stories import insert_story_update
 from api.crud.summaries import insert_summary, insert_summary_topics
-from api.crud.tags import (
+from api.crud.tags import set_news_entry_tag
+from api.crud.users import replace_user_tag_preferences, select_tag_preferences_for_tags
+from api.domains.taxonomy.crud.tags import (
     insert_tag,
     insert_tag_category,
     select_tag_category_by_name,
     select_tags_by_titles,
-    set_news_entry_tag,
 )
-from api.crud.users import replace_user_tag_preferences, select_tag_preferences_for_tags
 from api.services.tag_merging import (
     MergeGroup,
     _ensure_target_category_id,

@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, patch
 
 from api.crud.news import NewsEntryItem, NewsFeedItem
 from api.crud.summaries import SummaryCandidateItem
-from api.crud.tags import TagItem
+from api.domains.taxonomy.types import TagItem
 from api.services.summaries import (
     _MAX_SUMMARY_TOPICS,
     _MODEL_NAME,

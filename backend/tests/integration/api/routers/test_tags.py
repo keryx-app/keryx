@@ -9,7 +9,7 @@ persistence it triggers.
 import httpx
 from httpx import ASGITransport, AsyncClient
 
-from api.crud.tags import insert_tag, insert_tag_category
+from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from api.main import app
 
 

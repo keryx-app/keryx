@@ -1,3 +1,9 @@
+"""Legacy: entity queries that join news entries or user preferences -- entity
+search ranked by coverage, the LLM vocabulary, linking entities to entries, and
+each entry's entities with the reader's rule. They move to news (KER-253) or
+users (KER-252). The entity catalog itself lives in
+`api.domains.taxonomy.crud.entities`."""
+
 import logging
 import uuid
 from collections import defaultdict
@@ -11,14 +17,6 @@ from infrastructure.models.news import Entity, news_entry_entities
 from infrastructure.models.user import EntityRule, UserEntityPreference
 
 logger = logging.getLogger(__name__)
-
-
-class EntityItem(BaseModel):
-    class Config:
-        from_attributes = True
-
-    id: str
-    name: str
 
 
 class EntryEntityItem(BaseModel):
@@ -95,12 +93,6 @@ async def select_entities_by_name_prefix(
     ]
 
 
-async def select_entity_exists(entity_id: str, db: AsyncSession) -> bool:
-    """Whether an entity with this id is stored."""
-    stmt = select(select(Entity.id).where(Entity.id == entity_id).exists())
-    return bool(await db.scalar(stmt))
-
-
 async def select_entities_with_rules_for_entries(
     entry_ids: list[str], user_id: uuid.UUID, db: AsyncSession
 ) -> dict[str, list[EntryEntityItem]]:
@@ -138,53 +130,6 @@ async def select_entities_with_rules_for_entries(
     for entry_id, entity_id, name, rule in result.all():
         by_entry[entry_id].append(EntryEntityItem(id=entity_id, name=name, rule=rule))
     return dict(by_entry)
-
-
-def _dedupe_case_insensitively(names: list[str]) -> dict[str, str]:
-    """{casefolded_key: first-seen original spelling}."""
-    by_key: dict[str, str] = {}
-    for name in names:
-        by_key.setdefault(name.casefold(), name)
-    return by_key
-
-
-async def get_or_create_entities(names: list[str], db: AsyncSession) -> dict[str, str]:
-    """Maps every distinct (case-insensitively) name in `names` to an
-    `Entity.id`, creating rows that don't exist yet.
-
-    Insert uses ON CONFLICT DO NOTHING against the `lower(name)` unique
-    index so two concurrent classification runs extracting the same entity
-    converge instead of one raising IntegrityError; the row is then read
-    back in the follow-up SELECT regardless of which run created it.
-    """
-    if not names:
-        return {}
-
-    by_key = _dedupe_case_insensitively(names)
-    keys = list(by_key)
-
-    async def _load() -> dict[str, str]:
-        rows = await db.execute(
-            select(Entity.id, Entity.name).where(func.lower(Entity.name).in_(keys))
-        )
-        return {name.casefold(): id_ for id_, name in rows.all()}
-
-    existing = await _load()
-    missing = [by_key[k] for k in keys if k not in existing]
-    if missing:
-        await db.execute(
-            insert(Entity)
-            .values([{"name": name} for name in missing])
-            .on_conflict_do_nothing()
-        )
-        await db.commit()
-        existing = await _load()
-
-    return {
-        name: existing[name.casefold()]
-        for name in dict.fromkeys(names)
-        if name.casefold() in existing
-    }
 
 
 async def link_entities_to_news_entry(

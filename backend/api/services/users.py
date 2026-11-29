@@ -4,13 +4,14 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.crud.tags import TagWithCategoryItem, select_tags_with_category
 from api.crud.users import (
     replace_user_tag_preferences,
     select_user_tag_preferences,
     set_user_onboarding_completed,
     update_user_last_seen_at,
 )
+from api.domains.taxonomy.crud.tags import select_tags_with_category
+from api.domains.taxonomy.types import TagWithCategoryItem
 from api.services.news import refresh_after_settings_change
 from infrastructure.models.user import TagPreference
 

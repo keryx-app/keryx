@@ -5,13 +5,13 @@ import json
 import logging
 from pathlib import Path
 
-from api.platform.database import SessionLocal
-from api.services.tags import (
+from api.domains.taxonomy import (
     list_tag_categories,
     list_tags,
     register_tag,
     register_tag_category,
 )
+from api.platform.database import SessionLocal
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)

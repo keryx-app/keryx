@@ -3,9 +3,9 @@ import logging
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.domains.taxonomy import list_tags_with_category
 from api.platform.database import get_db
 from api.routers.tags.schemas import TagsOut
-from api.services.tags import list_tags_with_category
 
 logger = logging.getLogger(__name__)
 

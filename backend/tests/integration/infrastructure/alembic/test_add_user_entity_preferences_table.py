@@ -17,7 +17,7 @@ from alembic.config import Config
 from sqlalchemy import delete, select, text
 from sqlalchemy.exc import IntegrityError
 
-from api.crud.entities import get_or_create_entities
+from api.domains.taxonomy.crud.entities import get_or_create_entities
 from infrastructure.models.news import Entity
 from infrastructure.models.user import EntityRule, User, UserEntityPreference
 

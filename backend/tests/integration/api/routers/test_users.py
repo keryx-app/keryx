@@ -18,12 +18,13 @@ from api.crud.news import (
     insert_news_source,
     select_news_entry_ids_by_external_ids,
 )
-from api.crud.regions import insert_region
 from api.crud.stories import insert_missing_story_updates
-from api.crud.tags import select_tag_category_by_name, set_news_entry_tag
+from api.crud.tags import set_news_entry_tag
 from api.crud.user_feed import select_user_feed_cache_page
+from api.domains.taxonomy.crud.regions import insert_region
+from api.domains.taxonomy.crud.tags import select_tag_category_by_name
+from api.domains.taxonomy.service.tags import register_tag, register_tag_category
 from api.main import app
-from api.services.tags import register_tag, register_tag_category
 from infrastructure.models.news import FeedType, RegionKind
 
 TAGS_URL = "/users/me/tags"
