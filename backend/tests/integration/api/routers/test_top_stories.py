@@ -294,3 +294,41 @@ async def test_items_say_whether_the_reader_saved_the_story(
         world["election"]: False,
         world["solo"]: True,
     }
+
+
+@pytest.fixture
+async def coverage(db_session, test_user):
+    """Past day stories with no preferences: `wide` has 2 publishers,
+    `lone` has 1, so coverage alone ranks wide first."""
+    w = StoryWorld(db_session)
+    tag = await w.tag("Saved Politics")
+    wide = await w.group(
+        "Wide",
+        tag,
+        [
+            await w.entry(tag, source="A", title="Wide A", hours_old=2),
+            await w.entry(tag, source="B", title="Wide B", hours_old=3),
+        ],
+    )
+    lone = await w.entry(tag, source="A", title="Lone A", hours_old=4)
+    await compute_top_story_candidates(datetime.now(UTC), db_session)
+    return {"wide": wide, "lone": lone}
+
+
+async def test_a_saved_story_ranks_higher_when_personalized(
+    authenticated_user, db_session, coverage
+):
+    """KER-243: saving adds SAVED_STORY_WEIGHT, enough to lift a story
+    above one with a publisher more."""
+    before = [i["story_id"] for i in (await get_top("day")).json()["items"]]
+    assert before == [coverage["wide"], coverage["lone"]]
+
+    await insert_story_bookmark(authenticated_user.id, coverage["lone"], db_session)
+
+    personal = [i["story_id"] for i in (await get_top("day")).json()["items"]]
+    unpersonal = [
+        i["story_id"]
+        for i in (await get_top("day", personalized="false")).json()["items"]
+    ]
+    assert personal == [coverage["lone"], coverage["wide"]]
+    assert unpersonal == [coverage["wide"], coverage["lone"]]

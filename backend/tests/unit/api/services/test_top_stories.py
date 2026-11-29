@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from api.crud.news_scoring import SAVED_STORY_WEIGHT
 from api.crud.story_articles import RegionChipRow, StoryArticleRow
 from api.crud.story_candidates import StoryCandidateRow, StoryEntryRow
 from api.crud.story_scores import EntryAffinityRow, EntryMatchRow
@@ -33,6 +34,7 @@ NOW = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)
 def cand(
     candidate_id: str,
     *,
+    story_id: str | None = None,
     affinity: float = 0.0,
     importance: float = 0.0,
     publishers: int = 3,
@@ -53,6 +55,7 @@ def cand(
             matched=matched or Matched(),
         ),
         tag_ids=frozenset(tag_ids),
+        story_id=story_id or candidate_id,
     )
 
 
@@ -912,6 +915,89 @@ async def test_get_top_stories_marks_the_stories_the_reader_saved(crud):
         ("big", False),
         ("small", True),
     ]
-    crud["select_bookmarked_story_ids_for_stories"].assert_awaited_once_with(
+    # Once to rank (every candidate) and once for the winners' flags.
+    crud["select_bookmarked_story_ids_for_stories"].assert_awaited_with(
         "user-id", ["big", "small"], "db"
     )
+
+
+def test_a_saved_story_gets_the_saved_story_weight():
+    result = rank_top_stories(
+        [cand("saved", importance=0.5), cand("other", importance=0.5)],
+        Period.DAY,
+        muted_tag_ids=set(),
+        saved_story_ids={"saved"},
+    )
+
+    assert [(r.candidate_id, r.score) for r in result] == [
+        ("saved", 2 * 0.5 + SAVED_STORY_WEIGHT),
+        ("other", 2 * 0.5),
+    ]
+
+
+def test_saving_lifts_a_story_above_a_bigger_one():
+    candidates = [cand("big", importance=0.9), cand("small", importance=0.5)]
+
+    unsaved = rank_top_stories(candidates, Period.DAY, muted_tag_ids=set())
+    saved = rank_top_stories(
+        candidates, Period.DAY, muted_tag_ids=set(), saved_story_ids={"small"}
+    )
+
+    assert [r.candidate_id for r in unsaved] == ["big", "small"]
+    assert [r.candidate_id for r in saved] == ["small", "big"]
+
+
+def test_a_saved_story_matches_by_story_not_candidate():
+    result = rank_top_stories(
+        [
+            cand("c-1", story_id="story-a", importance=0.1),
+            cand("c-2", story_id="story-b", importance=0.5),
+        ],
+        Period.DAY,
+        muted_tag_ids=set(),
+        saved_story_ids={"story-a"},
+    )
+
+    assert [r.candidate_id for r in result] == ["c-1", "c-2"]
+
+
+def test_saving_never_brings_back_a_story_the_rules_drop():
+    result = rank_top_stories(
+        [
+            cand("one-publisher", publishers=1),
+            cand("muted", tag_ids=("sport",)),
+            cand("kept"),
+        ],
+        Period.WEEK,
+        muted_tag_ids={"sport"},
+        saved_story_ids={"one-publisher", "muted"},
+    )
+
+    assert [r.candidate_id for r in result] == ["kept"]
+
+
+async def test_get_top_stories_ranks_a_saved_story_higher_when_personalized(crud):
+    # Big scores 2 * 0.9 = 1.8; small 0.5 + 2 * 0.3 = 1.1, or 2.1 saved.
+    crud["select_top_candidate_entry_affinities"].return_value = [
+        affinity("small", "small-bbc", 0.5),
+    ]
+    crud["select_bookmarked_story_ids_for_stories"].return_value = {"small"}
+
+    result = await get_top_stories("user-id", Period.DAY, "db", now=NOW)
+
+    assert [i.candidate_id for i in result.items] == ["small", "big"]
+
+
+async def test_unpersonalized_ignores_saved_stories_but_still_flags_them(crud):
+    crud["select_bookmarked_story_ids_for_stories"].return_value = {"small"}
+
+    result = await get_top_stories(
+        "user-id", Period.DAY, "db", now=NOW, personalized=False
+    )
+
+    assert [(i.candidate_id, i.bookmarked) for i in result.items] == [
+        ("big", False),
+        ("small", True),
+    ]
+    # Only the flags lookup, for the winners: nothing for ranking.
+    crud["select_bookmarked_story_ids_for_stories"].assert_awaited_once()
