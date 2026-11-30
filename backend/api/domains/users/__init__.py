@@ -1,6 +1,6 @@
 """Users: readers, their subscription, and their preferences over the taxonomy
--- tag preferences, region preferences and entity rules -- plus onboarding and
-last-seen stamps.
+-- tag preferences, region preferences and entity rules -- their feed settings
+(Hide paywalled), plus onboarding and last-seen stamps.
 
 Owned tables (only this domain writes them): `users`, `access_tokens` (through
 fastapi-users in `api/auth.py`), `subscriptions`, `selected_tags`,

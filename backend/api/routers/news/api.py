@@ -25,6 +25,7 @@ from api.domains.ranking.service.feed import (
 )
 from api.domains.stories.service.markers import StoryMarkerView
 from api.domains.stories.types import StoryUpdateItem
+from api.domains.users.service.feed_settings import get_feed_settings
 from api.platform.database import get_db
 from api.routers.news.schemas import (
     BookmarkOut,
@@ -74,17 +75,17 @@ def _to_feed_item_out(
 async def get_news(
     pagination: PaginationParams = Depends(),
     tag_id: str | None = Query(default=None),
-    hide_paywalled: bool = Query(default=False),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    settings = await get_feed_settings(user.id, db)
     items, total = await list_news_for_user(
         user.id,
         pagination.limit,
         pagination.offset,
         db,
         tag_id=tag_id,
-        hide_paywalled=hide_paywalled,
+        hide_paywalled=settings.hide_paywalled,
     )
     markers = await feed_story_markers(items, db)
     return PaginatedNewsOut(

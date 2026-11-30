@@ -25,9 +25,11 @@ from fastapi import HTTPException  # noqa: E402
 from api.domains.users.service.entity_preferences import UnknownEntityError
 from api.domains.users.service.region_preferences import UnknownRegionsError
 from api.domains.users.service.users import UnknownTagsError
+from api.domains.users.types import FeedSettingsItem  # noqa: E402
 from api.routers.users_me import api  # noqa: E402
 from api.routers.users_me.schemas import (  # noqa: E402
     EntityRuleIn,
+    FeedSettingsIn,
     RegionPreferencesIn,
     TagPreferencesIn,
 )
@@ -138,3 +140,15 @@ async def test_complete_my_onboarding_sets_the_flag_then_refreshes():
         call.complete_onboarding(USER.id, DB),
         call.refresh(USER.id, DB),
     ]
+
+
+async def test_update_my_feed_settings_saves_without_a_feed_rebuild(refresh):
+    saved = FeedSettingsItem(hide_paywalled=True)
+    with patch(f"{MODULE}.set_feed_settings", AsyncMock(return_value=saved)) as save:
+        result = await api.update_my_feed_settings(
+            FeedSettingsIn(hide_paywalled=True), USER, DB
+        )
+
+    save.assert_awaited_once_with(USER.id, True, DB)
+    refresh.assert_not_awaited()
+    assert result.hide_paywalled is True

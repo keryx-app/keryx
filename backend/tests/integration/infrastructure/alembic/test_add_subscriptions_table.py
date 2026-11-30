@@ -130,7 +130,17 @@ async def test_migration_drops_table_and_backfills_free_plan_on_upgrade(db_sessi
     try:
         assert await _regclass(db_session, "subscriptions") is None
 
-        db_session.add(_new_user(user_id))
+        # Raw SQL, not the ORM: at this revision `users` lacks columns the
+        # current model has (e.g. `hide_paywalled`), which the ORM would
+        # name in its INSERT ... RETURNING.
+        await db_session.execute(
+            text(
+                "INSERT INTO users (id, email, hashed_password, is_active,"
+                " is_superuser, is_verified)"
+                " VALUES (:id, :email, 'x', true, false, true)"
+            ),
+            {"id": user_id, "email": f"subscriber-{uuid.uuid4()}@example.com"},
+        )
         await db_session.commit()
 
         command.upgrade(config, "head")
