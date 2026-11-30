@@ -16,7 +16,7 @@ type UseBookmarkArgs = {
 
 type NewsCache = InfiniteData<PaginatedNewsOut>
 
-// The feed's cache key is [QueryKeys.News, tagId, hidePaywalled]
+// The feed's cache key is [QueryKeys.News, tagId]
 // (useUserNews), not the bare [QueryKeys.News] -- filters match by prefix, so
 // this reaches every variant currently cached, not just whichever filter
 // happens to be active right now. The Bookmarked tab's list is

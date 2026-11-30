@@ -18,7 +18,7 @@ type NewsCache = InfiniteData<PaginatedNewsOut>
 type ChipListSnapshot = { previous: Array<[QueryKey, NewsCache | undefined]> }
 
 // The lists that show entity chips: the feed, cached per filter under
-// [News, tagId, hidePaywalled] (useUserNews), and the Bookmarked tab under
+// [News, tagId] (useUserNews), and the Bookmarked tab under
 // [Bookmarks] (useBookmarkedNews). Filters match by prefix, so these reach
 // every cached variant.
 const CHIP_LIST_FILTERS = [

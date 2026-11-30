@@ -77,7 +77,7 @@ const feedCache = (
   ],
 })
 
-// The feed caches under [News, tagId, hidePaywalled] and the Bookmarked tab
+// The feed caches under [News, tagId] and the Bookmarked tab
 // under [Bookmarks]; seeding two feed variants catches a patch that only
 // reaches the bare [News] key.
 const CHIP_LIST_KEYS: QueryKey[] = [

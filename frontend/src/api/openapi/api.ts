@@ -121,7 +121,7 @@ export interface BookmarkOut {
   news_entry_id: string
 }
 /**
- * Outcome of the most recent LLM classification attempt for a news entry (see api.services.tagging.classify_and_tag_news_entries).
+ * Outcome of the most recent LLM classification attempt for a news entry (see api.domains.news.classify_and_tag_news_entries).
  */
 
 export const ClassificationStatus = {
@@ -178,6 +178,12 @@ export interface EntryOpenIn {
 
 export interface ErrorModel {
   detail: Detail
+}
+export interface FeedSettingsIn {
+  hide_paywalled: boolean
+}
+export interface FeedSettingsOut {
+  hide_paywalled: boolean
 }
 /**
  * The \"part of a bigger story\" marker: present only when the item\'s update belongs to a story with two or more updates.
@@ -521,7 +527,7 @@ export interface TagIn {
   category_id: string
 }
 /**
- * How a user wants a tag\'s news to appear in their feed.  `normal` is the default and is represented by the *absence* of a `selected_tags` row -- only `muted` and `priority` are ever persisted (see api.crud.users.replace_user_tag_preferences).
+ * How a user wants a tag\'s news to appear in their feed.  `normal` is the default and is represented by the *absence* of a `selected_tags` row -- only `muted` and `priority` are ever persisted (see api.domains.users.crud.users.replace_user_tag_preferences).
  */
 
 export const TagPreference = {
@@ -4361,7 +4367,6 @@ export const NewsApiAxiosParamCreator = function (
      *
      * @summary Get News
      * @param {string | null} [tagId]
-     * @param {boolean} [hidePaywalled]
      * @param {number} [limit]
      * @param {number} [offset]
      * @param {*} [options] Override http request option.
@@ -4369,7 +4374,6 @@ export const NewsApiAxiosParamCreator = function (
      */
     listNews: async (
       tagId?: string | null,
-      hidePaywalled?: boolean,
       limit?: number,
       offset?: number,
       options: RawAxiosRequestConfig = {},
@@ -4394,10 +4398,6 @@ export const NewsApiAxiosParamCreator = function (
 
       if (tagId !== undefined) {
         localVarQueryParameter['tag_id'] = tagId
-      }
-
-      if (hidePaywalled !== undefined) {
-        localVarQueryParameter['hide_paywalled'] = hidePaywalled
       }
 
       if (limit !== undefined) {
@@ -4595,7 +4595,6 @@ export const NewsApiFp = function (configuration?: Configuration) {
      *
      * @summary Get News
      * @param {string | null} [tagId]
-     * @param {boolean} [hidePaywalled]
      * @param {number} [limit]
      * @param {number} [offset]
      * @param {*} [options] Override http request option.
@@ -4603,7 +4602,6 @@ export const NewsApiFp = function (configuration?: Configuration) {
      */
     async listNews(
       tagId?: string | null,
-      hidePaywalled?: boolean,
       limit?: number,
       offset?: number,
       options?: RawAxiosRequestConfig,
@@ -4615,7 +4613,6 @@ export const NewsApiFp = function (configuration?: Configuration) {
     > {
       const localVarAxiosArgs = await localVarAxiosParamCreator.listNews(
         tagId,
-        hidePaywalled,
         limit,
         offset,
         options,
@@ -4726,7 +4723,6 @@ export const NewsApiFactory = function (
      *
      * @summary Get News
      * @param {string | null} [tagId]
-     * @param {boolean} [hidePaywalled]
      * @param {number} [limit]
      * @param {number} [offset]
      * @param {*} [options] Override http request option.
@@ -4734,13 +4730,12 @@ export const NewsApiFactory = function (
      */
     listNews(
       tagId?: string | null,
-      hidePaywalled?: boolean,
       limit?: number,
       offset?: number,
       options?: RawAxiosRequestConfig,
     ): AxiosPromise<PaginatedNewsOut> {
       return localVarFp
-        .listNews(tagId, hidePaywalled, limit, offset, options)
+        .listNews(tagId, limit, offset, options)
         .then((request) => request(axios, basePath))
     },
   }
@@ -4830,7 +4825,6 @@ export class NewsApi extends BaseAPI {
    *
    * @summary Get News
    * @param {string | null} [tagId]
-   * @param {boolean} [hidePaywalled]
    * @param {number} [limit]
    * @param {number} [offset]
    * @param {*} [options] Override http request option.
@@ -4838,13 +4832,12 @@ export class NewsApi extends BaseAPI {
    */
   public listNews(
     tagId?: string | null,
-    hidePaywalled?: boolean,
     limit?: number,
     offset?: number,
     options?: RawAxiosRequestConfig,
   ) {
     return NewsApiFp(this.configuration)
-      .listNews(tagId, hidePaywalled, limit, offset, options)
+      .listNews(tagId, limit, offset, options)
       .then((request) => request(this.axios, this.basePath))
   }
 }
@@ -7104,6 +7097,49 @@ export const UsersApiAxiosParamCreator = function (
     },
     /**
      *
+     * @summary Get My Feed Settings
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getMyFeedSettings: async (
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      const localVarPath = `/users/me/feed-settings`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'GET',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     *
      * @summary Get My Newsletter
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -7471,6 +7507,63 @@ export const UsersApiAxiosParamCreator = function (
       }
       localVarRequestOptions.data = serializeDataIfNeeded(
         entityRuleIn,
+        localVarRequestOptions,
+        configuration,
+      )
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
+     * Saves the reader\'s feed settings. No feed rebuild: \"Hide paywalled\" filters All news when it\'s read.
+     * @summary Update My Feed Settings
+     * @param {FeedSettingsIn} feedSettingsIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    updateMyFeedSettings: async (
+      feedSettingsIn: FeedSettingsIn,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'feedSettingsIn' is not null or undefined
+      assertParamExists(
+        'updateMyFeedSettings',
+        'feedSettingsIn',
+        feedSettingsIn,
+      )
+      const localVarPath = `/users/me/feed-settings`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'PUT',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Content-Type'] = 'application/json'
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+      localVarRequestOptions.data = serializeDataIfNeeded(
+        feedSettingsIn,
         localVarRequestOptions,
         configuration,
       )
@@ -7856,6 +7949,35 @@ export const UsersApiFp = function (configuration?: Configuration) {
     },
     /**
      *
+     * @summary Get My Feed Settings
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async getMyFeedSettings(
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<FeedSettingsOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.getMyFeedSettings(options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['UsersApi.getMyFeedSettings']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
+     *
      * @summary Get My Newsletter
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -8081,6 +8203,40 @@ export const UsersApiFp = function (configuration?: Configuration) {
         )(axios, localVarOperationServerBasePath || basePath)
     },
     /**
+     * Saves the reader\'s feed settings. No feed rebuild: \"Hide paywalled\" filters All news when it\'s read.
+     * @summary Update My Feed Settings
+     * @param {FeedSettingsIn} feedSettingsIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async updateMyFeedSettings(
+      feedSettingsIn: FeedSettingsIn,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<FeedSettingsOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.updateMyFeedSettings(
+          feedSettingsIn,
+          options,
+        )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['UsersApi.updateMyFeedSettings']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
      *
      * @summary Update My Newsletter
      * @param {NewsletterPreferenceIn} newsletterPreferenceIn
@@ -8288,6 +8444,19 @@ export const UsersApiFactory = function (
     },
     /**
      *
+     * @summary Get My Feed Settings
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getMyFeedSettings(
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<FeedSettingsOut> {
+      return localVarFp
+        .getMyFeedSettings(options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     *
      * @summary Get My Newsletter
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -8392,6 +8561,21 @@ export const UsersApiFactory = function (
     ): AxiosPromise<EntityRuleOut> {
       return localVarFp
         .updateMyEntity(entityId, entityRuleIn, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
+     * Saves the reader\'s feed settings. No feed rebuild: \"Hide paywalled\" filters All news when it\'s read.
+     * @summary Update My Feed Settings
+     * @param {FeedSettingsIn} feedSettingsIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    updateMyFeedSettings(
+      feedSettingsIn: FeedSettingsIn,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<FeedSettingsOut> {
+      return localVarFp
+        .updateMyFeedSettings(feedSettingsIn, options)
         .then((request) => request(axios, basePath))
     },
     /**
@@ -8527,6 +8711,18 @@ export class UsersApi extends BaseAPI {
 
   /**
    *
+   * @summary Get My Feed Settings
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public getMyFeedSettings(options?: RawAxiosRequestConfig) {
+    return UsersApiFp(this.configuration)
+      .getMyFeedSettings(options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   *
    * @summary Get My Newsletter
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
@@ -8629,6 +8825,22 @@ export class UsersApi extends BaseAPI {
   ) {
     return UsersApiFp(this.configuration)
       .updateMyEntity(entityId, entityRuleIn, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   * Saves the reader\'s feed settings. No feed rebuild: \"Hide paywalled\" filters All news when it\'s read.
+   * @summary Update My Feed Settings
+   * @param {FeedSettingsIn} feedSettingsIn
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public updateMyFeedSettings(
+    feedSettingsIn: FeedSettingsIn,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return UsersApiFp(this.configuration)
+      .updateMyFeedSettings(feedSettingsIn, options)
       .then((request) => request(this.axios, this.basePath))
   }
 

@@ -2,8 +2,19 @@ import { Link } from '@tanstack/react-router'
 
 import { cn } from '@/lib/utils'
 
+export type SettingsTab =
+  'topics' | 'regions' | 'entities' | 'feed' | 'newsletter'
+
+const TABS: { tab: SettingsTab; label: string }[] = [
+  { tab: 'topics', label: 'Topics' },
+  { tab: 'regions', label: 'Regions' },
+  { tab: 'entities', label: 'Entities' },
+  { tab: 'feed', label: 'Feed' },
+  { tab: 'newsletter', label: 'Newsletter' },
+]
+
 export type SettingsSidebarProps = {
-  activeTab: 'topics' | 'regions' | 'entities' | 'newsletter'
+  activeTab: SettingsTab
 }
 
 export const SettingsSidebar = ({ activeTab }: SettingsSidebarProps) => {
@@ -12,50 +23,20 @@ export const SettingsSidebar = ({ activeTab }: SettingsSidebarProps) => {
       className="flex w-48 shrink-0 flex-col gap-1"
       aria-label="Preferences sections"
     >
-      <Link
-        to="/settings/preferences"
-        search={{ tab: 'topics' }}
-        aria-current={activeTab === 'topics' ? 'page' : undefined}
-        className={cn(
-          'rounded-md px-3 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-          activeTab === 'topics' && 'bg-muted text-foreground',
-        )}
-      >
-        Topics
-      </Link>
-      <Link
-        to="/settings/preferences"
-        search={{ tab: 'regions' }}
-        aria-current={activeTab === 'regions' ? 'page' : undefined}
-        className={cn(
-          'rounded-md px-3 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-          activeTab === 'regions' && 'bg-muted text-foreground',
-        )}
-      >
-        Regions
-      </Link>
-      <Link
-        to="/settings/preferences"
-        search={{ tab: 'entities' }}
-        aria-current={activeTab === 'entities' ? 'page' : undefined}
-        className={cn(
-          'rounded-md px-3 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-          activeTab === 'entities' && 'bg-muted text-foreground',
-        )}
-      >
-        Entities
-      </Link>
-      <Link
-        to="/settings/preferences"
-        search={{ tab: 'newsletter' }}
-        aria-current={activeTab === 'newsletter' ? 'page' : undefined}
-        className={cn(
-          'rounded-md px-3 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
-          activeTab === 'newsletter' && 'bg-muted text-foreground',
-        )}
-      >
-        Newsletter
-      </Link>
+      {TABS.map(({ tab, label }) => (
+        <Link
+          key={tab}
+          to="/settings/preferences"
+          search={{ tab }}
+          aria-current={activeTab === tab ? 'page' : undefined}
+          className={cn(
+            'rounded-md px-3 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
+            activeTab === tab && 'bg-muted text-foreground',
+          )}
+        >
+          {label}
+        </Link>
+      ))}
     </nav>
   )
 }

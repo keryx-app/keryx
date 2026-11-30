@@ -58,6 +58,10 @@ vi.mock('@/features/newsletter/components/NewsletterPreferencesFields', () => ({
   ),
 }))
 
+vi.mock('@/features/settings/components/FeedSettingsFields', () => ({
+  FeedSettingsFields: () => <div data-testid="feed-settings-fields" />,
+}))
+
 // RequireAuth resolves the session against the API; the page itself is what's
 // under test here.
 vi.mock('@/features/user/components/RequireAuth', () => ({
@@ -75,7 +79,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 })
 
 // Renders the route's component as the router would for ?tab=<tab>.
-const renderPage = (tab: 'topics' | 'regions' | 'entities' | 'newsletter') => {
+const renderPage = (tab: SettingsTab) => {
   vi.spyOn(Route, 'useSearch').mockReturnValue({ tab })
   const Page = Route.options.component!
   return render(<Page />)
@@ -432,5 +436,34 @@ describe('PreferencesPage', () => {
     ) => { tab: string }
 
     expect(validate({ tab: 'entities' })).toEqual({ tab: 'entities' })
+  })
+
+  it('renders the Feed tab with its settings and no Save or Discard', () => {
+    renderPage('feed')
+
+    expect(
+      screen.getByRole('heading', { name: 'Feed', level: 2 }),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('feed-settings-fields')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Save' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Discard' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows the feed settings on the Feed tab only', () => {
+    renderPage('topics')
+
+    expect(screen.queryByTestId('feed-settings-fields')).not.toBeInTheDocument()
+  })
+
+  it('accepts tab=feed from the URL', () => {
+    const validate = Route.options.validateSearch as (
+      s: Record<string, unknown>,
+    ) => { tab: string }
+
+    expect(validate({ tab: 'feed' })).toEqual({ tab: 'feed' })
   })
 })

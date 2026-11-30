@@ -79,4 +79,24 @@ describe('SettingsSidebar', () => {
       'aria-current',
     )
   })
+
+  it('renders a Feed link, current when its tab is active', () => {
+    render(<SettingsSidebar activeTab="feed" />)
+
+    expect(screen.getByRole('link', { name: 'Feed' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(screen.getByRole('link', { name: 'Entities' })).not.toHaveAttribute(
+      'aria-current',
+    )
+  })
+
+  it('lists the tabs in order', () => {
+    render(<SettingsSidebar activeTab="topics" />)
+
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(
+      ['Topics', 'Regions', 'Entities', 'Feed', 'Newsletter'],
+    )
+  })
 })
