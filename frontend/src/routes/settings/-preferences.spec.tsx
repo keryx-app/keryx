@@ -9,6 +9,7 @@ import { useEntityRules } from '@/features/entities/hooks/useEntityRules'
 import { groupEntityRules } from '@/features/entities/utils/entityRuleGroups'
 import { useNewsletterPreferences } from '@/features/newsletter/hooks/useNewsletterPreferences'
 import { useRegionPreferences } from '@/features/regions/hooks/useRegionPreferences'
+import type { SettingsTab } from '@/features/settings/components/SettingsSidebar'
 import {
   groupCountriesByArea,
   listAlliances,
