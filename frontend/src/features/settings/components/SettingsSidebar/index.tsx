@@ -1,2 +1,2 @@
 export { SettingsSidebar } from './SettingsSidebar'
-export type { SettingsSidebarProps } from './SettingsSidebar'
+export type { SettingsSidebarProps, SettingsTab } from './SettingsSidebar'

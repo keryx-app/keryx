@@ -42,6 +42,8 @@ const GROUP_TITLE = 'AI and the future of work';
 const topLevelItems = (page: Page) =>
   page.locator('ul.divide-y.divide-border').first().locator('> li');
 
+const HIDE_PAYWALLED = /Hide paywalled articles/;
+
 const login = async (page: Page, email: string) => {
   await page.goto('/auth/login');
   await page.getByLabel('Email').fill(email);
@@ -69,6 +71,39 @@ const muteOtherTopics = async (page: Page) => {
   await page.request.put('/api/users/me/tags', { data: { preferences } });
 };
 
+// The setting is saved on the account, so each test starts from it off.
+const resetFeedSettings = async (page: Page) => {
+  await page.request.put('/api/users/me/feed-settings', {
+    data: { hide_paywalled: false },
+  });
+};
+
+const openFeedSettings = async (page: Page) => {
+  await page.goto('/settings/preferences?tab=feed');
+  await expect(
+    page.getByRole('heading', { name: 'Feed', level: 2 }),
+  ).toBeVisible();
+};
+
+const setHidePaywalled = async (page: Page, on: boolean) => {
+  await openFeedSettings(page);
+  const toggle = page.getByRole('switch', { name: HIDE_PAYWALLED });
+  if ((await toggle.isChecked()) !== on) {
+    const saved = page.waitForResponse(
+      (response) =>
+        response.url().includes('/api/users/me/feed-settings') &&
+        response.request().method() === 'PUT',
+    );
+    await toggle.click();
+    await saved;
+  }
+  await expect(toggle).toBeChecked({ checked: on });
+};
+
+// Hide paywalled is saved on the account, so tests that flip it can't run
+// at the same time as each other.
+test.describe.configure({ mode: 'serial' });
+
 test.describe('news paywall', () => {
   test.beforeAll(async ({ browser }, testInfo) => {
     const page = await browser.newPage();
@@ -79,68 +114,77 @@ test.describe('news paywall', () => {
 
   test.beforeEach(async ({ page }, testInfo) => {
     await login(page, emailFor(testInfo));
-    await page.goto('/news?tab=recent');
+    await resetFeedSettings(page);
   });
 
-  test('shows a Hide paywalled toggle, unchecked by default, next to Topics', async ({
+  test('the News page has no Hide paywalled switch any more', async ({
     page,
   }) => {
+    await page.goto('/news?tab=recent');
+    await expect(topLevelItems(page)).toHaveCount(7);
+
     await expect(
-      page.getByRole('switch', { name: 'Hide paywalled' }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('switch', { name: 'Hide paywalled' }),
-    ).not.toBeChecked();
+      page.getByRole('switch', { name: /Hide paywalled/ }),
+    ).toHaveCount(0);
   });
 
   test('shows a paywall icon on every entry, standalone and inside the group', async ({
     page,
   }) => {
+    await page.goto('/news?tab=recent');
     // 6 standalone AI entries + the 1 AI group (2 members, expanded by
     // default) -- see OTHER_TOPICS above. Every one is paywalled.
     await expect(topLevelItems(page)).toHaveCount(7);
     await expect(page.getByRole('img', { name: 'Paywalled' })).toHaveCount(8);
   });
 
-  test('toggling Hide paywalled clears the feed, without a full page reload', async ({
+  test('Settings -> Feed shows Hide paywalled articles, off by default', async ({
     page,
   }) => {
+    await openFeedSettings(page);
+
+    await expect(
+      page.getByRole('switch', { name: HIDE_PAYWALLED }),
+    ).not.toBeChecked();
+  });
+
+  test('turning Hide paywalled on in Settings clears All news', async ({
+    page,
+  }) => {
+    await setHidePaywalled(page, true);
+
+    await page.goto('/news?tab=recent');
+
+    // Every item on this user's page 1 is paywalled (standalone AI entries
+    // and the fully-paywalled AI group alike), so the feed goes empty.
+    await expect(page.getByText('No news to show.')).toBeVisible();
+    await expect(page).not.toHaveURL(/hidePaywalled=/);
+  });
+
+  test('turning Hide paywalled back off restores All news', async ({
+    page,
+  }) => {
+    await setHidePaywalled(page, true);
+    await setHidePaywalled(page, false);
+
+    await page.goto('/news?tab=recent');
+
+    await expect(topLevelItems(page)).toHaveCount(7);
     await expect(page.getByText('AI update 1', { exact: true })).toBeVisible();
     await expect(
       page.getByRole('button', { name: new RegExp(GROUP_TITLE) }),
     ).toBeVisible();
-
-    await page.getByRole('switch', { name: 'Hide paywalled' }).click();
-
-    // Every item on this user's page 1 is paywalled (standalone AI entries
-    // and the fully-paywalled AI group alike), so the feed goes empty.
-    await expect(page).toHaveURL(/hidePaywalled=true/);
-    await expect(page.getByText('No news to show.')).toBeVisible();
   });
 
-  test('toggling Hide paywalled back off restores the feed', async ({
-    page,
-  }) => {
-    await page.getByRole('switch', { name: 'Hide paywalled' }).click();
-    await expect(page.getByText('No news to show.')).toBeVisible();
-
-    await page.getByRole('switch', { name: 'Hide paywalled' }).click();
-
-    await expect(page).not.toHaveURL(/hidePaywalled=/);
-    await expect(topLevelItems(page)).toHaveCount(7);
-    await expect(page.getByText('AI update 1', { exact: true })).toBeVisible();
-  });
-
-  test('the Hide paywalled filter survives a reload', async ({ page }) => {
-    await page.getByRole('switch', { name: 'Hide paywalled' }).click();
-    await expect(page.getByText('No news to show.')).toBeVisible();
+  test('the saved setting survives a reload', async ({ page }) => {
+    await setHidePaywalled(page, true);
 
     await page.reload();
 
-    await expect(page).toHaveURL(/hidePaywalled=true/);
     await expect(
-      page.getByRole('switch', { name: 'Hide paywalled' }),
+      page.getByRole('switch', { name: HIDE_PAYWALLED }),
     ).toBeChecked();
+    await page.goto('/news?tab=recent');
     await expect(page.getByText('No news to show.')).toBeVisible();
   });
 });

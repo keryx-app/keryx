@@ -42,7 +42,7 @@ const page = (
   ],
 })
 
-// useUserNews caches under [QueryKeys.News, tagId, hidePaywalled], never the
+// useUserNews caches under [QueryKeys.News, tagId], never the
 // bare [QueryKeys.News] -- seeding both the "All" and a filtered variant
 // catches a hook that only patches the bare key and silently no-ops against
 // the real cache. The Bookmarked tab (useBookmarkedNews) has its own

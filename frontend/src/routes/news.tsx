@@ -9,7 +9,6 @@ import { Tags } from 'lucide-react'
 import type { Period } from '@/api/openapi'
 import { Button } from '@/components/ui/button'
 import { RequireAuth } from '@/features/user/components/RequireAuth'
-import { HidePaywalledToggle } from '@/features/news/components/HidePaywalledToggle'
 import { NewsTabs } from '@/features/news/components/NewsTabs'
 import { useSavedStories } from '@/features/stories/api/queries/useSavedStories'
 import { SavedStoriesList } from '@/features/stories/components/SavedStoriesList'
@@ -27,17 +26,12 @@ export const Route = createFileRoute('/news')({
     search: Record<string, unknown>,
   ): {
     tag?: string
-    hidePaywalled?: boolean
     tab?: string
     saved?: 'stories'
     period?: Period
     personalized?: false
   } => ({
     tag: typeof search.tag === 'string' ? search.tag : undefined,
-    hidePaywalled:
-      typeof search.hidePaywalled === 'boolean'
-        ? search.hidePaywalled
-        : undefined,
     // Which tab is open (useNewsTabs). Any string passes here; NewsTabs
     // falls back to its default for a value it doesn't know.
     tab: typeof search.tab === 'string' ? search.tab : undefined,
@@ -91,7 +85,6 @@ function NewsContent() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">News</h1>
         <div className="flex items-center gap-2">
-          <HidePaywalledToggle />
           <Button
             variant="outline"
             nativeButton={false}

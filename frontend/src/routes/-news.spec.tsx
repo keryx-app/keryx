@@ -14,9 +14,6 @@ import { Route } from './news'
 vi.mock('@/features/user/components/RequireAuth', () => ({
   RequireAuth: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
-vi.mock('@/features/news/components/HidePaywalledToggle', () => ({
-  HidePaywalledToggle: () => null,
-}))
 vi.mock('@/features/news/components/NewsTabs', () => ({
   NewsTabs: vi.fn(() => null),
 }))

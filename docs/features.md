@@ -38,7 +38,6 @@ What the app does today, in one list. How it works lives in
 - Grouped items: an update with several articles shows as one group
 - Story marker: items from a multi-update story show the story title and earlier updates, linking to the story page
 - Topic filter pills
-- Hide paywalled toggle
 
 ### Top stories
 - Default tab on `/news`: top 10 / 15 / 20 stories for the past day, week or month
@@ -65,6 +64,7 @@ What the app does today, in one list. How it works lives in
 - Regions: Fewer / Normal / Priority per country or alliance
 - Entities: search, then Follow / Less / Mute
 - Muted tags and muted entities are removed from the feed and Top stories
+- Feed: Hide paywalled articles in All news (saved per reader, applies straight away)
 
 ### Newsletters
 - Daily or weekly, at a chosen local hour (and weekday for weekly), in the reader's timezone
@@ -81,7 +81,7 @@ What the app does today, in one list. How it works lives in
 
 ### Onboarding & settings
 - Onboarding: pick topics, then regions
-- Settings page with Topics, Regions, Entities and Newsletter tabs
+- Settings page with Topics, Regions, Entities, Feed and Newsletter tabs
 - Light / dark theme toggle (defaults to the system setting, remembered per browser)
 
 ## Admin

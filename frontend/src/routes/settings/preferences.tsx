@@ -9,14 +9,22 @@ import { NewsletterPreferencesFields } from '@/features/newsletter/components/Ne
 import { useNewsletterPreferences } from '@/features/newsletter/hooks/useNewsletterPreferences'
 import { RegionPreferencesFields } from '@/features/regions/components/RegionPreferencesFields'
 import { useRegionPreferences } from '@/features/regions/hooks/useRegionPreferences'
+import { FeedSettingsFields } from '@/features/settings/components/FeedSettingsFields'
 import { SettingsSidebar } from '@/features/settings/components/SettingsSidebar'
+import type { SettingsTab } from '@/features/settings/components/SettingsSidebar'
 import { TopicPreferenceGroups } from '@/features/tags/components/TopicPreferenceGroups'
 import { useTopicPreferences } from '@/features/tags/components/TopicPreferences'
 import { RequireAuth } from '@/features/user/components/RequireAuth'
 
-type PreferencesTab = 'topics' | 'regions' | 'entities' | 'newsletter'
+type PreferencesTab = SettingsTab
 
-const TABS: PreferencesTab[] = ['topics', 'regions', 'entities', 'newsletter']
+const TABS: PreferencesTab[] = [
+  'topics',
+  'regions',
+  'entities',
+  'feed',
+  'newsletter',
+]
 
 const DESCRIPTIONS: Record<PreferencesTab, string> = {
   topics:
@@ -25,6 +33,7 @@ const DESCRIPTIONS: Record<PreferencesTab, string> = {
     'Choose where you want more or fewer stories from, whatever the topic. Nothing is ever hidden.',
   entities:
     'The people, organisations and places you follow, see less of or muted. Changes apply straight away.',
+  feed: 'Choose what your feed leaves out. Changes apply straight away.',
   newsletter: 'Get the top stories in your topics by email, daily or weekly.',
 }
 
@@ -64,8 +73,8 @@ function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
 
   const entityRules = useEntityRules({ enabled: activeTab === 'entities' })
 
-  // The Entities tab applies each removal straight away, so it has no
-  // Save/Discard. The topics hook has no dirty tracking, so its buttons stay
+  // The Entities and Feed tabs apply each change straight away, so they have
+  // no Save/Discard. The topics hook has no dirty tracking, so its buttons stay
   // enabled.
   const editable =
     activeTab === 'topics'
@@ -165,6 +174,15 @@ function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
                 removingId={entityRules.removingId}
                 removeFailed={entityRules.removeFailed}
               />
+            </>
+          )}
+          {activeTab === 'feed' && (
+            <>
+              <h2 className="text-xl font-semibold">Feed</h2>
+              <p className="mt-1 mb-6 text-sm text-muted-foreground">
+                Settings for what All news shows.
+              </p>
+              <FeedSettingsFields />
             </>
           )}
           {activeTab === 'newsletter' && (

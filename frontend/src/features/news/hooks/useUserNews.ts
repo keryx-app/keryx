@@ -10,7 +10,7 @@ import { useFeedTags } from './useFeedTags'
 const PAGE_SIZE = 10
 
 export const useUserNews = () => {
-  const { tag, hidePaywalled } = useSearch({ from: '/news' })
+  const { tag } = useSearch({ from: '/news' })
   const { tags } = useFeedTags()
   // The URL carries a human-readable slug (e.g. "health-and-medicine"), not
   // the real tag id the backend's `tag_id` filter expects, so it's resolved
@@ -32,14 +32,9 @@ export const useUserNews = () => {
     hasNextPage,
     fetchNextPage,
   } = useInfiniteQuery({
-    queryKey: [QueryKeys.News, tagId, hidePaywalled],
+    queryKey: [QueryKeys.News, tagId],
     queryFn: async ({ pageParam }) => {
-      const response = await newsApi.listNews(
-        tagId,
-        hidePaywalled,
-        PAGE_SIZE,
-        pageParam,
-      )
+      const response = await newsApi.listNews(tagId, PAGE_SIZE, pageParam)
       return response.data
     },
     initialPageParam: 0,

@@ -84,7 +84,7 @@ describe('useUserNews', () => {
 
     renderHook(() => useUserNews(), { wrapper: createWrapper() })
 
-    expect(listNewsMock).toHaveBeenCalledWith(undefined, undefined, 10, 0)
+    expect(listNewsMock).toHaveBeenCalledWith(undefined, 10, 0)
   })
 
   it('resolves the tag slug from the URL into a real tag id for listNews', () => {
@@ -93,7 +93,7 @@ describe('useUserNews', () => {
 
     renderHook(() => useUserNews(), { wrapper: createWrapper() })
 
-    expect(listNewsMock).toHaveBeenCalledWith('t1', undefined, 10, 0)
+    expect(listNewsMock).toHaveBeenCalledWith('t1', 10, 0)
   })
 
   it('falls back to the raw slug when it matches no known tag, instead of showing the unfiltered feed', () => {
@@ -102,21 +102,7 @@ describe('useUserNews', () => {
 
     renderHook(() => useUserNews(), { wrapper: createWrapper() })
 
-    expect(listNewsMock).toHaveBeenCalledWith(
-      'nonexistent-slug',
-      undefined,
-      10,
-      0,
-    )
-  })
-
-  it('requests with hidePaywalled forwarded from the URL', () => {
-    useSearchMock.mockReturnValue({ tag: undefined, hidePaywalled: true })
-    listNewsMock.mockReturnValue(new Promise(() => {}))
-
-    renderHook(() => useUserNews(), { wrapper: createWrapper() })
-
-    expect(listNewsMock).toHaveBeenCalledWith(undefined, true, 10, 0)
+    expect(listNewsMock).toHaveBeenCalledWith('nonexistent-slug', 10, 0)
   })
 
   it('exposes the first page of news once the request resolves', async () => {
@@ -176,7 +162,7 @@ describe('useUserNews', () => {
     result.current.fetchNextPage()
 
     await waitFor(() => expect(result.current.news).toHaveLength(15))
-    expect(listNewsMock).toHaveBeenLastCalledWith(undefined, undefined, 10, 10)
+    expect(listNewsMock).toHaveBeenLastCalledWith(undefined, 10, 10)
   })
 
   it('keys the query by the resolved tag id so switching topics resets pagination to a fresh page 1', async () => {
@@ -209,38 +195,6 @@ describe('useUserNews', () => {
     rerender()
 
     await waitFor(() => expect(result.current.news).toEqual(aiItems))
-    expect(listNewsMock).toHaveBeenLastCalledWith('t2', undefined, 10, 0)
-  })
-
-  it('keys the query by hidePaywalled so toggling it resets pagination to a fresh page 1', async () => {
-    const allItems = [buildItem('1')]
-    // @ts-expect-error only the fields the hook reads are relevant here
-    listNewsMock.mockResolvedValueOnce({
-      data: { items: allItems, pagination: { total: 1, limit: 10, offset: 0 } },
-    })
-    useSearchMock.mockReturnValue({ tag: undefined, hidePaywalled: undefined })
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    })
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    )
-
-    const { result, rerender } = renderHook(() => useUserNews(), { wrapper })
-    await waitFor(() => expect(result.current.news).toEqual(allItems))
-
-    const filteredItems = [buildItem('2')]
-    // @ts-expect-error only the fields the hook reads are relevant here
-    listNewsMock.mockResolvedValueOnce({
-      data: {
-        items: filteredItems,
-        pagination: { total: 1, limit: 10, offset: 0 },
-      },
-    })
-    useSearchMock.mockReturnValue({ tag: undefined, hidePaywalled: true })
-    rerender()
-
-    await waitFor(() => expect(result.current.news).toEqual(filteredItems))
-    expect(listNewsMock).toHaveBeenLastCalledWith(undefined, true, 10, 0)
+    expect(listNewsMock).toHaveBeenLastCalledWith('t2', 10, 0)
   })
 })

@@ -12,6 +12,7 @@ export enum QueryKeys {
   UserEntities = 'user-entities',
   EntitySearch = 'entity-search',
   Newsletter = 'newsletter',
+  FeedSettings = 'feed-settings',
   AdminIngestStats = 'admin-ingest-stats',
   AdminNewsFeeds = 'admin-news-feeds',
 }
