@@ -12,8 +12,10 @@ from httpx import ASGITransport, AsyncClient
 from api.domains.ranking.crud.candidates import replace_top_story_candidates
 from api.domains.ranking.service.top_stories import compute_top_story_candidates
 from api.domains.stories.crud.bookmarks import insert_story_bookmark
+from api.domains.stories.crud.breaking import update_breaking_verdicts
 from api.domains.stories.crud.texts import upsert_story_text
 from api.domains.stories.crud.updates import merge_stories, update_story_title
+from api.domains.users.crud.feed_settings import update_user_feed_settings
 from api.domains.users.crud.users import replace_user_tag_preferences
 from api.main import app
 from infrastructure.models.user import TagPreference
@@ -332,3 +334,44 @@ async def test_a_saved_story_ranks_higher_when_personalized(
     ]
     assert personal == [coverage["lone"], coverage["wide"]]
     assert unpersonal == [coverage["wide"], coverage["lone"]]
+
+
+async def test_a_breaking_story_ranks_higher_and_is_flagged(
+    authenticated_user, db_session, coverage
+):
+    """KER-264: breaking adds BREAKING_WEIGHT when personalized, and the
+    item says it's breaking either way."""
+    # A standalone story's update is keyed by its entry's id.
+    await update_breaking_verdicts(
+        {coverage["lone"]: True}, datetime.now(UTC), db_session
+    )
+
+    personal = (await get_top("day")).json()["items"]
+    unpersonal = (await get_top("day", personalized="false")).json()["items"]
+
+    assert [(i["story_id"], i["is_breaking"]) for i in personal] == [
+        (coverage["lone"], True),
+        (coverage["wide"], False),
+    ]
+    assert [(i["story_id"], i["is_breaking"]) for i in unpersonal] == [
+        (coverage["wide"], False),
+        (coverage["lone"], True),
+    ]
+
+
+async def test_a_reader_who_opted_out_sees_no_breaking_boost_or_flag(
+    authenticated_user, db_session, coverage
+):
+    await update_breaking_verdicts(
+        {coverage["lone"]: True}, datetime.now(UTC), db_session
+    )
+    await update_user_feed_settings(
+        authenticated_user.id, db_session, include_breaking_news=False
+    )
+
+    items = (await get_top("day")).json()["items"]
+
+    assert [(i["story_id"], i["is_breaking"]) for i in items] == [
+        (coverage["wide"], False),
+        (coverage["lone"], False),
+    ]

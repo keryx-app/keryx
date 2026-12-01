@@ -41,6 +41,13 @@ picks or orders stories. The rules:
   saved the story (KER-243). A reader with no preferences has affinity 0
   everywhere, so importance alone decides. Unpersonalized, the saved boost
   is skipped as affinity is. The rules above still drop a saved story.
+- plus BREAKING_WEIGHT (the same +2.0 All news gives, KER-264) when one of
+  the candidate's updates in the period is breaking and under 24 hours old
+  at request time (`api.domains.stories.service.breaking`), for a reader
+  with Include breaking news on. The stored sets are shared and computed
+  per ingest, so the window is checked per request. Unpersonalized, the
+  breaking boost is skipped like the saved one, but the item still says
+  it's breaking. The rules above still drop a breaking story.
 - Highest score first. Ties go to the newest article, then to
   `candidate_id`, so the order is stable.
 - The top PERIOD_LIMITS[period] are returned, each with a 1-based `rank`.
@@ -60,6 +67,8 @@ happened to them inside the period. Each item then shows:
   started before the window, newest first, and `update_count`, every update
   of the story. These feed the "part of a bigger story" marker.
 - `bookmarked`: whether the reader saved the story (KER-241), read live.
+- `is_breaking`: whether the breaking boost's condition holds for it
+  (KER-264), whether or not the ranking was personalized.
 """
 
 import asyncio
@@ -90,6 +99,7 @@ from api.domains.ranking.rules.top_stories import (
     RankedStory,
     _build_period_candidates,
     assemble_top_story_items,
+    breaking_candidate_ids,
     build_top_story_candidates,
     rank_top_stories,
 )
@@ -104,9 +114,11 @@ from api.domains.ranking.service.scoring import (
 )
 from api.domains.ranking.types import EntryAffinityRow, Period, TopStories
 from api.domains.stories.service.bookmarks import bookmarked_story_ids
+from api.domains.stories.service.breaking import actively_breaking_update_ids
 from api.domains.stories.service.texts import story_texts
 from api.domains.stories.service.view import story_articles, subject_regions
 from api.domains.users.service.entity_preferences import muted_entity_ids
+from api.domains.users.service.feed_settings import get_feed_settings
 from api.domains.users.service.users import muted_tag_ids
 
 logger = logging.getLogger(__name__)
@@ -145,20 +157,37 @@ async def _load_mutes(user_id: uuid.UUID, db: AsyncSession) -> _Mutes:
     )
 
 
+async def _breaking_update_ids(
+    groups: dict[str, CandidateGroup], now: datetime, db: AsyncSession
+) -> set[str]:
+    """The updates across `groups` that are breaking and under 24 hours old
+    at `now`. The same for every reader."""
+    item_ids = sorted({i for g in groups.values() for i in g.item_ids})
+    return await actively_breaking_update_ids(item_ids, now, db)
+
+
+async def _includes_breaking_news(user_id: uuid.UUID, db: AsyncSession) -> bool:
+    return (await get_feed_settings(user_id, db)).include_breaking_news
+
+
 async def _rank_for_reader(
     user_id: uuid.UUID,
     period: Period,
     groups: dict[str, CandidateGroup],
     mutes: _Mutes,
     personalized: bool,
+    breaking_update_ids: set[str],
     db: AsyncSession,
 ) -> tuple[dict[str, EntryAffinityRow], list[RankedStory]]:
-    """Steps 2 and 3 of the module docstring: each candidate's best article
-    and the reader's saved stories (neither when unpersonalized), then the
-    ranking."""
+    """Steps 2 and 3 of the module docstring: each candidate's best article,
+    the reader's saved stories and the breaking boost (none of them when
+    unpersonalized), then the ranking. `breaking_update_ids` is empty for a
+    reader who doesn't include breaking news."""
     best: dict[str, EntryAffinityRow] = {}
     saved: set[str] = set()
+    breaking: set[str] = set()
     if personalized:
+        breaking = breaking_candidate_ids(groups, breaking_update_ids)
         best = best_entries(
             groups,
             await select_top_candidate_entry_affinities(period.value, user_id, db),
@@ -171,6 +200,7 @@ async def _rank_for_reader(
         period,
         muted_tag_ids=mutes.tag_ids,
         saved_story_ids=saved,
+        breaking_candidate_ids=breaking,
     )
     return best, ranked
 
@@ -184,19 +214,27 @@ async def find_top_story_update_ids(
     Each period's stored set is loaded once and shared by every reader."""
     if not user_ids:
         return []
+    now = datetime.now(UTC)
     groups_by_period = {
         period: group_candidates(await select_top_story_candidates(period.value, db))
         for period in Period
     }
+    breaking_by_period = {
+        period: await _breaking_update_ids(groups, now, db)
+        for period, groups in groups_by_period.items()
+        if groups
+    }
     shown: set[str] = set()
     for user_id in (uuid.UUID(str(u)) for u in user_ids):
         mutes = await _load_mutes(user_id, db)
+        includes_breaking = await _includes_breaking_news(user_id, db)
         for period, groups in groups_by_period.items():
             if not groups:
                 continue
+            breaking = breaking_by_period[period] if includes_breaking else set()
             for personalized in (True, False):
                 _, ranked = await _rank_for_reader(
-                    user_id, period, groups, mutes, personalized, db
+                    user_id, period, groups, mutes, personalized, breaking, db
                 )
                 for story in ranked:
                     shown.update(groups[story.candidate_id].item_ids)
@@ -239,8 +277,13 @@ async def _rank_top_stories(
 
     groups = group_candidates(await select_top_story_candidates(period.value, db))
     mutes = await _load_mutes(user_id, db)
+    breaking_update_ids = (
+        await _breaking_update_ids(groups, now, db)
+        if groups and await _includes_breaking_news(user_id, db)
+        else set()
+    )
     best, ranked = await _rank_for_reader(
-        user_id, period, groups, mutes, personalized, db
+        user_id, period, groups, mutes, personalized, breaking_update_ids, db
     )
 
     winners = [story.candidate_id for story in ranked]
@@ -272,5 +315,6 @@ async def _rank_top_stories(
             window_start,
             timelines,
             saved,
+            breaking_candidate_ids(groups, breaking_update_ids),
         ),
     )

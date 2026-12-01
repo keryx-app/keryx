@@ -29,6 +29,7 @@ export const makeUpdate = (
   first_entry_at: '2026-11-28T09:15:00Z',
   latest_entry_at: '2026-11-28T09:15:00Z',
   articles: [makeArticle()],
+  is_breaking: false,
   ...overrides,
 })
 

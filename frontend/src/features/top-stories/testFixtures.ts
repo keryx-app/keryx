@@ -19,6 +19,7 @@ export const makeTopStoryItem = (
   publishers: ['BBC', 'Reuters'],
   publisher_count: 12,
   bookmarked: false,
+  is_breaking: false,
   is_paywalled: false,
   representative_entry_id: 'entry-1',
   articles: [

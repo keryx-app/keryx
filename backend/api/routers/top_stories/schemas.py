@@ -76,6 +76,9 @@ class TopStoryItemOut(BaseModel):
     publishers: list[str]
     publisher_count: int
     bookmarked: bool
+    # Breaking news under 24 hours old, for a reader who includes it
+    # (KER-264).
+    is_breaking: bool
     is_paywalled: bool
     representative_entry_id: str
     articles: list[TopStoryArticleOut]

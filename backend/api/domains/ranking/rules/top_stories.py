@@ -8,7 +8,7 @@ from collections.abc import Sequence, Set
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from api.domains.ranking.crud.scoring import SAVED_STORY_WEIGHT
+from api.domains.ranking.crud.scoring import BREAKING_WEIGHT, SAVED_STORY_WEIGHT
 from api.domains.ranking.service.candidates import build_stories, build_story_candidates
 from api.domains.ranking.service.scoring import (
     W_IMPORTANCE,
@@ -99,6 +99,7 @@ def rank_top_stories(
     *,
     muted_tag_ids: set[str],
     saved_story_ids: Set[str] = frozenset(),
+    breaking_candidate_ids: Set[str] = frozenset(),
 ) -> list[RankedStory]:
     """See the module docstring for the rules. Duplicate `candidate_id`s
     raise `ValueError`."""
@@ -112,7 +113,12 @@ def rank_top_stories(
 
     def score(c: TopStoryCandidate) -> float:
         saved = c.story_id is not None and c.story_id in saved_story_ids
-        return _combined(c.score) + (SAVED_STORY_WEIGHT if saved else 0.0)
+        breaking = c.score.candidate_id in breaking_candidate_ids
+        return (
+            _combined(c.score)
+            + (SAVED_STORY_WEIGHT if saved else 0.0)
+            + (BREAKING_WEIGHT if breaking else 0.0)
+        )
 
     kept = [c for c in candidates if _eligible(c, period, muted_tag_ids)]
     ordered = sorted(
@@ -127,6 +133,20 @@ def rank_top_stories(
         RankedStory(candidate=c, rank=position, score=score(c))
         for position, c in enumerate(ordered[: PERIOD_LIMITS[period]], start=1)
     ]
+
+
+def breaking_candidate_ids(
+    groups: dict[str, CandidateGroup], breaking_update_ids: Set[str]
+) -> set[str]:
+    """The candidates with at least one actively breaking update among
+    their updates in the period (KER-264)."""
+    if not breaking_update_ids:
+        return set()
+    return {
+        candidate_id
+        for candidate_id, group in groups.items()
+        if breaking_update_ids.intersection(group.item_ids)
+    }
 
 
 MAX_ARTICLES = 10
@@ -236,6 +256,7 @@ def assemble_top_story_items(
     window_start: datetime | None = None,
     timelines: dict[str, StoryTimelineRow] | None = None,
     saved_story_ids: set[str] | None = None,
+    breaking_candidate_ids: Set[str] = frozenset(),
 ) -> list[TopStoryItem]:
     """Keeps the order of `ranked`. Tags, regions, publishers and the
     representative article follow api.domains.stories.service.view; title and the
@@ -298,6 +319,7 @@ def assemble_top_story_items(
                     timeline, start, {u.id for u in in_period}
                 ),
                 bookmarked=group.story_key in (saved_story_ids or set()),
+                is_breaking=story.candidate_id in breaking_candidate_ids,
             )
         )
     return items
