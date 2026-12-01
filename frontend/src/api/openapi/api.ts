@@ -251,6 +251,7 @@ export interface NewsEntryFeedItemOut {
   entities?: Array<NewsEntryEntityOut>
   type?: NewsEntryFeedItemOutTypeEnum
   story?: FeedStoryOut | null
+  is_breaking?: boolean
 }
 
 export const NewsEntryFeedItemOutTypeEnum = {
@@ -314,6 +315,7 @@ export interface NewsGroupOut {
   tag: NewsEntryTagOut
   entries: Array<NewsEntryOut>
   story?: FeedStoryOut | null
+  is_breaking?: boolean
 }
 
 export const NewsGroupOutTypeEnum = {

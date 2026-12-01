@@ -26,6 +26,7 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from api.domains.stories.crud.breaking import (
     build_actively_breaking_condition,
+    select_actively_breaking_update_ids,
     select_breaking_candidates,
     update_breaking_verdicts,
 )
@@ -124,6 +125,13 @@ def actively_breaking_condition(now: datetime) -> ColumnElement[bool]:
     """SQL condition on `StoryUpdate`: breaking, first article under 24h old
     at `now`."""
     return build_actively_breaking_condition(now)
+
+
+async def actively_breaking_update_ids(
+    update_ids: list[str], now: datetime, db: AsyncSession
+) -> set[str]:
+    """Which of `update_ids` are breaking and under 24 hours old at `now`."""
+    return await select_actively_breaking_update_ids(update_ids, now, db)
 
 
 def is_actively_breaking(

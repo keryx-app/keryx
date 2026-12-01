@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import event
+from sqlalchemy import event, select
 
 from api.domains.engagement.crud.bookmarks import insert_bookmark
 from api.domains.news.crud.entries import (
@@ -31,6 +31,7 @@ from api.domains.news.crud.entry_tags import set_news_entry_tag
 from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
 from api.domains.news.types import NewsItem
 from api.domains.ranking.service.feed import refresh_feed_cache_for_user
+from api.domains.stories.crud.breaking import update_breaking_verdicts
 from api.domains.stories.crud.updates import (
     insert_missing_story_updates,
     insert_story_update,
@@ -45,7 +46,7 @@ from api.domains.users.crud.feed_settings import update_user_feed_settings
 from api.domains.users.crud.users import replace_user_tag_preferences
 from api.main import app
 from api.platform.database import SessionLocal, engine
-from infrastructure.models.news import FeedType
+from infrastructure.models.news import FeedType, NewsEntryModel
 from infrastructure.models.user import EntityRule, TagPreference, User
 
 NEWS_URL = "/news"
@@ -1332,3 +1333,106 @@ async def test_get_news_marks_items_that_are_part_of_a_bigger_story(
     assert [u["id"] for u in group_story["earlier_updates"]] == [early]
     # The first update has nothing earlier but is still part of the story.
     assert items["ext-early"]["story"]["earlier_updates"] == []
+
+
+@pytest.fixture
+def flag_breaking(db_session):
+    """Marks the story update of these entries (by external_id) breaking,
+    as `flag-breaking-updates` would."""
+
+    async def _flag(external_ids: list[str], tag_id: str) -> None:
+        entry_ids = await select_news_entry_ids_by_external_ids(
+            external_ids, db_session
+        )
+        for entry_id in entry_ids:
+            await upsert_standalone_story_update(entry_id, tag_id, db_session)
+        update_ids = [
+            await db_session.scalar(
+                select(NewsEntryModel.story_update_id).where(
+                    NewsEntryModel.id == entry_id
+                )
+            )
+            for entry_id in entry_ids
+        ]
+        await update_breaking_verdicts(
+            dict.fromkeys(update_ids, True), datetime.now(UTC), db_session
+        )
+
+    return _flag
+
+
+def _hours_ago(hours: float) -> str:
+    return (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
+
+
+async def test_get_news_marks_and_lifts_a_breaking_item(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    football_tag,
+    flag_breaking,
+):
+    await create_news_entry(reuters_source.id, "ext-quake", pub_date=_hours_ago(6))
+    await create_news_entry(reuters_source.id, "ext-fresh", pub_date=_hours_ago(0.5))
+    await tag_news_entry("ext-quake", football_tag.id)
+    await tag_news_entry("ext-fresh", football_tag.id)
+    await flag_breaking(["ext-quake"], football_tag.id)
+
+    response = await get_news(user=authenticated_user)
+
+    items = response.json()["items"]
+    assert [(i["external_id"], i["is_breaking"]) for i in items] == [
+        ("ext-quake", True),
+        ("ext-fresh", False),
+    ]
+
+
+async def test_get_news_marks_a_breaking_group(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    group_news_entries,
+    football_tag,
+    db_session,
+):
+    for external_id in ("ext-q1", "ext-q2"):
+        await create_news_entry(reuters_source.id, external_id, pub_date=_hours_ago(2))
+        await tag_news_entry(external_id, football_tag.id)
+    update_id = await group_news_entries(
+        "Earthquake in Turkey", football_tag.id, ["ext-q1", "ext-q2"]
+    )
+    await update_breaking_verdicts({update_id: True}, datetime.now(UTC), db_session)
+
+    response = await get_news(user=authenticated_user)
+
+    [item] = response.json()["items"]
+    assert (item["type"], item["is_breaking"]) == ("group", True)
+
+
+async def test_get_news_shows_nothing_as_breaking_when_the_reader_opted_out(
+    authenticated_user,
+    reuters_source,
+    create_news_entry,
+    tag_news_entry,
+    football_tag,
+    flag_breaking,
+    db_session,
+):
+    await create_news_entry(reuters_source.id, "ext-quake", pub_date=_hours_ago(6))
+    await create_news_entry(reuters_source.id, "ext-fresh", pub_date=_hours_ago(0.5))
+    await tag_news_entry("ext-quake", football_tag.id)
+    await tag_news_entry("ext-fresh", football_tag.id)
+    await flag_breaking(["ext-quake"], football_tag.id)
+    await update_user_feed_settings(
+        authenticated_user.id, db_session, include_breaking_news=False
+    )
+
+    response = await get_news(user=authenticated_user)
+
+    items = response.json()["items"]
+    assert [(i["external_id"], i["is_breaking"]) for i in items] == [
+        ("ext-fresh", False),
+        ("ext-quake", False),
+    ]
