@@ -106,11 +106,17 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
         DateTime(timezone=True), nullable=True
     )
     # Feed settings (Settings -> Feed), read and written through
-    # api.domains.users.service.feed_settings. All news skips fully
-    # paywalled updates, and drops paywalled articles from mixed ones,
-    # while this is on (KER-267).
+    # api.domains.users.service.feed_settings. With `hide_paywalled` on,
+    # All news skips fully paywalled updates and drops paywalled articles
+    # from mixed ones (KER-267).
     hide_paywalled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")
+    )
+    # Breaking news (KER-262): on by default, so every reader gets major
+    # breaking events boosted unless they turn it off. Changing it rebuilds
+    # the feed, because the boost is part of the score.
+    include_breaking_news: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
     )
 
 

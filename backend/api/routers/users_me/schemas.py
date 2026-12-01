@@ -122,10 +122,20 @@ class SeenOut(BaseModel):
 
 
 class FeedSettingsIn(BaseModel):
-    hide_paywalled: bool
+    """Only the settings sent change; at least one is required."""
+
+    hide_paywalled: bool | None = None
+    include_breaking_news: bool | None = None
+
+    @model_validator(mode="after")
+    def at_least_one_setting(self) -> Self:
+        if self.hide_paywalled is None and self.include_breaking_news is None:
+            raise ValueError("Send at least one setting")
+        return self
 
 
 class FeedSettingsOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     hide_paywalled: bool
+    include_breaking_news: bool

@@ -7,9 +7,10 @@ export const useFeedSettingsFields = () => {
   const query = useFeedSettingsQuery()
   const mutation = useUpdateFeedSettingsMutation()
 
+  const saved = query.data?.hide_paywalled ?? false
   const hidePaywalled = mutation.isPending
-    ? mutation.variables.hide_paywalled
-    : (query.data?.hide_paywalled ?? false)
+    ? (mutation.variables.hide_paywalled ?? saved)
+    : saved
 
   const setHidePaywalled = (next: boolean) =>
     mutation.mutate({ hide_paywalled: next })

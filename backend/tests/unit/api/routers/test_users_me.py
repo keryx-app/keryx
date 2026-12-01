@@ -25,7 +25,10 @@ from fastapi import HTTPException  # noqa: E402
 from api.domains.users.service.entity_preferences import UnknownEntityError
 from api.domains.users.service.region_preferences import UnknownRegionsError
 from api.domains.users.service.users import UnknownTagsError
-from api.domains.users.types import FeedSettingsItem  # noqa: E402
+from api.domains.users.types import (  # noqa: E402
+    FeedSettingsItem,
+    FeedSettingsUpdateItem,
+)
 from api.routers.users_me import api  # noqa: E402
 from api.routers.users_me.schemas import (  # noqa: E402
     EntityRuleIn,
@@ -143,12 +146,40 @@ async def test_complete_my_onboarding_sets_the_flag_then_refreshes():
 
 
 async def test_update_my_feed_settings_saves_without_a_feed_rebuild(refresh):
-    saved = FeedSettingsItem(hide_paywalled=True)
+    saved = FeedSettingsUpdateItem(
+        settings=FeedSettingsItem(hide_paywalled=True, include_breaking_news=True),
+        changes_ranking=False,
+    )
     with patch(f"{MODULE}.set_feed_settings", AsyncMock(return_value=saved)) as save:
         result = await api.update_my_feed_settings(
             FeedSettingsIn(hide_paywalled=True), USER, DB
         )
 
-    save.assert_awaited_once_with(USER.id, True, DB)
+    save.assert_awaited_once_with(
+        USER.id, DB, hide_paywalled=True, include_breaking_news=None
+    )
     refresh.assert_not_awaited()
     assert result.hide_paywalled is True
+
+
+async def test_update_my_feed_settings_rebuilds_the_feed_when_ranking_changes():
+    saved = FeedSettingsUpdateItem(
+        settings=FeedSettingsItem(hide_paywalled=False, include_breaking_news=False),
+        changes_ranking=True,
+    )
+    calls = Mock()
+    calls.save = AsyncMock(return_value=saved)
+    calls.refresh = AsyncMock()
+    with (
+        patch(f"{MODULE}.set_feed_settings", calls.save),
+        patch(f"{MODULE}.refresh_after_settings_change", calls.refresh),
+    ):
+        result = await api.update_my_feed_settings(
+            FeedSettingsIn(include_breaking_news=False), USER, DB
+        )
+
+    assert calls.mock_calls == [
+        call.save(USER.id, DB, hide_paywalled=None, include_breaking_news=False),
+        call.refresh(USER.id, DB),
+    ]
+    assert result.include_breaking_news is False

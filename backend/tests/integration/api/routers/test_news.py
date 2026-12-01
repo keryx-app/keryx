@@ -979,7 +979,9 @@ async def test_get_news_reports_is_paywalled_for_entries_within_a_group(
 @pytest.fixture
 async def hides_paywalled(authenticated_user, db_session):
     """The reader has saved "Hide paywalled" (`users.hide_paywalled`)."""
-    await update_user_feed_settings(authenticated_user.id, True, db_session)
+    await update_user_feed_settings(
+        authenticated_user.id, db_session, hide_paywalled=True
+    )
 
 
 async def test_get_news_excludes_a_fully_paywalled_standalone_entry_when_hidden(

@@ -179,11 +179,16 @@ export interface EntryOpenIn {
 export interface ErrorModel {
   detail: Detail
 }
+/**
+ * Only the settings sent change; at least one is required.
+ */
 export interface FeedSettingsIn {
-  hide_paywalled: boolean
+  hide_paywalled?: boolean | null
+  include_breaking_news?: boolean | null
 }
 export interface FeedSettingsOut {
   hide_paywalled: boolean
+  include_breaking_news: boolean
 }
 /**
  * The \"part of a bigger story\" marker: present only when the item\'s update belongs to a story with two or more updates.
@@ -7517,7 +7522,7 @@ export const UsersApiAxiosParamCreator = function (
       }
     },
     /**
-     * Saves the reader\'s feed settings. No feed rebuild: \"Hide paywalled\" filters All news when it\'s read.
+     * Saves the settings sent. Rebuilds the feed when that changes how it\'s scored (Include breaking news); Hide paywalled filters when it\'s read.
      * @summary Update My Feed Settings
      * @param {FeedSettingsIn} feedSettingsIn
      * @param {*} [options] Override http request option.
@@ -8203,7 +8208,7 @@ export const UsersApiFp = function (configuration?: Configuration) {
         )(axios, localVarOperationServerBasePath || basePath)
     },
     /**
-     * Saves the reader\'s feed settings. No feed rebuild: \"Hide paywalled\" filters All news when it\'s read.
+     * Saves the settings sent. Rebuilds the feed when that changes how it\'s scored (Include breaking news); Hide paywalled filters when it\'s read.
      * @summary Update My Feed Settings
      * @param {FeedSettingsIn} feedSettingsIn
      * @param {*} [options] Override http request option.
@@ -8564,7 +8569,7 @@ export const UsersApiFactory = function (
         .then((request) => request(axios, basePath))
     },
     /**
-     * Saves the reader\'s feed settings. No feed rebuild: \"Hide paywalled\" filters All news when it\'s read.
+     * Saves the settings sent. Rebuilds the feed when that changes how it\'s scored (Include breaking news); Hide paywalled filters when it\'s read.
      * @summary Update My Feed Settings
      * @param {FeedSettingsIn} feedSettingsIn
      * @param {*} [options] Override http request option.
@@ -8829,7 +8834,7 @@ export class UsersApi extends BaseAPI {
   }
 
   /**
-   * Saves the reader\'s feed settings. No feed rebuild: \"Hide paywalled\" filters All news when it\'s read.
+   * Saves the settings sent. Rebuilds the feed when that changes how it\'s scored (Include breaking news); Hide paywalled filters when it\'s read.
    * @summary Update My Feed Settings
    * @param {FeedSettingsIn} feedSettingsIn
    * @param {*} [options] Override http request option.
