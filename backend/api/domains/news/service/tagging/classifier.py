@@ -7,15 +7,13 @@ from typing import Literal
 
 from pydantic import BaseModel
 from pydantic_ai import Agent
-from pydantic_ai.models.anthropic import AnthropicModel
-from pydantic_ai.providers.anthropic import AnthropicProvider
 
 from api.domains.news.types import NewsEntryItem
 from api.domains.taxonomy.types import RegionItem, TagItem
-from api.platform.settings import get_anthropic_settings
+from api.platform.llm import HAIKU_MODEL, build_agent
 from infrastructure.models.news import RegionRole
 
-MODEL_NAME = "claude-haiku-4-5"
+MODEL_NAME = HAIKU_MODEL
 
 
 MAX_ENTITIES_PER_ARTICLE = 5
@@ -124,12 +122,7 @@ class ClassificationResult(BaseModel):
 
 @lru_cache
 def _get_agent() -> Agent:
-    settings = get_anthropic_settings()
-    model = AnthropicModel(
-        MODEL_NAME,
-        provider=AnthropicProvider(api_key=settings.anthropic_api_key),
-    )
-    return Agent(model=model, system_prompt=_SYSTEM_PROMPT)
+    return build_agent(MODEL_NAME, _SYSTEM_PROMPT, effort="low")
 
 
 def _build_output_type(

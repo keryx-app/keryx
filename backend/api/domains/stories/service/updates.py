@@ -2,7 +2,7 @@
 
 Runs after story matching in `process_ingested_entries`: for each story that
 got new articles in the run and also holds earlier ones, one
-`claude-haiku-4-5` call decides which new articles cover an existing update
+Claude Haiku 5.5 call decides which new articles cover an existing update
 and which report a new development, and writes headlines for the new updates
 and, once a story has two updates, a stable title for the whole story. The
 rules for reading the answer live in `api.domains.stories.rules.update_rules`.
@@ -15,8 +15,6 @@ from collections.abc import Iterable
 from functools import lru_cache
 
 from pydantic_ai import Agent
-from pydantic_ai.models.anthropic import AnthropicModel
-from pydantic_ai.providers.anthropic import AnthropicProvider
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.domains.stories.crud.assignment import (
@@ -34,11 +32,11 @@ from api.domains.stories.rules.update_rules import (
     build_assignment_prompt,
     plan_assignment,
 )
-from api.platform.settings import get_anthropic_settings
+from api.platform.llm import HAIKU_MODEL, build_agent
 
 logger = logging.getLogger(__name__)
 
-_MODEL_NAME = "claude-haiku-4-5"
+_MODEL_NAME = HAIKU_MODEL
 
 _SYSTEM_PROMPT = (
     "You maintain the timeline of a developing news story. A story is made of "
@@ -63,11 +61,7 @@ _SYSTEM_PROMPT = (
 
 @lru_cache
 def _get_agent() -> Agent:
-    settings = get_anthropic_settings()
-    model = AnthropicModel(
-        _MODEL_NAME, provider=AnthropicProvider(api_key=settings.anthropic_api_key)
-    )
-    return Agent(model=model, system_prompt=_SYSTEM_PROMPT)
+    return build_agent(_MODEL_NAME, _SYSTEM_PROMPT, effort="low")
 
 
 async def decide_story_updates(prompt: str) -> StoryUpdateDecision:

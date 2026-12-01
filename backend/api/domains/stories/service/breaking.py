@@ -4,7 +4,7 @@ Runs once per ingest run, after story matching and update assignment
 (`flag-breaking-updates` in `process_ingested_entries`). It picks the
 updates nobody has judged yet whose first article is under
 `BREAKING_WINDOW` old (so new stories and new developments alike, never the
-backlog), and asks `claude-haiku-4-5` about them in batches of
+backlog), and asks Claude Haiku 5.5 about them in batches of
 `BATCH_SIZE`. Each update is judged once. A failed call leaves its batch
 unjudged, so the next run tries again while the updates are still recent.
 
@@ -19,8 +19,6 @@ from datetime import datetime
 from functools import lru_cache
 
 from pydantic_ai import Agent
-from pydantic_ai.models.anthropic import AnthropicModel
-from pydantic_ai.providers.anthropic import AnthropicProvider
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -39,11 +37,11 @@ from api.domains.stories.rules.breaking_rules import (
 from api.domains.stories.rules.breaking_rules import (
     is_actively_breaking as _is_actively_breaking,
 )
-from api.platform.settings import get_anthropic_settings
+from api.platform.llm import HAIKU_MODEL, build_agent
 
 logger = logging.getLogger(__name__)
 
-_MODEL_NAME = "claude-haiku-4-5"
+_MODEL_NAME = HAIKU_MODEL
 
 BATCH_SIZE = 25
 MAX_UPDATES_PER_RUN = 200
@@ -79,11 +77,7 @@ _SYSTEM_PROMPT = (
 
 @lru_cache
 def _get_agent() -> Agent:
-    settings = get_anthropic_settings()
-    model = AnthropicModel(
-        _MODEL_NAME, provider=AnthropicProvider(api_key=settings.anthropic_api_key)
-    )
-    return Agent(model=model, system_prompt=_SYSTEM_PROMPT)
+    return build_agent(_MODEL_NAME, _SYSTEM_PROMPT, effort="low")
 
 
 async def decide_breaking(prompt: str) -> BreakingDecision:

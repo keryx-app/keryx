@@ -31,8 +31,6 @@ from functools import lru_cache
 import numpy as np
 from pydantic import BaseModel
 from pydantic_ai import Agent
-from pydantic_ai.models.anthropic import AnthropicModel
-from pydantic_ai.providers.anthropic import AnthropicProvider
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.domains.stories.crud.assignment import select_story_update_article_titles
@@ -50,7 +48,7 @@ from api.domains.stories.crud.updates import (
     upsert_standalone_story_update,
 )
 from api.platform.embeddings import generate_embedding
-from api.platform.settings import get_anthropic_settings
+from api.platform.llm import HAIKU_MODEL, build_agent
 from infrastructure.models.news import ClassificationStatus
 
 logger = logging.getLogger(__name__)
@@ -70,7 +68,7 @@ _EMBEDDING_CONTENT_TRUNCATION_CHARS = 1500
 constant rather than a shared import so this module's embedding-input
 shaping doesn't couple to the tagging module's prompt-building concerns."""
 
-_TITLE_MODEL_NAME = "claude-haiku-4-5"
+_TITLE_MODEL_NAME = HAIKU_MODEL
 
 _TITLE_SYSTEM_PROMPT = (
     "You are a news editor. You will be given the headlines of several "
@@ -87,12 +85,7 @@ class GroupTitle(BaseModel):
 
 @lru_cache
 def _get_title_agent() -> Agent:
-    settings = get_anthropic_settings()
-    model = AnthropicModel(
-        _TITLE_MODEL_NAME,
-        provider=AnthropicProvider(api_key=settings.anthropic_api_key),
-    )
-    return Agent(model=model, system_prompt=_TITLE_SYSTEM_PROMPT)
+    return build_agent(_TITLE_MODEL_NAME, _TITLE_SYSTEM_PROMPT, effort="low")
 
 
 async def generate_group_title(member_titles: list[str]) -> str:
