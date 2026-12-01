@@ -8,6 +8,7 @@ from sqlalchemy import select, update
 
 from api.domains.stories.crud.breaking import (
     build_actively_breaking_condition,
+    select_actively_breaking_update_ids,
     select_breaking_candidates,
     update_breaking_verdicts,
 )
@@ -160,3 +161,22 @@ async def test_the_condition_matches_breaking_updates_under_a_day_old(db_session
     )
 
     assert matched == {fresh}
+
+
+async def test_select_actively_breaking_update_ids(db_session):
+    world = StoryWorld(db_session)
+    tag = await world.tag("Breaking Tag")
+    fresh = await _update_of(db_session, await world.entry(tag, hours_old=2))
+    stale = await _update_of(db_session, await world.entry(tag, hours_old=30))
+    quiet = await _update_of(db_session, await world.entry(tag, hours_old=2))
+    now = datetime.now(UTC)
+    await update_breaking_verdicts(
+        {fresh: True, stale: True, quiet: False}, now, db_session
+    )
+
+    found = await select_actively_breaking_update_ids(
+        [fresh, stale, quiet, "missing"], now, db_session
+    )
+
+    assert found == {fresh}
+    assert await select_actively_breaking_update_ids([], now, db_session) == set()

@@ -19,6 +19,7 @@ from api.domains.engagement.service.reader_events import record_entry_open
 from api.domains.news.service.feeds import SortDirection
 from api.domains.news.types import NewsEntryItem
 from api.domains.ranking.service.feed import (
+    feed_breaking_item_ids,
     feed_story_markers,
     list_feed_tags_for_user,
     list_news_for_user,
@@ -48,14 +49,17 @@ router = APIRouter()
 
 
 def _to_feed_item_out(
-    item: StoryUpdateItem | NewsEntryItem, markers: dict[str, StoryMarkerView]
+    item: StoryUpdateItem | NewsEntryItem,
+    markers: dict[str, StoryMarkerView],
+    breaking_ids: set[str],
 ) -> FeedItemOut:
     """A multi-article story update goes out as a `group` item, titled by
     its headline (or its top article's title while it has none), and a
     single-article one as an `entry` item. Either carries its story marker
-    when it has one."""
+    when it has one, and whether it's breaking news."""
     marker = markers.get(item.id)
     story = FeedStoryOut.model_validate(marker) if marker else None
+    is_breaking = item.id in breaking_ids
     if isinstance(item, StoryUpdateItem):
         return NewsGroupOut(
             id=item.id,
@@ -63,9 +67,11 @@ def _to_feed_item_out(
             tag=NewsEntryTagOut.model_validate(item.tag),
             entries=[NewsEntryOut.model_validate(entry) for entry in item.entries],
             story=story,
+            is_breaking=is_breaking,
         )
     out = NewsEntryFeedItemOut.model_validate(item)
     out.story = story
+    out.is_breaking = is_breaking
     return out
 
 
@@ -88,8 +94,9 @@ async def get_news(
         hide_paywalled=settings.hide_paywalled,
     )
     markers = await feed_story_markers(items, db)
+    breaking_ids = await feed_breaking_item_ids(user.id, items, db)
     return PaginatedNewsOut(
-        items=[_to_feed_item_out(item, markers) for item in items],
+        items=[_to_feed_item_out(item, markers, breaking_ids) for item in items],
         pagination=PaginationOut(
             total=total, limit=pagination.limit, offset=pagination.offset
         ),

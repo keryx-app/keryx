@@ -4,6 +4,7 @@
     affinity          = explicit_affinity + entity_signal_weight
     score             = affinity
                       + saved_story_weight
+                      + breaking_weight
                       + RECENCY_WEIGHT * (0.5 ** (hours_old / HALF_LIFE_HOURS))
 
 `build_affinity_expression` returns `affinity`: how well an entry matches the
@@ -66,6 +67,16 @@ only what the reader set themselves.
   `score` only, not `affinity`: Top stories ranks by affinity and adds the
   same weight itself (KER-243). Saving a story doesn't rebuild the feed;
   the boost applies from the next rebuild (every ingest run).
+- `breaking_weight` (KER-263): `BREAKING_WEIGHT = 2.0` when the entry's
+  story update is actively breaking (judged breaking by
+  `flag-breaking-updates` and its first article under 24 hours old, see
+  `api.domains.stories.service.breaking.actively_breaking_condition`) and
+  the reader has `users.include_breaking_news` on, else `0.0`. Twice a
+  Follow and as much as a brand-new article's recency, so a disaster in a
+  region set to Fewer (at most -1) still rises near the top while it's
+  fresh. In `score` only, not `affinity`: Top stories adds the same weight
+  itself (KER-264). "Now" is when the feed is rebuilt, so the boost lapses
+  at the first rebuild after the 24 hours (ingest runs every 30 minutes).
 - `hours_old`: `(now() - NewsEntryModel.date) / 1 hour`. Exponential decay:
   `RECENCY_WEIGHT` at `hours_old` = 0, half that every `HALF_LIFE_HOURS`.
 - The decay exponent (`hours_old / HALF_LIFE_HOURS`) is clamped to
@@ -95,11 +106,13 @@ affinity up (`w[r] > 0`). Top stories uses it to show *why* a story matched
 """
 
 import uuid
+from datetime import UTC, datetime
 
-from sqlalchemy import Float, case, cast, extract, func, select
+from sqlalchemy import Float, and_, case, cast, extract, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
+from api.domains.stories.service.breaking import actively_breaking_condition
 from infrastructure.models.news import (
     NewsEntryModel,
     Region,
@@ -115,6 +128,7 @@ from infrastructure.models.user import (
     RegionPreference,
     StoryBookmark,
     TagPreference,
+    User,
     UserEntityPreference,
     UserEntitySignal,
     selected_regions,
@@ -124,6 +138,11 @@ from infrastructure.models.user import (
 SAVED_STORY_WEIGHT = 1.0
 """What saving a story adds to the score of its articles (KER-242) and to
 the story's Top stories rank (KER-243): as much as following one entity."""
+
+BREAKING_WEIGHT = 2.0
+"""What an actively breaking update adds to its articles' score (KER-263)
+and to its story's Top stories rank (KER-264), for readers with Include
+breaking news on."""
 
 _RECENCY_WEIGHT = 2.0
 _HALF_LIFE_HOURS = 12.0
@@ -335,14 +354,39 @@ def _build_saved_story_expression(user_id: uuid.UUID) -> ColumnElement:
     return case((saved, cast(SAVED_STORY_WEIGHT, Float)), else_=cast(0.0, Float))
 
 
+def _build_breaking_expression(user_id: uuid.UUID, now: datetime) -> ColumnElement:
+    """The `breaking_weight` term: `BREAKING_WEIGHT` when the entry's story
+    update is actively breaking at `now` and `user_id` includes breaking
+    news, else `0.0`. See the module docstring."""
+    breaking = (
+        select(StoryUpdate.id)
+        .where(
+            StoryUpdate.id == NewsEntryModel.story_update_id,
+            actively_breaking_condition(now),
+        )
+        .correlate(NewsEntryModel)
+        .exists()
+    )
+    opted_in = (
+        select(User.id)
+        .where(User.id == user_id, User.include_breaking_news.is_(True))
+        .exists()
+    )
+    return case(
+        (and_(breaking, opted_in), cast(BREAKING_WEIGHT, Float)),
+        else_=cast(0.0, Float),
+    )
+
+
 def build_news_score_expression(user_id: uuid.UUID) -> ColumnElement:
     """The feed's score: `build_affinity_expression(user_id)` plus the
-    saved-story boost and recency. See the module docstring for the
-    formula. `user_id` is whose preferences and saved stories the score is
-    personalized against."""
+    saved-story boost, the breaking boost and recency. See the module
+    docstring for the formula. `user_id` is whose preferences, saved stories
+    and breaking-news setting the score is personalized against."""
     return (
         build_affinity_expression(user_id)
         + _build_saved_story_expression(user_id)
+        + _build_breaking_expression(user_id, datetime.now(UTC))
         + _build_recency_expression()
     )
 

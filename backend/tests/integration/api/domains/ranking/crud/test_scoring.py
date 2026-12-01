@@ -43,11 +43,13 @@ from api.domains.news.crud.entry_tags import set_news_entry_tag
 from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
 from api.domains.news.types import NewsItem
 from api.domains.ranking.crud.scoring import (
+    BREAKING_WEIGHT,
     SAVED_STORY_WEIGHT,
     build_affinity_expression,
     build_news_score_expression,
 )
 from api.domains.stories.crud.bookmarks import insert_story_bookmark
+from api.domains.stories.crud.breaking import update_breaking_verdicts
 from api.domains.stories.crud.updates import (
     insert_story_update,
     upsert_standalone_story_update,
@@ -55,6 +57,7 @@ from api.domains.stories.crud.updates import (
 from api.domains.taxonomy.crud.entities import get_or_create_entities
 from api.domains.taxonomy.crud.tags import insert_tag, insert_tag_category
 from api.domains.users.crud.entity_preferences import upsert_entity_preference
+from api.domains.users.crud.feed_settings import update_user_feed_settings
 from api.domains.users.crud.users import replace_user_tag_preferences
 from infrastructure.models.news import (
     FeedType,
@@ -1093,3 +1096,90 @@ async def test_an_article_without_a_story_gets_no_boost(
     assert await score_for(test_user.id, "ext-no-story", db_session) == pytest.approx(
         0.0, abs=1e-6
     )
+
+
+@pytest.fixture
+def make_breaking_entry(db_session, make_entry, general_tag_id):
+    """Factory: an entry in its own story update, flagged breaking (or not)
+    as if `flag-breaking-updates` had judged it."""
+
+    async def _make(external_id: str, hours_old: float, breaking: bool = True):
+        entry_id = await make_entry(external_id, hours_old=hours_old)
+        # A standalone story's update is keyed by the entry's id.
+        await upsert_standalone_story_update(entry_id, general_tag_id, db_session)
+        await update_breaking_verdicts(
+            {entry_id: breaking}, datetime.now(UTC), db_session
+        )
+        return entry_id
+
+    return _make
+
+
+async def test_a_breaking_article_scores_the_breaking_weight(
+    db_session, test_user, make_breaking_entry
+):
+    await make_breaking_entry("ext-quake", hours_old=2)
+
+    score = await score_for(test_user.id, "ext-quake", db_session)
+
+    assert score == pytest.approx(expected_recency(2) + BREAKING_WEIGHT, abs=1e-3)
+    # Top stories adds the weight itself (KER-264), so affinity leaves it out.
+    assert await affinity_for(test_user.id, "ext-quake", db_session) == (
+        pytest.approx(0.0, abs=1e-6)
+    )
+
+
+async def test_an_article_not_judged_breaking_gets_no_boost(
+    db_session, test_user, make_breaking_entry
+):
+    await make_breaking_entry("ext-calm", hours_old=2, breaking=False)
+
+    score = await score_for(test_user.id, "ext-calm", db_session)
+
+    assert score == pytest.approx(expected_recency(2), abs=1e-3)
+
+
+async def test_the_breaking_boost_ends_24_hours_after_the_first_article(
+    db_session, test_user, make_breaking_entry
+):
+    await make_breaking_entry("ext-old-quake", hours_old=25)
+
+    score = await score_for(test_user.id, "ext-old-quake", db_session)
+
+    assert score == pytest.approx(expected_recency(25), abs=1e-3)
+
+
+async def test_a_reader_who_turned_breaking_news_off_gets_no_boost(
+    db_session, test_user, make_breaking_entry
+):
+    await make_breaking_entry("ext-quake-off", hours_old=2)
+    await update_user_feed_settings(
+        test_user.id, db_session, include_breaking_news=False
+    )
+
+    score = await score_for(test_user.id, "ext-quake-off", db_session)
+
+    assert score == pytest.approx(expected_recency(2), abs=1e-3)
+
+
+async def test_breaking_news_outranks_a_fewer_region_and_a_fresher_article(
+    db_session,
+    test_user,
+    make_entry,
+    make_breaking_entry,
+    region_tree,
+    link_region,
+    set_region_preference,
+):
+    """The point of the boost: a disaster in a region the reader set to
+    Fewer still rises above ordinary, fresher news."""
+    quake = await make_breaking_entry("ext-quake-far", hours_old=6)
+    await link_region(quake, region_tree["france"], RegionRole.SUBJECT)
+    await set_region_preference(region_tree["france"], RegionPreference.FEWER)
+    await make_entry("ext-ordinary", hours_old=0.5)
+
+    ordered = await ids_ordered_by_score(
+        test_user.id, ["ext-quake-far", "ext-ordinary"], db_session
+    )
+
+    assert ordered == ["ext-quake-far", "ext-ordinary"]

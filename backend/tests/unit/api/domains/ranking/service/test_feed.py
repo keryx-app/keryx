@@ -13,10 +13,12 @@ from unittest.mock import AsyncMock, Mock, patch
 from api.domains.news.types import EntryEntityItem, NewsEntryItem, NewsFeedItem
 from api.domains.ranking.service.feed import (
     FEED_CACHE_SIZE,
+    feed_breaking_item_ids,
     list_news_for_user,
     refresh_feed_cache_for_user,
 )
 from api.domains.stories.types import StoryUpdateItem
+from api.domains.users.types import FeedSettingsItem
 from infrastructure.models.news import FeedType
 from infrastructure.models.user import EntityRule
 
@@ -253,3 +255,54 @@ async def test_refresh_after_settings_change_rebuilds_the_feed_then_asks_for_tex
         await refresh_after_settings_change("user-1", "db")
 
     assert calls == [("feed", "user-1"), ("texts", ["user-1"])]
+
+
+async def test_feed_breaking_item_ids_is_empty_for_a_reader_who_opted_out():
+    lookup = AsyncMock()
+    with (
+        patch(
+            "api.domains.ranking.service.feed.get_feed_settings",
+            AsyncMock(
+                return_value=FeedSettingsItem(
+                    hide_paywalled=False, include_breaking_news=False
+                )
+            ),
+        ),
+        patch("api.domains.ranking.service.feed.actively_breaking_update_ids", lookup),
+    ):
+        result = await feed_breaking_item_ids(
+            USER_ID, [Mock(spec=StoryUpdateItem, id="u-1")], "db"
+        )
+
+    assert result == set()
+    lookup.assert_not_awaited()
+
+
+async def test_feed_breaking_item_ids_maps_articles_to_their_updates():
+    now = datetime(2026, 12, 1, tzinfo=UTC)
+    group = Mock(spec=StoryUpdateItem, id="u-group")
+    article = Mock(spec=NewsEntryItem, id="e-1")
+    calm = Mock(spec=NewsEntryItem, id="e-2")
+    lookup = AsyncMock(return_value={"u-group", "u-of-e-1"})
+    with (
+        patch(
+            "api.domains.ranking.service.feed.get_feed_settings",
+            AsyncMock(
+                return_value=FeedSettingsItem(
+                    hide_paywalled=False, include_breaking_news=True
+                )
+            ),
+        ),
+        patch(
+            "api.domains.ranking.service.feed.update_ids_of_entries",
+            AsyncMock(return_value={"e-1": "u-of-e-1", "e-2": "u-of-e-2"}),
+        ),
+        patch("api.domains.ranking.service.feed.actively_breaking_update_ids", lookup),
+    ):
+        result = await feed_breaking_item_ids(
+            USER_ID, [group, article, calm], "db", now=now
+        )
+
+    assert result == {"u-group", "e-1"}
+    assert sorted(lookup.await_args.args[0]) == ["u-group", "u-of-e-1", "u-of-e-2"]
+    assert lookup.await_args.args[1] == now

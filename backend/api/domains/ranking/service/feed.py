@@ -3,6 +3,7 @@ rebuilding the cache after a settings change or login."""
 
 import logging
 import uuid
+from datetime import UTC, datetime
 
 import inngest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,10 +19,12 @@ from api.domains.ranking.crud.user_feed import (
     select_user_feed_cache_page,
 )
 from api.domains.ranking.service.story_texts import request_story_texts
+from api.domains.stories.service.breaking import actively_breaking_update_ids
 from api.domains.stories.service.markers import StoryMarkerView, story_marker
 from api.domains.stories.service.view import story_overviews, update_ids_of_entries
 from api.domains.stories.types import StoryUpdateItem
 from api.domains.users.service.entity_preferences import muted_entity_ids
+from api.domains.users.service.feed_settings import get_feed_settings
 from api.domains.users.service.users import muted_tag_ids
 from api.platform.inngest_client import get_inngest_client
 from infrastructure.models.news import Tag
@@ -79,6 +82,44 @@ async def list_news_for_user(
     return items, total
 
 
+async def _update_ids_of_items(
+    items: list[StoryUpdateItem | NewsEntryItem], db: AsyncSession
+) -> dict[str, str | None]:
+    """Each feed item's story update id, keyed by the item's id: a group is
+    its own update, a single article is looked up."""
+    entry_ids = [item.id for item in items if isinstance(item, NewsEntryItem)]
+    update_of = await update_ids_of_entries(entry_ids, db)
+    return {
+        item.id: item.id
+        if isinstance(item, StoryUpdateItem)
+        else update_of.get(item.id)
+        for item in items
+    }
+
+
+async def feed_breaking_item_ids(
+    user_id: uuid.UUID,
+    items: list[StoryUpdateItem | NewsEntryItem],
+    db: AsyncSession,
+    now: datetime | None = None,
+) -> set[str]:
+    """The ids of the feed items to show as breaking news (KER-263): those
+    whose story update is breaking and under 24 hours old, for a reader
+    with Include breaking news on. Empty when it's off."""
+    if not items:
+        return set()
+    settings = await get_feed_settings(user_id, db)
+    if not settings.include_breaking_news:
+        return set()
+    update_ids = await _update_ids_of_items(items, db)
+    breaking = await actively_breaking_update_ids(
+        [u for u in update_ids.values() if u is not None],
+        now or datetime.now(UTC),
+        db,
+    )
+    return {item_id for item_id, u in update_ids.items() if u in breaking}
+
+
 async def feed_story_markers(
     items: list[StoryUpdateItem | NewsEntryItem], db: AsyncSession
 ) -> dict[str, StoryMarkerView]:
@@ -86,14 +127,7 @@ async def feed_story_markers(
     update belongs to a story with two or more updates, keyed by the item's
     id: the update id for a group, the article id for a single article. See
     `api.domains.stories.service.markers` for the rules."""
-    entry_ids = [item.id for item in items if isinstance(item, NewsEntryItem)]
-    update_of = await update_ids_of_entries(entry_ids, db)
-    update_ids = {
-        item.id: item.id
-        if isinstance(item, StoryUpdateItem)
-        else update_of.get(item.id)
-        for item in items
-    }
+    update_ids = await _update_ids_of_items(items, db)
     overviews = await story_overviews(
         [u for u in update_ids.values() if u is not None], db
     )

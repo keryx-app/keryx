@@ -121,3 +121,17 @@ async def update_breaking_verdicts(
                 .values(is_breaking=is_breaking, breaking_checked_at=checked_at)
             )
     await db.commit()
+
+
+async def select_actively_breaking_update_ids(
+    update_ids: list[str], now: datetime, db: AsyncSession
+) -> set[str]:
+    """Which of `update_ids` are actively breaking at `now`."""
+    if not update_ids:
+        return set()
+    rows = await db.execute(
+        select(StoryUpdate.id).where(
+            StoryUpdate.id.in_(update_ids), build_actively_breaking_condition(now)
+        )
+    )
+    return set(rows.scalars().all())

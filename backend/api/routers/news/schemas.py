@@ -90,6 +90,9 @@ class FeedStoryOut(BaseModel):
 class NewsEntryFeedItemOut(NewsEntryOut):
     type: Literal["entry"] = "entry"
     story: FeedStoryOut | None = None
+    # Breaking news under 24 hours old, for a reader who includes it
+    # (KER-263).
+    is_breaking: bool = False
 
 
 class NewsGroupOut(BaseModel):
@@ -99,6 +102,7 @@ class NewsGroupOut(BaseModel):
     tag: NewsEntryTagOut
     entries: list[NewsEntryOut]
     story: FeedStoryOut | None = None
+    is_breaking: bool = False
 
     class Config:
         from_attributes = True
