@@ -11,8 +11,6 @@ from functools import lru_cache
 
 from pydantic import BaseModel
 from pydantic_ai import Agent
-from pydantic_ai.models.anthropic import AnthropicModel
-from pydantic_ai.providers.anthropic import AnthropicProvider
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.domains.news.service.entries import get_news_entries
@@ -26,7 +24,7 @@ from api.domains.newsletters.crud.summaries import (
 from api.domains.newsletters.types import SummaryCandidateItem
 from api.domains.taxonomy.service.tags import find_tag
 from api.domains.users.service.users import muted_tag_ids
-from api.platform.settings import get_anthropic_settings
+from api.platform.llm import build_agent
 
 logger = logging.getLogger(__name__)
 
@@ -100,11 +98,7 @@ class SummaryGenerationResult(BaseModel):
 
 @lru_cache
 def _get_agent() -> Agent:
-    settings = get_anthropic_settings()
-    model = AnthropicModel(
-        _MODEL_NAME, provider=AnthropicProvider(api_key=settings.anthropic_api_key)
-    )
-    return Agent(model=model, system_prompt=_SYSTEM_PROMPT)
+    return build_agent(_MODEL_NAME, _SYSTEM_PROMPT)
 
 
 def _format_topic_line(index: int, tag_title: str, entries: list[NewsEntryItem]) -> str:

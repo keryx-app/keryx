@@ -1,7 +1,7 @@
 """Generated headlines and summaries for story updates (KER-179, KER-236).
 
 Each update a reader's Top stories show gets a headline of 12 words or
-fewer and a 1-2 sentence summary, written once by Claude Haiku and shared by
+fewer and a 1-2 sentence summary, written once by Claude Haiku 5.5 and shared by
 every reader. The LLM only writes text. It never picks or orders stories.
 
 `write_story_texts` runs inside the `generate-story-texts` Inngest function.
@@ -38,8 +38,6 @@ from functools import lru_cache
 import inngest
 from pydantic import BaseModel, field_validator
 from pydantic_ai import Agent
-from pydantic_ai.models.anthropic import AnthropicModel
-from pydantic_ai.providers.anthropic import AnthropicProvider
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.domains.stories.crud.articles import select_story_articles
@@ -52,12 +50,12 @@ from api.domains.stories.crud.texts import (
 from api.domains.stories.crud.views import select_story_ids_of_updates
 from api.domains.stories.rules.text_rules import needs_story_text
 from api.domains.stories.types import StoryArticleRow, StoryTextRow
+from api.platform.llm import HAIKU_MODEL, build_agent
 from api.platform.pubsub import publish_story_event, publish_top_stories_event
-from api.platform.settings import get_anthropic_settings
 
 logger = logging.getLogger(__name__)
 
-_MODEL_NAME = "claude-haiku-4-5"
+_MODEL_NAME = HAIKU_MODEL
 
 _MAX_HEADLINE_WORDS = 12
 
@@ -108,11 +106,7 @@ class GeneratedStoryText(BaseModel):
 
 @lru_cache
 def _get_agent() -> Agent:
-    settings = get_anthropic_settings()
-    model = AnthropicModel(
-        _MODEL_NAME, provider=AnthropicProvider(api_key=settings.anthropic_api_key)
-    )
-    return Agent(model=model, system_prompt=_SYSTEM_PROMPT)
+    return build_agent(_MODEL_NAME, _SYSTEM_PROMPT, effort="medium")
 
 
 def build_story_prompt(
