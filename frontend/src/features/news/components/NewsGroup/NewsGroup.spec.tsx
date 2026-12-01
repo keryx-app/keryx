@@ -74,7 +74,7 @@ describe('NewsGroup', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
   })
 
-  it('shows the Breaking badge in the title row of a breaking group', () => {
+  it('shows Breaking beside the source count of a breaking group', () => {
     render(
       <NewsGroup
         group={{ ...buildGroup(2), is_breaking: true }}

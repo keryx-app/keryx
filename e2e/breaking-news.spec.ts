@@ -1,6 +1,6 @@
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 
-// The Breaking badge and red tint (KER-266). Each browser project logs in
+// The Breaking label and red rule (KER-266). Each browser project logs in
 // as its own pre-seeded account (backend/scripts/seed_user.py). The spec
 // flags the reader's #1 Top story as breaking through the test-only
 // endpoint, as `flag-breaking-updates` would, and clears it afterwards:
@@ -83,7 +83,7 @@ test.describe('breaking news', () => {
     await login(page, emailFor(testInfo));
   });
 
-  test('Top stories tints the breaking story red with the badge', async ({
+  test('Top stories marks the breaking story with a red rule and chip', async ({
     page,
   }) => {
     const story = topStoriesPanel(page).locator('article[data-breaking]');
@@ -92,7 +92,7 @@ test.describe('breaking news', () => {
     await expect(story.getByText('Breaking')).toBeVisible();
   });
 
-  test('All news tints the breaking item with the badge', async ({ page }) => {
+  test('All news marks the breaking item with a red rule and label', async ({ page }) => {
     await page.getByRole('tab', { name: 'All news' }).click();
     const item = page.locator('li[data-breaking]');
 
@@ -118,7 +118,7 @@ test.describe('breaking news', () => {
     await expect(page.getByText('Breaking').first()).toBeVisible();
   });
 
-  test('turning Include breaking news off hides the badge and tint', async ({
+  test('turning Include breaking news off hides the label and rule', async ({
     page,
   }) => {
     await page.getByRole('button', { name: 'Topics', exact: true }).click();

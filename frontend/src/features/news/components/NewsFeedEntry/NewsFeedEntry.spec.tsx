@@ -297,7 +297,7 @@ describe('NewsFeedEntry', () => {
     tag: null,
   }
 
-  it('shows the Breaking badge before the title when breaking', () => {
+  it('starts the source line with Breaking when breaking', () => {
     render(<NewsFeedEntry source="feed" entry={quake} isBreaking />)
 
     expect(screen.getByText('Breaking')).toBeInTheDocument()

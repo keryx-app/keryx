@@ -297,7 +297,7 @@ describe('NewsList', () => {
     expect(screen.queryByText('Refreshing news…')).not.toBeInTheDocument()
   })
 
-  it('tints breaking items red and passes the flag to the entry', () => {
+  it('marks breaking items with a red rule and passes the flag to the entry', () => {
     useNewsListMock.mockReturnValue({
       ...baseState,
       news: [{ ...entry, is_breaking: true }, group],
@@ -307,9 +307,9 @@ describe('NewsList', () => {
 
     const [breaking, ordinary] = screen.getAllByRole('listitem')
     expect(breaking).toHaveAttribute('data-breaking', 'true')
-    expect(breaking).toHaveClass('bg-red-500/[0.06]')
+    expect(breaking).toHaveClass('shadow-[inset_3px_0_0_#ef4444]')
     expect(ordinary).not.toHaveAttribute('data-breaking')
-    expect(ordinary).not.toHaveClass('bg-red-500/[0.06]')
+    expect(ordinary).not.toHaveClass('shadow-[inset_3px_0_0_#ef4444]')
     expect(NewsFeedEntryMock.mock.calls[0][0]).toMatchObject({
       isBreaking: true,
     })

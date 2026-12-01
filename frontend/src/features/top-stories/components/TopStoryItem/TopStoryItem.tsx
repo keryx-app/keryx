@@ -65,7 +65,7 @@ export const TopStoryItem = ({
   return (
     <article
       data-breaking={item.is_breaking || undefined}
-      className={cn('py-4', item.is_breaking && cn(BREAKING_FRAME, 'my-2'))}
+      className={cn('py-4', item.is_breaking && BREAKING_FRAME)}
     >
       <div className="flex items-start gap-1.5">
         <button
@@ -78,9 +78,6 @@ export const TopStoryItem = ({
             {`#${item.rank}`}
           </span>
           <span className="min-w-0 flex-1 text-lg leading-snug font-semibold tracking-tight text-foreground">
-            {item.is_breaking && (
-              <BreakingBadge className="mr-2 align-text-bottom" />
-            )}
             {title}
           </span>
           {updateCountLabel && (
@@ -106,6 +103,7 @@ export const TopStoryItem = ({
       </div>
 
       <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px]">
+        {item.is_breaking && <BreakingBadge variant="chip" />}
         {item.tags.map((tag) => (
           <span key={tag.id} className={cn(CHIP, 'text-foreground/80')}>
             {tag.title}

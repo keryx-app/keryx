@@ -55,7 +55,6 @@ export const StoryUpdateItem = ({
             Latest
           </span>
         )}
-        {update.is_breaking && <BreakingBadge className="mt-1.5 ml-1.5" />}
         <h2
           className={cn(
             'mt-1.5 leading-snug font-semibold tracking-tight text-foreground',
@@ -64,6 +63,11 @@ export const StoryUpdateItem = ({
         >
           {update.headline}
         </h2>
+        {update.is_breaking && (
+          <p className="mt-1 text-sm">
+            <BreakingBadge />
+          </p>
+        )}
         {update.summary ? (
           <p
             className={cn(

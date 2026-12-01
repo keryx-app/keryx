@@ -40,7 +40,7 @@ export const NewsList = () => {
               <li
                 key={item.id}
                 data-breaking={item.is_breaking || undefined}
-                className={cn(item.is_breaking && cn(BREAKING_FRAME, 'my-2'))}
+                className={cn(item.is_breaking && BREAKING_FRAME)}
               >
                 {item.type === 'group' ? (
                   <NewsGroup group={item} source="feed" />

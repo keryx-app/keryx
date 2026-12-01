@@ -11,7 +11,7 @@ import { formatRelativeTime } from './utils'
 export type NewsFeedEntryProps = {
   entry: NewsEntryOut
   source: ReaderEventSource
-  /** Shows the Breaking badge before the title (KER-266). */
+  /** Starts the source line with "Breaking" (KER-266). */
   isBreaking?: boolean
 }
 
@@ -25,7 +25,6 @@ export const NewsFeedEntry = ({
   return (
     <div className="flex gap-3 py-4 items-center">
       <div className="min-w-0 flex-1">
-        {isBreaking && <BreakingBadge className="mr-2 align-text-bottom" />}
         <a
           href={entry.url}
           target="_blank"
@@ -36,6 +35,12 @@ export const NewsFeedEntry = ({
           {entry.title}
         </a>
         <p className="flex flex-wrap items-center text-sm text-muted-foreground">
+          {isBreaking && (
+            <>
+              <BreakingBadge />
+              <span aria-hidden="true">&nbsp;·&nbsp;</span>
+            </>
+          )}
           <span>{entry.news_feed.name}</span>
           {entry.is_paywalled && (
             <BrickWallIcon
