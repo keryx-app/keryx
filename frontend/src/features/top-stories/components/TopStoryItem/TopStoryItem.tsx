@@ -3,6 +3,7 @@ import { ArrowRight, ChevronDown, ChevronRight, Lock } from 'lucide-react'
 
 import type { TopStoryItemOut } from '@/api/openapi'
 import { BookmarkToggle } from '@/components/BookmarkToggle'
+import { BREAKING_FRAME, BreakingBadge } from '@/components/BreakingBadge'
 import { StoryMarker } from '@/components/StoryMarker'
 import { cn } from '@/lib/utils'
 
@@ -62,7 +63,10 @@ export const TopStoryItem = ({
   } = useTopStoryItem({ item, isOpen, onToggle, previousSeenAt })
 
   return (
-    <article className="py-4">
+    <article
+      data-breaking={item.is_breaking || undefined}
+      className={cn('py-4', item.is_breaking && cn(BREAKING_FRAME, 'my-2'))}
+    >
       <div className="flex items-start gap-1.5">
         <button
           type="button"
@@ -74,6 +78,9 @@ export const TopStoryItem = ({
             {`#${item.rank}`}
           </span>
           <span className="min-w-0 flex-1 text-lg leading-snug font-semibold tracking-tight text-foreground">
+            {item.is_breaking && (
+              <BreakingBadge className="mr-2 align-text-bottom" />
+            )}
             {title}
           </span>
           {updateCountLabel && (

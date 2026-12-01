@@ -38,18 +38,20 @@ What the app does today, in one list. How it works lives in
 - Precomputed per reader (top 1,000 items), rebuilt on ingest, login and settings changes
 - Grouped items: an update with several articles shows as one group
 - Story marker: items from a multi-update story show the story title and earlier updates, linking to the story page
+- Breaking news: a red frame and a 🚨 Breaking badge on breaking items under 24 h old (if Include breaking news is on)
 - Topic filter pills
 
 ### Top stories
 - Default tab on `/news`: top 10 / 15 / 20 stories for the past day, week or month
 - Score: affinity + 2 × importance (distinct publishers), +1 for a saved story and +2 for breaking news (24 h, if Include breaking news is on) when personalized; week and month need 2+ publishers
+- Breaking stories get a red frame and a 🚨 Breaking badge
 - Personalized switch (off = importance only; mutes still apply)
 - Timeline by day, with New and Updated markers since the last visit
 - Live refresh over SSE when new summaries are written
 - "Matched" line for explicitly followed entities
 
 ### Story pages
-- Story page (`/stories/:id`): title, topics, regions, every update with headline, summary and sources; updates say whether they're breaking news (API only until KER-266)
+- Story page (`/stories/:id`): title, topics, regions, every update with headline, summary and sources; breaking updates get a 🚨 Breaking badge
 - Summaries written lazily when a story is opened, pushed over SSE
 
 ### Bookmarks

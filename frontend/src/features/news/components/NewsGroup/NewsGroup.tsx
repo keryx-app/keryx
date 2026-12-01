@@ -1,6 +1,7 @@
 import { ChevronDownIcon } from 'lucide-react'
 
 import type { NewsGroupOut, ReaderEventSource } from '@/api/openapi'
+import { BreakingBadge } from '@/components/BreakingBadge'
 import {
   Collapsible,
   CollapsiblePanel,
@@ -25,6 +26,7 @@ export const NewsGroup = ({ group, source }: NewsGroupProps) => {
           aria-hidden="true"
           className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[panel-open]:rotate-180"
         />
+        {group.is_breaking && <BreakingBadge />}
         <span className="font-medium">{group.title}</span>
         <span className="text-sm text-muted-foreground">
           {sourceCount} {sourceLabel}

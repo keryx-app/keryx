@@ -8,7 +8,7 @@ mounted when `AppSettings.enable_test_endpoints` is true
 (api/dependencies.py) -- unreachable in any environment twice over unless
 both are explicitly set."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi_users import exceptions
@@ -22,6 +22,7 @@ from api.domains.stories.service.bookmarks import (
     StoryNotFoundError,
     mark_saved_story_seen,
 )
+from api.domains.stories.service.breaking import record_breaking_verdicts
 from api.domains.stories.service.texts import record_story_text
 from api.domains.users.service.users import mark_news_seen
 from api.platform.database import get_db
@@ -141,3 +142,22 @@ async def write_story_text(
     `generate-story-texts` would, so e2e can watch a pending summary fill in
     without an LLM."""
     await record_story_text(body.item_id, body.headline, body.summary, db)
+
+
+class BreakingIn(BaseModel):
+    update_ids: list[str]
+    is_breaking: bool
+
+
+@router.post(
+    "/story-updates/breaking",
+    status_code=204,
+    operation_id="testingSetBreaking",
+)
+async def set_breaking(body: BreakingIn, db: AsyncSession = Depends(get_db)) -> None:
+    """Flags (or clears) story updates as breaking news, judged now, as
+    `flag-breaking-updates` would, so e2e can show the Breaking badge
+    without an LLM (KER-266)."""
+    await record_breaking_verdicts(
+        dict.fromkeys(body.update_ids, body.is_breaking), datetime.now(UTC), db
+    )
