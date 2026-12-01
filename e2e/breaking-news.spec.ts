@@ -92,7 +92,9 @@ test.describe('breaking news', () => {
     await expect(story.getByText('Breaking')).toBeVisible();
   });
 
-  test('All news marks the breaking item with a red rule and label', async ({ page }) => {
+  test('All news marks the breaking item with a red rule and label', async ({
+    page,
+  }) => {
     await page.getByRole('tab', { name: 'All news' }).click();
     const item = page.locator('li[data-breaking]');
 
