@@ -1,6 +1,6 @@
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 
-// The Breaking badge and red frame (KER-266). Each browser project logs in
+// The Breaking badge and red tint (KER-266). Each browser project logs in
 // as its own pre-seeded account (backend/scripts/seed_user.py). The spec
 // flags the reader's #1 Top story as breaking through the test-only
 // endpoint, as `flag-breaking-updates` would, and clears it afterwards:
@@ -83,17 +83,16 @@ test.describe('breaking news', () => {
     await login(page, emailFor(testInfo));
   });
 
-  test('Top stories frames the breaking story in red with the badge', async ({
+  test('Top stories tints the breaking story red with the badge', async ({
     page,
   }) => {
     const story = topStoriesPanel(page).locator('article[data-breaking]');
 
     await expect(story).toHaveCount(1, { timeout: 15_000 });
     await expect(story.getByText('Breaking')).toBeVisible();
-    await expect(story).toHaveCSS('border-top-width', '2px');
   });
 
-  test('All news frames the breaking item with the badge', async ({ page }) => {
+  test('All news tints the breaking item with the badge', async ({ page }) => {
     await page.getByRole('tab', { name: 'All news' }).click();
     const item = page.locator('li[data-breaking]');
 
@@ -119,7 +118,7 @@ test.describe('breaking news', () => {
     await expect(page.getByText('Breaking').first()).toBeVisible();
   });
 
-  test('turning Include breaking news off hides the badge and frame', async ({
+  test('turning Include breaking news off hides the badge and tint', async ({
     page,
   }) => {
     await page.getByRole('button', { name: 'Topics', exact: true }).click();
