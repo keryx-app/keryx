@@ -45,6 +45,7 @@ E2E_FIXTURE_SLUGS = [
     "news-paywall",
     "settings-regions",
     "settings-entities",
+    "settings-feed",
     "news-entity-chips",
     "newsletter",
     "top-stories",

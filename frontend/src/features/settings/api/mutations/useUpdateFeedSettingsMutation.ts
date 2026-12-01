@@ -5,8 +5,9 @@ import { usersApi } from '@/api/users'
 import { QueryKeys } from '@/lib/query-keys'
 
 // Saves the reader's feed settings (PUT /users/me/feed-settings), caches
-// what was stored, and refetches All news, which the backend filters with
-// them.
+// what was stored, and refetches what they shape: All news (paywall filter
+// and breaking boost), Top stories and story pages (breaking boost and
+// flags).
 export const useUpdateFeedSettingsMutation = () => {
   const queryClient = useQueryClient()
   return useMutation({
@@ -17,6 +18,8 @@ export const useUpdateFeedSettingsMutation = () => {
     onSuccess: (settings) => {
       queryClient.setQueryData([QueryKeys.FeedSettings], settings)
       void queryClient.invalidateQueries({ queryKey: [QueryKeys.News] })
+      void queryClient.invalidateQueries({ queryKey: [QueryKeys.TopStories] })
+      void queryClient.invalidateQueries({ queryKey: [QueryKeys.Story] })
     },
   })
 }
