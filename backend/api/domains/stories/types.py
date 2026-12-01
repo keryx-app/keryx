@@ -175,16 +175,3 @@ class SavedStoryItem(BaseModel):
     saved_at: datetime
     # An update of the story started after the reader last opened it.
     has_new_update: bool
-
-
-class BreakingCandidateItem(BaseModel):
-    """A story update waiting for its breaking verdict, as Claude sees it."""
-
-    id: str
-    story_title: str | None
-    headline: str | None
-    # Up to a few of the update's article titles, newest first.
-    article_titles: list[str]
-    # Headlines of the story's earlier updates, newest first. Empty for a
-    # new story.
-    earlier_headlines: list[str]

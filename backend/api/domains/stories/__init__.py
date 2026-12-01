@@ -1,6 +1,6 @@
 """Stories: grouping articles into stories and their updates, the update
-headlines and summaries, which updates are breaking news, story markers, the
-story page, and readers' saved stories.
+headlines and summaries, story markers, the story page, and readers' saved
+stories.
 
 Owned tables (only this domain writes them): `stories`, `story_updates`,
 `story_bookmarks`, plus two columns of `news_entries` (owned by news) that are
