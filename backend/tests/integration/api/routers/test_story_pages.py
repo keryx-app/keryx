@@ -1,6 +1,7 @@
 """Integration tests for `GET /stories/{story_id}` (routers/stories): a story's
 landing page. Real ASGI app and Postgres; the Inngest send is mocked."""
 
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -9,8 +10,10 @@ from httpx import ASGITransport, AsyncClient
 
 from api.domains.engagement.crud.bookmarks import insert_bookmark
 from api.domains.stories.crud.bookmarks import insert_story_bookmark
+from api.domains.stories.crud.breaking import update_breaking_verdicts
 from api.domains.stories.crud.texts import upsert_story_text
 from api.domains.stories.crud.updates import merge_stories, update_story_title
+from api.domains.users.crud.feed_settings import update_user_feed_settings
 from api.main import app
 from tests.integration.api.story_helpers import StoryWorld
 
@@ -95,7 +98,6 @@ async def test_returns_the_story_with_its_updates_oldest_first(
 async def test_asks_for_missing_summaries_once_per_request(
     authenticated_user, db_session, strike, inngest_send
 ):
-    from datetime import UTC, datetime
 
     await upsert_story_text(
         strike["updates"][2],
@@ -163,3 +165,32 @@ async def test_says_whether_the_reader_saved_the_story(
     await insert_story_bookmark(authenticated_user.id, strike["story"], db_session)
 
     assert (await get_story(strike["story"])).json()["bookmarked"] is True
+
+
+async def test_updates_say_whether_they_are_breaking_news(
+    authenticated_user, db_session, strike, inngest_send
+):
+    """The deal (3 h old) is breaking; the shutdown was judged breaking too
+    but its first article is 100 h old, so it no longer counts."""
+    first, second, third = strike["updates"]
+    await update_breaking_verdicts(
+        {second: True, third: True}, datetime.now(UTC), db_session
+    )
+
+    body = (await get_story(strike["story"])).json()
+
+    assert [u["is_breaking"] for u in body["updates"]] == [False, False, True]
+
+
+async def test_no_update_is_breaking_for_a_reader_who_opted_out(
+    authenticated_user, db_session, strike, inngest_send
+):
+    third = strike["updates"][2]
+    await update_breaking_verdicts({third: True}, datetime.now(UTC), db_session)
+    await update_user_feed_settings(
+        authenticated_user.id, db_session, include_breaking_news=False
+    )
+
+    body = (await get_story(strike["story"])).json()
+
+    assert [u["is_breaking"] for u in body["updates"]] == [False, False, False]

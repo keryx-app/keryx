@@ -505,6 +505,7 @@ export interface StoryPageUpdateOut {
   first_entry_at: string
   latest_entry_at: string
   articles: Array<StoryPageArticleOut>
+  is_breaking: boolean
 }
 export interface StoryTextIn {
   item_id: string
@@ -606,6 +607,7 @@ export interface TopStoryItemOut {
   publishers: Array<string>
   publisher_count: number
   bookmarked: boolean
+  is_breaking: boolean
   is_paywalled: boolean
   representative_entry_id: string
   articles: Array<TopStoryArticleOut>

@@ -42,14 +42,14 @@ What the app does today, in one list. How it works lives in
 
 ### Top stories
 - Default tab on `/news`: top 10 / 15 / 20 stories for the past day, week or month
-- Score: affinity + 2 × importance (distinct publishers), +1 for a saved story when personalized; week and month need 2+ publishers
+- Score: affinity + 2 × importance (distinct publishers), +1 for a saved story and +2 for breaking news (24 h, if Include breaking news is on) when personalized; week and month need 2+ publishers
 - Personalized switch (off = importance only; mutes still apply)
 - Timeline by day, with New and Updated markers since the last visit
 - Live refresh over SSE when new summaries are written
 - "Matched" line for explicitly followed entities
 
 ### Story pages
-- Story page (`/stories/:id`): title, topics, regions, every update with headline, summary and sources
+- Story page (`/stories/:id`): title, topics, regions, every update with headline, summary and sources; updates say whether they're breaking news (API only until KER-266)
 - Summaries written lazily when a story is opened, pushed over SSE
 
 ### Bookmarks

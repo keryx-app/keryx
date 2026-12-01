@@ -149,3 +149,11 @@ def test_the_page_says_whether_the_reader_saved_the_story():
     unsaved, _ = assemble_story_page(page(update("u1")), set(), NOW)
 
     assert (saved.bookmarked, unsaved.bookmarked) == (True, False)
+
+
+def test_updates_say_whether_they_are_breaking():
+    story, _ = assemble_story_page(
+        page(update("u1"), update("u2")), set(), NOW, breaking_update_ids={"u2"}
+    )
+
+    assert [u.is_breaking for u in story.updates] == [False, True]

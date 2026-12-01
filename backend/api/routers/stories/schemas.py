@@ -39,6 +39,9 @@ class StoryPageUpdateOut(BaseModel):
     first_entry_at: datetime
     latest_entry_at: datetime
     articles: list[StoryPageArticleOut]
+    # Breaking news under 24 hours old, for a reader who includes it
+    # (KER-264).
+    is_breaking: bool
 
 
 class StoryPageOut(BaseModel):

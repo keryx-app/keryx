@@ -17,6 +17,8 @@
   those updates (one event, best effort, de-duplicated per hour by its
   key). A failed attempt shows no spinner until it may retry.
 - `bookmarked`: whether the reader saved the story (KER-241), read live.
+- Each update's `is_breaking` (KER-264): breaking news under 24 hours old,
+  for a reader with Include breaking news on.
 - A story that doesn't exist (never did, or was merged into another) is
   not found.
 """
@@ -34,8 +36,10 @@ from api.domains.stories.crud.articles import select_subject_regions
 from api.domains.stories.crud.bookmarks import select_story_bookmark
 from api.domains.stories.crud.views import select_story_page
 from api.domains.stories.rules.text_rules import needs_story_text
+from api.domains.stories.service.breaking import actively_breaking_update_ids
 from api.domains.stories.service.texts import story_texts_event
 from api.domains.stories.types import RegionChipRow, StoryPageItem, StoryTextRow
+from api.domains.users.service.feed_settings import get_feed_settings
 from api.platform.inngest_client import get_inngest_client
 
 logger = logging.getLogger(__name__)
@@ -66,6 +70,7 @@ class StoryPageUpdate(BaseModel):
     first_entry_at: datetime
     latest_entry_at: datetime
     articles: list[StoryPageArticle]
+    is_breaking: bool = False
 
 
 class StoryPage(BaseModel):
@@ -114,6 +119,7 @@ def assemble_story_page(
     now: datetime,
     subject_regions: dict[str, list[RegionChipRow]] | None = None,
     story_bookmarked: bool = False,
+    breaking_update_ids: set[str] | None = None,
 ) -> tuple[StoryPage, list[str]]:
     """The page, plus the ids of the updates whose summary should be
     requested. See the module docstring."""
@@ -137,6 +143,7 @@ def assemble_story_page(
                     )
                     for article in update.articles
                 ],
+                is_breaking=update.id in (breaking_update_ids or set()),
             )
         )
     title = page.title or (updates[0].headline if updates else None)
@@ -192,7 +199,14 @@ async def get_story_page(
     bookmarked = await bookmarked_entry_ids(user_id, entry_ids, db)
     regions = await select_subject_regions(entry_ids, db)
     saved = await select_story_bookmark(user_id, story_id, db) is not None
-    story, pending = assemble_story_page(page, bookmarked, now, regions, saved)
+    breaking = (
+        await actively_breaking_update_ids([u.id for u in page.updates], now, db)
+        if (await get_feed_settings(user_id, db)).include_breaking_news
+        else set()
+    )
+    story, pending = assemble_story_page(
+        page, bookmarked, now, regions, saved, breaking
+    )
     if pending:
         await _request_summaries(pending, now)
     return story

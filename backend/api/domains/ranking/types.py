@@ -122,6 +122,9 @@ class TopStoryItem(BaseModel):
     earlier_updates: list[TopStoryEarlierUpdate]
     # Whether the reader saved the story (KER-241), read live.
     bookmarked: bool = False
+    # Whether one of its updates in the period is breaking news under 24
+    # hours old, for a reader who includes it (KER-264).
+    is_breaking: bool = False
 
 
 class TopStories(BaseModel):

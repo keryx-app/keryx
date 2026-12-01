@@ -8,13 +8,14 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from api.domains.ranking.crud.scoring import SAVED_STORY_WEIGHT
+from api.domains.ranking.crud.scoring import BREAKING_WEIGHT, SAVED_STORY_WEIGHT
 from api.domains.ranking.rules.top_stories import (
     MAX_ARTICLES,
     PERIOD_LIMITS,
     RankedStory,
     TopStoryCandidate,
     assemble_top_story_items,
+    breaking_candidate_ids,
     build_top_story_candidates,
     rank_top_stories,
     split_entries_by_period,
@@ -33,6 +34,7 @@ from api.domains.ranking.types import (
     StoryEntryRow,
 )
 from api.domains.stories.types import RegionChipRow, StoryArticleRow, StoryTextRow
+from api.domains.users.types import FeedSettingsItem
 
 NOW = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)
 
@@ -587,6 +589,12 @@ def crud():
         "select_story_timelines": AsyncMock(return_value={}),
         "bookmarked_story_ids": AsyncMock(return_value=set()),
         "select_entry_match_facts": AsyncMock(return_value={}),
+        "get_feed_settings": AsyncMock(
+            return_value=FeedSettingsItem(
+                hide_paywalled=False, include_breaking_news=True
+            )
+        ),
+        "actively_breaking_update_ids": AsyncMock(return_value=set()),
     }
     patches = [patch(f"{module}.{name}", mock) for name, mock in mocks.items()]
     for p in patches:
@@ -1005,3 +1013,114 @@ async def test_unpersonalized_ignores_saved_stories_but_still_flags_them(crud):
     ]
     # Only the flags lookup, for the winners: nothing for ranking.
     crud["bookmarked_story_ids"].assert_awaited_once()
+
+
+def test_a_breaking_story_gets_the_breaking_weight():
+    result = rank_top_stories(
+        [cand("quake", importance=0.5), cand("other", importance=0.5)],
+        Period.DAY,
+        muted_tag_ids=set(),
+        breaking_candidate_ids={"quake"},
+    )
+
+    assert [(r.candidate_id, r.score) for r in result] == [
+        ("quake", 2 * 0.5 + BREAKING_WEIGHT),
+        ("other", 2 * 0.5),
+    ]
+
+
+def test_breaking_lifts_a_small_story_above_a_big_one():
+    candidates = [cand("big", importance=0.9), cand("quake", importance=0.2)]
+
+    result = rank_top_stories(
+        candidates, Period.DAY, muted_tag_ids=set(), breaking_candidate_ids={"quake"}
+    )
+
+    assert ids(result) == ["quake", "big"]
+
+
+def test_breaking_never_brings_back_a_muted_or_thin_story():
+    candidates = [
+        cand("muted-quake", tag_ids=("disasters",)),
+        cand("thin-quake", publishers=1),
+    ]
+
+    result = rank_top_stories(
+        candidates,
+        Period.WEEK,
+        muted_tag_ids={"disasters"},
+        breaking_candidate_ids={"muted-quake", "thin-quake"},
+    )
+
+    assert result == []
+
+
+def test_breaking_candidate_ids_are_candidates_with_any_breaking_update():
+    groups = {
+        "story-a": group("story-a", item_ids=("u-1", "u-2")),
+        "story-b": group("story-b", item_ids=("u-3",)),
+    }
+
+    assert breaking_candidate_ids(groups, {"u-2", "u-9"}) == {"story-a"}
+    assert breaking_candidate_ids(groups, set()) == set()
+
+
+def test_an_item_says_whether_it_is_breaking():
+    groups = {"quake": group("quake"), "calm": group("calm")}
+
+    items = assemble_top_story_items(
+        [ranked("quake", 1), ranked("calm", 2)],
+        groups,
+        {},
+        {},
+        [article("quake-1", item_id="quake"), article("calm-1", item_id="calm")],
+        {},
+        {},
+        breaking_candidate_ids={"quake"},
+    )
+
+    assert [(i.candidate_id, i.is_breaking) for i in items] == [
+        ("quake", True),
+        ("calm", False),
+    ]
+
+
+async def test_get_top_stories_lifts_and_flags_breaking_news(crud):
+    # Big scores 2 * 0.9 = 1.8; small 2 * 0.3 = 0.6, or 2.6 breaking.
+    crud["actively_breaking_update_ids"].return_value = {"small"}
+
+    result = await get_top_stories("user-id", Period.DAY, "db", now=NOW)
+
+    assert [(i.candidate_id, i.is_breaking) for i in result.items] == [
+        ("small", True),
+        ("big", False),
+    ]
+    assert crud["actively_breaking_update_ids"].await_args.args[1] == NOW
+
+
+async def test_unpersonalized_skips_the_breaking_boost_but_still_flags_it(crud):
+    crud["actively_breaking_update_ids"].return_value = {"small"}
+
+    result = await get_top_stories(
+        "user-id", Period.DAY, "db", now=NOW, personalized=False
+    )
+
+    assert [(i.candidate_id, i.is_breaking) for i in result.items] == [
+        ("big", False),
+        ("small", True),
+    ]
+
+
+async def test_a_reader_who_opted_out_gets_no_breaking_boost_or_flag(crud):
+    crud["get_feed_settings"].return_value = FeedSettingsItem(
+        hide_paywalled=False, include_breaking_news=False
+    )
+    crud["actively_breaking_update_ids"].return_value = {"small"}
+
+    result = await get_top_stories("user-id", Period.DAY, "db", now=NOW)
+
+    assert [(i.candidate_id, i.is_breaking) for i in result.items] == [
+        ("big", False),
+        ("small", False),
+    ]
+    crud["actively_breaking_update_ids"].assert_not_awaited()
