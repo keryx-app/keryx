@@ -296,6 +296,13 @@ class StoryUpdate(Base):
     summary = mapped_column(Text, nullable=True)
     summary_generated_at = mapped_column(DateTime(timezone=True), nullable=True)
     summary_failed_at = mapped_column(DateTime(timezone=True), nullable=True)
+    # Breaking news (KER-261): judged once by `flag-breaking-updates`, for
+    # updates whose first article is under a day old. `breaking_checked_at`
+    # stays NULL until then, and for older updates that were never judged.
+    # An update is breaking for 24 hours after `first_entry_at`
+    # (`api.domains.stories.rules.breaking_rules`).
+    is_breaking = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    breaking_checked_at = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class NewsEntryModel(Base):

@@ -246,6 +246,7 @@ def _pipeline_patches(
         "load_candidate_pool": AsyncMock(return_value="pool"),
         "find_stories_to_assign": AsyncMock(return_value=stories or {}),
         "assign_story_updates": assign or AsyncMock(),
+        "flag_breaking_updates": AsyncMock(return_value=0),
         "compute_top_story_candidates": AsyncMock(return_value=0),
         "list_active_user_ids": AsyncMock(return_value=list(user_ids)),
         "refresh_feed_cache_for_user": AsyncMock(),
@@ -282,6 +283,7 @@ async def test_process_ingested_entries_runs_every_stage_in_one_run():
         "group-chunk-1",
         "group-chunk-2",
         "find-stories-to-assign",
+        "flag-breaking-updates",
         "compute-top-story-candidates",
         "load-active-user-ids",
         "refresh-user-1",
@@ -564,6 +566,32 @@ async def test_a_failure_to_find_stories_to_split_never_stops_the_run():
     await _run_pipeline(ctx, mocks)
 
     assert not any(step.startswith("assign-updates") for step in ctx.step.ran)
+    assert ctx.step.ran[-1] == "request-story-texts"
+
+
+async def test_process_ingested_entries_flags_breaking_updates_after_assignment():
+    ctx = _StubContext({"entry_ids": ["entry-0"]})
+    mocks = _pipeline_patches(["entry-0"], stories={"story-0": ["entry-0"]})
+
+    await _run_pipeline(ctx, mocks)
+
+    steps = ctx.step.ran
+    assert steps.index("assign-updates-chunk-0") < steps.index("flag-breaking-updates")
+    assert steps.index("flag-breaking-updates") < steps.index(
+        "compute-top-story-candidates"
+    )
+    mocks["flag_breaking_updates"].assert_awaited_once()
+    assert mocks["flag_breaking_updates"].await_args.args[1] == "db"
+
+
+async def test_a_failure_to_flag_breaking_updates_never_stops_the_run():
+    ctx = _StubContext({"entry_ids": ["entry-0"]})
+    mocks = _pipeline_patches(["entry-0"])
+    mocks["flag_breaking_updates"] = AsyncMock(side_effect=RuntimeError("db"))
+
+    await _run_pipeline(ctx, mocks)
+
+    assert "flag-breaking-updates" in ctx.step.ran
     assert ctx.step.ran[-1] == "request-story-texts"
 
 
