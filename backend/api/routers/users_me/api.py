@@ -16,6 +16,10 @@ from api.domains.users.service.entity_preferences import (
     list_entity_rules,
     set_entity_rule,
 )
+from api.domains.users.service.feed_settings import (
+    get_feed_settings,
+    set_feed_settings,
+)
 from api.domains.users.service.region_preferences import (
     DuplicateRegionIdsError,
     UnknownRegionsError,
@@ -37,6 +41,8 @@ from api.routers.users_me.schemas import (
     EntityRuleIn,
     EntityRuleOut,
     EntityRulesOut,
+    FeedSettingsIn,
+    FeedSettingsOut,
     NewsletterPreferenceIn,
     NewsletterPreferenceOut,
     RegionPreferencesIn,
@@ -230,6 +236,35 @@ async def delete_my_newsletter(
     db: AsyncSession = Depends(get_db),
 ) -> None:
     await disable_newsletter(user.id, db)
+
+
+@router.get(
+    "/feed-settings",
+    status_code=200,
+    response_model=FeedSettingsOut,
+    operation_id="getMyFeedSettings",
+)
+async def get_my_feed_settings(
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    return FeedSettingsOut.model_validate(await get_feed_settings(user.id, db))
+
+
+@router.put(
+    "/feed-settings",
+    status_code=200,
+    response_model=FeedSettingsOut,
+    operation_id="updateMyFeedSettings",
+)
+async def update_my_feed_settings(
+    payload: FeedSettingsIn,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Saves the reader's feed settings. No feed rebuild: "Hide paywalled"
+    filters All news when it's read."""
+    settings = await set_feed_settings(user.id, payload.hide_paywalled, db)
+    return FeedSettingsOut.model_validate(settings)
 
 
 @router.post(

@@ -105,6 +105,13 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
     preferences_updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Feed settings (Settings -> Feed), read and written through
+    # api.domains.users.service.feed_settings. All news skips fully
+    # paywalled updates, and drops paywalled articles from mixed ones,
+    # while this is on (KER-267).
+    hide_paywalled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
 
 
 class AccessToken(SQLAlchemyBaseAccessTokenTableUUID, Base):

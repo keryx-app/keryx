@@ -35,3 +35,9 @@ class SubscriptionItem(BaseModel):
     plan: Plan
     created_at: datetime
     updated_at: datetime
+
+
+class FeedSettingsItem(BaseModel):
+    """The reader's Settings -> Feed choices."""
+
+    hide_paywalled: bool

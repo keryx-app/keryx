@@ -119,3 +119,13 @@ class EntityRulesOut(BaseModel):
 
 class SeenOut(BaseModel):
     previous_seen_at: datetime | None
+
+
+class FeedSettingsIn(BaseModel):
+    hide_paywalled: bool
+
+
+class FeedSettingsOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    hide_paywalled: bool
