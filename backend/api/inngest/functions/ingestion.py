@@ -3,7 +3,8 @@
 of four event-chained ones. It fetches and parses each entry's article page,
 classifies using the extracted content plus the title, matches each entry to
 a story via embedding similarity, splits the stories it touched into updates
-by development (one Claude call per story), recomputes the shared Top stories
+by development (one Claude call per story), flags recent updates that are
+breaking news (batched Claude calls, KER-261), recomputes the shared Top stories
 candidate sets, then rebuilds the feed cache of every user who logged in
 within the last 14 days, and asks once for headline and summary text for the
 updates in every active reader's Top stories (`stories/texts.requested`,
@@ -16,6 +17,7 @@ blocked site or failed embedding never affects the rest of the batch.
 Kept intentionally thin: the logic lives in the domains
 (`api.domains.news.service.extraction`, `...news.service.tagging`,
 `...stories.service.grouping`, `...stories.service.updates`,
+`...stories.service.breaking`,
 `...ranking.service.top_stories`), which is what gets unit tested. The tests
 in `backend/tests/unit/api/inngest/` only check how steps are wired together."""
 
@@ -31,6 +33,7 @@ from api.domains.news.service.tagging.pipeline import classify_and_tag_news_entr
 from api.domains.ranking.service.feed import refresh_feed_cache_for_user
 from api.domains.ranking.service.story_texts import request_story_texts
 from api.domains.ranking.service.top_stories import compute_top_story_candidates
+from api.domains.stories.service.breaking import flag_breaking_updates
 from api.domains.stories.service.grouping import (
     CandidatePool,
     group_news_entry,
@@ -106,6 +109,7 @@ async def process_ingested_entries(ctx: inngest.Context) -> None:
     await _tag(ctx, entry_ids)
     await _group(ctx, entry_ids)
     await _assign_story_updates(ctx, entry_ids)
+    await _flag_breaking_updates(ctx)
     await _compute_top_story_candidates(ctx)
     user_ids = await _refresh_active_feed_caches(ctx)
     await _request_story_texts(ctx, user_ids)
@@ -206,6 +210,24 @@ async def _assign_story_updates(ctx: inngest.Context, entry_ids: list[str]) -> N
             await asyncio.gather(*(bounded(story_id) for story_id in chunk))
 
         await ctx.step.run(f"assign-updates-chunk-{index}", assign_chunk)
+
+
+async def _flag_breaking_updates(ctx: inngest.Context) -> None:
+    """Judges the recent updates nobody has judged yet for breaking news.
+    Runs after update assignment, so new developments are judged as
+    themselves, and before the Top stories candidates and feed rebuilds,
+    which read the flag. Never fails the run: unjudged updates are retried
+    by the next one."""
+
+    async def flag() -> int:
+        try:
+            async with SessionLocal() as db:
+                return await flag_breaking_updates(datetime.now(UTC), db)
+        except Exception:
+            logger.exception("Failed to flag breaking updates")
+            return 0
+
+    await ctx.step.run("flag-breaking-updates", flag)
 
 
 async def _compute_top_story_candidates(ctx: inngest.Context) -> None:
