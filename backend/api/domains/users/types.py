@@ -41,3 +41,11 @@ class FeedSettingsItem(BaseModel):
     """The reader's Settings -> Feed choices."""
 
     hide_paywalled: bool
+    include_breaking_news: bool
+
+
+class FeedSettingsUpdateItem(BaseModel):
+    settings: FeedSettingsItem
+    # True when the change alters how the feed is scored, so the caller
+    # must rebuild it.
+    changes_ranking: bool

@@ -36,18 +36,20 @@ async def test_put_returns_401_when_unauthenticated():
     assert response.status_code == 401
 
 
-async def test_get_defaults_hide_paywalled_to_false(authenticated_user):
+async def test_get_defaults_to_showing_paywalled_and_breaking_news(
+    authenticated_user,
+):
     response = await get_feed_settings()
 
     assert response.status_code == 200
-    assert response.json() == {"hide_paywalled": False}
+    assert response.json() == {"hide_paywalled": False, "include_breaking_news": True}
 
 
 async def test_put_saves_hide_paywalled_and_returns_it(authenticated_user, db_session):
     response = await put_feed_settings({"hide_paywalled": True})
 
     assert response.status_code == 200
-    assert response.json() == {"hide_paywalled": True}
+    assert response.json() == {"hide_paywalled": True, "include_breaking_news": True}
     stored = await db_session.scalar(
         select(User.hide_paywalled).where(User.id == authenticated_user.id)
     )
@@ -60,10 +62,25 @@ async def test_put_then_get_reads_the_saved_value(authenticated_user):
 
     response = await get_feed_settings()
 
-    assert response.json() == {"hide_paywalled": False}
+    assert response.json()["hide_paywalled"] is False
 
 
-async def test_put_rejects_a_missing_field(authenticated_user):
+async def test_put_saves_include_breaking_news_and_keeps_the_rest(
+    authenticated_user, db_session
+):
+    await put_feed_settings({"hide_paywalled": True})
+
+    response = await put_feed_settings({"include_breaking_news": False})
+
+    assert response.status_code == 200
+    assert response.json() == {"hide_paywalled": True, "include_breaking_news": False}
+    stored = await db_session.scalar(
+        select(User.include_breaking_news).where(User.id == authenticated_user.id)
+    )
+    assert stored is False
+
+
+async def test_put_rejects_an_empty_body(authenticated_user):
     response = await put_feed_settings({})
 
     assert response.status_code == 422

@@ -261,10 +261,17 @@ async def update_my_feed_settings(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Saves the reader's feed settings. No feed rebuild: "Hide paywalled"
-    filters All news when it's read."""
-    settings = await set_feed_settings(user.id, payload.hide_paywalled, db)
-    return FeedSettingsOut.model_validate(settings)
+    """Saves the settings sent. Rebuilds the feed when that changes how it's
+    scored (Include breaking news); Hide paywalled filters when it's read."""
+    result = await set_feed_settings(
+        user.id,
+        db,
+        hide_paywalled=payload.hide_paywalled,
+        include_breaking_news=payload.include_breaking_news,
+    )
+    if result.changes_ranking:
+        await refresh_after_settings_change(user.id, db)
+    return FeedSettingsOut.model_validate(result.settings)
 
 
 @router.post(

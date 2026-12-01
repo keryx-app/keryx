@@ -9,24 +9,36 @@ from api.domains.users.crud.feed_settings import (
 from api.domains.users.types import FeedSettingsItem
 
 
-async def test_a_new_user_does_not_hide_paywalled(db_session, test_user):
+async def test_a_new_user_sees_paywalled_and_breaking_news(db_session, test_user):
     settings = await select_user_feed_settings(test_user.id, db_session)
 
-    assert settings == FeedSettingsItem(hide_paywalled=False)
+    assert settings == FeedSettingsItem(
+        hide_paywalled=False, include_breaking_news=True
+    )
 
 
 async def test_update_saves_and_returns_the_new_settings(db_session, test_user):
-    updated = await update_user_feed_settings(test_user.id, True, db_session)
+    updated = await update_user_feed_settings(
+        test_user.id, db_session, hide_paywalled=True
+    )
 
-    assert updated == FeedSettingsItem(hide_paywalled=True)
-    assert await select_user_feed_settings(
+    assert updated == FeedSettingsItem(hide_paywalled=True, include_breaking_news=True)
+    assert await select_user_feed_settings(test_user.id, db_session) == updated
+
+
+async def test_update_changes_only_the_settings_it_is_given(db_session, test_user):
+    await update_user_feed_settings(test_user.id, db_session, hide_paywalled=True)
+
+    updated = await update_user_feed_settings(
+        test_user.id, db_session, include_breaking_news=False
+    )
+
+    assert updated == FeedSettingsItem(hide_paywalled=True, include_breaking_news=False)
+
+
+async def test_update_with_nothing_to_change_returns_the_current_settings(
+    db_session, test_user
+):
+    assert await update_user_feed_settings(
         test_user.id, db_session
-    ) == FeedSettingsItem(hide_paywalled=True)
-
-
-async def test_update_can_turn_it_back_off(db_session, test_user):
-    await update_user_feed_settings(test_user.id, True, db_session)
-
-    updated = await update_user_feed_settings(test_user.id, False, db_session)
-
-    assert updated == FeedSettingsItem(hide_paywalled=False)
+    ) == FeedSettingsItem(hide_paywalled=False, include_breaking_news=True)
