@@ -65,7 +65,7 @@ What the app does today, in one list. How it works lives in
 - Regions: Fewer / Normal / Priority per country or alliance
 - Entities: search, then Follow / Less / Mute
 - Muted tags and muted entities are removed from the feed and Top stories
-- Feed: Hide paywalled articles in All news (saved per reader, applies straight away)
+- Feed: Include breaking news (on by default) and Hide paywalled articles in All news, saved per reader, applied straight away
 
 ### Newsletters
 - Daily or weekly, at a chosen local hour (and weekday for weekly), in the reader's timezone
