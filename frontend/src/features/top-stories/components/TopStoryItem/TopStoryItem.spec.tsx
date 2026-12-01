@@ -491,4 +491,23 @@ describe('TopStoryItem for a single-update story', () => {
       }),
     ).toBeInTheDocument()
   })
+
+  it('marks a breaking story with a red rule and a Breaking chip', () => {
+    renderItem({ item: { is_breaking: true } })
+
+    expect(screen.getByText('Breaking')).toHaveClass('rounded-full')
+    expect(titleButton()).not.toHaveTextContent('Breaking')
+    const article = screen.getByRole('article')
+    expect(article).toHaveAttribute('data-breaking', 'true')
+    expect(article).toHaveClass('shadow-[inset_3px_0_0_#ef4444]')
+  })
+
+  it('shows no badge or rule on an ordinary story', () => {
+    renderItem()
+
+    expect(screen.queryByText('Breaking')).not.toBeInTheDocument()
+    expect(screen.getByRole('article')).not.toHaveClass(
+      'shadow-[inset_3px_0_0_#ef4444]',
+    )
+  })
 })

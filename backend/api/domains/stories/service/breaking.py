@@ -127,6 +127,14 @@ def actively_breaking_condition(now: datetime) -> ColumnElement[bool]:
     return build_actively_breaking_condition(now)
 
 
+async def record_breaking_verdicts(
+    verdicts: dict[str, bool], judged_at: datetime, db: AsyncSession
+) -> None:
+    """Stores verdicts as `flag_breaking_updates` would. For test setup
+    (the e2e-only `/testing/story-updates/breaking`)."""
+    await update_breaking_verdicts(verdicts, judged_at, db)
+
+
 async def actively_breaking_update_ids(
     update_ids: list[str], now: datetime, db: AsyncSession
 ) -> set[str]:

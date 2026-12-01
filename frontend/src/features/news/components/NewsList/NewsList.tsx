@@ -1,6 +1,8 @@
+import { BREAKING_FRAME } from '@/components/BreakingBadge'
 import { LoadingIndicator } from '@/components/LoadingIndicator'
 import { StoryMarker } from '@/components/StoryMarker'
 import { Spinner } from '@/components/ui/spinner'
+import { cn } from '@/lib/utils'
 
 import { NewsFeedEntry } from '../NewsFeedEntry'
 import { NewsGroup } from '../NewsGroup'
@@ -35,11 +37,19 @@ export const NewsList = () => {
         <>
           <ul className="divide-y divide-border">
             {news.map((item) => (
-              <li key={item.id}>
+              <li
+                key={item.id}
+                data-breaking={item.is_breaking || undefined}
+                className={cn(item.is_breaking && BREAKING_FRAME)}
+              >
                 {item.type === 'group' ? (
                   <NewsGroup group={item} source="feed" />
                 ) : (
-                  <NewsFeedEntry entry={item} source="feed" />
+                  <NewsFeedEntry
+                    entry={item}
+                    source="feed"
+                    isBreaking={item.is_breaking}
+                  />
                 )}
                 {item.story && (
                   <div className="-mt-2 pb-4">

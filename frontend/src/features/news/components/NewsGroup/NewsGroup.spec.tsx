@@ -73,4 +73,21 @@ describe('NewsGroup', () => {
     await user.click(trigger)
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
   })
+
+  it('shows Breaking beside the source count of a breaking group', () => {
+    render(
+      <NewsGroup
+        group={{ ...buildGroup(2), is_breaking: true }}
+        source="feed"
+      />,
+    )
+
+    expect(screen.getByText('Breaking')).toBeInTheDocument()
+  })
+
+  it('shows no Breaking badge on an ordinary group', () => {
+    render(<NewsGroup group={buildGroup(2)} source="feed" />)
+
+    expect(screen.queryByText('Breaking')).not.toBeInTheDocument()
+  })
 })

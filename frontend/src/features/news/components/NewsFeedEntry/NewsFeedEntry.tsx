@@ -1,6 +1,7 @@
 import { BrickWallIcon } from 'lucide-react'
 
 import type { NewsEntryOut, ReaderEventSource } from '@/api/openapi'
+import { BreakingBadge } from '@/components/BreakingBadge'
 import { useTrackOpen } from '@/hooks/useTrackOpen'
 
 import { BookmarkButton } from '../BookmarkButton'
@@ -10,9 +11,15 @@ import { formatRelativeTime } from './utils'
 export type NewsFeedEntryProps = {
   entry: NewsEntryOut
   source: ReaderEventSource
+  /** Starts the source line with "Breaking" (KER-266). */
+  isBreaking?: boolean
 }
 
-export const NewsFeedEntry = ({ entry, source }: NewsFeedEntryProps) => {
+export const NewsFeedEntry = ({
+  entry,
+  source,
+  isBreaking = false,
+}: NewsFeedEntryProps) => {
   const { openLinkProps } = useTrackOpen(source)
 
   return (
@@ -28,6 +35,12 @@ export const NewsFeedEntry = ({ entry, source }: NewsFeedEntryProps) => {
           {entry.title}
         </a>
         <p className="flex flex-wrap items-center text-sm text-muted-foreground">
+          {isBreaking && (
+            <>
+              <BreakingBadge />
+              <span aria-hidden="true">&nbsp;·&nbsp;</span>
+            </>
+          )}
           <span>{entry.news_feed.name}</span>
           {entry.is_paywalled && (
             <BrickWallIcon

@@ -97,4 +97,16 @@ describe('StoryUpdateItem', () => {
 
     expect(onToggleBookmark).toHaveBeenCalledWith('article-1', false)
   })
+
+  it('shows the Breaking badge on a breaking update', () => {
+    renderUpdate({ is_breaking: true })
+
+    expect(screen.getByText('Breaking')).toBeInTheDocument()
+  })
+
+  it('shows no Breaking badge on an ordinary update', () => {
+    renderUpdate()
+
+    expect(screen.queryByText('Breaking')).not.toBeInTheDocument()
+  })
 })

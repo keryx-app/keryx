@@ -285,4 +285,27 @@ describe('NewsFeedEntry', () => {
 
     expect(screen.queryByRole('group', { name: 'Entities' })).toBeNull()
   })
+
+  const quake = {
+    id: '9',
+    title: 'Earthquake hits Turkey',
+    url: 'https://example.com/9',
+    date: new Date(NOW.getTime() - 60 * 60 * 1000).toISOString(),
+    external_id: null,
+    news_feed: { id: 's1', name: 'Reuters' },
+    is_paywalled: false,
+    tag: null,
+  }
+
+  it('starts the source line with Breaking when breaking', () => {
+    render(<NewsFeedEntry source="feed" entry={quake} isBreaking />)
+
+    expect(screen.getByText('Breaking')).toBeInTheDocument()
+  })
+
+  it('shows no Breaking badge by default', () => {
+    render(<NewsFeedEntry source="feed" entry={quake} />)
+
+    expect(screen.queryByText('Breaking')).not.toBeInTheDocument()
+  })
 })

@@ -46,6 +46,7 @@ E2E_FIXTURE_SLUGS = [
     "settings-regions",
     "settings-entities",
     "settings-feed",
+    "breaking-news",
     "news-entity-chips",
     "newsletter",
     "top-stories",

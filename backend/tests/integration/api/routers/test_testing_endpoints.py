@@ -23,6 +23,7 @@ from api.domains.stories.crud.bookmarks import (
     insert_story_bookmark,
     select_story_bookmark,
 )
+from api.domains.stories.crud.breaking import select_actively_breaking_update_ids
 from api.domains.stories.crud.texts import select_story_texts
 from api.main import app
 from infrastructure.models.user import User
@@ -236,6 +237,47 @@ async def test_story_bookmark_seen_endpoint_rejects_a_missing_api_key(
             "seen_at": "2026-11-20T12:00:00Z",
         },
         headers={},
+    )
+
+    assert response.status_code == 401
+
+
+async def post_breaking(
+    body: dict, headers: dict[str, str] | None = None
+) -> httpx.Response:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.post(
+            "/testing/story-updates/breaking",
+            json=body,
+            headers={"X-API-Key": ADMIN_API_KEY} if headers is None else headers,
+        )
+
+
+async def test_breaking_endpoint_flags_and_unflags_updates(db_session: AsyncSession):
+    world = StoryWorld(db_session)
+    tag = await world.tag("Testing Breaking Tag")
+    update_id = await world.group("Quake", tag, [await world.entry(tag)])
+
+    flagged = await post_breaking({"update_ids": [update_id], "is_breaking": True})
+    db_session.expire_all()
+    after_flag = await select_actively_breaking_update_ids(
+        [update_id], datetime.now(UTC), db_session
+    )
+    cleared = await post_breaking({"update_ids": [update_id], "is_breaking": False})
+    db_session.expire_all()
+    after_clear = await select_actively_breaking_update_ids(
+        [update_id], datetime.now(UTC), db_session
+    )
+
+    assert (flagged.status_code, cleared.status_code) == (204, 204)
+    assert after_flag == {update_id}
+    assert after_clear == set()
+
+
+async def test_breaking_endpoint_rejects_a_missing_api_key():
+    response = await post_breaking(
+        {"update_ids": ["u-1"], "is_breaking": True}, headers={}
     )
 
     assert response.status_code == 401

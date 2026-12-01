@@ -1,6 +1,7 @@
 import { Bookmark, Lock } from 'lucide-react'
 
 import type { StoryPageUpdateOut } from '@/api/openapi'
+import { BreakingBadge } from '@/components/BreakingBadge'
 import { cn } from '@/lib/utils'
 
 import { useStoryUpdateItem } from './useStoryUpdateItem'
@@ -62,6 +63,11 @@ export const StoryUpdateItem = ({
         >
           {update.headline}
         </h2>
+        {update.is_breaking && (
+          <p className="mt-1 text-sm">
+            <BreakingBadge />
+          </p>
+        )}
         {update.summary ? (
           <p
             className={cn(
