@@ -11,6 +11,7 @@ from api.domains.stories.service.grouping import (
     _EMBEDDING_CONTENT_TRUNCATION_CHARS,
     CandidatePool,
     _embedding_text,
+    find_unembedded_entries,
     group_news_entry,
     load_candidate_pool,
 )
@@ -71,6 +72,7 @@ class Mocks:
             "generate_group_title": AsyncMock(return_value="Huang scandal"),
             "update_story_update_headline": AsyncMock(),
             "select_grouping_pool": AsyncMock(return_value=[]),
+            "select_unembedded_entry_ids": AsyncMock(return_value=[]),
         }
         self._patches = [
             patch(f"api.domains.stories.service.grouping.{name}", mock)
@@ -198,6 +200,16 @@ async def test_load_candidate_pool_reads_the_activity_window():
     since = m.select_grouping_pool.await_args.args[0]
     assert round((datetime.now(UTC) - since).total_seconds() / 86400) == 14
     assert pool.matches([1.0, 0.0], "x") == ["c1"]
+
+
+async def test_find_unembedded_entries_reads_the_activity_window():
+    with Mocks(make_info()) as m:
+        m.select_unembedded_entry_ids.return_value = ["e1", "e2"]
+        entry_ids = await find_unembedded_entries(_DB)
+
+    since = m.select_unembedded_entry_ids.await_args.args[0]
+    assert round((datetime.now(UTC) - since).total_seconds() / 86400) == 14
+    assert entry_ids == ["e1", "e2"]
 
 
 def test_pool_matches_at_or_above_the_threshold_and_excludes_the_entry():
