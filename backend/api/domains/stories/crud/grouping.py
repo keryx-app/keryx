@@ -16,6 +16,7 @@ from api.domains.stories.types import (
     PoolEntryItem,
 )
 from infrastructure.models.news import (
+    ClassificationStatus,
     NewsEntryModel,
     Story,
     StoryUpdate,
@@ -74,6 +75,23 @@ async def select_grouping_pool(
         PoolEntryItem(id=entry_id, embedding=embedding)
         for entry_id, embedding in (await db.execute(stmt)).all()
     ]
+
+
+async def select_unembedded_entry_ids(since: datetime, db: AsyncSession) -> list[str]:
+    """CLASSIFIED articles ingested at or after `since` that are in a story
+    but have no embedding: story matching made them a story of their own,
+    then failed to embed them. Oldest first."""
+    stmt = (
+        select(NewsEntryModel.id)
+        .where(
+            NewsEntryModel.ingested_at >= since,
+            NewsEntryModel.classification_status == ClassificationStatus.CLASSIFIED,
+            NewsEntryModel.embedding.is_(None),
+            NewsEntryModel.story_update_id.is_not(None),
+        )
+        .order_by(NewsEntryModel.ingested_at, NewsEntryModel.id)
+    )
+    return list((await db.execute(stmt)).scalars().all())
 
 
 async def select_stories_of_entries(

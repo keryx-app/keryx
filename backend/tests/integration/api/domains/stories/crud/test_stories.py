@@ -8,6 +8,7 @@ from sqlalchemy import select
 from api.domains.news.crud.entries import (
     insert_news_entries,
     select_news_entry_ids_by_external_ids,
+    set_news_entries_classification_status,
 )
 from api.domains.news.crud.entry_tags import set_news_entry_tag
 from api.domains.news.crud.feeds import insert_news_feed, insert_news_source
@@ -25,6 +26,7 @@ from api.domains.stories.crud.grouping import (
     select_latest_story_update,
     select_news_entry_grouping_info,
     select_stories_of_entries,
+    select_unembedded_entry_ids,
     set_news_entry_embedding,
 )
 from api.domains.stories.crud.updates import (
@@ -317,6 +319,38 @@ async def test_grouping_pool_holds_recent_embedded_articles_of_any_tag(
     )
 
     assert {entry.id for entry in pool} == {entry_ids[0], other_entry}
+
+
+async def test_unembedded_entries_are_recent_classified_articles_in_a_story(
+    db_session,
+):
+    tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 3, 4, 5, 6])
+    missed, older_missed, embedded, pending, old, no_story = entry_ids
+    for entry_id in [missed, older_missed, embedded, pending, old]:
+        await upsert_standalone_story_update(entry_id, tag_id, db_session)
+    await set_news_entries_classification_status(
+        [missed, older_missed, embedded, old, no_story],
+        ClassificationStatus.CLASSIFIED,
+        "test-model",
+        db_session,
+    )
+    await set_news_entry_embedding(embedded, [1.0, 0.0], db_session)
+    now = datetime.now(UTC)
+    for entry_id, ingested_at in [
+        (missed, now - timedelta(hours=1)),
+        (older_missed, now - timedelta(days=2)),
+        (old, now - timedelta(days=30)),
+    ]:
+        await db_session.execute(
+            NewsEntryModel.__table__.update()
+            .where(NewsEntryModel.id == entry_id)
+            .values(ingested_at=ingested_at)
+        )
+    await db_session.commit()
+
+    entry_ids = await select_unembedded_entry_ids(now - timedelta(days=14), db_session)
+
+    assert entry_ids == [older_missed, missed]
 
 
 async def test_select_stories_to_assign_needs_earlier_articles(db_session):

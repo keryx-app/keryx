@@ -39,6 +39,7 @@ from api.domains.stories.crud.grouping import (
     select_latest_story_update,
     select_news_entry_grouping_info,
     select_stories_of_entries,
+    select_unembedded_entry_ids,
     set_news_entry_embedding,
 )
 from api.domains.stories.crud.updates import (
@@ -150,6 +151,15 @@ async def load_candidate_pool(db: AsyncSession) -> CandidatePool:
     since = datetime.now(UTC) - timedelta(days=_STORY_ACTIVITY_WINDOW_DAYS)
     entries = await select_grouping_pool(since, db)
     return CandidatePool([(entry.id, entry.embedding) for entry in entries])
+
+
+async def find_unembedded_entries(db: AsyncSession) -> list[str]:
+    """Articles from the last `_STORY_ACTIVITY_WINDOW_DAYS` days whose
+    embedding call failed, oldest first. Passing each to `group_news_entry`
+    again matches them to a story. Older ones can no longer match, so they
+    are left alone."""
+    since = datetime.now(UTC) - timedelta(days=_STORY_ACTIVITY_WINDOW_DAYS)
+    return await select_unembedded_entry_ids(since, db)
 
 
 def _embedding_text(title: str, content: str | None) -> str:
