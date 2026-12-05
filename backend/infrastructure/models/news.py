@@ -368,6 +368,10 @@ class NewsEntryModel(Base):
     classification_model = mapped_column(String, nullable=True)
     # Best-effort extracted article body text
     content = mapped_column(Text, nullable=True)
+    # The feed's own short summary of the article (RSS <description>, or
+    # <content:encoded>), as plain text. NULL when the feed gives none or it
+    # only repeats the title (api.platform.readers.rss_reader).
+    summary = mapped_column(Text, nullable=True)
     # Embedding vector for similarity-based grouping
     # (api.domains.stories.service.grouping),
     # computed once an entry is CLASSIFIED. NULL until then.
