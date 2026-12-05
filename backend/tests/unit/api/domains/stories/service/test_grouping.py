@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 from api.domains.stories.service.grouping import (
-    _EMBEDDING_CONTENT_TRUNCATION_CHARS,
     CandidatePool,
     _embedding_text,
     find_unembedded_entries,
@@ -30,12 +29,12 @@ def make_info(
     tag_id="tag-1",
     status=ClassificationStatus.CLASSIFIED,
     title="Huang resigns as Nvidia CEO",
-    content=None,
+    summary=None,
 ) -> NewsEntryGroupingInfo:
     return NewsEntryGroupingInfo(
         id="entry-1",
         title=title,
-        content=content,
+        summary=summary,
         ingested_at=datetime(2026, 11, 20, tzinfo=UTC),
         classification_status=status,
         tag_id=tag_id,
@@ -235,13 +234,21 @@ def test_an_empty_pool_matches_nothing():
     assert pool_with().matches([1.0, 0.0], "x") == []
 
 
-def test_embedding_text_appends_truncated_content_when_present():
-    long_content = "x" * (_EMBEDDING_CONTENT_TRUNCATION_CHARS + 500)
+def test_embedding_text_is_the_headline_and_the_summary():
+    text = _embedding_text("A headline", "The feed's short summary.")
 
-    text = _embedding_text("A headline", long_content)
-
-    assert text == "A headline\n" + ("x" * _EMBEDDING_CONTENT_TRUNCATION_CHARS)
+    assert text == "A headline\nThe feed's short summary."
 
 
-def test_embedding_text_falls_back_to_title_only_when_content_is_absent():
+def test_embedding_text_is_the_headline_alone_without_a_summary():
     assert _embedding_text("A headline", None) == "A headline"
+
+
+async def test_group_news_entry_embeds_the_headline_and_summary():
+    info = make_info(title="F-16 goes down", summary="The pilot was rescued.")
+    with Mocks(info) as m:
+        await group_news_entry("entry-1", _DB, pool_with())
+
+    m.generate_embedding.assert_awaited_once_with(
+        "F-16 goes down\nThe pilot was rescued."
+    )

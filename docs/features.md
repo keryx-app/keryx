@@ -22,7 +22,7 @@ What the app does today, in one list. How it works lives in
 - Region tagging: countries and alliances, with a role per article (subject, involved, mentioned)
 
 ### Story grouping
-- Story grouping: Voyage embeddings, cosine ≥ 0.85, 14-day pool, any tag; bridged stories merge
+- Story grouping: Voyage embeddings of headline + RSS summary, cosine ≥ 0.85, 14-day pool, any tag; bridged stories merge
 - Stories split into updates (developments) by Haiku; the story gets a neutral title once it has two updates
 - Update headlines and 1–2 sentence summaries (Haiku), written once and shared by all readers
 - Breaking news flag: Haiku judges each new update once (sudden disasters, attacks, wars; only decisive turning points in ongoing stories); it counts for 24 h

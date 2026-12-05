@@ -3,7 +3,7 @@ access in api/domains/stories/crud/."""
 
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from api.domains.news.crud.entries import (
     insert_news_entries,
@@ -288,7 +288,22 @@ async def test_select_news_entry_grouping_info_reports_tag_and_status(db_session
     assert info.id == entry_id
     assert info.tag_id == tag_id
     assert info.classification_status == ClassificationStatus.PENDING
+    assert info.summary is None
     assert await select_news_entry_grouping_info("missing", db_session) is None
+
+
+async def test_select_news_entry_grouping_info_carries_the_summary(db_session):
+    _, [entry_id] = await _seed_entries(db_session, [1])
+    await db_session.execute(
+        update(NewsEntryModel)
+        .where(NewsEntryModel.id == entry_id)
+        .values(summary="The pilot was rescued.")
+    )
+    await db_session.commit()
+
+    info = await select_news_entry_grouping_info(entry_id, db_session)
+
+    assert info.summary == "The pilot was rescued."
 
 
 async def test_grouping_pool_holds_recent_embedded_articles_of_any_tag(
