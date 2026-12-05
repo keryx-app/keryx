@@ -25,3 +25,13 @@ async def generate_embedding(text: str) -> list[float]:
     `embed` call."""
     result = await _get_client().embed([text], model=_EMBEDDING_MODEL)
     return result.embeddings[0]
+
+
+async def generate_embeddings(texts: list[str]) -> list[list[float]]:
+    """Returns one embedding per text, in order, from a single Voyage `embed`
+    call. Callers keep batches well under Voyage's per-request limits (1,000
+    texts, 320K tokens for voyage-3.5)."""
+    if not texts:
+        return []
+    result = await _get_client().embed(texts, model=_EMBEDDING_MODEL)
+    return result.embeddings

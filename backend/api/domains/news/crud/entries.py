@@ -90,6 +90,23 @@ async def insert_news_entries(
     return created_items
 
 
+async def update_missing_news_entry_summaries(
+    summaries_by_url: dict[str, str], db: AsyncSession
+) -> int:
+    """Sets the summary of each article whose url is in `summaries_by_url`
+    and that has none yet. Returns how many articles changed."""
+    updated = 0
+    for url, summary in summaries_by_url.items():
+        result = await db.execute(
+            update(NewsEntryModel)
+            .where(NewsEntryModel.url == url, NewsEntryModel.summary.is_(None))
+            .values(summary=summary)
+        )
+        updated += result.rowcount
+    await db.commit()
+    return updated
+
+
 async def select_news_entries_by_ids(
     entry_ids: list[str], db: AsyncSession
 ) -> list[NewsEntryItem]:

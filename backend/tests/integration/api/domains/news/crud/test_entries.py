@@ -18,6 +18,7 @@ from api.domains.news.crud.entries import (
     select_news_entry_ids_by_external_ids,
     set_news_entries_classification_status,
     set_news_entry_content,
+    update_missing_news_entry_summaries,
 )
 from api.domains.news.crud.entry_tags import set_news_entry_tag
 from api.domains.news.crud.feeds import (
@@ -650,3 +651,41 @@ async def test_count_entries_published_since_counts_by_publish_date(db_session):
     await insert_news_entries(items, feed.id, db_session)
 
     assert await count_entries_published_since(since, until, db_session) == 2
+
+
+async def test_update_missing_news_entry_summaries_fills_only_missing_ones(
+    db_session, feed_id
+):
+    await insert_news_entries(
+        [
+            make_news_item("ext-missing"),
+            make_news_item("ext-has-one").model_copy(update={"summary": "Kept."}),
+            make_news_item("ext-not-listed"),
+        ],
+        feed_id,
+        db_session,
+    )
+
+    updated = await update_missing_news_entry_summaries(
+        {
+            "https://example.com/articles/ext-missing": "Filled in.",
+            "https://example.com/articles/ext-has-one": "Ignored.",
+            "https://example.com/articles/unknown": "Ignored too.",
+        },
+        db_session,
+    )
+
+    assert updated == 1
+    db_session.expire_all()
+    rows = {row.external_id: row.summary for row in await fetch_all(db_session)}
+    assert rows == {
+        "ext-missing": "Filled in.",
+        "ext-has-one": "Kept.",
+        "ext-not-listed": None,
+    }
+
+
+async def test_update_missing_news_entry_summaries_with_nothing_is_a_noop(
+    db_session,
+):
+    assert await update_missing_news_entry_summaries({}, db_session) == 0

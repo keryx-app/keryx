@@ -28,6 +28,14 @@ class NewsEntryGroupingInfo(BaseModel):
     tag_id: str | None
 
 
+class EmbeddingTextItem(BaseModel):
+    """What an article's story-matching embedding is built from."""
+
+    id: str
+    title: str
+    summary: str | None
+
+
 class PoolEntryItem(BaseModel):
     id: str
     embedding: list[float]
