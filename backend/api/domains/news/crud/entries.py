@@ -27,7 +27,8 @@ async def insert_news_entries(
 
     A brand-new article is inserted. An article we already have (same
     `url`, e.g. a BBC re-publish with a bumped `#N` guid) has only its
-    `title` refreshed on the existing row. Its `date` is kept as first
+    `title` and `summary` refreshed on the existing row (a re-publish
+    without a summary keeps the old one). Its `date` is kept as first
     ingested: feeds without a <pubDate> (formula1.com) get "now" on every
     fetch, and feeds that bump <pubDate> on edits (BBC) would otherwise
     push old articles back to the top of the feed. The row's `id`,
@@ -55,6 +56,7 @@ async def insert_news_entries(
                 "url": item.link,
                 "date": item.pub_date,
                 "external_id": item.external_id,
+                "summary": item.summary,
                 "news_feed_id": feed_id,
             }
             for item in deduped
@@ -62,7 +64,12 @@ async def insert_news_entries(
     )
     stmt = insert_stmt.on_conflict_do_update(
         index_elements=["url"],
-        set_={"title": insert_stmt.excluded.title},
+        set_={
+            "title": insert_stmt.excluded.title,
+            "summary": func.coalesce(
+                insert_stmt.excluded.summary, NewsEntryModel.summary
+            ),
+        },
     ).returning(
         NewsEntryModel.url,
         literal_column("(xmax = 0)").label("inserted"),

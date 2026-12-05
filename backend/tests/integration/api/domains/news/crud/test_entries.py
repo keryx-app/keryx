@@ -146,6 +146,44 @@ async def test_insert_news_entries_republish_updates_title_but_keeps_original_da
     assert rows[0].date == datetime(2024, 1, 1, 10, 0, tzinfo=UTC)
 
 
+async def test_insert_news_entries_stores_the_summary(db_session, feed_id):
+    with_summary = make_news_item("ext-1").model_copy(
+        update={"summary": "The pilot was rescued."}
+    )
+    without_summary = make_news_item("ext-2")
+
+    await insert_news_entries([with_summary, without_summary], feed_id, db_session)
+
+    rows = {row.external_id: row for row in await fetch_all(db_session)}
+    assert rows["ext-1"].summary == "The pilot was rescued."
+    assert rows["ext-2"].summary is None
+
+
+async def test_insert_news_entries_republish_refreshes_the_summary(db_session, feed_id):
+    original = make_news_item("ext-1").model_copy(update={"summary": "First take."})
+    await insert_news_entries([original], feed_id, db_session)
+
+    republish = original.model_copy(update={"summary": "Reworded take."})
+    await insert_news_entries([republish], feed_id, db_session)
+
+    db_session.expire_all()
+    [row] = await fetch_all(db_session)
+    assert row.summary == "Reworded take."
+
+
+async def test_insert_news_entries_republish_without_a_summary_keeps_the_old_one(
+    db_session, feed_id
+):
+    original = make_news_item("ext-1").model_copy(update={"summary": "First take."})
+    await insert_news_entries([original], feed_id, db_session)
+
+    await insert_news_entries([make_news_item("ext-1")], feed_id, db_session)
+
+    db_session.expire_all()
+    [row] = await fetch_all(db_session)
+    assert row.summary == "First take."
+
+
 async def test_insert_news_entries_reingest_without_pubdate_keeps_first_seen_date(
     db_session, feed_id
 ):

@@ -33,6 +33,7 @@ class NewsItem(BaseModel):
     link: str
     pub_date: datetime
     external_id: str
+    summary: str | None = None
 
 
 class NewsFeedItem(BaseModel):

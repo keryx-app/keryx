@@ -396,3 +396,91 @@ async def test_fetch_file_follows_redirects(monkeypatch, caplog):
     assert captured_kwargs.get("follow_redirects") is True
     assert result == "<rss></rss>"
     assert "could not be fetched" not in caplog.text
+
+
+def _single_item_feed(extra: str, title: str = "Jet goes down near Hormuz") -> str:
+    return f"""<?xml version="1.0"?>
+    <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+      <channel>
+        <item>
+          <title>{title}</title>
+          <link>https://example.com/articles/1</link>
+          <pubDate>Mon, 01 Jan 2024 10:00:00 GMT</pubDate>
+          <guid>https://example.com/articles/1</guid>
+          {extra}
+        </item>
+      </channel>
+    </rss>
+    """
+
+
+async def test_read_takes_the_summary_from_description():
+    reader = make_reader(
+        _single_item_feed(
+            "<description>The pilot was rescued by a drone boat.</description>"
+        )
+    )
+
+    [item] = await collect(reader)
+
+    assert item.summary == "The pilot was rescued by a drone boat."
+
+
+async def test_read_has_no_summary_when_the_item_has_none():
+    reader = make_reader(_single_item_feed(""))
+
+    [item] = await collect(reader)
+
+    assert item.summary is None
+
+
+async def test_read_strips_html_and_collapses_whitespace_in_the_summary():
+    reader = make_reader(
+        _single_item_feed(
+            "<description><![CDATA[<p>The pilot  was <b>rescued</b>&amp;\n"
+            "is safe.</p><img src='x.jpg'/>]]></description>"
+        )
+    )
+
+    [item] = await collect(reader)
+
+    assert item.summary == "The pilot was rescued & is safe."
+
+
+async def test_read_falls_back_to_content_encoded_when_description_is_missing():
+    reader = make_reader(
+        _single_item_feed(
+            "<content:encoded><![CDATA[<p>The pilot was rescued.</p>]]>"
+            "</content:encoded>"
+        )
+    )
+
+    [item] = await collect(reader)
+
+    assert item.summary == "The pilot was rescued."
+
+
+async def test_read_falls_back_to_content_encoded_when_description_is_empty():
+    reader = make_reader(
+        _single_item_feed(
+            "<description><![CDATA[<img src='x.jpg'/>]]></description>"
+            "<content:encoded>The pilot was rescued.</content:encoded>"
+        )
+    )
+
+    [item] = await collect(reader)
+
+    assert item.summary == "The pilot was rescued."
+
+
+async def test_read_drops_a_summary_that_only_repeats_the_headline():
+    reader = make_reader(
+        _single_item_feed(
+            "<description> jet goes down near  HORMUZ </description>",
+            title="Jet goes down near Hormuz",
+        )
+    )
+
+    [item] = await collect(reader)
+
+    assert item.summary is None

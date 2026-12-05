@@ -1,4 +1,6 @@
+import html
 import logging
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from xml.etree import ElementTree as ET
@@ -10,6 +12,28 @@ from api.platform.readers.reader import Reader
 
 logger = logging.getLogger(__name__)
 
+_CONTENT_ENCODED = "{http://purl.org/rss/1.0/modules/content/}encoded"
+_HTML_TAG = re.compile(r"<[^>]+>")
+
+
+def _plain_text(markup: str | None) -> str:
+    """`markup` with HTML tags and entities removed and whitespace collapsed."""
+    if not markup:
+        return ""
+    return " ".join(html.unescape(_HTML_TAG.sub(" ", markup)).split())
+
+
+def _summary(item: ET.Element, title: str) -> str | None:
+    """The item's summary: `<description>`, or `<content:encoded>` when that
+    is missing or holds no text. `None` when neither has any text, or when it
+    only repeats the headline."""
+    summary = _plain_text(item.findtext("description")) or _plain_text(
+        item.findtext(_CONTENT_ENCODED)
+    )
+    if not summary or summary.casefold() == _plain_text(title).casefold():
+        return None
+    return summary
+
 
 @dataclass
 class RssNewsItem:
@@ -17,6 +41,7 @@ class RssNewsItem:
     link: str
     pub_date: datetime
     external_id: str
+    summary: str | None = None
 
 
 class RssNewsReader(Reader):
@@ -89,7 +114,11 @@ class RssNewsReader(Reader):
                     guid_el.text if guid_el is not None and guid_el.text else link
                 )
                 yield RssNewsItem(
-                    title=title, link=link, pub_date=pub_date, external_id=external_id
+                    title=title,
+                    link=link,
+                    pub_date=pub_date,
+                    external_id=external_id,
+                    summary=_summary(item, title),
                 )
             except (AttributeError, ValueError):
                 logger.warning("Skipping malformed RSS item: %s", ET.tostring(item))
