@@ -49,6 +49,7 @@ from api.domains.stories.crud.updates import (
     update_story_update_headline,
     upsert_standalone_story_update,
 )
+from api.domains.stories.types import MatchedStoryItem
 from api.platform.embeddings import generate_embedding
 from api.platform.llm import HAIKU_MODEL, build_agent
 from infrastructure.models.news import ClassificationStatus
@@ -132,6 +133,14 @@ class CandidatePool:
             if self._ids[i] != exclude_entry_id
         ]
 
+    def matches_of(self, entry_id: str) -> list[str]:
+        """Ids of the other articles matching `entry_id`, an article already
+        in the pool. Empty when it isn't in the pool."""
+        if entry_id not in self._ids:
+            return []
+        vector = self._rows[self._ids.index(entry_id)]
+        return self.matches(vector.tolist(), entry_id)
+
 
 def _normalised(embedding: list[float]) -> np.ndarray | None:
     vector = np.asarray(embedding, dtype=np.float32)
@@ -199,6 +208,17 @@ async def group_news_entry(
     stories = await select_stories_of_entries(matched_entry_ids, db)
     if not stories:
         return
+    await join_matched_stories(stories, [entry_id], db)
+
+
+async def join_matched_stories(
+    stories: list[MatchedStoryItem], joining_entry_ids: list[str], db: AsyncSession
+) -> list[str]:
+    """Rule 4 of the module docstring: picks the target among `stories`,
+    merges the other stories with several articles into it (keeping their
+    updates), and moves `joining_entry_ids` and the articles of the other
+    lone stories into its latest update, then applies rule 5. Returns the
+    lone stories' articles that moved."""
     multi = [story for story in stories if story.article_count > 1]
     target = min(multi or stories, key=lambda story: (story.created_at, story.id))
 
@@ -211,11 +231,15 @@ async def group_news_entry(
         if story.article_count == 1 and story.id != target.id
         for entry in story.matched_entry_ids
     ]
+    moving = [*joining_entry_ids, *lone_entry_ids]
+    if not moving:
+        return []
     latest = await select_latest_story_update(target.id, db)
-    await add_entries_to_story_update(latest.id, [entry_id, *lone_entry_ids], db)
+    await add_entries_to_story_update(latest.id, moving, db)
 
     if latest.headline is None:
         titles = await select_story_update_article_titles(latest.id, db)
         if len(titles) > 1:
             headline = await generate_group_title(titles)
             await update_story_update_headline(latest.id, headline, db)
+    return lone_entry_ids

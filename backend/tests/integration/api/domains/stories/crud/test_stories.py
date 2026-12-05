@@ -22,10 +22,12 @@ from api.domains.stories.crud.assignment import (
     select_story_update_id_by_headline,
 )
 from api.domains.stories.crud.grouping import (
+    select_embedding_texts,
     select_grouping_pool,
     select_latest_story_update,
     select_news_entry_grouping_info,
     select_stories_of_entries,
+    select_story_entry_ids,
     select_unembedded_entry_ids,
     set_news_entry_embedding,
 )
@@ -366,6 +368,50 @@ async def test_unembedded_entries_are_recent_classified_articles_in_a_story(
     entry_ids = await select_unembedded_entry_ids(now - timedelta(days=14), db_session)
 
     assert entry_ids == [older_missed, missed]
+
+
+async def test_story_entries_are_recent_classified_articles_in_a_story(
+    db_session,
+):
+    tag_id, entry_ids = await _seed_entries(db_session, [1, 2, 3, 4, 5])
+    recent, older, embedded, old, no_story = entry_ids
+    for entry_id in [recent, older, embedded, old]:
+        await upsert_standalone_story_update(entry_id, tag_id, db_session)
+    await set_news_entries_classification_status(
+        entry_ids, ClassificationStatus.CLASSIFIED, "test-model", db_session
+    )
+    await set_news_entry_embedding(embedded, [1.0, 0.0], db_session)
+    now = datetime.now(UTC)
+    for entry_id, ingested_at in [
+        (recent, now - timedelta(hours=1)),
+        (older, now - timedelta(days=2)),
+        (embedded, now - timedelta(days=3)),
+        (old, now - timedelta(days=30)),
+    ]:
+        await db_session.execute(
+            NewsEntryModel.__table__.update()
+            .where(NewsEntryModel.id == entry_id)
+            .values(ingested_at=ingested_at)
+        )
+    await db_session.commit()
+
+    entry_ids = await select_story_entry_ids(now - timedelta(days=14), db_session)
+
+    assert entry_ids == [embedded, older, recent]
+
+
+async def test_select_embedding_texts_keeps_the_given_order(db_session):
+    _, [first, second] = await _seed_entries(db_session, [1, 2])
+    await db_session.execute(
+        NewsEntryModel.__table__.update()
+        .where(NewsEntryModel.id == second)
+        .values(summary="A summary.")
+    )
+    await db_session.commit()
+
+    texts = await select_embedding_texts([second, "missing", first], db_session)
+
+    assert [(t.id, t.summary) for t in texts] == [(second, "A summary."), (first, None)]
 
 
 async def test_select_stories_to_assign_needs_earlier_articles(db_session):

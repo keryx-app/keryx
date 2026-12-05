@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from api.domains.stories.types import (
+    EmbeddingTextItem,
     LatestStoryUpdateItem,
     MatchedStoryItem,
     NewsEntryGroupingInfo,
@@ -91,6 +92,55 @@ async def select_unembedded_entry_ids(since: datetime, db: AsyncSession) -> list
         .order_by(NewsEntryModel.ingested_at, NewsEntryModel.id)
     )
     return list((await db.execute(stmt)).scalars().all())
+
+
+async def select_story_entry_ids(since: datetime, db: AsyncSession) -> list[str]:
+    """CLASSIFIED articles ingested at or after `since` that are in a story,
+    whether embedded or not. Oldest first."""
+    stmt = (
+        select(NewsEntryModel.id)
+        .where(
+            NewsEntryModel.ingested_at >= since,
+            NewsEntryModel.classification_status == ClassificationStatus.CLASSIFIED,
+            NewsEntryModel.story_update_id.is_not(None),
+        )
+        .order_by(NewsEntryModel.ingested_at, NewsEntryModel.id)
+    )
+    return list((await db.execute(stmt)).scalars().all())
+
+
+async def select_embedding_texts(
+    entry_ids: list[str], db: AsyncSession
+) -> list[EmbeddingTextItem]:
+    """The headline and summary of each of `entry_ids` that exists, in the
+    order given."""
+    if not entry_ids:
+        return []
+    rows = (
+        await db.execute(
+            select(
+                NewsEntryModel.id, NewsEntryModel.title, NewsEntryModel.summary
+            ).where(NewsEntryModel.id.in_(entry_ids))
+        )
+    ).all()
+    by_id = {
+        entry_id: EmbeddingTextItem(id=entry_id, title=title, summary=summary)
+        for entry_id, title, summary in rows
+    }
+    return [by_id[entry_id] for entry_id in entry_ids if entry_id in by_id]
+
+
+async def set_news_entry_embeddings(
+    embeddings: dict[str, list[float]], db: AsyncSession
+) -> None:
+    """Sets the embedding of each article in `embeddings`, in one commit."""
+    for entry_id, embedding in embeddings.items():
+        await db.execute(
+            update(NewsEntryModel)
+            .where(NewsEntryModel.id == entry_id)
+            .values(embedding=embedding)
+        )
+    await db.commit()
 
 
 async def select_stories_of_entries(
