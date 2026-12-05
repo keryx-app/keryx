@@ -22,7 +22,7 @@ class StoryUpdateItem(BaseModel):
 class NewsEntryGroupingInfo(BaseModel):
     id: str
     title: str
-    content: str | None
+    summary: str | None
     ingested_at: datetime
     classification_status: ClassificationStatus
     tag_id: str | None

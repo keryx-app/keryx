@@ -11,7 +11,8 @@ Rules, for a CLASSIFIED entry with a tag:
 
 1. It becomes a story of its own (one update, keyed by its id) before the
    embedding call, so it's never left without an update.
-2. Its embedding is compared with every embedded article ingested in the
+2. Its embedding, built from its headline and RSS summary (see
+   `_embedding_text`), is compared with every embedded article ingested in the
    last `_STORY_ACTIVITY_WINDOW_DAYS` days, whatever their tag. Cosine
    similarity >= `_SIMILARITY_THRESHOLD` is a match.
 3. No match -> it stays a story of its own.
@@ -63,11 +64,6 @@ _SIMILARITY_THRESHOLD = 0.85
 """Cosine similarity floor for two entries to be considered the same story.
 Starting value -- tune by observation, same as this codebase's other
 empirically-set constants (e.g. tagging.py's _MAX_ENTRIES_PER_CLASSIFICATION_CALL)."""
-
-_EMBEDDING_CONTENT_TRUNCATION_CHARS = 1500
-"""Mirrors tagging.py's _CONTENT_TRUNCATION_CHARS -- kept as a separate
-constant rather than a shared import so this module's embedding-input
-shaping doesn't couple to the tagging module's prompt-building concerns."""
 
 _TITLE_MODEL_NAME = HAIKU_MODEL
 
@@ -162,9 +158,15 @@ async def find_unembedded_entries(db: AsyncSession) -> list[str]:
     return await select_unembedded_entry_ids(since, db)
 
 
-def _embedding_text(title: str, content: str | None) -> str:
-    if content:
-        return f"{title}\n{content[:_EMBEDDING_CONTENT_TRUNCATION_CHARS]}"
+def _embedding_text(title: str, summary: str | None) -> str:
+    """The headline and the feed's RSS summary. Not the extracted article
+    text: extraction fails for about half of articles (paywalls, blocked
+    sites), and a headline-only embedding scores far below a headline + text
+    one even for the same event, which split one event into several stories
+    (KER-272). Nearly every feed item has a summary, so every article gets
+    the same kind of input."""
+    if summary:
+        return f"{title}\n{summary}"
     return title
 
 
@@ -184,7 +186,7 @@ async def group_news_entry(
 
     await upsert_standalone_story_update(entry_id, info.tag_id, db)
 
-    embedding = await generate_embedding(_embedding_text(info.title, info.content))
+    embedding = await generate_embedding(_embedding_text(info.title, info.summary))
     await set_news_entry_embedding(entry_id, embedding, db)
 
     if pool is None:

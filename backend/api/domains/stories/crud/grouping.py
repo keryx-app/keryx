@@ -27,9 +27,8 @@ async def select_news_entry_grouping_info(
     entry_id: str, db: AsyncSession
 ) -> NewsEntryGroupingInfo | None:
     """The subset of an entry's state `api.domains.stories.service.grouping` needs:
-    whether
-    it's CLASSIFIED, its tag (grouping's candidate-scoping key), and the
-    text used to build its embedding."""
+    whether it's CLASSIFIED, its tag, and the headline and RSS summary its
+    embedding is built from."""
     stmt = (
         select(NewsEntryModel)
         .options(selectinload(NewsEntryModel.tags))
@@ -41,7 +40,7 @@ async def select_news_entry_grouping_info(
     return NewsEntryGroupingInfo(
         id=entry.id,
         title=entry.title,
-        content=entry.content,
+        summary=entry.summary,
         ingested_at=entry.ingested_at,
         classification_status=entry.classification_status,
         tag_id=entry.tag.id if entry.tag else None,
