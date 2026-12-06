@@ -121,6 +121,18 @@ describe('TopStoryItem', () => {
     })
   })
 
+  it('offers to share the story beside its title', async () => {
+    const { onToggle } = renderItem({ item: { story_id: 'story-9' } })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Share story' }))
+
+    expect(await screen.findByRole('textbox', { name: 'Link' })).toHaveValue(
+      `${window.location.origin}/s/story-9`,
+    )
+    // Sharing doesn't expand or collapse the story.
+    expect(onToggle).not.toHaveBeenCalled()
+  })
+
   it('shows a saved story as bookmarked', () => {
     savedState(true)
     renderItem({ item: { bookmarked: true } })

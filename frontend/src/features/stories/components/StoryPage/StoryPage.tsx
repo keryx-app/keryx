@@ -3,6 +3,7 @@ import { ChevronLeft } from 'lucide-react'
 
 import { BookmarkToggle } from '@/components/BookmarkToggle'
 import { LoadingIndicator } from '@/components/LoadingIndicator'
+import { ShareButton } from '@/components/ShareButton'
 import { Button } from '@/components/ui/button'
 
 import { StoryUpdateItem } from '../StoryUpdateItem'
@@ -30,6 +31,7 @@ export const StoryPage = ({ storyId, timeZone }: StoryPageProps) => {
     toggleBookmark,
     isStorySaved,
     toggleStorySaved,
+    shareUrl,
   } = useStoryPage({ storyId })
 
   return (
@@ -73,7 +75,13 @@ export const StoryPage = ({ storyId, timeZone }: StoryPageProps) => {
             <h1 className="text-3xl leading-tight font-bold tracking-tight sm:text-4xl">
               {story.title}
             </h1>
-            <div className="mt-1.5 flex-none sm:mt-2.5">
+            <div className="mt-1.5 flex flex-none items-center gap-1 sm:mt-2.5">
+              <ShareButton
+                url={shareUrl}
+                title={story.title ?? 'A story on Keryx'}
+                label="Share story"
+                variant="labelled"
+              />
               <BookmarkToggle
                 pressed={isStorySaved}
                 onToggle={toggleStorySaved}

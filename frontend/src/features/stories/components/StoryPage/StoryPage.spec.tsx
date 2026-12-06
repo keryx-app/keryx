@@ -92,6 +92,19 @@ describe('StoryPage', () => {
     })
   })
 
+  it('offers to share the story from its header', async () => {
+    respond({ story: makeStory() })
+    render(<StoryPage storyId="story-1" />)
+
+    const button = screen.getByRole('button', { name: 'Share story' })
+    expect(button).toHaveTextContent('Share')
+    await userEvent.click(button)
+
+    expect(await screen.findByRole('textbox', { name: 'Link' })).toHaveValue(
+      `${window.location.origin}/s/story-1`,
+    )
+  })
+
   it('shows a saved story as bookmarked and marks it seen', () => {
     storySaved(true)
     respond({ story: makeStory({ bookmarked: true }) })

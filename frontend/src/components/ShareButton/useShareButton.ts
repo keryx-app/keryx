@@ -14,7 +14,7 @@ const isAbort = (error: unknown): boolean =>
   error instanceof DOMException && error.name === 'AbortError'
 
 /** Share logic: the device's share sheet where the browser has one, else
- * the popover with Copy link and a few share links. */
+ * the popover with Copy link. */
 export const useShareButton = ({ url, title }: UseShareButtonArgs) => {
   const [open, setOpen] = useState(false)
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>(
@@ -62,19 +62,11 @@ export const useShareButton = ({ url, title }: UseShareButtonArgs) => {
     }
   }, [url])
 
-  const encodedUrl = encodeURIComponent(url)
-  const encodedTitle = encodeURIComponent(title)
-
   return {
     open,
     onOpenChange,
     copy,
     copied: copyState === 'copied',
     copyFailed: copyState === 'failed',
-    links: {
-      whatsapp: `https://wa.me/?text=${encodeURIComponent(`${title} ${url}`)}`,
-      telegram: `https://t.me/share/url?url=${encodedUrl}&text=${encodedTitle}`,
-      email: `mailto:?subject=${encodedTitle}&body=${encodedUrl}`,
-    },
   }
 }
