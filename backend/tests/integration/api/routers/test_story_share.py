@@ -53,7 +53,7 @@ async def test_serves_the_preview_tags_without_signing_in(db_session, strike):
         'content="Unions accept a deal · 2 updates from 3 sources">'
     ) in html
     assert f'content="{frontend}/s/{strike["story"]}"' in html
-    assert f'window.location.replace("{frontend}/stories/{strike["story"]}")' in html
+    assert f'window.location.replace("/stories/{strike["story"]}")' in html
 
 
 async def test_describes_the_newest_update_by_its_summary(db_session, strike):

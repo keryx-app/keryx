@@ -4,6 +4,7 @@ import type { TopStoryItemOut } from '@/api/openapi'
 import { useStoryBookmark } from '@/hooks/useStoryBookmark'
 import { useTrackExpand } from '@/hooks/useTrackExpand'
 import { useTrackOpen } from '@/hooks/useTrackOpen'
+import { storyShareUrl } from '@/utils/shareUrl'
 import { publisherLinks, sourcesLabel } from '@/utils/storySources'
 
 import { matchedLabel } from '../../utils/matchedLabel'
@@ -58,6 +59,7 @@ export const useTopStoryItem = ({
     // Every update of the story, not only those in the period.
     updateCountLabel: isStory ? `${item.update_count} updates` : null,
     storyId: item.story_id,
+    shareUrl: storyShareUrl(item.story_id),
     marker:
       isStory && item.earlier_updates.length > 0
         ? {

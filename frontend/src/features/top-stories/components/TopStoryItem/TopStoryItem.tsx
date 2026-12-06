@@ -4,6 +4,7 @@ import { ArrowRight, ChevronDown, ChevronRight, Lock } from 'lucide-react'
 import type { TopStoryItemOut } from '@/api/openapi'
 import { BookmarkToggle } from '@/components/BookmarkToggle'
 import { BREAKING_FRAME, BreakingBadge } from '@/components/BreakingBadge'
+import { ShareButton } from '@/components/ShareButton'
 import { StoryMarker } from '@/components/StoryMarker'
 import { cn } from '@/lib/utils'
 
@@ -34,8 +35,8 @@ const STATUS_CHIP: Record<
 }
 
 /** One story in the Top stories timeline. The title row expands it, and
- * the bookmark beside it saves the whole story (KER-246); tags are static
- * chips. Collapsed, it shows only the title row and the chips. */
+ * the share button (KER-280) and bookmark beside it share and save the
+ * whole story (KER-246); tags are static chips. Collapsed, it shows only the title row and the chips. */
 export const TopStoryItem = ({
   item,
   status,
@@ -49,6 +50,7 @@ export const TopStoryItem = ({
     updateCountLabel,
     timeline,
     storyId,
+    shareUrl,
     marker,
     publisherLinks,
     sourcesLabel,
@@ -93,7 +95,8 @@ export const TopStoryItem = ({
             )}
           />
         </button>
-        <div className="mt-[0.1em] flex-none">
+        <div className="mt-[0.1em] flex flex-none items-center gap-0.5">
+          <ShareButton url={shareUrl} title={title} label="Share story" />
           <BookmarkToggle
             pressed={isSaved}
             onToggle={toggleSaved}

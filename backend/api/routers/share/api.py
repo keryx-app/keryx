@@ -27,7 +27,7 @@ async def get_story_share_page(
     card = await get_story_share_card(story_id, db)
     if card is None:
         return HTMLResponse(
-            render_share_not_found_page(frontend_url=frontend_url),
+            render_share_not_found_page(),
             status_code=404,
             headers={"Cache-Control": CACHE_CONTROL},
         )

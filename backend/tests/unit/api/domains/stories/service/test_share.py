@@ -100,8 +100,8 @@ def test_renders_the_preview_tags_with_absolute_urls():
 def test_redirects_to_the_story_in_the_app():
     html = render_story_share_page(card(), frontend_url=FRONTEND)
 
-    assert f'window.location.replace("{FRONTEND}/stories/story-1")' in html
-    assert f'<a href="{FRONTEND}/stories/story-1">' in html
+    assert 'window.location.replace("/stories/story-1")' in html
+    assert '<a href="/stories/story-1">' in html
 
 
 def test_puts_the_preview_tags_before_the_redirect_script():
@@ -136,7 +136,7 @@ def test_escapes_the_redirect_url_inside_the_script():
 
 
 def test_the_not_found_page_links_to_the_app():
-    html = render_share_not_found_page(frontend_url=f"{FRONTEND}/")
+    html = render_share_not_found_page()
 
     assert "This story isn't available" in html
-    assert f'<a href="{FRONTEND}/">' in html
+    assert '<a href="/">' in html

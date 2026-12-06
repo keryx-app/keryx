@@ -1,4 +1,4 @@
-import { Check, Mail, MessageCircle, Send, Share } from 'lucide-react'
+import { Check, Share } from 'lucide-react'
 
 import { Button, buttonVariants } from '@/components/ui/button'
 import {
@@ -14,7 +14,7 @@ import { useShareButton } from './useShareButton'
 export type ShareButtonProps = {
   /** The link to share. */
   url: string
-  /** What's being shared, passed to the share sheet and the share links. */
+  /** What's being shared, passed to the share sheet. */
   title: string
   /** `icon`: an icon button (lists); `labelled`: an outline "Share" button
    * (page headers). */
@@ -23,20 +23,19 @@ export type ShareButtonProps = {
   label?: string
 }
 
-const OPTION =
-  'flex min-h-10 items-center gap-2.5 rounded-md px-2 text-sm text-foreground hover:bg-muted'
-
 /** Shares a link: the device's share sheet where the browser has one
- * (most phones), else a popover with Copy link, WhatsApp, Telegram and
- * Email. Presentational: the caller builds the link. */
+ * (most phones), else a popover with the link and Copy link.
+ * Presentational: the caller builds the link. */
 export const ShareButton = ({
   url,
   title,
   variant = 'icon',
   label = 'Share',
 }: ShareButtonProps) => {
-  const { open, onOpenChange, copy, copied, copyFailed, links } =
-    useShareButton({ url, title })
+  const { open, onOpenChange, copy, copied, copyFailed } = useShareButton({
+    url,
+    title,
+  })
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -71,34 +70,6 @@ export const ShareButton = ({
             Couldn't copy. Select the link and copy it.
           </p>
         )}
-        <div className="flex flex-col">
-          <a
-            href={links.whatsapp}
-            target="_blank"
-            rel="noreferrer"
-            className={OPTION}
-          >
-            <MessageCircle aria-hidden="true" className="size-4" />
-            WhatsApp
-          </a>
-          <a
-            href={links.telegram}
-            target="_blank"
-            rel="noreferrer"
-            className={OPTION}
-          >
-            <Send aria-hidden="true" className="size-4" />
-            Telegram
-          </a>
-          <a href={links.email} className={OPTION}>
-            <Mail aria-hidden="true" className="size-4" />
-            Email
-          </a>
-        </div>
-        <p className="border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
-          For Signal and other apps, copy the link and paste it. The preview
-          appears on its own.
-        </p>
       </PopoverContent>
     </Popover>
   )

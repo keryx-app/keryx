@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 
 import { useStoryBookmark } from '@/hooks/useStoryBookmark'
+import { storyShareUrl } from '@/utils/shareUrl'
 import { sourcesLabel } from '@/utils/storySources'
 
 import { useArticleBookmark } from '../../api/mutations/useArticleBookmark'
@@ -55,5 +56,6 @@ export const useStoryPage = ({ storyId }: UseStoryPageArgs) => {
     toggleBookmark,
     isStorySaved,
     toggleStorySaved,
+    shareUrl: storyShareUrl(storyId),
   }
 }

@@ -79,23 +79,23 @@ def build_share_card(story: StoryPage) -> StoryShareCard:
 
 
 def render_story_share_page(card: StoryShareCard, *, frontend_url: str) -> str:
-    """The share page's HTML: preview tags, then a redirect to the story."""
+    """The share page's HTML: preview tags (with absolute URLs, which link
+    previews need), then a redirect to the story."""
     base = frontend_url.rstrip("/")
     return _env.get_template("story.html").render(
         site_name=SITE_NAME,
         title=card.title,
         description=card.description,
         share_url=f"{base}/s/{card.story_id}",
-        story_url=f"{base}/stories/{card.story_id}",
+        # Relative, so the redirect stays on whichever host served the page.
+        story_url=f"/stories/{card.story_id}",
         image_url=f"{base}{OG_IMAGE_PATH}",
     )
 
 
-def render_share_not_found_page(*, frontend_url: str) -> str:
+def render_share_not_found_page() -> str:
     """The page for a story that doesn't exist, with a link to the app."""
-    return _env.get_template("not_found.html").render(
-        site_name=SITE_NAME, home_url=frontend_url.rstrip("/") + "/"
-    )
+    return _env.get_template("not_found.html").render(site_name=SITE_NAME)
 
 
 async def get_story_share_card(

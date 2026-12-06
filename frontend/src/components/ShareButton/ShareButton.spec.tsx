@@ -52,7 +52,7 @@ describe('ShareButton', () => {
   })
 
   describe('without a native share sheet', () => {
-    it('opens a popover with the link and the share links', async () => {
+    it('opens a popover with just the link and Copy link', async () => {
       renderButton()
 
       await userEvent.click(screen.getByRole('button', { name: 'Share story' }))
@@ -60,19 +60,10 @@ describe('ShareButton', () => {
       expect(await screen.findByRole('textbox', { name: 'Link' })).toHaveValue(
         URL_,
       )
-      expect(screen.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute(
-        'href',
-        `https://wa.me/?text=${encodeURIComponent(`${TITLE} ${URL_}`)}`,
-      )
-      expect(screen.getByRole('link', { name: 'Telegram' })).toHaveAttribute(
-        'href',
-        `https://t.me/share/url?url=${encodeURIComponent(URL_)}&text=${encodeURIComponent(TITLE)}`,
-      )
-      expect(screen.getByRole('link', { name: 'Email' })).toHaveAttribute(
-        'href',
-        `mailto:?subject=${encodeURIComponent(TITLE)}&body=${encodeURIComponent(URL_)}`,
-      )
-      expect(screen.getByText(/For Signal and other apps/)).toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: 'Copy link' }),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('link')).toBeNull()
     })
 
     it('copies the link and says so, then resets', async () => {
