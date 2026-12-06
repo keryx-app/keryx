@@ -14,7 +14,7 @@ lists what the app supports today. [DEPLOY.md](DEPLOY.md) covers Railway.
 | `backend/` | FastAPI (Python 3.12, async SQLAlchemy, asyncpg), managed with `uv`. Also hosts the Inngest functions. |
 | `frontend/` | React 19 SPA: Vite, TanStack Router (file-based) / Query / Form, Tailwind, shadcn. |
 | `e2e/` | Playwright specs, run against the full docker-compose stack. |
-| `edge/` | Traefik: `/api/*` → backend (prefix stripped), `/*` → frontend. |
+| `edge/` | Traefik: `/api/*` → backend (prefix stripped), `/s/*` → backend (share pages), `/*` → frontend. |
 | `cron-ingest/` | Railway cron that triggers ingestion via the admin API. |
 | `docs/` | Architecture docs and superpowers plans. |
 

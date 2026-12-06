@@ -113,6 +113,13 @@ services:
       - "traefik.http.middlewares.api-cors.headers.accesscontrolmaxage=86400"
       - "traefik.http.middlewares.api-cors.headers.addvaryheader=true"
       - "traefik.http.routers.api.middlewares=api-cors,api-stripprefix,api-forwarded-prefix"
+      # Story share pages (KER-279): /s/{story_id} -> backend, no strip prefix.
+      # The trailing slash keeps /settings, /signup and /stories on the frontend.
+      - "traefik.http.routers.share.rule=PathPrefix(`/s/`)"
+      - "traefik.http.routers.share.entrypoints=web"
+      - "traefik.http.routers.share.priority=10"
+      - "traefik.http.routers.share.service=api"
+      - "traefik.http.routers.api.service=api"
       - "traefik.http.services.api.loadbalancer.server.port=8000"
 
   inngest:
