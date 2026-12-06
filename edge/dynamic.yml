@@ -1,6 +1,7 @@
 # Mirrors the local docker-compose Traefik labels (see ../docker-compose.yaml):
 # PathPrefix(`/api`) -> backend, stripped, with X-Forwarded-Prefix set for FastAPI's
-# root_path handling; everything else -> frontend.
+# root_path handling; PathPrefix(`/s/`) -> backend unchanged (story share pages,
+# KER-279); everything else -> frontend.
 #
 # Hostnames below are Railway private networking DNS (`<service-name>.railway.internal`).
 # They assume the backend and frontend services are named exactly "backend" and
@@ -18,6 +19,16 @@ http:
         - api-cors
         - api-stripprefix
         - api-forwarded-prefix
+
+    # Story share pages (/s/{story_id}): HTML with link-preview tags, served by
+    # the backend at its own /s path, so no strip prefix. The trailing slash
+    # matters: PathPrefix(`/s`) would also catch /settings, /signup, /stories.
+    share:
+      rule: "PathPrefix(`/s/`)"
+      entryPoints:
+        - web
+      priority: 10
+      service: api
 
     frontend:
       rule: "PathPrefix(`/`)"
