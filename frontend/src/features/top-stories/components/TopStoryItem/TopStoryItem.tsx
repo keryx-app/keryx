@@ -6,6 +6,7 @@ import { BookmarkToggle } from '@/components/BookmarkToggle'
 import { BREAKING_FRAME, BreakingBadge } from '@/components/BreakingBadge'
 import { ShareButton } from '@/components/ShareButton'
 import { StoryMarker } from '@/components/StoryMarker'
+import { StoryTldr } from '@/components/StoryTldr'
 import { cn } from '@/lib/utils'
 
 import type { StoryStatus } from '../../utils/storyStatus'
@@ -36,7 +37,9 @@ const STATUS_CHIP: Record<
 
 /** One story in the Top stories timeline. The title row expands it, and
  * the share button (KER-280) and bookmark beside it share and save the
- * whole story (KER-246); tags are static chips. Collapsed, it shows only the title row and the chips. */
+ * whole story (KER-246); tags are static chips. Collapsed, it shows the
+ * title row, the chips and the first two lines of the story's TLDR
+ * (KER-286); open, the whole TLDR sits above the updates. */
 export const TopStoryItem = ({
   item,
   status,
@@ -137,8 +140,17 @@ export const TopStoryItem = ({
         )}
       </div>
 
+      {!isOpen && item.tldr && (
+        <p className="mt-2.5 line-clamp-2 text-sm leading-normal text-foreground/80">
+          {item.tldr}
+        </p>
+      )}
+
       {isOpen && (
         <>
+          {item.tldr && (
+            <StoryTldr text={item.tldr} size="card" className="mt-3.5" />
+          )}
           {isStory && (
             <ol aria-label="Updates in this period" className="mt-3.5">
               {timeline.map((update, index) => (

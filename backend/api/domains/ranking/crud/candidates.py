@@ -174,17 +174,19 @@ def _from_columns(row: TopStoryCandidateModel) -> StoryCandidateRow:
 async def select_story_timelines(
     story_ids: list[str], db: AsyncSession
 ) -> dict[str, StoryTimelineRow]:
-    """Each story's title and all its updates, for Top stories' period and
-    earlier updates (KER-225). Stories without articles are left out."""
+    """Each story's title, TLDR (KER-286) and all its updates, for Top
+    stories' period and earlier updates (KER-225). Stories without articles
+    are left out."""
     if not story_ids:
         return {}
-    titles = dict(
-        (
+    stories = {
+        story_id: (title, tldr)
+        for story_id, title, tldr in (
             await db.execute(
-                select(Story.id, Story.title).where(Story.id.in_(story_ids))
+                select(Story.id, Story.title, Story.tldr).where(Story.id.in_(story_ids))
             )
         ).all()
-    )
+    }
     rows = (
         await db.execute(
             select(
@@ -208,11 +210,13 @@ async def select_story_timelines(
                 id=update_id, headline=headline or title, first_entry_at=first_entry_at
             ),
         )
-    return {
-        story_id: StoryTimelineRow(
+    timelines = {}
+    for story_id, by_id in updates.items():
+        title, tldr = stories.get(story_id, (None, None))
+        timelines[story_id] = StoryTimelineRow(
             story_id=story_id,
-            title=titles.get(story_id),
+            title=title,
+            tldr=tldr,
             updates=sorted(by_id.values(), key=lambda u: (u.first_entry_at, u.id)),
         )
-        for story_id, by_id in updates.items()
-    }
+    return timelines

@@ -62,6 +62,7 @@ class StoryTimelineUpdateRow(BaseModel):
 class StoryTimelineRow(BaseModel):
     story_id: str
     title: str | None
+    tldr: str | None = None
     # Every update of the story that has articles, oldest first.
     updates: list[StoryTimelineUpdateRow]
 
@@ -105,6 +106,7 @@ class TopStoryItem(BaseModel):
     story_id: str
     rank: int
     title: str
+    tldr: str | None = None
     headline: str | None
     summary: str | None
     first_seen_at: datetime

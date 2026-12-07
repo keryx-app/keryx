@@ -25,6 +25,7 @@ from api.domains.ranking.crud.candidates import (
     select_top_story_candidates,
 )
 from api.domains.stories.crud.grouping import set_news_entry_embedding
+from api.domains.stories.crud.overview import update_story_overview
 from api.domains.stories.crud.updates import (
     insert_story_update,
     merge_stories,
@@ -234,11 +235,14 @@ async def test_select_story_timelines_lists_updates_oldest_first(db_session):
     new = await world.group("Returns", tag, [b1])
     await merge_stories(old, [new], db_session)
     await update_story_title(old, "Huang scandal", db_session)
+    await update_story_overview(old, "Huang resigned. He is back.", 2, db_session)
     lone = await world.entry(tag, source="C", title="A lone article")
 
     timelines = await select_story_timelines([old, lone, "missing"], db_session)
 
     assert timelines[old].title == "Huang scandal"
+    assert timelines[old].tldr == "Huang resigned. He is back."
+    assert timelines[lone].tldr is None
     assert [(u.id, u.headline) for u in timelines[old].updates] == [
         (old, "Resigns"),
         (new, "Returns"),

@@ -26,7 +26,9 @@ a title check when the title is out of its cooldown. When it needs neither
 (two updates with a fresh title), its count is recorded without a call. A
 failed call stores nothing, so the story still needs an overview and the
 next run that touches it tries again. When the TLDR or the title changes,
-`story.updated` is published on the story's channel.
+`story.updated` is published on the story's channel, and once the step is
+done `notify_overviews_changed` publishes one `top_stories.updated` for all
+the stories that changed, so open Top stories refetch (KER-286).
 """
 
 import logging
@@ -53,9 +55,9 @@ from api.domains.stories.rules.overview_rules import (
     needs_tldr,
     overview_output_type,
 )
-from api.domains.stories.service.texts import STORY_UPDATED
+from api.domains.stories.service.texts import STORY_UPDATED, TOP_STORIES_UPDATED
 from api.platform.llm import HAIKU_MODEL, build_agent
-from api.platform.pubsub import publish_story_event
+from api.platform.pubsub import publish_story_event, publish_top_stories_event
 
 logger = logging.getLogger(__name__)
 
@@ -183,3 +185,9 @@ def _revised_title(story_id: str, current: str, answer: TitleAnswer) -> str | No
             current,
         )
     return new_title
+
+
+async def notify_overviews_changed(story_ids: list[str]) -> None:
+    """Tells anyone with Top stories open that these stories' TLDR or title
+    changed. One event for the whole run, not one per story."""
+    await publish_top_stories_event(TOP_STORIES_UPDATED, {"story_ids": story_ids})

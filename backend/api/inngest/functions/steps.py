@@ -8,7 +8,10 @@ from collections.abc import Awaitable, Callable, Sequence
 from itertools import batched
 
 import inngest
-from api.domains.stories.service.overview import write_story_overview
+from api.domains.stories.service.overview import (
+    notify_overviews_changed,
+    write_story_overview,
+)
 from api.platform.database import SessionLocal
 
 logger = logging.getLogger(__name__)
@@ -49,17 +52,22 @@ def raise_if_all_failed(succeeded: Sequence[bool], action: str) -> None:
 
 async def write_story_overviews(ctx: inngest.Context, story_ids: list[str]) -> None:
     """Writes the overview of each story in `story_ids`, in chunked
-    `write-story-overviews-N` steps. Never fails the run: a story whose call
-    keeps failing still needs an overview, so a later run retries it."""
-
-    async def write_one(story_id: str) -> None:
-        async with SessionLocal() as db:
-            await write_story_overview(story_id, db)
+    `write-story-overviews-N` steps, then, if any TLDR or title changed, one
+    `notify-top-stories` step tells open Top stories to refetch. Never fails
+    the run: a story whose call keeps failing still needs an overview, so a
+    later run retries it."""
+    changed: list[str] = []
 
     for index, chunk in enumerate(batched(story_ids, _OVERVIEWS_PER_STEP)):
 
-        async def write_chunk(chunk: tuple[str, ...] = chunk) -> None:
+        async def write_chunk(chunk: tuple[str, ...] = chunk) -> list[str]:
             semaphore = asyncio.Semaphore(_OVERVIEW_PARALLELISM_PER_STEP)
+            chunk_changed: list[str] = []
+
+            async def write_one(story_id: str) -> None:
+                async with SessionLocal() as db:
+                    if await write_story_overview(story_id, db):
+                        chunk_changed.append(story_id)
 
             async def bounded(story_id: str) -> bool:
                 async with semaphore:
@@ -69,5 +77,13 @@ async def write_story_overviews(ctx: inngest.Context, story_ids: list[str]) -> N
                     )
 
             await asyncio.gather(*(bounded(story_id) for story_id in chunk))
+            return sorted(chunk_changed)
 
-        await ctx.step.run(f"write-story-overviews-{index}", write_chunk)
+        changed += await ctx.step.run(f"write-story-overviews-{index}", write_chunk)
+
+    if changed:
+
+        async def notify() -> None:
+            await notify_overviews_changed(changed)
+
+        await ctx.step.run("notify-top-stories", notify)

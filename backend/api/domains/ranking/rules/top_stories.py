@@ -291,6 +291,7 @@ def assemble_top_story_items(
                 title=(timeline.title if timeline else None)
                 or rep.headline
                 or rep.title,
+                tldr=timeline.tldr if timeline else None,
                 headline=written.headline if written else None,
                 summary=written.summary if written else None,
                 first_seen_at=group.earliest_entry_at,

@@ -49,7 +49,8 @@ What the app does today, in one list. How it works lives in
 - Breaking stories get a red rule on the left and a red Breaking chip
 - Personalized switch (off = importance only; mutes still apply)
 - Timeline by day, with New and Updated markers since the last visit
-- Live refresh over SSE when new summaries are written
+- Story TLDR on cards of stories with 3+ updates: two lines while collapsed, the whole TLDR above the updates when open
+- Live refresh over SSE when new summaries are written, or a story's TLDR or title changes
 - "Matched" line for explicitly followed entities
 
 ### Story pages

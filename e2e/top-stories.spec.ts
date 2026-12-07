@@ -16,6 +16,8 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 const TEST_PASSWORD = 'super-secret-1';
 const ADMIN_API_KEY = process.env.ADMIN_API_KEY as string;
 const PROJECTS = ['chromium', 'firefox', 'webkit'];
+const STORY_TLDR =
+  'Seeded politics and international affairs updates make up this story. Its latest update is Politics update 5.';
 
 type TopStoryItem = {
   candidate_id: string;
@@ -177,7 +179,11 @@ test.describe('top stories', () => {
     await openTopStories(page);
     const panel = topStoriesPanel(page);
 
-    await expect(panel.getByRole('region')).toHaveCount(0);
+    // Day headers are regions; an open story's TLDR is one too, so it's
+    // left out of the count.
+    await expect(
+      panel.getByRole('region', { name: /^(?!TLDR$)/ }),
+    ).toHaveCount(0);
     const ranks = await panel
       .getByRole('article')
       .evaluateAll((stories) =>
@@ -193,6 +199,26 @@ test.describe('top stories', () => {
     await expect(panel.getByRole('region').first()).toBeVisible({
       timeout: 15_000,
     });
+  });
+
+  test('shows the TLDR of a story with several updates', async ({ page }) => {
+    await openTopStories(page);
+    const panel = topStoriesPanel(page);
+    await panel.getByRole('radio', { name: 'Past week' }).click();
+
+    // The seeded multi-update story is the week's only story, open as #1,
+    // with the TLDR backend/scripts/seed_story_updates.py gives it.
+    const story = panel.getByRole('article').filter({
+      hasText: 'Seeded Politics story',
+    });
+    const tldr = story.getByRole('region', { name: 'TLDR' });
+    await expect(tldr).toBeVisible({ timeout: 15_000 });
+    await expect(tldr).toContainText(STORY_TLDR);
+
+    // Collapsed, the card keeps the start of the TLDR, without the box.
+    await story.getByRole('button').first().click();
+    await expect(tldr).toHaveCount(0);
+    await expect(story.getByText(STORY_TLDR)).toBeVisible();
   });
 
   test('collapses a story to its title and chips, and opens its story page', async ({

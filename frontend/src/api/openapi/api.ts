@@ -598,6 +598,7 @@ export interface TopStoryItemOut {
   story_id: string
   rank: number
   title: string
+  tldr: string | null
   headline: string | null
   summary: string | null
   first_seen_at: string

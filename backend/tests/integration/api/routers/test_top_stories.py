@@ -13,6 +13,7 @@ from api.domains.ranking.crud.candidates import replace_top_story_candidates
 from api.domains.ranking.service.top_stories import compute_top_story_candidates
 from api.domains.stories.crud.bookmarks import insert_story_bookmark
 from api.domains.stories.crud.breaking import update_breaking_verdicts
+from api.domains.stories.crud.overview import update_story_overview
 from api.domains.stories.crud.texts import upsert_story_text
 from api.domains.stories.crud.updates import merge_stories, update_story_title
 from api.domains.users.crud.feed_settings import update_user_feed_settings
@@ -193,6 +194,9 @@ async def test_week_shows_a_storys_period_updates_and_its_earlier_ones(
     returns = await update("Huang returns", ["B", "D"], 2)
     await merge_stories(resigns, [senators, returns], db_session)
     await update_story_title(resigns, "Jensen Huang scandal at Nvidia", db_session)
+    await update_story_overview(
+        resigns, "Huang resigned over a scandal. He has returned.", 3, db_session
+    )
     lone = await update("EU AI rules", ["A", "C"], 5)
     await compute_top_story_candidates(datetime.now(UTC), db_session)
 
@@ -200,6 +204,7 @@ async def test_week_shows_a_storys_period_updates_and_its_earlier_ones(
 
     nvidia = items[resigns]
     assert nvidia["title"] == "Jensen Huang scandal at Nvidia"
+    assert nvidia["tldr"] == "Huang resigned over a scandal. He has returned."
     assert nvidia["update_count"] == 3
     assert [u["headline"] for u in nvidia["period_updates"]] == [
         "Senators react",
@@ -209,6 +214,7 @@ async def test_week_shows_a_storys_period_updates_and_its_earlier_ones(
     [earlier] = nvidia["earlier_updates"]
     assert (earlier["id"], earlier["headline"]) == (resigns, "Huang resigns")
     single = items[lone]
+    assert single["tldr"] is None
     assert single["update_count"] == 1
     assert [u["id"] for u in single["period_updates"]] == [lone]
     assert single["earlier_updates"] == []

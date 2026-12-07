@@ -1,6 +1,12 @@
 import type { ReactNode } from 'react'
 import type * as ReactRouter from '@tanstack/react-router'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -379,6 +385,55 @@ describe('TopStoryItem for a story with several updates', () => {
         previousSeenAt={previousSeenAt}
       />,
     )
+
+  const TLDR =
+    'Lisbon transit workers struck over pay. The unions have accepted a 9% deal.'
+
+  it('shows the start of the TLDR while collapsed', () => {
+    render(
+      <TopStoryItem
+        item={makeTopStoryItem({ ...STORY, tldr: TLDR })}
+        status="updated"
+        isOpen={false}
+        onToggle={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText(TLDR)).toHaveClass('line-clamp-2')
+    expect(
+      screen.queryByRole('region', { name: 'TLDR' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows the whole TLDR above the updates when open', () => {
+    render(
+      <TopStoryItem
+        item={makeTopStoryItem({ ...STORY, tldr: TLDR })}
+        status="updated"
+        isOpen
+        onToggle={vi.fn()}
+      />,
+    )
+
+    const region = screen.getByRole('region', { name: 'TLDR' })
+    expect(region).toHaveTextContent(TLDR)
+    const updates = screen.getByRole('list', { name: 'Updates in this period' })
+    expect(
+      region.compareDocumentPosition(updates) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(screen.getAllByText(TLDR)).toHaveLength(1)
+  })
+
+  it('shows no TLDR for a story without one', () => {
+    renderStory(null, false)
+    expect(screen.queryByText(/struck over pay/)).not.toBeInTheDocument()
+    cleanup()
+    renderStory()
+    expect(
+      screen.queryByRole('region', { name: 'TLDR' }),
+    ).not.toBeInTheDocument()
+  })
 
   it('shows how many updates the whole story has in the title row', () => {
     renderStory(null, false)
