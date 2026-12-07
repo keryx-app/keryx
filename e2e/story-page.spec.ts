@@ -3,12 +3,14 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 // The story page (KER-230) for "Seeded Politics story", which
 // backend/scripts/seed_story_updates.py builds from Politics update 6,
 // International Affairs update 6 (both 6 hours old) and Politics update 5
-// (5 hours old). Its two publishers make it the one story in Past week, which
+// (5 hours old), with the TLDR the seed gives it. Its two publishers make it the one story in Past week, which
 // is how the spec finds its id. Each browser logs in as its own fixture
 // account (backend/scripts/seed_user.py), since bookmarking writes per-user
 // state.
 const TEST_PASSWORD = 'super-secret-1';
 const STORY_TITLE = 'Seeded Politics story';
+const STORY_TLDR =
+  'Seeded politics and international affairs updates make up this story. Its latest update is Politics update 5.';
 
 const emailFor = (testInfo: TestInfo) =>
   `e2e-story-page-${testInfo.project.name}@keryx.news`;
@@ -98,6 +100,14 @@ test.describe('story page', () => {
       'International Affairs update 6',
       'Politics update 6',
     ]);
+  });
+
+  test('shows the TLDR above the updates', async ({ page }) => {
+    await page.goto(`/stories/${await seededStoryId(page)}`);
+
+    const tldr = page.getByRole('region', { name: 'TLDR' });
+    await expect(tldr).toBeVisible({ timeout: 15_000 });
+    await expect(tldr).toContainText(STORY_TLDR);
   });
 
   test('bookmarks an article and goes back to News', async ({ page }) => {

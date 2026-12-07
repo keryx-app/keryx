@@ -111,7 +111,9 @@ async def select_story_page(story_id: str, db: AsyncSession) -> StoryPageItem | 
     """A story with every update and article, for its landing page. `None`
     when the story doesn't exist. Updates without articles are left out."""
     story = (
-        await db.execute(select(Story.id, Story.title).where(Story.id == story_id))
+        await db.execute(
+            select(Story.id, Story.title, Story.tldr).where(Story.id == story_id)
+        )
     ).one_or_none()
     if story is None:
         return None
@@ -174,6 +176,7 @@ async def select_story_page(story_id: str, db: AsyncSession) -> StoryPageItem | 
     return StoryPageItem(
         id=story.id,
         title=story.title,
+        tldr=story.tldr,
         updates=sorted(updates.values(), key=lambda u: (u.first_entry_at, u.id)),
     )
 

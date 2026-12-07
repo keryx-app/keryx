@@ -59,8 +59,8 @@ def update(
     )
 
 
-def page(*updates, title="Lisbon transit strike"):
-    return StoryPageItem(id="story-1", title=title, updates=list(updates))
+def page(*updates, title="Lisbon transit strike", tldr=None):
+    return StoryPageItem(id="story-1", title=title, tldr=tldr, updates=list(updates))
 
 
 def test_updates_keep_their_order_and_fall_back_to_their_article_title():
@@ -157,3 +157,17 @@ def test_updates_say_whether_they_are_breaking():
     )
 
     assert [u.is_breaking for u in story.updates] == [False, True]
+
+
+def test_the_page_carries_the_story_tldr():
+    story, _ = assemble_story_page(
+        page(update("u1"), tldr="Workers struck. Talks resume."), set(), NOW
+    )
+
+    assert story.tldr == "Workers struck. Talks resume."
+
+
+def test_a_story_without_a_tldr_has_none():
+    story, _ = assemble_story_page(page(update("u1")), set(), NOW)
+
+    assert story.tldr is None

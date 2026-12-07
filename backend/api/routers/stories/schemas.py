@@ -51,6 +51,7 @@ class StoryPageOut(BaseModel):
 
     id: str
     title: str | None
+    tldr: str | None
     update_count: int
     publisher_count: int
     latest_entry_at: datetime | None

@@ -161,6 +161,7 @@ class StoryPageUpdateItem(BaseModel):
 class StoryPageItem(BaseModel):
     id: str
     title: str | None
+    tldr: str | None = None
     # Oldest first.
     updates: list[StoryPageUpdateItem]
 

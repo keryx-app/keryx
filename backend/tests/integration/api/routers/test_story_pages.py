@@ -11,6 +11,7 @@ from httpx import ASGITransport, AsyncClient
 from api.domains.engagement.crud.bookmarks import insert_bookmark
 from api.domains.stories.crud.bookmarks import insert_story_bookmark
 from api.domains.stories.crud.breaking import update_breaking_verdicts
+from api.domains.stories.crud.overview import update_story_overview
 from api.domains.stories.crud.texts import upsert_story_text
 from api.domains.stories.crud.updates import merge_stories, update_story_title
 from api.domains.users.crud.feed_settings import update_user_feed_settings
@@ -78,6 +79,7 @@ async def test_returns_the_story_with_its_updates_oldest_first(
     body = response.json()
     assert body["id"] == strike["story"]
     assert body["title"] == "Lisbon transit strike"
+    assert body["tldr"] is None
     assert body["update_count"] == 3
     assert body["publisher_count"] == 3
     assert [t["name"] for t in body["tags"]] == ["Story Page Politics"]
@@ -194,3 +196,16 @@ async def test_no_update_is_breaking_for_a_reader_who_opted_out(
     body = (await get_story(strike["story"])).json()
 
     assert [u["is_breaking"] for u in body["updates"]] == [False, False, False]
+
+
+async def test_returns_the_story_tldr(
+    authenticated_user, db_session, strike, inngest_send
+):
+    await update_story_overview(
+        strike["story"], "Transit workers struck. A deal ended it.", 3, db_session
+    )
+
+    response = await get_story(strike["story"])
+
+    assert response.status_code == 200
+    assert response.json()["tldr"] == "Transit workers struck. A deal ended it."

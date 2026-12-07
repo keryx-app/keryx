@@ -4,6 +4,9 @@
   it's a direct view, not a ranked one.
 - Title: the story's title, else its oldest update's headline, else that
   update's newest article title.
+- TLDR (KER-285): the story overview's 2-3 sentences on where the story
+  stands (KER-282), shown under the header; `None` for stories with fewer
+  than three updates.
 - Header (KER-230): one chip per distinct topic across the updates, oldest
   update's first; the `subject` regions across all articles, most articles
   first, then by name, at most MAX_REGION_CHIPS; the number of distinct
@@ -76,6 +79,7 @@ class StoryPageUpdate(BaseModel):
 class StoryPage(BaseModel):
     id: str
     title: str | None
+    tldr: str | None = None
     update_count: int
     publisher_count: int
     latest_entry_at: datetime | None
@@ -157,6 +161,7 @@ def assemble_story_page(
         StoryPage(
             id=page.id,
             title=title,
+            tldr=page.tldr,
             update_count=len(updates),
             publisher_count=len({a.publisher for a in articles}),
             latest_entry_at=max((a.date for a in articles), default=None),
