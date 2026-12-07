@@ -238,9 +238,11 @@ class Story(Base):
     one update. Story matching (`api.domains.stories.service.grouping`) joins matching
     articles of any tag into a story's latest update, and merges stories an
     article bridges, so a story can hold several updates. `last_activity_at`
-    is its latest article's date. `title` is written once, when the
-    story first holds two updates (`api.domains.stories.service.updates`); until then
-    readers show the update's headline instead.
+    is its latest article's date. `title` is written when the story first
+    holds two updates (`api.domains.stories.service.updates`); until then
+    readers show the update's headline instead. The story overview may
+    revise it later when it no longer fits (KER-283); `title_updated_at` is
+    when it was last written, which starts its 24-hour cooldown.
 
     `tldr` is the story overview (KER-282): 2-3 sentences on where a story of
     three or more updates stands, written by `api.domains.stories.service.overview`.
@@ -252,6 +254,7 @@ class Story(Base):
 
     id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     title = mapped_column(String, nullable=True)
+    title_updated_at = mapped_column(DateTime(timezone=True), nullable=True)
     tldr = mapped_column(String, nullable=True)
     overview_update_count = mapped_column(Integer, nullable=True)
     tag_id = mapped_column(ForeignKey("tags.id"), nullable=False, index=True)

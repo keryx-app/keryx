@@ -127,6 +127,8 @@ class OverviewContextItem(BaseModel):
 
     story_id: str
     title: str | None
+    # When the title was last written; NULL for titles from before KER-283.
+    title_updated_at: datetime | None
     tldr: str | None
     overview_update_count: int | None
     # Every update of the story, oldest first.

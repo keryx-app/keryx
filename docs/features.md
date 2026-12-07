@@ -24,6 +24,7 @@ What the app does today, in one list. How it works lives in
 ### Story grouping
 - Story grouping: Voyage embeddings of headline + RSS summary, cosine ≥ 0.85, 14-day pool, any tag; bridged stories merge
 - Stories split into updates (developments) by Haiku; the story gets a neutral title once it has two updates
+- Story title revision: the story overview call replaces a title only when it no longer fits (new main subject, much wider scope, or misleading), never for rewording or a new outcome, at most once every 24 h
 - Story TLDR (Haiku): 2–3 sentences of background and where things stand, for stories with 3+ updates, rewritten at ingest whenever the story's update count changes
 - Update headlines and 1–2 sentence summaries (Haiku), written once and shared by all readers
 - Breaking news flag: Haiku judges each new update once, at a world-news bar (catastrophic disasters and accidents, world-shocking attacks, wars and coups; not regional incidents, even deadly ones; only decisive turning points in ongoing stories); it counts for 24 h
