@@ -1,18 +1,20 @@
 """`resplit_recent_stories` (KER-223): replays update assignment over recent
 single-update stories on `stories/resplit.requested`, a few stories per step,
-one run at a time."""
+one run at a time, then writes the overview of the stories it re-split
+(KER-282) once, at the end, rather than once per replayed day."""
 
 import logging
 from datetime import UTC, datetime
 from itertools import batched
 
 import inngest
+from api.domains.stories.service.overview import stories_needing_overview
 from api.domains.stories.service.resplit import (
     RESPLIT_EVENT,
     find_stories_to_resplit,
     resplit_story,
 )
-from api.inngest.functions.steps import attempt_entry
+from api.inngest.functions.steps import attempt_entry, write_story_overviews
 from api.platform.database import SessionLocal
 from api.platform.inngest_client import get_inngest_client
 
@@ -55,6 +57,14 @@ async def resplit_recent_stories(ctx: inngest.Context) -> dict[str, int]:
             return sum(created)
 
         updates_created += await ctx.step.run(f"resplit-chunk-{index}", resplit_chunk)
+
+    async def find_overviews() -> list[str]:
+        async with SessionLocal() as db:
+            return await stories_needing_overview(story_ids, db)
+
+    await write_story_overviews(
+        ctx, await ctx.step.run("find-stories-needing-overview", find_overviews)
+    )
 
     logger.info(
         "Re-split %d stories, creating %d updates", len(story_ids), updates_created
