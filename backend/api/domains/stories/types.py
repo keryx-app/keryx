@@ -105,6 +105,34 @@ class StoryOverviewItem(BaseModel):
     updates: list[StoryOverviewUpdateItem]
 
 
+class OverviewStateItem(BaseModel):
+    """What decides whether a story needs a new overview (KER-282)."""
+
+    story_id: str
+    update_count: int
+    # The update count the overview was last written for, NULL if never.
+    overview_update_count: int | None
+
+
+class OverviewUpdateItem(BaseModel):
+    headline: str | None
+    first_entry_at: datetime
+    # A few of its article titles, newest first; the prompt uses them when
+    # the update has no headline.
+    article_titles: list[str]
+
+
+class OverviewContextItem(BaseModel):
+    """Everything the story overview call needs for one story."""
+
+    story_id: str
+    title: str | None
+    tldr: str | None
+    overview_update_count: int | None
+    # Every update of the story, oldest first.
+    updates: list[OverviewUpdateItem]
+
+
 class StoryPageArticleItem(BaseModel):
     id: str
     title: str

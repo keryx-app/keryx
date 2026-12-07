@@ -1,0 +1,101 @@
+"""Integration tests for api/domains/stories/crud/overview.py: the stories a
+run's articles are in, their update counts, what the overview prompt sees,
+and storing the TLDR. Real Postgres."""
+
+from sqlalchemy import select
+
+from api.domains.stories.crud.overview import (
+    select_overview_context,
+    select_overview_states,
+    select_story_ids_of_entries,
+    update_story_overview,
+)
+from api.domains.stories.crud.updates import insert_update_into_story
+from infrastructure.models.news import Story, StoryUpdate
+from tests.integration.api.story_helpers import StoryWorld
+
+
+async def _story_of(db, update_id) -> str:
+    return await db.scalar(
+        select(StoryUpdate.story_id).where(StoryUpdate.id == update_id)
+    )
+
+
+async def _three_update_story(world, tag):
+    first = await world.group(
+        "Board meets",
+        tag,
+        [await world.entry(tag, hours_old=50, title="Nvidia board meets")],
+    )
+    story_id = await _story_of(world.db, first)
+    second_entry = await world.entry(tag, hours_old=20, title="Huang under pressure")
+    await insert_update_into_story(story_id, "", tag, [second_entry], world.db)
+    third_entry = await world.entry(tag, hours_old=2, title="Huang resigns")
+    await insert_update_into_story(
+        story_id, "Huang resigns as CEO", tag, [third_entry], world.db
+    )
+    return story_id, [second_entry, third_entry]
+
+
+async def test_finds_the_stories_of_the_run_articles(db_session):
+    world = StoryWorld(db_session)
+    tag = await world.tag("Overview Tag")
+    story_id, entries = await _three_update_story(world, tag)
+    alone = await world.entry(tag)
+
+    found = await select_story_ids_of_entries([*entries, alone, "missing"], db_session)
+
+    assert sorted(found) == sorted([story_id, alone])
+    assert await select_story_ids_of_entries([], db_session) == []
+
+
+async def test_counts_updates_and_reads_the_last_overview_count(db_session):
+    world = StoryWorld(db_session)
+    tag = await world.tag("Overview Tag")
+    story_id, _ = await _three_update_story(world, tag)
+    alone = await world.entry(tag)
+    await update_story_overview(story_id, "Old TLDR.", 2, db_session)
+
+    states = await select_overview_states([story_id, alone, "missing"], db_session)
+
+    by_id = {state.story_id: state for state in states}
+    assert set(by_id) == {story_id, alone}
+    assert (by_id[story_id].update_count, by_id[story_id].overview_update_count) == (
+        3,
+        2,
+    )
+    assert (by_id[alone].update_count, by_id[alone].overview_update_count) == (1, None)
+
+
+async def test_context_lists_updates_oldest_first_with_titles_when_headless(
+    db_session,
+):
+    world = StoryWorld(db_session)
+    tag = await world.tag("Overview Tag")
+    story_id, _ = await _three_update_story(world, tag)
+
+    context = await select_overview_context(story_id, db_session)
+
+    assert context.tldr is None and context.overview_update_count is None
+    assert [(u.headline, u.article_titles) for u in context.updates] == [
+        ("Board meets", []),
+        ("", ["Huang under pressure"]),
+        ("Huang resigns as CEO", []),
+    ]
+    assert await select_overview_context("missing", db_session) is None
+
+
+async def test_stores_the_tldr_and_its_update_count(db_session):
+    world = StoryWorld(db_session)
+    tag = await world.tag("Overview Tag")
+    story_id, _ = await _three_update_story(world, tag)
+
+    await update_story_overview(story_id, "Background. Now.", 3, db_session)
+
+    db_session.expire_all()
+    row = (
+        await db_session.execute(
+            select(Story.tldr, Story.overview_update_count).where(Story.id == story_id)
+        )
+    ).one()
+    assert tuple(row) == ("Background. Now.", 3)

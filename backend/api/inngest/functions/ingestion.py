@@ -3,7 +3,8 @@
 of four event-chained ones. It fetches and parses each entry's article page,
 classifies using the extracted content plus the title, matches each entry to
 a story via embedding similarity, splits the stories it touched into updates
-by development (one Claude call per story), flags recent updates that are
+by development (one Claude call per story), writes the TLDR of the stories
+whose update count changed (KER-282), flags recent updates that are
 breaking news (batched Claude calls, KER-261), recomputes the shared Top stories
 candidate sets, then rebuilds the feed cache of every user who logged in
 within the last 14 days, and asks once for headline and summary text for the
@@ -17,7 +18,7 @@ blocked site or failed embedding never affects the rest of the batch.
 Kept intentionally thin: the logic lives in the domains
 (`api.domains.news.service.extraction`, `...news.service.tagging`,
 `...stories.service.grouping`, `...stories.service.updates`,
-`...stories.service.breaking`,
+`...stories.service.overview`, `...stories.service.breaking`,
 `...ranking.service.top_stories`), which is what gets unit tested. The tests
 in `backend/tests/unit/api/inngest/` only check how steps are wired together."""
 
@@ -39,12 +40,17 @@ from api.domains.stories.service.grouping import (
     group_news_entry,
     load_candidate_pool,
 )
+from api.domains.stories.service.overview import find_stories_needing_overview
 from api.domains.stories.service.updates import (
     assign_story_updates,
     find_stories_to_assign,
 )
 from api.domains.users.service.users import list_active_user_ids
-from api.inngest.functions.steps import attempt_entry, raise_if_all_failed
+from api.inngest.functions.steps import (
+    attempt_entry,
+    raise_if_all_failed,
+    write_story_overviews,
+)
 from api.platform.database import SessionLocal
 from api.platform.inngest_client import get_inngest_client
 
@@ -109,6 +115,7 @@ async def process_ingested_entries(ctx: inngest.Context) -> None:
     await _tag(ctx, entry_ids)
     await _group(ctx, entry_ids)
     await _assign_story_updates(ctx, entry_ids)
+    await _write_story_overviews(ctx, entry_ids)
     await _flag_breaking_updates(ctx)
     await _compute_top_story_candidates(ctx)
     user_ids = await _refresh_active_feed_caches(ctx)
@@ -210,6 +217,22 @@ async def _assign_story_updates(ctx: inngest.Context, entry_ids: list[str]) -> N
             await asyncio.gather(*(bounded(story_id) for story_id in chunk))
 
         await ctx.step.run(f"assign-updates-chunk-{index}", assign_chunk)
+
+
+async def _write_story_overviews(ctx: inngest.Context, entry_ids: list[str]) -> None:
+    """Writes the TLDR of the stories the run's articles are in whose update
+    count changed. Never fails the run."""
+
+    async def find() -> list[str]:
+        try:
+            async with SessionLocal() as db:
+                return await find_stories_needing_overview(entry_ids, db)
+        except Exception:
+            logger.exception("Failed to find stories needing an overview")
+            return []
+
+    story_ids = await ctx.step.run("find-stories-needing-overview", find)
+    await write_story_overviews(ctx, story_ids)
 
 
 async def _flag_breaking_updates(ctx: inngest.Context) -> None:

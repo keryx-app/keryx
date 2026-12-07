@@ -232,6 +232,7 @@ def _pipeline_patches(
     extract=None,
     stories=None,
     assign=None,
+    overviews=None,
 ):
     """Patches every service `process_ingested_entries` delegates to and
     returns them by name, so each test overrides only the one it cares
@@ -246,6 +247,7 @@ def _pipeline_patches(
         "load_candidate_pool": AsyncMock(return_value="pool"),
         "find_stories_to_assign": AsyncMock(return_value=stories or {}),
         "assign_story_updates": assign or AsyncMock(),
+        "find_stories_needing_overview": AsyncMock(return_value=overviews or []),
         "flag_breaking_updates": AsyncMock(return_value=0),
         "compute_top_story_candidates": AsyncMock(return_value=0),
         "list_active_user_ids": AsyncMock(return_value=list(user_ids)),
@@ -255,7 +257,7 @@ def _pipeline_patches(
     }
 
 
-async def _run_pipeline(ctx, mocks):
+async def _run_pipeline(ctx, mocks, write_overview=None):
     from contextlib import ExitStack
 
     from api.inngest.functions.ingestion import process_ingested_entries
@@ -263,6 +265,18 @@ async def _run_pipeline(ctx, mocks):
     with ExitStack() as stack:
         for name, mock in mocks.items():
             stack.enter_context(patch(f"api.inngest.functions.ingestion.{name}", mock))
+        stack.enter_context(
+            patch("api.inngest.functions.steps.SessionLocal", _AsyncSessionStub)
+        )
+        stack.enter_context(
+            patch(
+                "api.inngest.functions.steps.write_story_overview",
+                write_overview or AsyncMock(return_value=False),
+            )
+        )
+        stack.enter_context(
+            patch("api.inngest.functions.steps.asyncio.sleep", AsyncMock())
+        )
         await process_ingested_entries._handler(ctx)
 
 
@@ -283,6 +297,7 @@ async def test_process_ingested_entries_runs_every_stage_in_one_run():
         "group-chunk-1",
         "group-chunk-2",
         "find-stories-to-assign",
+        "find-stories-needing-overview",
         "flag-breaking-updates",
         "compute-top-story-candidates",
         "load-active-user-ids",
@@ -595,6 +610,49 @@ async def test_a_failure_to_flag_breaking_updates_never_stops_the_run():
     assert ctx.step.ran[-1] == "request-story-texts"
 
 
+async def test_process_ingested_entries_writes_overviews_before_breaking():
+    overviews = [f"story-{i}" for i in range(12)]
+
+    async def write(story_id, db):
+        if story_id == "story-0":
+            raise RuntimeError("claude down")
+        return True
+
+    write_overview = AsyncMock(side_effect=write)
+    ctx = _StubContext({"entry_ids": ["entry-0"]})
+    mocks = _pipeline_patches(
+        ["entry-0"], stories={"story-0": ["entry-0"]}, overviews=overviews
+    )
+
+    await _run_pipeline(ctx, mocks, write_overview)
+
+    steps = ctx.step.ran
+    assert mocks["find_stories_needing_overview"].await_args.args[0] == ["entry-0"]
+    assert steps.index("assign-updates-chunk-0") < steps.index(
+        "find-stories-needing-overview"
+    )
+    assert steps.index("write-story-overviews-0") < steps.index(
+        "write-story-overviews-1"
+    )
+    assert steps.index("write-story-overviews-1") < steps.index("flag-breaking-updates")
+    written = [call.args[0] for call in write_overview.await_args_list]
+    assert sorted(set(written)) == sorted(overviews)
+    # A story whose call keeps failing is retried, then skipped.
+    assert written.count("story-0") == 3
+    assert steps[-1] == "request-story-texts"
+
+
+async def test_a_failure_to_find_stories_needing_overview_never_stops_the_run():
+    ctx = _StubContext({"entry_ids": ["entry-0"]})
+    mocks = _pipeline_patches(["entry-0"])
+    mocks["find_stories_needing_overview"] = AsyncMock(side_effect=RuntimeError("db"))
+
+    await _run_pipeline(ctx, mocks)
+
+    assert not any(step.startswith("write-story-overviews") for step in ctx.step.ran)
+    assert ctx.step.ran[-1] == "request-story-texts"
+
+
 async def test_resplit_recent_stories_replays_stories_in_small_steps():
     from api.inngest.functions.resplit import resplit_recent_stories
 
@@ -614,6 +672,15 @@ async def test_resplit_recent_stories_replays_stories_in_small_steps():
             AsyncMock(return_value=story_ids),
         ),
         patch("api.inngest.functions.resplit.resplit_story", resplit_mock),
+        patch(
+            "api.inngest.functions.resplit.stories_needing_overview",
+            AsyncMock(return_value=["story-0", "story-2"]),
+        ) as needing_mock,
+        patch("api.inngest.functions.steps.SessionLocal", _AsyncSessionStub),
+        patch(
+            "api.inngest.functions.steps.write_story_overview",
+            AsyncMock(return_value=True),
+        ) as overview_mock,
         patch("api.inngest.functions.steps.asyncio.sleep", AsyncMock()),
     ):
         result = await resplit_recent_stories._handler(ctx)
@@ -622,6 +689,14 @@ async def test_resplit_recent_stories_replays_stories_in_small_steps():
         "find-stories-to-resplit",
         "resplit-chunk-0",
         "resplit-chunk-1",
+        "find-stories-needing-overview",
+        "write-story-overviews-0",
+    ]
+    # One overview per re-split story, at the end.
+    assert needing_mock.await_args.args[0] == story_ids
+    assert [c.args[0] for c in overview_mock.await_args_list] == [
+        "story-0",
+        "story-2",
     ]
     # Six stories succeed with 2 updates each; the failing one is retried
     # and skipped without failing its step.

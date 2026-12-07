@@ -241,12 +241,19 @@ class Story(Base):
     is its latest article's date. `title` is written once, when the
     story first holds two updates (`api.domains.stories.service.updates`); until then
     readers show the update's headline instead.
+
+    `tldr` is the story overview (KER-282): 2-3 sentences on where a story of
+    three or more updates stands, written by `api.domains.stories.service.overview`.
+    `overview_update_count` is the update count the overview was last written
+    for; a story whose count differs needs a new one.
     """
 
     __tablename__ = "stories"
 
     id = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     title = mapped_column(String, nullable=True)
+    tldr = mapped_column(String, nullable=True)
+    overview_update_count = mapped_column(Integer, nullable=True)
     tag_id = mapped_column(ForeignKey("tags.id"), nullable=False, index=True)
     created_at = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
