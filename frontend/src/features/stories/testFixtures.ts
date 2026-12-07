@@ -38,6 +38,7 @@ export const makeStory = (
 ): StoryPageOut => ({
   id: 'story-1',
   title: 'Lisbon transit strike',
+  tldr: null,
   update_count: 2,
   publisher_count: 3,
   latest_entry_at: '2026-11-28T09:15:00Z',

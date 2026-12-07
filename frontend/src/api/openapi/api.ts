@@ -489,6 +489,7 @@ export interface StoryPageChipOut {
 export interface StoryPageOut {
   id: string
   title: string | null
+  tldr: string | null
   update_count: number
   publisher_count: number
   latest_entry_at: string | null

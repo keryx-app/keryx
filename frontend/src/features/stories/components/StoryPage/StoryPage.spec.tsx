@@ -130,6 +130,30 @@ describe('StoryPage', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('shows the TLDR between the header and the updates', () => {
+    const tldr =
+      'Lisbon metro and bus workers struck over pay. The unions rejected an offer.'
+    respond({ story: makeStory({ tldr }) })
+    render(<StoryPage storyId="story-1" timeZone="UTC" />)
+
+    const region = screen.getByRole('region', { name: 'TLDR' })
+    expect(region).toHaveTextContent(tldr)
+    const updates = screen.getByRole('list', { name: 'Updates, newest first' })
+    expect(
+      region.compareDocumentPosition(updates) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('shows no TLDR for a story without one', () => {
+    respond({ story: makeStory({ tldr: null }) })
+    render(<StoryPage storyId="story-1" timeZone="UTC" />)
+
+    expect(
+      screen.queryByRole('region', { name: 'TLDR' }),
+    ).not.toBeInTheDocument()
+  })
+
   it('shows the story header and its updates newest first', () => {
     respond({ story: makeStory() })
     render(<StoryPage storyId="story-1" timeZone="UTC" />)

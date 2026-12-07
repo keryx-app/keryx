@@ -161,6 +161,8 @@ class StoryPageUpdateItem(BaseModel):
 class StoryPageItem(BaseModel):
     id: str
     title: str | None
+    # The story overview's TLDR (KER-282), for stories with 3+ updates.
+    tldr: str | None = None
     # Oldest first.
     updates: list[StoryPageUpdateItem]
 

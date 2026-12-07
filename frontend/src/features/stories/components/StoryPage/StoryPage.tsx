@@ -4,6 +4,7 @@ import { ChevronLeft } from 'lucide-react'
 import { BookmarkToggle } from '@/components/BookmarkToggle'
 import { LoadingIndicator } from '@/components/LoadingIndicator'
 import { ShareButton } from '@/components/ShareButton'
+import { StoryTldr } from '@/components/StoryTldr'
 import { Button } from '@/components/ui/button'
 
 import { StoryUpdateItem } from '../StoryUpdateItem'
@@ -16,8 +17,8 @@ export type StoryPageProps = {
 
 const CHIP = 'rounded-full border border-border px-2.5 py-0.5'
 
-/** A story's landing page: its title, then every update newest first, so
- * it reads as the story developed. */
+/** A story's landing page: its title, its TLDR when it has one (KER-285),
+ * then every update newest first, so it reads as the story developed. */
 export const StoryPage = ({ storyId, timeZone }: StoryPageProps) => {
   const {
     story,
@@ -104,6 +105,7 @@ export const StoryPage = ({ storyId, timeZone }: StoryPageProps) => {
             ))}
             <span className="text-muted-foreground">{meta}</span>
           </div>
+          {story.tldr && <StoryTldr text={story.tldr} className="mt-6" />}
           <ol aria-label="Updates, newest first" className="mt-8">
             {updates.map((update, index) => (
               <StoryUpdateItem
