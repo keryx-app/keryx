@@ -20,7 +20,8 @@ with a headline for each new update and, when asked, a title for the story.
 - A new update's tag is its earliest tagged article's tag. A new update
   whose articles all lost their tag is dropped, and they stay put.
 - The story title is set only when the story has none and will hold at least
-  two updates afterwards. Once set it's never rewritten here.
+  two updates afterwards. Once set it's never rewritten here; the story
+  overview may revise it later (KER-283).
 """
 
 from dataclasses import dataclass, field

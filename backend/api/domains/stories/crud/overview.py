@@ -1,5 +1,6 @@
-"""SQL for the story overview (KER-282): which stories a run touched, their
-update counts, what the overview prompt shows, and storing the TLDR.
+"""SQL for the story overview (KER-282, KER-283): which stories a run
+touched, their update counts, what the overview prompt shows, and storing
+the TLDR and a revised title.
 `api.domains.stories.rules.overview_rules` owns the rules."""
 
 from collections import defaultdict
@@ -73,14 +74,17 @@ async def select_overview_context(
     the story no longer exists."""
     story = (
         await db.execute(
-            select(Story.title, Story.tldr, Story.overview_update_count).where(
-                Story.id == story_id
-            )
+            select(
+                Story.title,
+                Story.title_updated_at,
+                Story.tldr,
+                Story.overview_update_count,
+            ).where(Story.id == story_id)
         )
     ).one_or_none()
     if story is None:
         return None
-    title, tldr, overview_update_count = story
+    title, title_updated_at, tldr, overview_update_count = story
 
     updates = (
         await db.execute(
@@ -108,6 +112,7 @@ async def select_overview_context(
     return OverviewContextItem(
         story_id=story_id,
         title=title,
+        title_updated_at=title_updated_at,
         tldr=tldr,
         overview_update_count=overview_update_count,
         updates=[
@@ -122,13 +127,16 @@ async def select_overview_context(
 
 
 async def update_story_overview(
-    story_id: str, tldr: str | None, update_count: int, db: AsyncSession
+    story_id: str,
+    tldr: str | None,
+    update_count: int,
+    db: AsyncSession,
+    new_title: str | None = None,
 ) -> None:
-    """Stores the story's TLDR and the update count it was written for,
-    then commits."""
-    await db.execute(
-        update(Story)
-        .where(Story.id == story_id)
-        .values(tldr=tldr, overview_update_count=update_count)
-    )
+    """Stores the story's TLDR and the update count it was written for and,
+    when given, its new title (stamping `title_updated_at`), then commits."""
+    values: dict[str, object] = {"tldr": tldr, "overview_update_count": update_count}
+    if new_title is not None:
+        values |= {"title": new_title, "title_updated_at": func.now()}
+    await db.execute(update(Story).where(Story.id == story_id).values(**values))
     await db.commit()

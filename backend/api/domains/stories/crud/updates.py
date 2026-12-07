@@ -137,7 +137,13 @@ async def insert_update_into_story(
 
 
 async def update_story_title(story_id: str, title: str, db: AsyncSession) -> None:
-    await db.execute(update(Story).where(Story.id == story_id).values(title=title))
+    """Writes the story's first title and stamps `title_updated_at`, which
+    starts the overview's title cooldown (KER-283)."""
+    await db.execute(
+        update(Story)
+        .where(Story.id == story_id)
+        .values(title=title, title_updated_at=func.now())
+    )
     await db.commit()
 
 
