@@ -273,3 +273,42 @@ async def test_notifies_top_stories_once_for_the_changed_stories():
         await overview.notify_overviews_changed(["a", "b"])
 
     publish.assert_awaited_once_with("top_stories.updated", {"story_ids": ["a", "b"]})
+
+
+async def test_writes_only_the_tldr_without_the_title_check(mocks):
+    mocks["select_overview_context"].return_value = context(3)
+    mocks["generate_story_overview"].return_value = TldrAnswer(tldr="Background.")
+
+    assert await overview.write_story_overview("s-1", "db", check_title=False)
+
+    prompt, output_type = mocks["generate_story_overview"].await_args.args
+    assert output_type is TldrAnswer
+    assert "Check the story title" not in prompt
+    mocks["update_story_overview"].assert_awaited_once_with(
+        "s-1", "Background.", 3, "db", new_title=None
+    )
+
+
+async def test_finds_active_stories_that_need_a_tldr():
+    since = datetime(2026, 11, 24, tzinfo=UTC)
+    states = [
+        OverviewStateItem(story_id="a", update_count=2, overview_update_count=None),
+        OverviewStateItem(story_id="b", update_count=3, overview_update_count=None),
+        OverviewStateItem(story_id="c", update_count=4, overview_update_count=3),
+        OverviewStateItem(story_id="d", update_count=3, overview_update_count=3),
+    ]
+    with (
+        patch(
+            f"{MODULE}.select_active_story_ids",
+            AsyncMock(return_value=["a", "b", "c", "d"]),
+        ) as active,
+        patch(
+            f"{MODULE}.select_overview_states", AsyncMock(return_value=states)
+        ) as select_states,
+    ):
+        found = await overview.find_active_stories_needing_tldr(since, "db")
+
+    # Two updates get no TLDR; d is already written for its count.
+    assert found == ["b", "c"]
+    active.assert_awaited_once_with(since, "db")
+    select_states.assert_awaited_once_with(["a", "b", "c", "d"], "db")
