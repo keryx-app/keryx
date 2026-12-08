@@ -4,6 +4,7 @@ the TLDR and a revised title.
 `api.domains.stories.rules.overview_rules` owns the rules."""
 
 from collections import defaultdict
+from datetime import datetime
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +31,12 @@ async def select_story_ids_of_entries(
         .distinct()
         .order_by(StoryUpdate.story_id)
     )
+    return list((await db.execute(stmt)).scalars().all())
+
+
+async def select_active_story_ids(since: datetime, db: AsyncSession) -> list[str]:
+    """The stories with an article from `since` on, sorted."""
+    stmt = select(Story.id).where(Story.last_activity_at >= since).order_by(Story.id)
     return list((await db.execute(stmt)).scalars().all())
 
 

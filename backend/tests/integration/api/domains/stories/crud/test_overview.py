@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 
 from api.domains.stories.crud.overview import (
+    select_active_story_ids,
     select_overview_context,
     select_overview_states,
     select_story_ids_of_entries,
@@ -152,3 +153,17 @@ async def test_storing_only_the_tldr_leaves_the_title(db_session):
     context = await select_overview_context(story_id, db_session)
     assert context.title == "Nvidia boardroom fight"
     assert context.title_updated_at == before
+
+
+async def test_selects_the_stories_active_since_a_time(db_session):
+    world = StoryWorld(db_session)
+    tag = await world.tag("Overview Tag")
+    recent = await world.entry(tag, hours_old=2)
+    old = await world.entry(tag, hours_old=24 * 20)
+
+    found = await select_active_story_ids(
+        datetime.now(UTC) - timedelta(days=14), db_session
+    )
+
+    assert recent in found
+    assert old not in found

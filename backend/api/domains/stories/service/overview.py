@@ -40,6 +40,7 @@ from pydantic_ai import Agent
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.domains.stories.crud.overview import (
+    select_active_story_ids,
     select_overview_context,
     select_overview_states,
     select_story_ids_of_entries,
@@ -116,6 +117,22 @@ async def stories_needing_overview(story_ids: list[str], db: AsyncSession) -> li
     ]
 
 
+async def find_active_stories_needing_tldr(
+    since: datetime, db: AsyncSession
+) -> list[str]:
+    """The stories active from `since` on that `needs_tldr` and
+    `needs_overview`: those the TLDR backfill (KER-284) writes, sorted.
+    Stories already written for their current update count are left out,
+    so a re-run does nothing for them."""
+    states = await select_overview_states(await select_active_story_ids(since, db), db)
+    return [
+        state.story_id
+        for state in states
+        if needs_tldr(state.update_count)
+        and needs_overview(state.update_count, state.overview_update_count)
+    ]
+
+
 async def find_stories_needing_overview(
     entry_ids: list[str], db: AsyncSession
 ) -> list[str]:
@@ -124,9 +141,13 @@ async def find_stories_needing_overview(
     return await stories_needing_overview(story_ids, db)
 
 
-async def write_story_overview(story_id: str, db: AsyncSession) -> bool:
+async def write_story_overview(
+    story_id: str, db: AsyncSession, *, check_title: bool = True
+) -> bool:
     """Writes the story's overview if it still needs one. Returns whether
-    its TLDR or title changed. Raises when the call fails, storing nothing."""
+    its TLDR or title changed. Raises when the call fails, storing nothing.
+    `check_title=False` writes only the TLDR: the backfill (KER-284) uses
+    it so it can't rewrite many titles at once."""
     context = await select_overview_context(story_id, db)
     if context is None:
         return False
@@ -135,7 +156,7 @@ async def write_story_overview(story_id: str, db: AsyncSession) -> bool:
         return False
 
     ask_tldr = needs_tldr(update_count)
-    ask_title = needs_title_check(
+    ask_title = check_title and needs_title_check(
         context.title, context.title_updated_at, datetime.now(UTC)
     )
     tldr: str | None = None
