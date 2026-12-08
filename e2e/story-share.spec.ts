@@ -13,6 +13,9 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 // browsers give no clipboard, so copying itself is left to the unit tests.
 const TEST_PASSWORD = 'super-secret-1';
 const STORY_TITLE = 'Seeded Politics story';
+// The TLDR the seed gives the story: the share page's description (KER-287).
+const STORY_TLDR =
+  'Seeded politics and international affairs updates make up this story. Its latest update is Politics update 5.';
 
 const emailFor = (testInfo: TestInfo) =>
   `e2e-story-share-${testInfo.project.name}@keryx.news`;
@@ -126,6 +129,9 @@ test.describe('sharing a story', () => {
     expect(response.status()).toBe(200);
     const html = await response.text();
     expect(html).toContain(`<meta property="og:title" content="${STORY_TITLE}">`);
+    expect(html).toContain(
+      `<meta property="og:description" content="${STORY_TLDR} · 3 updates from 2 sources">`,
+    );
     expect(html).toContain('property="og:image"');
 
     await page.goto(`/s/${storyId}`);

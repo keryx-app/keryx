@@ -8,6 +8,7 @@ from api.domains.stories.service.pages import StoryPage, StoryPageUpdate
 from api.domains.stories.service.share import (
     FALLBACK_TITLE,
     MAX_DESCRIPTION_TEXT,
+    MAX_TLDR_DESCRIPTION_TEXT,
     StoryShareCard,
     build_share_card,
     render_share_not_found_page,
@@ -30,10 +31,11 @@ def update(id_, headline="A headline", summary=None):
     )
 
 
-def story(*updates, title="Lisbon transit strike", publishers=3):
+def story(*updates, title="Lisbon transit strike", publishers=3, tldr=None):
     return StoryPage(
         id="story-1",
         title=title,
+        tldr=tldr,
         update_count=len(updates),
         publisher_count=publishers,
         latest_entry_at=DAY,
@@ -60,6 +62,32 @@ def test_describes_the_newest_update_by_its_summary_with_the_counts():
         title="Lisbon transit strike",
         description="Metro reopens. · 2 updates from 3 sources",
     )
+
+
+def test_describes_a_story_by_its_tldr_when_it_has_one():
+    result = build_share_card(
+        story(
+            update("u1"),
+            update("u2", summary="Metro reopens."),
+            update("u3", summary="Unions sign the deal."),
+            tldr="Lisbon transit workers struck over pay. A deal has ended it.",
+        )
+    )
+
+    assert result.description == (
+        "Lisbon transit workers struck over pay. A deal has ended it. "
+        "· 3 updates from 3 sources"
+    )
+
+
+def test_a_long_tldr_is_cut_later_than_a_summary():
+    tldr = "word " * 100
+
+    result = build_share_card(story(update("u1"), tldr=tldr))
+
+    text, _ = result.description.split(" · ")
+    assert MAX_DESCRIPTION_TEXT < len(text) <= MAX_TLDR_DESCRIPTION_TEXT
+    assert text.endswith("word…")
 
 
 def test_falls_back_to_the_newest_headline_and_uses_singular_counts():
