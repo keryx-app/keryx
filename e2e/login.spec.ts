@@ -75,4 +75,23 @@ test.describe('login', () => {
     await expect(page.getByText('Password is required')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Log in' })).toBeDisabled();
   });
+
+  test('says what Keryx is and links to sign up and back', async ({ page }) => {
+    await page.goto('/auth/login');
+    await expect(
+      page
+        .getByRole('region', { name: 'About Keryx' })
+        .getByText('The news that matters to you, all in one feed.'),
+    ).toBeVisible();
+
+    await page.getByRole('link', { name: 'Create an account' }).click();
+    await expect(page).toHaveURL(/\/auth\/signup$/);
+    await expect(
+      page.getByRole('heading', { name: 'Create an account' }),
+    ).toBeVisible();
+
+    await page.getByRole('link', { name: 'Log in' }).click();
+    await expect(page).toHaveURL(/\/auth\/login$/);
+    await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
+  });
 });
