@@ -57,7 +57,7 @@ What the app does today, in one list. How it works lives in
 - Story page (`/stories/:id`): title, topics, regions, the TLDR in a grey box (stories with 3+ updates), every update with headline, summary and sources; breaking updates say "Breaking" in red under the headline
 - Summaries written lazily when a story is opened, pushed over SSE
 - Share a story (from Top stories or the story page): the phone's share sheet, or on desktop a popover with the link and Copy link
-- Share links (`/s/:id`) show a preview card in messaging apps (title, latest update, fixed image) and open the story; signed-out readers land on sign-in
+- Share links (`/s/:id`) show a preview card in messaging apps (title, the TLDR else the latest update, fixed image) and open the story; signed-out readers land on sign-in
 
 ### Bookmarks
 - Article bookmarks and a Bookmarked tab

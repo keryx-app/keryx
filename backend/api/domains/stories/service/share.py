@@ -6,8 +6,11 @@ the React app can't provide those tags. The share page is a small HTML page
 from the backend that carries them and then sends the visitor on to the
 story in the app.
 
-- Title: the story page's title. Description: the newest update's summary,
-  else its headline, then how many updates and sources the story has.
+- Title: the story page's title. Description: the story's TLDR (KER-287),
+  else the newest update's summary, else its headline, then how many
+  updates and sources the story has. A TLDR may run to
+  `MAX_TLDR_DESCRIPTION_TEXT`, so its "where things stand" sentence isn't
+  cut off; the other texts to `MAX_DESCRIPTION_TEXT`.
 - The image is one fixed branded image the frontend serves.
 - Nobody needs to be signed in: preview fetchers never are. A signed-out
   person who follows the link lands on the app's sign-in page.
@@ -38,6 +41,7 @@ _env = Environment(
 SITE_NAME = "Keryx"
 OG_IMAGE_PATH = "/og-image.png"
 MAX_DESCRIPTION_TEXT = 160
+MAX_TLDR_DESCRIPTION_TEXT = 300
 FALLBACK_TITLE = "A story on Keryx"
 
 
@@ -69,8 +73,13 @@ def build_share_card(story: StoryPage) -> StoryShareCard:
         f"{_plural(story.publisher_count, 'source')}"
     )
     latest = story.updates[-1] if story.updates else None
-    text = (latest.summary or latest.headline) if latest else None
-    description = f"{_clip(text, MAX_DESCRIPTION_TEXT)} · {counts}" if text else counts
+    if story.tldr:
+        text = _clip(story.tldr, MAX_TLDR_DESCRIPTION_TEXT)
+    elif latest:
+        text = _clip(latest.summary or latest.headline, MAX_DESCRIPTION_TEXT)
+    else:
+        text = None
+    description = f"{text} · {counts}" if text else counts
     return StoryShareCard(
         story_id=story.id,
         title=story.title or FALLBACK_TITLE,

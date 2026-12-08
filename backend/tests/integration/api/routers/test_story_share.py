@@ -7,6 +7,7 @@ import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from api.domains.stories.crud.overview import update_story_overview
 from api.domains.stories.crud.texts import upsert_story_text
 from api.domains.stories.crud.updates import merge_stories, update_story_title
 from api.main import app
@@ -69,6 +70,22 @@ async def test_describes_the_newest_update_by_its_summary(db_session, strike):
     response = await get_share_page(strike["story"])
 
     assert "The metro reopens on Monday. · 2 updates from 3 sources" in response.text
+
+
+async def test_describes_a_story_by_its_tldr(db_session, strike):
+    await update_story_overview(
+        strike["story"],
+        "Transit workers struck over pay. Unions have accepted a deal.",
+        2,
+        db_session,
+    )
+
+    response = await get_share_page(strike["story"])
+
+    assert (
+        '<meta property="og:description" content="Transit workers struck over pay. '
+        'Unions have accepted a deal. · 2 updates from 3 sources">'
+    ) in response.text
 
 
 async def test_a_story_merged_into_another_is_not_found(db_session, strike):
