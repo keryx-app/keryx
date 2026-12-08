@@ -266,3 +266,10 @@ async def test_finds_the_touched_stories_that_need_an_overview():
     assert found == ["b"]
     story_ids.assert_awaited_once_with(["e-1"], "db")
     select_states.assert_awaited_once_with(["a", "b", "c"], "db")
+
+
+async def test_notifies_top_stories_once_for_the_changed_stories():
+    with patch(f"{MODULE}.publish_top_stories_event", AsyncMock()) as publish:
+        await overview.notify_overviews_changed(["a", "b"])
+
+    publish.assert_awaited_once_with("top_stories.updated", {"story_ids": ["a", "b"]})

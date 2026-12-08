@@ -9,6 +9,7 @@ export const makeTopStoryItem = (
   story_id: 'story-1',
   rank: 1,
   title: 'Verstappen wins in Las Vegas',
+  tldr: null,
   headline: 'Verstappen takes the title in Las Vegas',
   summary: 'The Dutch driver sealed his fifth championship.',
   first_seen_at: '2026-11-21T08:00:00Z',

@@ -788,11 +788,14 @@ from api.domains.ranking.types import (  # noqa: E402
 WEEK_START = NOW - timedelta(days=7)
 
 
-def timeline(*updates, title="Jensen Huang scandal at Nvidia", story_id="story-x"):
+def timeline(
+    *updates, title="Jensen Huang scandal at Nvidia", story_id="story-x", tldr=None
+):
     """`updates` are `(update_id, headline, days_old)`."""
     return StoryTimelineRow(
         story_id=story_id,
         title=title,
+        tldr=tldr,
         updates=sorted(
             (
                 StoryTimelineUpdateRow(
@@ -895,9 +898,33 @@ def test_an_item_is_titled_by_its_story_and_carries_its_arc():
 
     assert item.story_id == "story-x"
     assert item.title == "Jensen Huang scandal at Nvidia"
+    assert item.tldr is None
     assert item.update_count == 3
     assert [u.id for u in item.period_updates] == ["u1", "u2"]
     assert [u.id for u in item.earlier_updates] == ["u0"]
+
+
+def test_an_item_carries_its_storys_tldr():
+    story = timeline(
+        ("u0", "Resigns", 10),
+        ("u1", "Senators react", 3),
+        ("u2", "Returns", 0),
+        tldr="Huang resigned. He has since returned.",
+    )
+
+    [item] = assemble_top_story_items(
+        [ranked("u2")],
+        {"u2": story_group("u2", ("u2",), "story-x")},
+        {},
+        {},
+        [article("a2", item_id="u2", hours_old=1)],
+        {},
+        {},
+        WEEK_START,
+        {"story-x": story},
+    )
+
+    assert item.tldr == "Huang resigned. He has since returned."
 
 
 def test_a_single_update_story_has_no_earlier_updates():

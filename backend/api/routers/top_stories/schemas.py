@@ -66,6 +66,7 @@ class TopStoryItemOut(BaseModel):
     story_id: str
     rank: int
     title: str
+    tldr: str | None
     headline: str | None
     summary: str | None
     first_seen_at: datetime
