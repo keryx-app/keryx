@@ -140,7 +140,7 @@ test.describe('top stories', () => {
       panel.getByRole('radio', { name: 'Past week' }),
     ).toBeChecked();
     // Only the seeded multi-update story has the 2+ publishers the week
-    // needs. It's titled by the story and lists its updates, oldest first.
+    // needs. It's titled by the story and lists its updates, newest first.
     const story = panel.getByRole('article').filter({
       hasText: 'Seeded Politics story',
     });
@@ -150,10 +150,10 @@ test.describe('top stories', () => {
     await expect(story.getByRole('button').first()).toContainText('3 updates');
     const updates = story.getByRole('list', { name: 'Updates in this period' });
     await expect(updates.getByRole('listitem')).toHaveCount(3);
-    await expect(updates.getByRole('listitem').last()).toContainText(
+    await expect(updates.getByRole('listitem').first()).toContainText(
       'Politics update 5',
     );
-    await expect(updates.getByRole('listitem').last()).toContainText(
+    await expect(updates.getByRole('listitem').first()).toContainText(
       'New since your visit',
     );
     await expect(story.getByText('Updated', { exact: true })).toBeVisible();

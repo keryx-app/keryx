@@ -22,16 +22,17 @@ const dayLabel = new Intl.DateTimeFormat('en-GB', {
   month: 'short',
 })
 
-/** The story's updates inside the period, oldest first, for the
- * mini-timeline. Only the newest carries its summary. */
+/** The story's updates inside the period, newest first (KER-289), for the
+ * mini-timeline. The API lists them oldest first. Only the newest carries
+ * its summary. */
 const timelineRows = (item: TopStoryItemOut, previousSeenAt: string | null) =>
-  item.period_updates.map((update, index) => ({
+  [...item.period_updates].reverse().map((update, index) => ({
     id: update.id,
     headline: update.headline,
     date: update.date,
     meta: `${dayLabel.format(new Date(update.date))} · ${sourcesLabel(update.publisher_count)}`,
     isNew: isNewSince(update.date, previousSeenAt),
-    summary: index === item.period_updates.length - 1 ? update.summary : null,
+    summary: index === 0 ? update.summary : null,
   }))
 
 export const useTopStoryItem = ({

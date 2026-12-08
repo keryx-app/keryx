@@ -463,7 +463,7 @@ describe('TopStoryItem for a story with several updates', () => {
     )
   })
 
-  it('is titled by the story and lists the period updates oldest first', () => {
+  it('is titled by the story and lists the period updates newest first', () => {
     renderStory()
 
     expect(
@@ -472,22 +472,28 @@ describe('TopStoryItem for a story with several updates', () => {
     const updates = screen.getByRole('list', { name: 'Updates in this period' })
     const rows = within(updates).getAllByRole('listitem')
     expect(rows).toHaveLength(2)
-    expect(rows[0]).toHaveTextContent('26 Nov · 2 sources')
+    expect(rows[0]).toHaveTextContent('28 Nov · 3 sources')
     expect(rows[0]).toHaveTextContent(
+      'Unions accept 9% deal and end the strike',
+    )
+    expect(rows[1]).toHaveTextContent('26 Nov · 2 sources')
+    expect(rows[1]).toHaveTextContent(
       'Government offers a 6% raise, unions reject it',
     )
-    expect(rows[1]).toHaveTextContent('28 Nov · 3 sources')
     expect(
-      within(rows[0]).getByRole('link', {
+      within(rows[1]).getByRole('link', {
         name: 'Government offers a 6% raise, unions reject it',
       }),
     ).toHaveAttribute('href', '/stories/story-1#update-u-offer')
   })
 
-  it('shows only the newest update summary', () => {
+  it('shows only the newest update summary, on the first row', () => {
     renderStory()
 
-    expect(screen.getByText('Services restart on Monday.')).toBeInTheDocument()
+    const [first] = within(
+      screen.getByRole('list', { name: 'Updates in this period' }),
+    ).getAllByRole('listitem')
+    expect(first).toHaveTextContent('Services restart on Monday.')
     expect(
       screen.queryByText('An older summary that the timeline leaves out.'),
     ).not.toBeInTheDocument()
@@ -499,8 +505,8 @@ describe('TopStoryItem for a story with several updates', () => {
     const rows = within(
       screen.getByRole('list', { name: 'Updates in this period' }),
     ).getAllByRole('listitem')
-    expect(rows[0]).not.toHaveTextContent('New since your visit')
-    expect(rows[1]).toHaveTextContent('New since your visit')
+    expect(rows[0]).toHaveTextContent('New since your visit')
+    expect(rows[1]).not.toHaveTextContent('New since your visit')
   })
 
   it('shows earlier updates in the story marker', () => {
