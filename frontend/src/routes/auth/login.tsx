@@ -1,5 +1,6 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 
+import { AuthLayout } from '@/features/user/components/AuthLayout'
 import { LoginForm } from '@/features/user/components/LoginForm'
 
 const isSafeRedirect = (value: unknown): value is string =>
@@ -14,13 +15,22 @@ export const Route = createFileRoute('/auth/login')({
 
 function LoginPage() {
   return (
-    <div className="flex flex-1 items-center justify-center bg-background p-4">
-      <div className="w-full max-w-sm rounded-lg border border-border bg-card p-6 shadow-sm">
-        <h1 className="mb-6 text-center text-2xl font-bold text-foreground">
-          Log in
-        </h1>
-        <LoginForm />
-      </div>
-    </div>
+    <AuthLayout
+      title="Log in"
+      subtitle="Welcome back. Pick up where you left off."
+      footer={
+        <>
+          New to Keryx?{' '}
+          <Link
+            to="/auth/signup"
+            className="font-semibold text-foreground hover:underline"
+          >
+            Create an account
+          </Link>
+        </>
+      }
+    >
+      <LoginForm />
+    </AuthLayout>
   )
 }

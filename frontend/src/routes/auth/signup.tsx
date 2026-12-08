@@ -1,18 +1,29 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 
+import { AuthLayout } from '@/features/user/components/AuthLayout'
 import { SignupForm } from '@/features/user/components/SignupForm'
 
 export const Route = createFileRoute('/auth/signup')({ component: SignupPage })
 
 function SignupPage() {
   return (
-    <div className="flex flex-1 items-center justify-center bg-background p-4">
-      <div className="w-full max-w-sm rounded-lg border border-border bg-card p-6 shadow-sm">
-        <h1 className="mb-6 text-center text-2xl font-bold text-foreground">
-          Create an account
-        </h1>
-        <SignupForm />
-      </div>
-    </div>
+    <AuthLayout
+      title="Create an account"
+      subtitle="It's free to read."
+      footer={
+        <>
+          Already have an account?{' '}
+          <Link
+            to="/auth/login"
+            search={{ next: undefined }}
+            className="font-semibold text-foreground hover:underline"
+          >
+            Log in
+          </Link>
+        </>
+      }
+    >
+      <SignupForm />
+    </AuthLayout>
   )
 }
