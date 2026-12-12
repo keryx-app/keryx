@@ -1,6 +1,6 @@
 """Reads and writes story matching needs: an entry's grouping state and
-embedding, the recent candidate pool, the stories of given entries, and a
-story's latest update."""
+embedding, the recent candidate pool, the stories of given entries, what the
+"same story?" check shows of them, and a story's latest update."""
 
 from collections import defaultdict
 from datetime import datetime
@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 from api.domains.stories.types import (
     EmbeddingTextItem,
     LatestStoryUpdateItem,
+    MatchCandidateItem,
     MatchedStoryItem,
     NewsEntryGroupingInfo,
     PoolEntryItem,
@@ -198,3 +199,64 @@ async def select_latest_story_update(
     )
     update_id, headline, count = (await db.execute(stmt)).one()
     return LatestStoryUpdateItem(id=update_id, headline=headline, article_count=count)
+
+
+async def select_match_candidates(
+    story_ids: list[str], updates_per_story: int, db: AsyncSession
+) -> list[MatchCandidateItem]:
+    """What the "same story?" check shows of each story in `story_ids`, in
+    that order: its title and its `updates_per_story` latest updates (by
+    latest article), each by headline or, without one, its newest article's
+    title. Stories that no longer exist are left out."""
+    if not story_ids:
+        return []
+    titles = dict(
+        (
+            await db.execute(
+                select(Story.id, Story.title).where(Story.id.in_(story_ids))
+            )
+        ).all()
+    )
+    updates = (
+        await db.execute(
+            select(StoryUpdate.story_id, StoryUpdate.id, StoryUpdate.headline)
+            .where(StoryUpdate.story_id.in_(titles))
+            .order_by(StoryUpdate.latest_entry_at.desc(), StoryUpdate.id)
+        )
+    ).all()
+    latest: dict[str, list[tuple[str, str | None]]] = defaultdict(list)
+    for story_id, update_id, headline in updates:
+        if len(latest[story_id]) < updates_per_story:
+            latest[story_id].append((update_id, headline))
+
+    headless = [
+        update_id
+        for picked in latest.values()
+        for update_id, headline in picked
+        if not headline
+    ]
+    newest_titles: dict[str, str] = {}
+    if headless:
+        rows = (
+            await db.execute(
+                select(NewsEntryModel.story_update_id, NewsEntryModel.title)
+                .where(NewsEntryModel.story_update_id.in_(headless))
+                .order_by(NewsEntryModel.date.desc(), NewsEntryModel.id)
+            )
+        ).all()
+        for update_id, title in rows:
+            newest_titles.setdefault(update_id, title)
+
+    return [
+        MatchCandidateItem(
+            story_id=story_id,
+            title=titles[story_id],
+            update_headlines=[
+                headline or newest_titles[update_id]
+                for update_id, headline in latest[story_id]
+                if headline or update_id in newest_titles
+            ],
+        )
+        for story_id in story_ids
+        if story_id in titles
+    ]

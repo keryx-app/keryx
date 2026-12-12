@@ -4,9 +4,13 @@ and the Voyage/Anthropic calls are mocked -- exercising them for real means
 calling live external APIs, which unit tests must never do.
 """
 
+import re
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
+import pytest
+
+from api.domains.stories.rules.match_rules import MatchDecision
 from api.domains.stories.service.grouping import (
     CandidatePool,
     _embedding_text,
@@ -16,6 +20,7 @@ from api.domains.stories.service.grouping import (
 )
 from api.domains.stories.types import (
     LatestStoryUpdateItem,
+    MatchCandidateItem,
     MatchedStoryItem,
     NewsEntryGroupingInfo,
     PoolEntryItem,
@@ -50,9 +55,22 @@ def story(id_, day, article_count, matched) -> MatchedStoryItem:
     )
 
 
+def candidates_of(story_ids, _updates_per_story, _db) -> list[MatchCandidateItem]:
+    return [
+        MatchCandidateItem(story_id=s, title=f"Title {s}", update_headlines=["U"])
+        for s in story_ids
+    ]
+
+
+def confirm_all(prompt: str) -> MatchDecision:
+    """The "same story?" answer that confirms every candidate in `prompt`."""
+    return MatchDecision(stories=re.findall(r"^(S\d+):", prompt, re.MULTILINE))
+
+
 class Mocks:
     """Patches every collaborator of `group_news_entry`; attributes are the
-    mocks, by the name they're patched under."""
+    mocks, by the name they're patched under. By default Claude confirms
+    every candidate story."""
 
     def __init__(self, info, stories=(), latest=None, titles=("A", "B")):
         latest = latest or LatestStoryUpdateItem(
@@ -64,6 +82,8 @@ class Mocks:
             "generate_embedding": AsyncMock(return_value=[1.0, 0.0]),
             "set_news_entry_embedding": AsyncMock(),
             "select_stories_of_entries": AsyncMock(return_value=list(stories)),
+            "select_match_candidates": AsyncMock(side_effect=candidates_of),
+            "decide_story_match": AsyncMock(side_effect=confirm_all),
             "merge_stories": AsyncMock(),
             "select_latest_story_update": AsyncMock(return_value=latest),
             "add_entries_to_story_update": AsyncMock(),
@@ -252,3 +272,75 @@ async def test_group_news_entry_embeds_the_headline_and_summary():
     m.generate_embedding.assert_awaited_once_with(
         "F-16 goes down\nThe pilot was rescued."
     )
+
+
+async def test_a_rejected_match_leaves_the_entry_a_story_of_its_own():
+    stories = [story("story-a", 10, 5, ["c1"])]
+    pool = pool_with(("c1", [1.0, 0.0]))
+    with Mocks(make_info(summary="The pilot was rescued."), stories=stories) as m:
+        m.decide_story_match.side_effect = None
+        m.decide_story_match.return_value = MatchDecision(stories=[])
+        await group_news_entry("entry-1", _DB, pool)
+
+    prompt = m.decide_story_match.await_args.args[0]
+    assert "Huang resigns as Nvidia CEO" in prompt
+    assert "The pilot was rescued." in prompt
+    assert "S1: Title story-a" in prompt
+    m.merge_stories.assert_not_awaited()
+    m.add_entries_to_story_update.assert_not_awaited()
+
+
+async def test_only_confirmed_stories_are_joined_and_merged():
+    # The entry matches both stories, but Claude confirms only story-b, so
+    # story-a is neither joined nor merged.
+    stories = [story("story-a", 10, 4, ["c1"]), story("story-b", 12, 3, ["c2"])]
+    latest = LatestStoryUpdateItem(id="update-b", headline="Existing", article_count=3)
+    pool = pool_with(("c1", [1.0, 0.0]), ("c2", [1.0, 0.0]))
+    with Mocks(make_info(), stories=stories, latest=latest) as m:
+        m.decide_story_match.side_effect = None
+        m.decide_story_match.return_value = MatchDecision(stories=["S2"])
+        await group_news_entry("entry-1", _DB, pool)
+
+    m.select_match_candidates.assert_awaited_once_with(["story-a", "story-b"], 3, _DB)
+    m.merge_stories.assert_awaited_once_with("story-b", [], _DB)
+    m.select_latest_story_update.assert_awaited_once_with("story-b", _DB)
+    m.add_entries_to_story_update.assert_awaited_once_with("update-b", ["entry-1"], _DB)
+
+
+async def test_candidates_are_ranked_by_their_best_matched_article():
+    stories = [story("story-far", 1, 3, ["far"]), story("story-near", 9, 3, ["near"])]
+    pool = pool_with(("far", [0.9, 0.3]), ("near", [1.0, 0.0]))
+    with Mocks(make_info(), stories=stories) as m:
+        await group_news_entry("entry-1", _DB, pool)
+
+    m.select_match_candidates.assert_awaited_once_with(
+        ["story-near", "story-far"], 3, _DB
+    )
+
+
+async def test_vanished_candidates_skip_the_call():
+    stories = [story("story-a", 10, 5, ["c1"])]
+    with Mocks(make_info(), stories=stories) as m:
+        m.select_match_candidates.side_effect = None
+        m.select_match_candidates.return_value = []
+        await group_news_entry("entry-1", _DB, pool_with(("c1", [1.0, 0.0])))
+
+    m.decide_story_match.assert_not_awaited()
+    m.add_entries_to_story_update.assert_not_awaited()
+
+
+async def test_a_failed_call_raises_so_the_step_retries_the_entry():
+    stories = [story("story-a", 10, 5, ["c1"])]
+    with Mocks(make_info(), stories=stories) as m:
+        m.decide_story_match.side_effect = RuntimeError("Claude is down")
+        with pytest.raises(RuntimeError):
+            await group_news_entry("entry-1", _DB, pool_with(("c1", [1.0, 0.0])))
+
+    m.upsert_standalone_story_update.assert_awaited_once()
+    m.add_entries_to_story_update.assert_not_awaited()
+
+
+def test_pool_scores_are_the_cosine_similarities_of_the_matches():
+    pool = pool_with(("same", [1.0, 0.0]), ("far", [0.0, 1.0]))
+
+    assert pool.scores([3.0, 0.0], "x") == {"same": pytest.approx(1.0)}
