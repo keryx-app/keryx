@@ -314,12 +314,18 @@ async def _refresh_update_bounds(update_ids: list[str], db: AsyncSession) -> Non
     )
 
     story_ids = select(StoryUpdate.story_id).where(StoryUpdate.id.in_(update_ids))
+    await refresh_story_activity((await db.execute(story_ids)).scalars().all(), db)
+
+
+async def refresh_story_activity(story_ids: Iterable[str], db: AsyncSession) -> None:
+    """Recomputes each story's `last_activity_at` from its updates. Doesn't
+    commit."""
     activity = (
         select(
             StoryUpdate.story_id.label("story_id"),
             func.max(StoryUpdate.latest_entry_at).label("latest_at"),
         )
-        .where(StoryUpdate.story_id.in_(story_ids))
+        .where(StoryUpdate.story_id.in_(list(story_ids)))
         .group_by(StoryUpdate.story_id)
         .subquery()
     )
