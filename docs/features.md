@@ -22,7 +22,7 @@ What the app does today, in one list. How it works lives in
 - Region tagging: countries and alliances, with a role per article (subject, involved, mentioned)
 
 ### Story grouping
-- Story grouping: Voyage embeddings of headline + RSS summary, cosine ≥ 0.85, 14-day pool, any tag; bridged stories merge
+- Story grouping: Voyage embeddings of headline + RSS summary find candidate stories (cosine ≥ 0.85, 14-day pool, any tag); a Haiku "same story?" check confirms which ones the article joins, and only confirmed stories merge
 - Stories split into updates (developments) by Haiku; the story gets a neutral title once it has two updates
 - Story title revision: the story overview call replaces a title only when it no longer fits (new main subject, much wider scope, or misleading), never for rewording or a new outcome, at most once every 24 h
 - Story TLDR (Haiku): 2–3 sentences of background and where things stand, for stories with 3+ updates, rewritten at ingest whenever the story's update count changes

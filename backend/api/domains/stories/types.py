@@ -49,6 +49,16 @@ class MatchedStoryItem(BaseModel):
     matched_entry_ids: list[str]
 
 
+class MatchCandidateItem(BaseModel):
+    """A story a new article matched, as the "same story?" check shows it."""
+
+    story_id: str
+    title: str | None
+    # Its latest updates, newest first: each one's headline, or its newest
+    # article's title when it has none.
+    update_headlines: list[str]
+
+
 class LatestStoryUpdateItem(BaseModel):
     id: str
     headline: str | None
