@@ -59,6 +59,19 @@ class MatchCandidateItem(BaseModel):
     update_headlines: list[str]
 
 
+class SplitUpdateItem(BaseModel):
+    """One update of a story the oversized-story split replays (KER-291)."""
+
+    id: str
+    tag_id: str
+    headline: str | None
+    first_entry_at: datetime
+    # Its newest article titles, newest first.
+    article_titles: list[str]
+    # The embeddings of its embedded articles.
+    embeddings: list[list[float]]
+
+
 class LatestStoryUpdateItem(BaseModel):
     id: str
     headline: str | None
