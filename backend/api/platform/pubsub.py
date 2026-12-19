@@ -1,13 +1,9 @@
 """Notifications over Redis pub/sub, served back out as SSE.
 
-- `top-stories:events` (KER-236) carries `top_stories.updated` when updates
-  get summaries, published with `publish_top_stories_event` and streamed by
-  `GET /top-stories/subscribe`. One channel for everyone: summaries and the
-  candidate sets are shared, so the client just refetches.
-- `story:{id}:events` (KER-233) carries a story's events, such as
-  `story.updated` when its updates get summaries, published with
-  `publish_story_event` and streamed by `GET /stories/{id}/subscribe`. It's
-  per story, not per reader: a story's text is the same for everyone.
+An `EventChannel` is one named Redis channel: `publish` sends an event on
+it, and `stream` serves its events as SSE text. Domains declare their
+channels (the story and Top stories channels live in
+`api.domains.stories.service.events`); this module knows no channel names.
 
 Publishing is best effort: a missed message is covered by the client's
 refetch when its EventSource reconnects.
@@ -16,6 +12,7 @@ refetch when its EventSource reconnects.
 import json
 import logging
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from functools import lru_cache
 
 import anyio
@@ -42,31 +39,6 @@ def get_redis_client() -> redis.Redis:
     return redis.from_url(settings.redis_url, decode_responses=True)
 
 
-def story_events_channel(story_id: str) -> str:
-    return f"story:{story_id}:events"
-
-
-TOP_STORIES_EVENTS_CHANNEL = "top-stories:events"
-
-
-async def publish_story_event(story_id: str, event_type: str, payload: dict) -> None:
-    await _publish(story_events_channel(story_id), event_type, payload)
-
-
-async def publish_top_stories_event(event_type: str, payload: dict) -> None:
-    await _publish(TOP_STORIES_EVENTS_CHANNEL, event_type, payload)
-
-
-async def _publish(channel: str, event_type: str, payload: dict) -> None:
-    """Best effort: never raises. A missed message is covered by the client's
-    refetch when its EventSource reconnects."""
-    message = json.dumps({"type": event_type, "payload": payload})
-    try:
-        await get_redis_client().publish(channel, message)
-    except Exception:
-        logger.exception("Failed to publish %s on channel %s", event_type, channel)
-
-
 async def stream_channel(channel: str) -> AsyncIterator[str | None]:
     """Yields each message's data on `channel`, or `None` whenever
     `_GET_MESSAGE_TIMEOUT_SECONDS` pass without one. Unsubscribes when the
@@ -88,31 +60,38 @@ async def stream_channel(channel: str) -> AsyncIterator[str | None]:
             await pubsub.aclose()
 
 
-async def stream_story_events(story_id: str) -> AsyncIterator[str]:
-    """SSE text for a story's events channel."""
-    async for text in stream_events(story_events_channel(story_id)):
-        yield text
+@dataclass(frozen=True)
+class EventChannel:
+    """One Redis pub/sub channel, by name. Two channels with the same name
+    are equal, so tests can assert which channel an event went to."""
 
+    name: str
 
-async def stream_top_stories_events() -> AsyncIterator[str]:
-    """SSE text for the shared Top stories channel."""
-    async for text in stream_events(TOP_STORIES_EVENTS_CHANNEL):
-        yield text
-
-
-async def stream_events(channel: str) -> AsyncIterator[str]:
-    """SSE text for `channel`: one named event per message, and a keep-alive
-    comment when it's quiet. A malformed message is logged and skipped
-    rather than ending the stream."""
-    async for data in stream_channel(channel):
-        if data is None:
-            yield ": keep-alive\n\n"
-            continue
+    async def publish(self, event_type: str, payload: dict) -> None:
+        """Sends `{"type": event_type, "payload": payload}`. Best effort:
+        never raises, since a missed message is covered by the client's
+        refetch when its EventSource reconnects."""
+        message = json.dumps({"type": event_type, "payload": payload})
         try:
-            message = json.loads(data)
-            event_type = message["type"]
-            payload = json.dumps(message["payload"])
-        except (ValueError, KeyError, TypeError):
-            logger.warning("Skipping malformed event on %s: %r", channel, data)
-            continue
-        yield f"event: {event_type}\ndata: {payload}\n\n"
+            await get_redis_client().publish(self.name, message)
+        except Exception:
+            logger.exception(
+                "Failed to publish %s on channel %s", event_type, self.name
+            )
+
+    async def stream(self) -> AsyncIterator[str]:
+        """SSE text for the channel: one named event per message, and a
+        keep-alive comment when it's quiet. A malformed message is logged
+        and skipped rather than ending the stream."""
+        async for data in stream_channel(self.name):
+            if data is None:
+                yield ": keep-alive\n\n"
+                continue
+            try:
+                message = json.loads(data)
+                event_type = message["type"]
+                payload = json.dumps(message["payload"])
+            except (ValueError, KeyError, TypeError):
+                logger.warning("Skipping malformed event on %s: %r", self.name, data)
+                continue
+            yield f"event: {event_type}\ndata: {payload}\n\n"

@@ -14,11 +14,13 @@ from api.domains.stories.rules.overview_rules import (
     TldrAnswer,
 )
 from api.domains.stories.service import overview
+from api.domains.stories.service.events import story_events, top_stories_events
 from api.domains.stories.types import (
     OverviewContextItem,
     OverviewStateItem,
     OverviewUpdateItem,
 )
+from api.platform.pubsub import EventChannel
 
 MODULE = "api.domains.stories.service.overview"
 DAY = datetime(2026, 12, 1, tzinfo=UTC)
@@ -63,11 +65,13 @@ def mocks():
                 tldr="Background. Where it stands.", title_verdict="keep"
             )
         ),
-        "publish_story_event": AsyncMock(),
     }
     with ExitStack() as stack:
         for name, mock in mocks.items():
             stack.enter_context(patch(f"{MODULE}.{name}", mock))
+        mocks["publish"] = stack.enter_context(
+            patch.object(EventChannel, "publish", autospec=True)
+        )
         yield mocks
 
 
@@ -83,8 +87,8 @@ async def test_writes_a_tldr_for_a_story_with_three_updates(mocks):
     mocks["update_story_overview"].assert_awaited_once_with(
         "s-1", "Background. Where it stands.", 3, "db", new_title=None
     )
-    mocks["publish_story_event"].assert_awaited_once_with(
-        "s-1", "story.updated", {"update_ids": []}
+    mocks["publish"].assert_awaited_once_with(
+        story_events("s-1"), "story.updated", {"update_ids": []}
     )
 
 
@@ -100,7 +104,7 @@ async def test_records_a_two_update_story_with_a_fresh_title_without_a_call(mock
     mocks["update_story_overview"].assert_awaited_once_with(
         "s-1", None, 2, "db", new_title=None
     )
-    mocks["publish_story_event"].assert_not_awaited()
+    mocks["publish"].assert_not_awaited()
 
 
 async def test_records_a_two_update_story_without_a_title_without_a_call(mocks):
@@ -169,8 +173,8 @@ async def test_revises_a_title_that_no_longer_fits(mocks, caplog):
         "db",
         new_title="SEC probe into chipmakers",
     )
-    mocks["publish_story_event"].assert_awaited_once_with(
-        "s-1", "story.updated", {"update_ids": []}
+    mocks["publish"].assert_awaited_once_with(
+        story_events("s-1"), "story.updated", {"update_ids": []}
     )
     assert (
         "Story s-1 title changed (scope_changed): "
@@ -194,7 +198,7 @@ async def test_keeps_a_title_when_the_new_one_is_a_near_duplicate(mocks, caplog)
     mocks["update_story_overview"].assert_awaited_once_with(
         "s-1", "Background. Where it stands.", 4, "db", new_title=None
     )
-    mocks["publish_story_event"].assert_not_awaited()
+    mocks["publish"].assert_not_awaited()
     assert "Story s-1 title kept: misleading answer" in caplog.text
 
 
@@ -210,7 +214,7 @@ async def test_clears_the_tldr_when_a_story_drops_below_three_updates(mocks):
     mocks["update_story_overview"].assert_awaited_once_with(
         "s-1", None, 2, "db", new_title=None
     )
-    mocks["publish_story_event"].assert_awaited_once()
+    mocks["publish"].assert_awaited_once()
 
 
 @pytest.mark.parametrize(
@@ -233,7 +237,7 @@ async def test_an_unchanged_tldr_publishes_nothing(mocks):
     assert await overview.write_story_overview("s-1", "db") is False
 
     mocks["update_story_overview"].assert_awaited_once()
-    mocks["publish_story_event"].assert_not_awaited()
+    mocks["publish"].assert_not_awaited()
 
 
 async def test_a_failed_call_stores_nothing(mocks):
@@ -269,10 +273,12 @@ async def test_finds_the_touched_stories_that_need_an_overview():
 
 
 async def test_notifies_top_stories_once_for_the_changed_stories():
-    with patch(f"{MODULE}.publish_top_stories_event", AsyncMock()) as publish:
+    with patch.object(EventChannel, "publish", autospec=True) as publish:
         await overview.notify_overviews_changed(["a", "b"])
 
-    publish.assert_awaited_once_with("top_stories.updated", {"story_ids": ["a", "b"]})
+    publish.assert_awaited_once_with(
+        top_stories_events, "top_stories.updated", {"story_ids": ["a", "b"]}
+    )
 
 
 async def test_writes_only_the_tldr_without_the_title_check(mocks):

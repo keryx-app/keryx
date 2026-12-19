@@ -44,6 +44,28 @@ Because the workload is predominantly IO-bound, concurrency matters:
 - Service-layer functions that call the data access layer MUST also be async and `await` those calls so the async chain is unbroken from endpoint to database.
 - Do not block the event loop: avoid synchronous IO, blocking drivers, or CPU-heavy work inside async paths. If blocking work is unavoidable, offload it (e.g. to a thread/process executor) rather than calling it directly.
 
+## Reusable classes
+
+Most backend code is plain functions, and it should stay that way: `rules` are pure functions, `crud` functions are narrow SQL calls, and services are stateless functions that take `db`. Use a class when it removes repetition or gives tests a seam, not because a class looks more modular.
+
+**Make it a class when:**
+- **The same setup shows up a second time.** The class holds the setup, and each use is a configured instance. Examples: an LLM call (model, prompt, output type, effort) is an `LlmTask` instance, and a Redis channel is an `EventChannel` instance.
+- **It wraps an external service** (Anthropic, Voyage, Resend, Redis, HTTP feeds). A small class behind a `get_*()` factory keeps the SDK in one place and lets tests swap in a fake, instead of patching every import site.
+- **It's a family of variants behind one interface,** such as feed readers or domain errors. Declare the interface as a `Protocol` or ABC with the methods callers use. A base class that only stores fields isn't an interface.
+- **It carries behaviour that callers would otherwise repeat.** Domain errors subclass `NotFoundError`, `ConflictError` or `InvalidInputError` from `api/platform/errors.py`, which carry the HTTP status. Routers don't catch them just to re-raise `HTTPException`.
+
+**Keep it a function when:**
+- It's a pure rule, a single query, or a service step with no setup of its own.
+- The only shared part is a few lines of control flow. A helper function (for example a session wrapper for Inngest steps) is enough.
+- A generic base would fit only a few cases. Don't add a generic `Repository[Model]` over crud: most queries are bespoke, and the base blurs table ownership.
+
+**Placement and rules:**
+- Reusable building blocks with no product knowledge go in `api/platform/`. The class is generic, and the domain supplies the product parts (prompts, channel names, output types) when it creates an instance.
+- Something only one domain uses stays in that domain's `service/` or `types.py`.
+- Keep construction cheap and lazy. Importing a module must not read settings or open clients: build them on first use (`cached_property`, `lru_cache` factory).
+- Prefer composition and small `Protocol`s over deep inheritance. One level of subclassing (a base error and its subclasses) is the norm.
+- The layer, naming and import-linter rules above still apply to classes and their methods.
+
 ## Review checklist
 
 When invoked, verify:
@@ -55,5 +77,6 @@ When invoked, verify:
 6. No blocking IO or synchronous database calls appear on async paths.
 7. Cross-domain imports go downward only and through service modules or `.types` (never `.crud`/`.rules`); no domain writes another domain's tables.
 8. `uv run lint-imports` passes, with no `ignore_imports`.
+9. No copied setup: repeated LLM, client, error-mapping or channel code uses the shared class from `api/platform/` (see "Reusable classes"), and no class has been added where a function would do.
 
 Report violations specifically, citing the file and the layer that was breached, and propose the minimal change that restores the correct boundary.

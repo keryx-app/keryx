@@ -17,9 +17,10 @@ from api.domains.stories.service.bookmarks import (
     save_story,
     unsave_story,
 )
+from api.domains.stories.service.events import story_events
 from api.domains.stories.service.pages import get_story_page
 from api.platform.database import get_db
-from api.platform.pubsub import SSE_HEADERS, stream_story_events
+from api.platform.pubsub import SSE_HEADERS
 from api.routers.news.schemas import PaginationOut
 from api.routers.stories.schemas import (
     PaginatedSavedStoriesOut,
@@ -144,7 +145,7 @@ async def subscribe_to_story(
     summaries. Signed-in readers only; the story itself is the same for
     everyone, so it isn't checked here."""
     return StreamingResponse(
-        stream_story_events(story_id),
+        story_events(story_id).stream(),
         media_type="text/event-stream",
         headers=SSE_HEADERS,
     )

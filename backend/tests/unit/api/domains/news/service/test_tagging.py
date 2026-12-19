@@ -654,19 +654,15 @@ async def test_classify_titles_threads_known_entities_into_the_prompt():
     tags = [make_tag("t1", "Motorsport", "c1")]
 
     fake_output = MagicMock()
-    fake_output.output.articles = [
+    fake_output.articles = [
         ArticleTag(index=0, tag="Motorsport", entities=["Kimi Antonelli"])
     ]
-    fake_agent = MagicMock()
-    fake_agent.run = AsyncMock(return_value=fake_output)
+    fake_run = AsyncMock(return_value=fake_output)
 
-    with patch(
-        "api.domains.news.service.tagging.classifier._get_agent",
-        return_value=fake_agent,
-    ):
+    with patch("api.domains.news.service.tagging.classifier._classifier.run", fake_run):
         await classify_titles(entries, tags, {"c1": "Motorsport"}, ["Formula 1"], [])
 
-    prompt_arg = fake_agent.run.await_args.args[0]
+    prompt_arg = fake_run.await_args.args[0]
     assert "Known entities:" in prompt_arg
     assert "- Formula 1" in prompt_arg
 
@@ -681,23 +677,19 @@ async def test_classify_titles_threads_regions_into_the_prompt():
     ]
 
     fake_output = MagicMock()
-    fake_output.output.articles = [
+    fake_output.articles = [
         ArticleTag(
             index=0,
             tag="Politics",
             regions=[RegionTag(name="France", role=RegionRole.SUBJECT)],
         )
     ]
-    fake_agent = MagicMock()
-    fake_agent.run = AsyncMock(return_value=fake_output)
+    fake_run = AsyncMock(return_value=fake_output)
 
-    with patch(
-        "api.domains.news.service.tagging.classifier._get_agent",
-        return_value=fake_agent,
-    ):
+    with patch("api.domains.news.service.tagging.classifier._classifier.run", fake_run):
         await classify_titles(entries, tags, {"c1": "Politics"}, [], regions)
 
-    prompt_arg = fake_agent.run.await_args.args[0]
+    prompt_arg = fake_run.await_args.args[0]
     assert "Regions:" in prompt_arg
     assert "- France (country)" in prompt_arg
 

@@ -35,11 +35,9 @@ Rules, for a CLASSIFIED entry with a tag:
 
 import logging
 from datetime import UTC, datetime, timedelta
-from functools import lru_cache
 
 import numpy as np
 from pydantic import BaseModel
-from pydantic_ai import Agent
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.domains.stories.crud.assignment import select_story_update_article_titles
@@ -67,7 +65,7 @@ from api.domains.stories.rules.match_rules import (
 )
 from api.domains.stories.types import MatchedStoryItem, NewsEntryGroupingInfo
 from api.platform.embeddings import generate_embedding
-from api.platform.llm import HAIKU_MODEL, build_agent
+from api.platform.llm import LlmTask
 from infrastructure.models.news import ClassificationStatus
 
 logger = logging.getLogger(__name__)
@@ -82,7 +80,6 @@ _SIMILARITY_THRESHOLD = 0.85
 Starting value -- tune by observation, same as this codebase's other
 empirically-set constants (e.g. tagging.py's _MAX_ENTRIES_PER_CLASSIFICATION_CALL)."""
 
-_TITLE_MODEL_NAME = HAIKU_MODEL
 
 _TITLE_SYSTEM_PROMPT = (
     "You are a news editor. You will be given the headlines of several "
@@ -114,9 +111,7 @@ class GroupTitle(BaseModel):
     title: str
 
 
-@lru_cache
-def _get_title_agent() -> Agent:
-    return build_agent(_TITLE_MODEL_NAME, _TITLE_SYSTEM_PROMPT, effort="low")
+_group_titler = LlmTask(_TITLE_SYSTEM_PROMPT, GroupTitle, effort="low")
 
 
 async def generate_group_title(member_titles: list[str]) -> str:
@@ -125,19 +120,15 @@ async def generate_group_title(member_titles: list[str]) -> str:
     so that function's unit tests can mock this one rather than the LLM
     call itself."""
     prompt = "Headlines:\n" + "\n".join(f"- {title}" for title in member_titles)
-    agent_result = await _get_title_agent().run(prompt, output_type=GroupTitle)
-    return agent_result.output.title
+    return (await _group_titler.run(prompt)).title
 
 
-@lru_cache
-def _get_match_agent() -> Agent:
-    return build_agent(HAIKU_MODEL, _MATCH_SYSTEM_PROMPT, effort="low")
+_story_matcher = LlmTask(_MATCH_SYSTEM_PROMPT, MatchDecision, effort="low")
 
 
 async def decide_story_match(prompt: str) -> MatchDecision:
     """One Claude call. Kept apart so tests can mock it instead of the LLM."""
-    result = await _get_match_agent().run(prompt, output_type=MatchDecision)
-    return result.output
+    return await _story_matcher.run(prompt)
 
 
 class CandidatePool:
