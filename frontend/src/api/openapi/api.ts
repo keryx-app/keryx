@@ -120,6 +120,10 @@ export interface BodyVerifyUser {
 export interface BookmarkOut {
   news_entry_id: string
 }
+export interface BreakingIn {
+  update_ids: Array<string>
+  is_breaking: boolean
+}
 /**
  * Outcome of the most recent LLM classification attempt for a news entry (see api.domains.news.classify_and_tag_news_entries).
  */
@@ -466,6 +470,68 @@ export interface StoryBookmarkSeenIn {
   story_id: string
   seen_at: string
 }
+export interface StoryChatCitationOut {
+  ref: string
+  article_id: string
+  publisher: string
+  title: string
+  url: string
+}
+/**
+ * `event: delta`: more of the answer.
+ */
+export interface StoryChatDeltaOut {
+  text: string
+}
+/**
+ * `event: done`: the answer is complete.
+ */
+export interface StoryChatDoneOut {
+  citations: Array<StoryChatCitationOut>
+  remaining_today: number
+}
+/**
+ * `event: error`: the answer broke off; nothing was logged or counted.
+ */
+export interface StoryChatErrorOut {
+  code: StoryChatErrorOutCodeEnum
+  message: string
+}
+
+export const StoryChatErrorOutCodeEnum = {
+  CutOff: 'cut_off',
+} as const
+
+export type StoryChatErrorOutCodeEnum =
+  (typeof StoryChatErrorOutCodeEnum)[keyof typeof StoryChatErrorOutCodeEnum]
+
+/**
+ * Documents the `text/event-stream` events by name; never sent as JSON.
+ */
+export interface StoryChatEventsOut {
+  delta: StoryChatDeltaOut
+  done: StoryChatDoneOut
+  error: StoryChatErrorOut
+}
+/**
+ * The conversation so far, oldest first, ending with the new question.
+ */
+export interface StoryChatIn {
+  messages: Array<StoryChatMessageIn>
+}
+export interface StoryChatMessageIn {
+  role: StoryChatMessageInRoleEnum
+  content: string
+}
+
+export const StoryChatMessageInRoleEnum = {
+  User: 'user',
+  Assistant: 'assistant',
+} as const
+
+export type StoryChatMessageInRoleEnum =
+  (typeof StoryChatMessageInRoleEnum)[keyof typeof StoryChatMessageInRoleEnum]
+
 export interface StoryExpandIn {
   source: ReaderEventSource
 }
@@ -3552,6 +3618,175 @@ export class AuthenticationApi extends BaseAPI {
 }
 
 /**
+ * ChatApi - axios parameter creator
+ */
+export const ChatApiAxiosParamCreator = function (
+  configuration?: Configuration,
+) {
+  return {
+    /**
+     *
+     * @summary Create Story Chat Answer
+     * @param {string} storyId
+     * @param {StoryChatIn} storyChatIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    createStoryChatAnswer: async (
+      storyId: string,
+      storyChatIn: StoryChatIn,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'storyId' is not null or undefined
+      assertParamExists('createStoryChatAnswer', 'storyId', storyId)
+      // verify required parameter 'storyChatIn' is not null or undefined
+      assertParamExists('createStoryChatAnswer', 'storyChatIn', storyChatIn)
+      const localVarPath = `/stories/{story_id}/chat`.replace(
+        '{story_id}',
+        encodeURIComponent(String(storyId)),
+      )
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyCookie required
+
+      localVarHeaderParameter['Content-Type'] = 'application/json'
+      localVarHeaderParameter['Accept'] = 'text/event-stream,application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+      localVarRequestOptions.data = serializeDataIfNeeded(
+        storyChatIn,
+        localVarRequestOptions,
+        configuration,
+      )
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+  }
+}
+
+/**
+ * ChatApi - functional programming interface
+ */
+export const ChatApiFp = function (configuration?: Configuration) {
+  const localVarAxiosParamCreator = ChatApiAxiosParamCreator(configuration)
+  return {
+    /**
+     *
+     * @summary Create Story Chat Answer
+     * @param {string} storyId
+     * @param {StoryChatIn} storyChatIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async createStoryChatAnswer(
+      storyId: string,
+      storyChatIn: StoryChatIn,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (
+        axios?: AxiosInstance,
+        basePath?: string,
+      ) => AxiosPromise<StoryChatEventsOut>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.createStoryChatAnswer(
+          storyId,
+          storyChatIn,
+          options,
+        )
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['ChatApi.createStoryChatAnswer']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+  }
+}
+
+/**
+ * ChatApi - factory interface
+ */
+export const ChatApiFactory = function (
+  configuration?: Configuration,
+  basePath?: string,
+  axios?: AxiosInstance,
+) {
+  const localVarFp = ChatApiFp(configuration)
+  return {
+    /**
+     *
+     * @summary Create Story Chat Answer
+     * @param {string} storyId
+     * @param {StoryChatIn} storyChatIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    createStoryChatAnswer(
+      storyId: string,
+      storyChatIn: StoryChatIn,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<StoryChatEventsOut> {
+      return localVarFp
+        .createStoryChatAnswer(storyId, storyChatIn, options)
+        .then((request) => request(axios, basePath))
+    },
+  }
+}
+
+/**
+ * ChatApi - object-oriented interface
+ */
+export class ChatApi extends BaseAPI {
+  /**
+   *
+   * @summary Create Story Chat Answer
+   * @param {string} storyId
+   * @param {StoryChatIn} storyChatIn
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public createStoryChatAnswer(
+    storyId: string,
+    storyChatIn: StoryChatIn,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return ChatApiFp(this.configuration)
+      .createStoryChatAnswer(storyId, storyChatIn, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+}
+
+/**
  * DefaultApi - axios parameter creator
  */
 export const DefaultApiAxiosParamCreator = function (
@@ -6164,6 +6399,64 @@ export const TestingApiAxiosParamCreator = function (
       }
     },
     /**
+     * Flags (or clears) story updates as breaking news, judged now, as `flag-breaking-updates` would, so e2e can show the Breaking badge without an LLM (KER-266).
+     * @summary Set Breaking
+     * @param {BreakingIn} breakingIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    testingSetBreaking: async (
+      breakingIn: BreakingIn,
+      options: RawAxiosRequestConfig = {},
+    ): Promise<RequestArgs> => {
+      // verify required parameter 'breakingIn' is not null or undefined
+      assertParamExists('testingSetBreaking', 'breakingIn', breakingIn)
+      const localVarPath = `/testing/story-updates/breaking`
+      // use dummy base URL string because the URL constructor only accepts absolute URLs.
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL)
+      let baseOptions
+      if (configuration) {
+        baseOptions = configuration.baseOptions
+      }
+
+      const localVarRequestOptions = {
+        method: 'POST',
+        ...baseOptions,
+        ...options,
+      }
+      const localVarHeaderParameter = {} as any
+      const localVarQueryParameter = {} as any
+
+      // authentication APIKeyHeader required
+      await setApiKeyToObject(
+        localVarHeaderParameter,
+        'X-API-Key',
+        configuration,
+      )
+
+      localVarHeaderParameter['Content-Type'] = 'application/json'
+      localVarHeaderParameter['Accept'] = 'application/json'
+
+      setSearchParams(localVarUrlObj, localVarQueryParameter)
+      let headersFromBaseOptions =
+        baseOptions && baseOptions.headers ? baseOptions.headers : {}
+      localVarRequestOptions.headers = {
+        ...localVarHeaderParameter,
+        ...headersFromBaseOptions,
+        ...options.headers,
+      }
+      localVarRequestOptions.data = serializeDataIfNeeded(
+        breakingIn,
+        localVarRequestOptions,
+        configuration,
+      )
+
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions,
+      }
+    },
+    /**
      * Sets when the reader last opened News, so e2e can place their previous visit between seeded articles and see Top stories\' New and Updated markers (KER-210) without waiting for real news to arrive.
      * @summary Set Last Seen
      * @param {LastSeenIn} lastSeenIn
@@ -6385,6 +6678,34 @@ export const TestingApiFp = function (configuration?: Configuration) {
         )(axios, localVarOperationServerBasePath || basePath)
     },
     /**
+     * Flags (or clears) story updates as breaking news, judged now, as `flag-breaking-updates` would, so e2e can show the Breaking badge without an LLM (KER-266).
+     * @summary Set Breaking
+     * @param {BreakingIn} breakingIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async testingSetBreaking(
+      breakingIn: BreakingIn,
+      options?: RawAxiosRequestConfig,
+    ): Promise<
+      (axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>
+    > {
+      const localVarAxiosArgs =
+        await localVarAxiosParamCreator.testingSetBreaking(breakingIn, options)
+      const localVarOperationServerIndex = configuration?.serverIndex ?? 0
+      const localVarOperationServerBasePath =
+        operationServerMap['TestingApi.testingSetBreaking']?.[
+          localVarOperationServerIndex
+        ]?.url
+      return (axios, basePath) =>
+        createRequestFunction(
+          localVarAxiosArgs,
+          globalAxios,
+          BASE_PATH,
+          configuration,
+        )(axios, localVarOperationServerBasePath || basePath)
+    },
+    /**
      * Sets when the reader last opened News, so e2e can place their previous visit between seeded articles and see Top stories\' New and Updated markers (KER-210) without waiting for real news to arrive.
      * @summary Set Last Seen
      * @param {LastSeenIn} lastSeenIn
@@ -6503,6 +6824,21 @@ export const TestingApiFactory = function (
         .then((request) => request(axios, basePath))
     },
     /**
+     * Flags (or clears) story updates as breaking news, judged now, as `flag-breaking-updates` would, so e2e can show the Breaking badge without an LLM (KER-266).
+     * @summary Set Breaking
+     * @param {BreakingIn} breakingIn
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    testingSetBreaking(
+      breakingIn: BreakingIn,
+      options?: RawAxiosRequestConfig,
+    ): AxiosPromise<void> {
+      return localVarFp
+        .testingSetBreaking(breakingIn, options)
+        .then((request) => request(axios, basePath))
+    },
+    /**
      * Sets when the reader last opened News, so e2e can place their previous visit between seeded articles and see Top stories\' New and Updated markers (KER-210) without waiting for real news to arrive.
      * @summary Set Last Seen
      * @param {LastSeenIn} lastSeenIn
@@ -6567,6 +6903,22 @@ export class TestingApi extends BaseAPI {
   ) {
     return TestingApiFp(this.configuration)
       .testingGenerateVerificationToken(verificationTokenIn, options)
+      .then((request) => request(this.axios, this.basePath))
+  }
+
+  /**
+   * Flags (or clears) story updates as breaking news, judged now, as `flag-breaking-updates` would, so e2e can show the Breaking badge without an LLM (KER-266).
+   * @summary Set Breaking
+   * @param {BreakingIn} breakingIn
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  public testingSetBreaking(
+    breakingIn: BreakingIn,
+    options?: RawAxiosRequestConfig,
+  ) {
+    return TestingApiFp(this.configuration)
+      .testingSetBreaking(breakingIn, options)
       .then((request) => request(this.axios, this.basePath))
   }
 
