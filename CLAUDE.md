@@ -52,8 +52,8 @@ Detailed rules live in `.claude/agents/clean-architect.md` and `.claude/agents/b
   settings, logger, the email client, embeddings, pubsub, the Inngest client and the RSS
   readers. It never imports domains, routers or Inngest.
 - **Domains** (`api/domains/<name>/`) sit in a fixed order, lowest first:
-  `taxonomy | users → news → stories → engagement → ranking → newsletters`. A domain imports
-  only domains below it (users may import taxonomy, not the reverse). Routers and Inngest sit on
+  `taxonomy | users → news → stories → engagement → ranking → newsletters → chat`. A domain
+  imports only domains below it (users may import taxonomy, not the reverse). Routers and Inngest sit on
   top and may call any domain.
 - **Service modules are the public API.** Outside a domain, import from
   `api.domains.<x>.service.<module>` or `api.domains.<x>.types`. `.crud` and `.rules` are

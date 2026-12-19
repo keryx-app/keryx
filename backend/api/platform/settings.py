@@ -178,6 +178,32 @@ def get_anthropic_settings() -> AnthropicSettings:
     return AnthropicSettings()
 
 
+class ChatSettings(BaseSettings):
+    """Limits on story chat (KER-303)."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    chat_daily_messages: int = Field(
+        default=30,
+        description="Questions a reader may ask in story chat per UTC day",
+    )
+    chat_max_turns: int = Field(
+        default=10,
+        description="Questions one story chat conversation may hold",
+    )
+
+
+@lru_cache
+def get_chat_settings() -> ChatSettings:
+    """Get cached chat settings instance."""
+    return ChatSettings()
+
+
 class VoyageSettings(BaseSettings):
     """Voyage AI embeddings configuration settings."""
 
