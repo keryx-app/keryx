@@ -64,7 +64,7 @@ from api.domains.stories.rules.match_rules import (
     top_candidates,
 )
 from api.domains.stories.types import MatchedStoryItem, NewsEntryGroupingInfo
-from api.platform.embeddings import generate_embedding
+from api.platform.embeddings import get_embedding_client
 from api.platform.llm import LlmTask
 from infrastructure.models.news import ClassificationStatus
 
@@ -235,7 +235,9 @@ async def group_news_entry(
 
     await upsert_standalone_story_update(entry_id, info.tag_id, db)
 
-    embedding = await generate_embedding(_embedding_text(info.title, info.summary))
+    embedding = await get_embedding_client().embed(
+        _embedding_text(info.title, info.summary)
+    )
     await set_news_entry_embedding(entry_id, embedding, db)
 
     if pool is None:

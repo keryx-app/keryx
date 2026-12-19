@@ -16,6 +16,7 @@ from api.domains.stories.types import (
     LatestStoryUpdateItem,
     MatchedStoryItem,
 )
+from tests.fakes import FakeEmbeddingClient, use_embedding_client
 
 _DB = "db-session"
 _REMATCH = "api.domains.stories.service.rematch"
@@ -46,7 +47,6 @@ class Mocks:
             f"{_REMATCH}.select_story_entry_ids": AsyncMock(return_value=[]),
             f"{_REMATCH}.select_embedding_texts": AsyncMock(return_value=[]),
             f"{_REMATCH}.set_news_entry_embeddings": AsyncMock(),
-            f"{_REMATCH}.generate_embeddings": AsyncMock(return_value=[]),
             f"{_GROUPING}.merge_stories": AsyncMock(),
             f"{_GROUPING}.select_latest_story_update": AsyncMock(return_value=latest),
             f"{_GROUPING}.add_entries_to_story_update": AsyncMock(),
@@ -57,6 +57,9 @@ class Mocks:
             f"{_GROUPING}.update_story_update_headline": AsyncMock(),
         }
         self._patches = [patch(name, mock) for name, mock in self.targets.items()]
+        self.embedder = FakeEmbeddingClient()
+        self.targets["embedder.embed_many"] = self.embedder.embed_many
+        self._embedder_swap = use_embedding_client(self.embedder)
 
     def __getattr__(self, name):
         for target, mock in self.targets.items():
@@ -67,9 +70,11 @@ class Mocks:
     def __enter__(self):
         for p in self._patches:
             p.start()
+        self._embedder_swap.__enter__()
         return self
 
     def __exit__(self, *exc):
+        self._embedder_swap.__exit__(*exc)
         for p in self._patches:
             p.stop()
 
@@ -159,13 +164,11 @@ async def test_reembed_embeds_headline_and_summary_in_one_call():
     ]
     with Mocks() as m:
         m.select_embedding_texts.return_value = texts
-        m.generate_embeddings.return_value = [[1.0, 0.0], [0.0, 1.0]]
+        m.embed_many.return_value = [[1.0, 0.0], [0.0, 1.0]]
         await reembed_news_entries(["e1", "e2"], _DB)
 
     m.select_embedding_texts.assert_awaited_once_with(["e1", "e2"], _DB)
-    m.generate_embeddings.assert_awaited_once_with(
-        ["Jet down\nPilot safe.", "Tanker hit"]
-    )
+    m.embed_many.assert_awaited_once_with(["Jet down\nPilot safe.", "Tanker hit"])
     m.set_news_entry_embeddings.assert_awaited_once_with(
         {"e1": [1.0, 0.0], "e2": [0.0, 1.0]}, _DB
     )
@@ -175,7 +178,7 @@ async def test_reembed_of_nothing_calls_nothing():
     with Mocks() as m:
         await reembed_news_entries([], _DB)
 
-    m.generate_embeddings.assert_not_awaited()
+    m.embed_many.assert_not_awaited()
     m.set_news_entry_embeddings.assert_not_awaited()
 
 

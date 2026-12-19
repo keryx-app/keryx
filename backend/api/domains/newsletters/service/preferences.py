@@ -17,6 +17,7 @@ from api.domains.newsletters.crud.newsletters import (
     upsert_newsletter_preference,
 )
 from api.domains.newsletters.types import NewsletterPreferenceItem
+from api.platform.errors import BadRequestError
 from api.platform.settings import get_auth_settings
 from infrastructure.models.newsletter import (
     NewsletterFrequency,
@@ -111,7 +112,7 @@ async def disable_newsletter(user_id: uuid.UUID, db: AsyncSession) -> None:
 UNSUBSCRIBE_TOKEN_AUDIENCE = "newsletter-unsubscribe"
 
 
-class InvalidUnsubscribeTokenError(Exception):
+class InvalidUnsubscribeTokenError(BadRequestError):
     """The unsubscribe token is malformed, tampered with, or not an
     unsubscribe token."""
 

@@ -11,7 +11,7 @@ from api.domains.stories.service.texts import (
     notify_story_texts_ready,
     write_story_texts,
 )
-from api.platform.database import SessionLocal
+from api.inngest.functions.steps import run_in_session
 from api.platform.inngest_client import get_inngest_client
 
 _STORY_TEXTS_PER_STEP = 10
@@ -32,19 +32,12 @@ async def generate_story_texts(ctx: inngest.Context) -> None:
     item_ids = ctx.event.data["item_ids"]
     ready: list[str] = []
     for index, chunk in enumerate(batched(item_ids, _STORY_TEXTS_PER_STEP)):
-
-        async def write(chunk: tuple[str, ...] = chunk) -> list[str]:
-            async with SessionLocal() as db:
-                return await write_story_texts(list(chunk), db)
-
-        ready += await ctx.step.run(f"write-chunk-{index}", write)
+        ready += await run_in_session(
+            ctx, f"write-chunk-{index}", write_story_texts, list(chunk)
+        )
 
     if not ready:
         return
 
     # Its own step, so a retried publish never writes texts again.
-    async def notify() -> None:
-        async with SessionLocal() as db:
-            await notify_story_texts_ready(ready, db)
-
-    await ctx.step.run("notify-readers", notify)
+    await run_in_session(ctx, "notify-readers", notify_story_texts_ready, ready)

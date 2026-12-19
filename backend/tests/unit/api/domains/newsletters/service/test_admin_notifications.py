@@ -1,10 +1,10 @@
 """Unit tests for the admin notifications
 (api/domains/newsletters/service/admin_notifications.py).
-`send_email` and the settings are mocked, so nothing reaches Resend."""
+The email sender and the settings are faked, so nothing reaches Resend."""
 
 import uuid
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import pytest
 import resend
@@ -13,6 +13,7 @@ from api.domains.newsletters.service.admin_notifications import (
     notify_admin_of_new_account,
 )
 from api.platform.settings import EmailSettings
+from tests.fakes import FakeEmailSender, use_email_sender
 
 USER_ID = uuid.UUID("0b7c9f1e-1234-4abc-9def-0123456789ab")
 
@@ -26,14 +27,15 @@ def _settings(admin_notification_email: str | None) -> EmailSettings:
 
 
 async def test_sends_the_new_account_email_to_the_admin_address():
-    send = AsyncMock()
+    sender = FakeEmailSender()
+    send = sender.send
 
     with (
         patch(
             "api.domains.newsletters.service.admin_notifications.get_email_settings",
             return_value=_settings("admin@keryx.app"),
         ),
-        patch("api.domains.newsletters.service.admin_notifications.send_email", send),
+        use_email_sender(sender),
     ):
         await notify_admin_of_new_account(USER_ID, "maria@example.com")
 
@@ -48,7 +50,8 @@ async def test_sends_the_new_account_email_to_the_admin_address():
 
 
 async def test_stamps_the_email_with_the_current_time():
-    send = AsyncMock()
+    sender = FakeEmailSender()
+    send = sender.send
     now = datetime(2026, 11, 29, 14, 5, tzinfo=UTC)
 
     with (
@@ -56,7 +59,7 @@ async def test_stamps_the_email_with_the_current_time():
             "api.domains.newsletters.service.admin_notifications.get_email_settings",
             return_value=_settings("admin@keryx.app"),
         ),
-        patch("api.domains.newsletters.service.admin_notifications.send_email", send),
+        use_email_sender(sender),
         patch(
             "api.domains.newsletters.service.admin_notifications._now", return_value=now
         ),
@@ -67,14 +70,15 @@ async def test_stamps_the_email_with_the_current_time():
 
 
 async def test_does_nothing_when_no_admin_address_is_configured():
-    send = AsyncMock()
+    sender = FakeEmailSender()
+    send = sender.send
 
     with (
         patch(
             "api.domains.newsletters.service.admin_notifications.get_email_settings",
             return_value=_settings(None),
         ),
-        patch("api.domains.newsletters.service.admin_notifications.send_email", send),
+        use_email_sender(sender),
     ):
         await notify_admin_of_new_account(USER_ID, "maria@example.com")
 
@@ -82,13 +86,13 @@ async def test_does_nothing_when_no_admin_address_is_configured():
 
 
 async def test_propagates_send_failures_to_the_caller():
-    send = AsyncMock(
-        side_effect=resend.exceptions.ResendError(
-            code=500,
-            error_type="application_error",
-            message="boom",
-            suggested_action="retry",
-        )
+    sender = FakeEmailSender()
+    send = sender.send
+    send.side_effect = resend.exceptions.ResendError(
+        code=500,
+        error_type="application_error",
+        message="boom",
+        suggested_action="retry",
     )
 
     with (
@@ -96,7 +100,7 @@ async def test_propagates_send_failures_to_the_caller():
             "api.domains.newsletters.service.admin_notifications.get_email_settings",
             return_value=_settings("admin@keryx.app"),
         ),
-        patch("api.domains.newsletters.service.admin_notifications.send_email", send),
+        use_email_sender(sender),
         pytest.raises(resend.exceptions.ResendError),
     ):
         await notify_admin_of_new_account(USER_ID, "maria@example.com")

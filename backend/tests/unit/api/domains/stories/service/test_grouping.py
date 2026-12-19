@@ -26,6 +26,7 @@ from api.domains.stories.types import (
     PoolEntryItem,
 )
 from infrastructure.models.news import ClassificationStatus
+from tests.fakes import FakeEmbeddingClient, use_embedding_client
 
 _DB = "db-session"
 
@@ -79,7 +80,6 @@ class Mocks:
         self.targets = {
             "select_news_entry_grouping_info": AsyncMock(return_value=info),
             "upsert_standalone_story_update": AsyncMock(),
-            "generate_embedding": AsyncMock(return_value=[1.0, 0.0]),
             "set_news_entry_embedding": AsyncMock(),
             "select_stories_of_entries": AsyncMock(return_value=list(stories)),
             "select_match_candidates": AsyncMock(side_effect=candidates_of),
@@ -97,6 +97,9 @@ class Mocks:
             patch(f"api.domains.stories.service.grouping.{name}", mock)
             for name, mock in self.targets.items()
         ]
+        self.embedder = FakeEmbeddingClient([1.0, 0.0])
+        self.targets["embed"] = self.embedder.embed
+        self._embedder_swap = use_embedding_client(self.embedder)
 
     def __getattr__(self, name):
         return self.targets[name]
@@ -104,9 +107,11 @@ class Mocks:
     def __enter__(self):
         for p in self._patches:
             p.start()
+        self._embedder_swap.__enter__()
         return self
 
     def __exit__(self, *exc):
+        self._embedder_swap.__exit__(*exc)
         for p in self._patches:
             p.stop()
 
@@ -127,7 +132,7 @@ async def test_skips_entries_that_are_not_classified():
         await group_news_entry("entry-1", _DB, pool_with())
 
     m.upsert_standalone_story_update.assert_not_awaited()
-    m.generate_embedding.assert_not_awaited()
+    m.embed.assert_not_awaited()
 
 
 async def test_skips_entries_without_a_tag():
@@ -135,7 +140,7 @@ async def test_skips_entries_without_a_tag():
         await group_news_entry("entry-1", _DB, pool_with())
 
     m.upsert_standalone_story_update.assert_not_awaited()
-    m.generate_embedding.assert_not_awaited()
+    m.embed.assert_not_awaited()
 
 
 async def test_without_a_match_the_entry_stays_a_story_of_its_own():
@@ -269,9 +274,7 @@ async def test_group_news_entry_embeds_the_headline_and_summary():
     with Mocks(info) as m:
         await group_news_entry("entry-1", _DB, pool_with())
 
-    m.generate_embedding.assert_awaited_once_with(
-        "F-16 goes down\nThe pilot was rescued."
-    )
+    m.embed.assert_awaited_once_with("F-16 goes down\nThe pilot was rescued.")
 
 
 async def test_a_rejected_match_leaves_the_entry_a_story_of_its_own():

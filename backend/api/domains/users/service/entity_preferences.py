@@ -18,10 +18,11 @@ from api.domains.users.crud.entity_preferences import (
     upsert_entity_preference,
 )
 from api.domains.users.types import EntityPreferenceItem
+from api.platform.errors import NotFoundError
 from infrastructure.models.user import EntityRule
 
 
-class UnknownEntityError(LookupError):
+class UnknownEntityError(NotFoundError):
     def __init__(self, entity_id: str):
         self.entity_id = entity_id
         super().__init__(f"Unknown entity id: {entity_id!r}")

@@ -14,8 +14,12 @@ from api.domains.stories.service.resplit import (
     find_stories_to_resplit,
     resplit_story,
 )
-from api.inngest.functions.steps import attempt_entry, write_story_overviews
-from api.platform.database import SessionLocal
+from api.inngest.functions.steps import (
+    attempt_entry,
+    in_session,
+    run_in_session,
+    write_story_overviews,
+)
 from api.platform.inngest_client import get_inngest_client
 
 logger = logging.getLogger(__name__)
@@ -34,15 +38,12 @@ async def resplit_recent_stories(ctx: inngest.Context) -> dict[str, int]:
     """The KER-223 backfill: replays the update assignment over every recent
     story still held in a single update (`api.domains.stories.service.resplit`)."""
 
-    async def find() -> list[str]:
-        async with SessionLocal() as db:
-            return await find_stories_to_resplit(datetime.now(UTC), db)
-
-    story_ids = await ctx.step.run("find-stories-to-resplit", find)
+    story_ids = await run_in_session(
+        ctx, "find-stories-to-resplit", find_stories_to_resplit, datetime.now(UTC)
+    )
 
     async def resplit_one(story_id: str, created: list[int]) -> None:
-        async with SessionLocal() as db:
-            created.append(await resplit_story(story_id, db))
+        created.append(await in_session(resplit_story, story_id))
 
     updates_created = 0
     for index, chunk in enumerate(batched(story_ids, _RESPLIT_STORIES_PER_STEP)):
@@ -58,12 +59,11 @@ async def resplit_recent_stories(ctx: inngest.Context) -> dict[str, int]:
 
         updates_created += await ctx.step.run(f"resplit-chunk-{index}", resplit_chunk)
 
-    async def find_overviews() -> list[str]:
-        async with SessionLocal() as db:
-            return await stories_needing_overview(story_ids, db)
-
     await write_story_overviews(
-        ctx, await ctx.step.run("find-stories-needing-overview", find_overviews)
+        ctx,
+        await run_in_session(
+            ctx, "find-stories-needing-overview", stories_needing_overview, story_ids
+        ),
     )
 
     logger.info(

@@ -13,6 +13,7 @@ from api.domains.news.crud.entry_tags import (
     select_tag_distribution,
 )
 from api.domains.news.types import TagDistributionItem
+from api.platform.errors import InvalidInputError
 from infrastructure.models.news import ClassificationStatus
 
 logger = logging.getLogger(__name__)
@@ -20,7 +21,7 @@ logger = logging.getLogger(__name__)
 _TAGGING_HEALTH_DEFAULT_WINDOW_DAYS = 30
 
 
-class InvalidDateRangeError(ValueError):
+class InvalidDateRangeError(InvalidInputError):
     def __init__(self, start_date: date, end_date: date):
         self.start_date = start_date
         self.end_date = end_date

@@ -12,16 +12,17 @@ from api.domains.taxonomy.crud.regions import (
     select_regions,
 )
 from api.domains.taxonomy.types import RegionItem
+from api.platform.errors import ConflictError, NotFoundError
 from infrastructure.models.news import RegionKind
 
 
-class DuplicateRegionNameError(ValueError):
+class DuplicateRegionNameError(ConflictError):
     def __init__(self, name: str):
         self.name = name
         super().__init__(f"Region name already exists: {name}")
 
 
-class RegionParentNotFoundError(ValueError):
+class RegionParentNotFoundError(NotFoundError):
     def __init__(self, parent_id: str):
         self.parent_id = parent_id
         super().__init__(f"Unknown parent region id: {parent_id}")
