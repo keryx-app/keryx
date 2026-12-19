@@ -39,7 +39,10 @@ const CategoryCard = ({ group, onPreferenceChange }: CategoryCardProps) => (
     </div>
     <ul className="flex flex-col gap-3">
       {group.tags.map((tag) => (
-        <li key={tag.id} className="flex items-center justify-between gap-4">
+        <li
+          key={tag.id}
+          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
+        >
           <span className="text-sm font-medium">{tag.title}</span>
           <RadioGroup
             aria-label={tag.title}

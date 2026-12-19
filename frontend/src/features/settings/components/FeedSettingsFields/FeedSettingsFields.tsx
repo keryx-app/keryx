@@ -49,6 +49,7 @@ export const FeedSettingsFields = () => {
             </span>
           </span>
           <Switch
+            className="shrink-0"
             checked={value(key)}
             onCheckedChange={(next) => setValue(key, next)}
             disabled={isSaving}

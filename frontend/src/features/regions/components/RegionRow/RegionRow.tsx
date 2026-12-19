@@ -14,7 +14,7 @@ export const RegionRow = ({ region, onLevelChange }: RegionRowProps) => {
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
       <span
         className={cn(
-          'min-w-48 flex-1 text-sm',
+          'min-w-0 flex-1 text-sm sm:min-w-48',
           isSet ? 'font-semibold' : 'font-medium',
         )}
       >
