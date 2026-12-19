@@ -1,8 +1,8 @@
-"""Unit tests for api/domains/chat/rules.py."""
+"""Unit tests for api/domains/chat/rules/limits.py."""
 
 from datetime import UTC, datetime, timedelta, timezone
 
-from api.domains.chat.rules import (
+from api.domains.chat.rules.limits import (
     chat_day_start,
     next_chat_day_start,
     questions_left_today,

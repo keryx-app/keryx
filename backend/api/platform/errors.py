@@ -47,3 +47,10 @@ class TooManyRequestsError(DomainError):
     """The caller has used up an allowance (a daily cap) and has to wait."""
 
     status_code = 429
+
+
+class ServiceUnavailableError(DomainError):
+    """A service the request depends on (an LLM, an external API) failed,
+    and trying again later may work."""
+
+    status_code = 503

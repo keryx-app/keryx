@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.domains.chat.crud.messages import count_chat_messages_since
-from api.domains.chat.rules import (
+from api.domains.chat.rules.limits import (
     chat_day_start,
     next_chat_day_start,
     questions_left_today,
