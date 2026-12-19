@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from pydantic import ValidationError
 
+from api.domains.stories.service.events import story_events, top_stories_events
 from api.domains.stories.service.texts import (
     GeneratedStoryText,
     build_story_prompt,
@@ -15,6 +16,7 @@ from api.domains.stories.service.texts import (
     write_story_texts,
 )
 from api.domains.stories.types import StoryArticleRow, StoryTextRow
+from api.platform.pubsub import EventChannel
 
 NOW = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
 
@@ -235,38 +237,38 @@ def _notify_patches(stories):
             "api.domains.stories.service.texts.select_story_ids_of_updates",
             AsyncMock(return_value=stories),
         ),
-        patch(
-            "api.domains.stories.service.texts.publish_top_stories_event", AsyncMock()
-        ),
-        patch("api.domains.stories.service.texts.publish_story_event", AsyncMock()),
+        patch.object(EventChannel, "publish", autospec=True),
     )
 
 
 async def test_notify_publishes_the_updated_ids_to_top_stories():
     p = _notify_patches({})
-    with p[0], p[1] as publish, p[2]:
+    with p[0], p[1] as publish:
         await notify_story_texts_ready(["a", "b"], "db")
 
-    publish.assert_awaited_once_with("top_stories.updated", {"update_ids": ["a", "b"]})
+    publish.assert_awaited_once_with(
+        top_stories_events, "top_stories.updated", {"update_ids": ["a", "b"]}
+    )
 
 
 async def test_notify_publishes_each_story_its_updated_updates():
     p = _notify_patches({"story-1": ["a", "b"], "story-2": ["c"]})
-    with p[0], p[1], p[2] as publish_story:
+    with p[0], p[1] as publish:
         await notify_story_texts_ready(["a", "b", "c"], "db")
 
-    assert [call.args for call in publish_story.await_args_list] == [
-        ("story-1", "story.updated", {"update_ids": ["a", "b"]}),
-        ("story-2", "story.updated", {"update_ids": ["c"]}),
+    assert [call.args for call in publish.await_args_list[1:]] == [
+        (story_events("story-1"), "story.updated", {"update_ids": ["a", "b"]}),
+        (story_events("story-2"), "story.updated", {"update_ids": ["c"]}),
     ]
 
 
 async def test_notify_publishes_no_story_event_for_updates_in_no_story():
     p = _notify_patches({})
-    with p[0], p[1], p[2] as publish_story:
+    with p[0], p[1] as publish:
         await notify_story_texts_ready(["a"], "db")
 
-    publish_story.assert_not_awaited()
+    # Only the Top stories event goes out.
+    assert [call.args[0] for call in publish.await_args_list] == [top_stories_events]
 
 
 async def test_record_story_text_stores_the_text_then_notifies_readers():

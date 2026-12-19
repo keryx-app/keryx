@@ -54,9 +54,13 @@ from api.domains.stories.rules.overview_rules import (
     needs_tldr,
     overview_output_type,
 )
-from api.domains.stories.service.texts import STORY_UPDATED, TOP_STORIES_UPDATED
+from api.domains.stories.service.events import (
+    STORY_UPDATED,
+    TOP_STORIES_UPDATED,
+    story_events,
+    top_stories_events,
+)
 from api.platform.llm import LlmTask
-from api.platform.pubsub import publish_story_event, publish_top_stories_event
 
 logger = logging.getLogger(__name__)
 
@@ -170,7 +174,7 @@ async def write_story_overview(
     await update_story_overview(story_id, tldr, update_count, db, new_title=new_title)
     changed = tldr != context.tldr or new_title is not None
     if changed:
-        await publish_story_event(story_id, STORY_UPDATED, {"update_ids": []})
+        await story_events(story_id).publish(STORY_UPDATED, {"update_ids": []})
     logger.info(
         "Story overview for %s at %d updates%s%s",
         story_id,
@@ -207,4 +211,4 @@ def _revised_title(story_id: str, current: str, answer: TitleAnswer) -> str | No
 async def notify_overviews_changed(story_ids: list[str]) -> None:
     """Tells anyone with Top stories open that these stories' TLDR or title
     changed. One event for the whole run, not one per story."""
-    await publish_top_stories_event(TOP_STORIES_UPDATED, {"story_ids": story_ids})
+    await top_stories_events.publish(TOP_STORIES_UPDATED, {"story_ids": story_ids})

@@ -9,8 +9,8 @@ import socket
 import uvicorn
 from httpx import ASGITransport, AsyncClient
 
+from api.domains.stories.service.events import story_events, top_stories_events
 from api.main import app
-from api.platform.pubsub import publish_story_event, publish_top_stories_event
 
 
 def _free_port() -> int:
@@ -42,8 +42,8 @@ async def test_subscribe_streams_top_stories_updated(authenticated_user):
         # Give the endpoint time to subscribe first. A story's own event
         # must not come through.
         await asyncio.sleep(0.3)
-        await publish_story_event("story-1", "story.updated", {"update_ids": ["x"]})
-        await publish_top_stories_event("top_stories.updated", {"update_ids": ["u"]})
+        await story_events("story-1").publish("story.updated", {"update_ids": ["x"]})
+        await top_stories_events.publish("top_stories.updated", {"update_ids": ["u"]})
 
     publish_task = None
     try:

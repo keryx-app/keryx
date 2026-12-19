@@ -47,9 +47,14 @@ from api.domains.stories.crud.texts import (
 )
 from api.domains.stories.crud.views import select_story_ids_of_updates
 from api.domains.stories.rules.text_rules import needs_story_text
+from api.domains.stories.service.events import (
+    STORY_UPDATED,
+    TOP_STORIES_UPDATED,
+    story_events,
+    top_stories_events,
+)
 from api.domains.stories.types import StoryArticleRow, StoryTextRow
 from api.platform.llm import LlmTask
-from api.platform.pubsub import publish_story_event, publish_top_stories_event
 
 logger = logging.getLogger(__name__)
 
@@ -169,8 +174,6 @@ async def write_story_texts(
 
 
 STORIES_SELECTED_EVENT = "stories/texts.requested"
-TOP_STORIES_UPDATED = "top_stories.updated"
-STORY_UPDATED = "story.updated"
 
 
 def story_texts_event(item_ids: list[str], now: datetime) -> inngest.Event:
@@ -199,10 +202,10 @@ async def updates_needing_text(
 async def notify_story_texts_ready(item_ids: list[str], db: AsyncSession) -> None:
     """Tells anyone with Top stories open, and anyone with one of these
     updates' story pages open (KER-233), that their text is ready."""
-    await publish_top_stories_event(TOP_STORIES_UPDATED, {"update_ids": item_ids})
+    await top_stories_events.publish(TOP_STORIES_UPDATED, {"update_ids": item_ids})
     stories = await select_story_ids_of_updates(item_ids, db)
     for story_id, update_ids in stories.items():
-        await publish_story_event(story_id, STORY_UPDATED, {"update_ids": update_ids})
+        await story_events(story_id).publish(STORY_UPDATED, {"update_ids": update_ids})
 
 
 async def record_story_text(

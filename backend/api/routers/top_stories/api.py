@@ -7,8 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.dependencies import get_current_user, get_current_user_id_for_stream
 from api.domains.ranking.service.top_stories import get_top_stories
 from api.domains.ranking.types import Period
+from api.domains.stories.service.events import top_stories_events
 from api.platform.database import get_db
-from api.platform.pubsub import SSE_HEADERS, stream_top_stories_events
+from api.platform.pubsub import SSE_HEADERS
 from api.routers.top_stories.schemas import TopStoriesOut
 from infrastructure.models.user import User
 
@@ -42,7 +43,7 @@ async def subscribe_to_top_stories(
     `top_stories.updated` with `{"update_ids": [...]}` when story updates get
     new summaries. Signed-in readers only."""
     return StreamingResponse(
-        stream_top_stories_events(),
+        top_stories_events.stream(),
         media_type="text/event-stream",
         headers=SSE_HEADERS,
     )
