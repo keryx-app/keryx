@@ -1,11 +1,13 @@
-"""Retry helpers shared by the Inngest functions' per-entry steps, and the
-story overview steps both `process-ingested-entries` and
+"""Helpers shared by the Inngest functions: running service calls in a fresh
+database session (`in_session`, `run_in_session`), retrying per-entry work,
+and the story overview steps both `process-ingested-entries` and
 `resplit-recent-stories` end their story work with."""
 
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 from itertools import batched
+from typing import Any
 
 import inngest
 from api.domains.stories.service.overview import (
@@ -24,6 +26,31 @@ _OVERVIEW_PARALLELISM_PER_STEP = 5
 
 
 _ATTEMPTS_PER_ENTRY = 3
+
+
+async def in_session[T](
+    work: Callable[..., Awaitable[T]], *args: Any, **kwargs: Any
+) -> T:
+    """`work(*args, db, **kwargs)` in a fresh database session: services take
+    their session as the last positional argument."""
+    async with SessionLocal() as db:
+        return await work(*args, db, **kwargs)
+
+
+async def run_in_session[T](
+    ctx: inngest.Context,
+    step_id: str,
+    work: Callable[..., Awaitable[T]],
+    *args: Any,
+    **kwargs: Any,
+) -> T:
+    """Step `step_id`: `work(*args, db, **kwargs)` in a fresh session. The
+    arguments are evaluated when this is called, before the step runs."""
+
+    async def step() -> T:
+        return await in_session(work, *args, **kwargs)
+
+    return await ctx.step.run(step_id, step)
 
 
 async def attempt_entry(work: Callable[[], Awaitable[None]], label: str) -> bool:
@@ -65,9 +92,8 @@ async def write_story_overviews(ctx: inngest.Context, story_ids: list[str]) -> N
             chunk_changed: list[str] = []
 
             async def write_one(story_id: str) -> None:
-                async with SessionLocal() as db:
-                    if await write_story_overview(story_id, db):
-                        chunk_changed.append(story_id)
+                if await in_session(write_story_overview, story_id):
+                    chunk_changed.append(story_id)
 
             async def bounded(story_id: str) -> bool:
                 async with semaphore:

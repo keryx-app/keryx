@@ -26,6 +26,7 @@ from infrastructure.models.news import (
     Story,
     StoryUpdate,
 )
+from tests.fakes import FakeEmbeddingClient, use_embedding_client
 
 _NVIDIA = [1.0, 0.0, 0.0]
 _NVIDIA_CLOSE = [0.95, 0.31, 0.0]  # cosine ~0.95 with _NVIDIA
@@ -81,15 +82,14 @@ async def _group(
     would. `decide` answers the "same story?" call; by default it confirms
     every candidate."""
     pending = iter([embeddings[entry_id] for entry_id in entry_ids])
+    embedder = FakeEmbeddingClient()
+    embedder.embed.side_effect = lambda _text: next(pending)
     with (
         patch(
             "api.domains.stories.service.grouping.decide_story_match",
             AsyncMock(side_effect=decide),
         ),
-        patch(
-            "api.domains.stories.service.grouping.generate_embedding",
-            AsyncMock(side_effect=lambda _text: next(pending)),
-        ),
+        use_embedding_client(embedder),
         patch(
             "api.domains.stories.service.grouping.generate_group_title",
             AsyncMock(return_value="Nvidia CEO scandal"),

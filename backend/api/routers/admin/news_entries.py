@@ -1,11 +1,10 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies import PaginationParams
 from api.domains.news.service.entries import (
-    IncompatibleFilterError,
     list_news_entries_admin,
 )
 from api.platform.database import get_db
@@ -32,12 +31,9 @@ async def list_news_entries_endpoint(
     pagination: PaginationParams = Depends(),
     db: AsyncSession = Depends(get_db),
 ):
-    try:
-        items, total = await list_news_entries_admin(
-            tag_id, feed_id, uncategorized, pagination.limit, pagination.offset, db
-        )
-    except IncompatibleFilterError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    items, total = await list_news_entries_admin(
+        tag_id, feed_id, uncategorized, pagination.limit, pagination.offset, db
+    )
     return AdminNewsEntriesOut(
         items=items,
         pagination=PaginationOut(

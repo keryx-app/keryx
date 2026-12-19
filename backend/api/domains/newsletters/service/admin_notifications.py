@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime
 
 from api.domains.newsletters.service.email_templates import render_new_account_email
-from api.platform.email import send_email
+from api.platform.email import get_email_sender
 from api.platform.settings import get_email_settings
 
 logger = logging.getLogger(__name__)
@@ -34,7 +34,7 @@ async def notify_admin_of_new_account(user_id: uuid.UUID, email: str) -> None:
         registered_at=_now(),
         admin_url=f"{settings.frontend_url}/admin",
     )
-    await send_email(
+    await get_email_sender().send(
         to=recipient,
         subject=rendered.subject,
         html=rendered.html,

@@ -16,7 +16,7 @@ from api.domains.newsletters.service.delivery import (
     schedule_due_newsletters,
     send_newsletter,
 )
-from api.platform.database import SessionLocal
+from api.inngest.functions.steps import in_session, run_in_session
 from api.platform.inngest_client import get_inngest_client
 
 _NEWSLETTER_DELIVERY_RETRIES = 3
@@ -30,13 +30,11 @@ _NEWSLETTER_DELIVERY_CONCURRENCY_LIMIT = 5
     trigger=inngest.TriggerCron(cron="0 * * * *"),
 )
 async def schedule_newsletters(ctx: inngest.Context) -> None:
-    async def schedule() -> list[str]:
-        async with SessionLocal() as db:
-            return await schedule_due_newsletters(datetime.now(UTC), db)
-
     # Its own step so a failed event send retries without scheduling again:
     # the deliveries are already committed and `next_send_at` has moved on.
-    delivery_ids = await ctx.step.run("schedule-due-newsletters", schedule)
+    delivery_ids = await run_in_session(
+        ctx, "schedule-due-newsletters", schedule_due_newsletters, datetime.now(UTC)
+    )
     if not delivery_ids:
         return
 
@@ -60,8 +58,7 @@ async def mark_newsletter_delivery_failed(ctx: inngest.Context) -> None:
     retries, records the delivery as failed with the last error."""
     delivery_id = ctx.event.data["event"]["data"]["delivery_id"]
     error = (ctx.event.data.get("error") or {}).get("message") or "Delivery failed"
-    async with SessionLocal() as db:
-        await fail_newsletter_delivery(delivery_id, error, db)
+    await in_session(fail_newsletter_delivery, delivery_id, error)
 
 
 @get_inngest_client().create_function(
@@ -74,27 +71,21 @@ async def mark_newsletter_delivery_failed(ctx: inngest.Context) -> None:
 async def deliver_newsletter(ctx: inngest.Context) -> None:
     delivery_id = ctx.event.data["delivery_id"]
 
-    async def prepare() -> dict | None:
-        async with SessionLocal() as db:
-            return await prepare_newsletter(delivery_id, db)
-
-    prepared = await ctx.step.run("prepare", prepare)
+    prepared = await run_in_session(ctx, "prepare", prepare_newsletter, delivery_id)
     if prepared is None:
         return
 
-    async def generate() -> bool:
-        async with SessionLocal() as db:
-            return await generate_newsletter(
-                delivery_id, prepared["summary_id"], prepared["topics"], db
-            )
-
     # Separate steps: Inngest memoises each one, so a retried `send` doesn't
     # run the LLM again.
-    if not await ctx.step.run("generate", generate):
+    generated = await run_in_session(
+        ctx,
+        "generate",
+        generate_newsletter,
+        delivery_id,
+        prepared["summary_id"],
+        prepared["topics"],
+    )
+    if not generated:
         return
 
-    async def send() -> None:
-        async with SessionLocal() as db:
-            await send_newsletter(delivery_id, db)
-
-    await ctx.step.run("send", send)
+    await run_in_session(ctx, "send", send_newsletter, delivery_id)

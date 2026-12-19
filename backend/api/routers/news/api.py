@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies import PaginationParams, get_current_user
@@ -8,12 +8,6 @@ from api.domains.engagement.service.bookmarks import (
     add_bookmark,
     list_bookmarked_news_for_user,
     remove_bookmark,
-)
-from api.domains.engagement.service.errors import (
-    NewsEntryNotFoundError as BookmarkNotFoundError,
-)
-from api.domains.engagement.service.errors import (
-    NewsEntryNotFoundError as EntryOpenNotFoundError,
 )
 from api.domains.engagement.service.reader_events import record_entry_open
 from api.domains.news.service.feeds import SortDirection
@@ -150,10 +144,7 @@ async def create_bookmark(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    try:
-        bookmark = await add_bookmark(user.id, news_entry_id, db)
-    except BookmarkNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    bookmark = await add_bookmark(user.id, news_entry_id, db)
     return BookmarkOut(news_entry_id=bookmark.news_entry_id)
 
 
@@ -167,10 +158,7 @@ async def delete_bookmark(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    try:
-        await remove_bookmark(user.id, news_entry_id, db)
-    except BookmarkNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await remove_bookmark(user.id, news_entry_id, db)
 
 
 @router.post(
@@ -184,7 +172,4 @@ async def create_entry_open(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    try:
-        await record_entry_open(user.id, news_entry_id, body.source, db)
-    except EntryOpenNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await record_entry_open(user.id, news_entry_id, body.source, db)
