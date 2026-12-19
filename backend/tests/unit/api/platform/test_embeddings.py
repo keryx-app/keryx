@@ -6,7 +6,15 @@ calling the live Voyage API, which unit tests must never do.
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from api.platform.embeddings import _EMBEDDING_MODEL, EmbeddingClient
+import numpy as np
+import pytest
+
+from api.platform.embeddings import (
+    _EMBEDDING_MODEL,
+    EmbeddingClient,
+    cosine_similarity,
+    unit_vector,
+)
 
 
 def _voyage(embeddings=None) -> MagicMock:
@@ -46,3 +54,24 @@ async def test_embed_many_of_nothing_calls_nothing():
         assert await EmbeddingClient().embed_many([]) == []
 
     voyage.embed.assert_not_awaited()
+
+
+def test_unit_vector_scales_to_length_one():
+    vector = unit_vector([3.0, 4.0])
+
+    assert vector.dtype == np.float32
+    assert vector.tolist() == pytest.approx([0.6, 0.8])
+
+
+def test_unit_vector_of_the_zero_vector_is_none():
+    assert unit_vector([0.0, 0.0]) is None
+
+
+def test_cosine_similarity_compares_directions_not_lengths():
+    assert cosine_similarity([1.0, 0.0], [5.0, 0.0]) == pytest.approx(1.0)
+    assert cosine_similarity([1.0, 0.0], [0.0, 2.0]) == pytest.approx(0.0)
+    assert cosine_similarity([1.0, 0.0], [-1.0, 0.0]) == pytest.approx(-1.0)
+
+
+def test_cosine_similarity_with_a_zero_vector_is_zero():
+    assert cosine_similarity([0.0, 0.0], [1.0, 2.0]) == 0.0
