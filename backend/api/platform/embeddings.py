@@ -5,10 +5,14 @@ Callers get the client from `get_embedding_client()`: `embed` for one text
 entry, compared by cosine similarity with the recent articles of every tag)
 and `embed_many` for a batch (`api.domains.stories.service.rematch`). Tests
 swap the client in one place (`tests/fakes.py`).
+
+`unit_vector` and `cosine_similarity` are the vector maths every caller that
+compares embeddings shares (story grouping, story splitting, story chat).
 """
 
 from functools import cached_property, lru_cache
 
+import numpy as np
 import voyageai
 
 from api.platform.settings import get_voyage_settings
@@ -49,3 +53,23 @@ def _build_client() -> EmbeddingClient:
 def get_embedding_client() -> EmbeddingClient:
     """The app's one embedding client, built on first use."""
     return _build_client()
+
+
+def unit_vector(embedding: list[float]) -> np.ndarray | None:
+    """`embedding` scaled to length 1, as float32, so a dot product of two
+    unit vectors is their cosine similarity. `None` for the zero vector,
+    which has no direction to compare."""
+    vector = np.asarray(embedding, dtype=np.float32)
+    norm = float(np.linalg.norm(vector))
+    if norm == 0.0:
+        return None
+    return vector / norm
+
+
+def cosine_similarity(a: list[float], b: list[float]) -> float:
+    """The cosine similarity of two embeddings, from -1 to 1; 0 when either
+    is the zero vector."""
+    unit_a, unit_b = unit_vector(a), unit_vector(b)
+    if unit_a is None or unit_b is None:
+        return 0.0
+    return float(unit_a @ unit_b)

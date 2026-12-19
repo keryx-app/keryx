@@ -64,7 +64,7 @@ from api.domains.stories.rules.match_rules import (
     top_candidates,
 )
 from api.domains.stories.types import MatchedStoryItem, NewsEntryGroupingInfo
-from api.platform.embeddings import get_embedding_client
+from api.platform.embeddings import get_embedding_client, unit_vector
 from api.platform.llm import LlmTask
 from infrastructure.models.news import ClassificationStatus
 
@@ -144,7 +144,7 @@ class CandidatePool:
             self.add(entry_id, embedding)
 
     def add(self, entry_id: str, embedding: list[float]) -> None:
-        vector = _normalised(embedding)
+        vector = unit_vector(embedding)
         if vector is None:
             return
         if entry_id in self._ids:
@@ -157,7 +157,7 @@ class CandidatePool:
     def scores(self, embedding: list[float], exclude_entry_id: str) -> dict[str, float]:
         """The articles at or above `_SIMILARITY_THRESHOLD`, with their
         cosine similarity."""
-        vector = _normalised(embedding)
+        vector = unit_vector(embedding)
         if vector is None or not self._rows:
             return {}
         if self._matrix is None:
@@ -180,14 +180,6 @@ class CandidatePool:
             return []
         vector = self._rows[self._ids.index(entry_id)]
         return self.matches(vector.tolist(), entry_id)
-
-
-def _normalised(embedding: list[float]) -> np.ndarray | None:
-    vector = np.asarray(embedding, dtype=np.float32)
-    norm = float(np.linalg.norm(vector))
-    if norm == 0.0:
-        return None
-    return vector / norm
 
 
 async def load_candidate_pool(db: AsyncSession) -> CandidatePool:
