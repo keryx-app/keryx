@@ -7,10 +7,8 @@ removed in KER-183; its rows stay in the `summaries` table.
 import logging
 import uuid
 from datetime import datetime
-from functools import lru_cache
 
 from pydantic import BaseModel
-from pydantic_ai import Agent
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.domains.news.service.entries import get_news_entries
@@ -24,7 +22,7 @@ from api.domains.newsletters.crud.summaries import (
 from api.domains.newsletters.types import SummaryCandidateItem
 from api.domains.taxonomy.service.tags import find_tag
 from api.domains.users.service.users import muted_tag_ids
-from api.platform.llm import build_agent
+from api.platform.llm import LlmTask
 
 logger = logging.getLogger(__name__)
 
@@ -96,9 +94,7 @@ class SummaryGenerationResult(BaseModel):
     topics: list[TopicSummary]
 
 
-@lru_cache
-def _get_agent() -> Agent:
-    return build_agent(_MODEL_NAME, _SYSTEM_PROMPT)
+_digest_writer = LlmTask(_SYSTEM_PROMPT, SummaryGenerationResult, model=_MODEL_NAME)
 
 
 def _format_topic_line(index: int, tag_title: str, entries: list[NewsEntryItem]) -> str:
@@ -127,9 +123,9 @@ async def generate_topic_paragraphs(
     that function's unit tests can mock this one rather than the LLM call
     itself, matching api.domains.news.service.tagging.classifier.classify_titles."""
     prompt = _build_generation_prompt(topics)
-    agent_result = await _get_agent().run(prompt, output_type=SummaryGenerationResult)
+    output = await _digest_writer.run(prompt)
     return SummaryGenerationResult(
-        topics=[topic.model_dump() for topic in agent_result.output.topics]
+        topics=[topic.model_dump() for topic in output.topics]
     )
 
 

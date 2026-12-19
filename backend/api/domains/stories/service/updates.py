@@ -12,9 +12,7 @@ A failed call leaves the articles in the update story matching put them in.
 
 import logging
 from collections.abc import Iterable
-from functools import lru_cache
 
-from pydantic_ai import Agent
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.domains.stories.crud.assignment import (
@@ -32,11 +30,10 @@ from api.domains.stories.rules.update_rules import (
     build_assignment_prompt,
     plan_assignment,
 )
-from api.platform.llm import HAIKU_MODEL, build_agent
+from api.platform.llm import LlmTask
 
 logger = logging.getLogger(__name__)
 
-_MODEL_NAME = HAIKU_MODEL
 
 _SYSTEM_PROMPT = (
     "You maintain the timeline of a developing news story. A story is made of "
@@ -59,15 +56,12 @@ _SYSTEM_PROMPT = (
 )
 
 
-@lru_cache
-def _get_agent() -> Agent:
-    return build_agent(_MODEL_NAME, _SYSTEM_PROMPT, effort="low")
+_update_splitter = LlmTask(_SYSTEM_PROMPT, StoryUpdateDecision, effort="low")
 
 
 async def decide_story_updates(prompt: str) -> StoryUpdateDecision:
     """One Claude call. Kept apart so tests can mock it instead of the LLM."""
-    result = await _get_agent().run(prompt, output_type=StoryUpdateDecision)
-    return result.output
+    return await _update_splitter.run(prompt)
 
 
 async def find_stories_to_assign(

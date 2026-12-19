@@ -33,11 +33,9 @@ import asyncio
 import hashlib
 import logging
 from datetime import UTC, datetime
-from functools import lru_cache
 
 import inngest
 from pydantic import BaseModel, field_validator
-from pydantic_ai import Agent
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.domains.stories.crud.articles import select_story_articles
@@ -50,12 +48,11 @@ from api.domains.stories.crud.texts import (
 from api.domains.stories.crud.views import select_story_ids_of_updates
 from api.domains.stories.rules.text_rules import needs_story_text
 from api.domains.stories.types import StoryArticleRow, StoryTextRow
-from api.platform.llm import HAIKU_MODEL, build_agent
+from api.platform.llm import LlmTask
 from api.platform.pubsub import publish_story_event, publish_top_stories_event
 
 logger = logging.getLogger(__name__)
 
-_MODEL_NAME = HAIKU_MODEL
 
 _MAX_HEADLINE_WORDS = 12
 
@@ -104,9 +101,7 @@ class GeneratedStoryText(BaseModel):
         return value
 
 
-@lru_cache
-def _get_agent() -> Agent:
-    return build_agent(_MODEL_NAME, _SYSTEM_PROMPT, effort="medium")
+_text_writer = LlmTask(_SYSTEM_PROMPT, GeneratedStoryText, effort="medium")
 
 
 def build_story_prompt(
@@ -124,8 +119,7 @@ def build_story_prompt(
 
 async def generate_story_text(prompt: str) -> GeneratedStoryText:
     """The one LLM call, kept separate so tests can mock it."""
-    result = await _get_agent().run(prompt, output_type=GeneratedStoryText)
-    return result.output
+    return await _text_writer.run(prompt)
 
 
 def _newest_first(articles: list[StoryArticleRow]) -> list[StoryArticleRow]:

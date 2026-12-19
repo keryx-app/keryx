@@ -16,9 +16,7 @@ apply the 24-hour window the same way.
 
 import logging
 from datetime import datetime
-from functools import lru_cache
 
-from pydantic_ai import Agent
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -37,11 +35,10 @@ from api.domains.stories.rules.breaking_rules import (
 from api.domains.stories.rules.breaking_rules import (
     is_actively_breaking as _is_actively_breaking,
 )
-from api.platform.llm import HAIKU_MODEL, build_agent
+from api.platform.llm import LlmTask
 
 logger = logging.getLogger(__name__)
 
-_MODEL_NAME = HAIKU_MODEL
 
 BATCH_SIZE = 25
 MAX_UPDATES_PER_RUN = 200
@@ -91,15 +88,12 @@ _SYSTEM_PROMPT = (
 )
 
 
-@lru_cache
-def _get_agent() -> Agent:
-    return build_agent(_MODEL_NAME, _SYSTEM_PROMPT, effort="low")
+_breaking_judge = LlmTask(_SYSTEM_PROMPT, BreakingDecision, effort="low")
 
 
 async def decide_breaking(prompt: str) -> BreakingDecision:
     """One Claude call. Kept apart so tests can mock it instead of the LLM."""
-    result = await _get_agent().run(prompt, output_type=BreakingDecision)
-    return result.output
+    return await _breaking_judge.run(prompt)
 
 
 async def flag_breaking_updates(now: datetime, db: AsyncSession) -> int:

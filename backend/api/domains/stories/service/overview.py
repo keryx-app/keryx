@@ -33,10 +33,8 @@ the stories that changed, so open Top stories refetch (KER-286).
 
 import logging
 from datetime import UTC, datetime
-from functools import lru_cache
 
 from pydantic import BaseModel
-from pydantic_ai import Agent
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.domains.stories.crud.overview import (
@@ -57,12 +55,11 @@ from api.domains.stories.rules.overview_rules import (
     overview_output_type,
 )
 from api.domains.stories.service.texts import STORY_UPDATED, TOP_STORIES_UPDATED
-from api.platform.llm import HAIKU_MODEL, build_agent
+from api.platform.llm import LlmTask
 from api.platform.pubsub import publish_story_event, publish_top_stories_event
 
 logger = logging.getLogger(__name__)
 
-_MODEL_NAME = HAIKU_MODEL
 
 _SYSTEM_PROMPT = (
     "You keep the overview of a developing news story. You get the story's "
@@ -94,17 +91,16 @@ _SYSTEM_PROMPT = (
 )
 
 
-@lru_cache
-def _get_agent() -> Agent:
-    return build_agent(_MODEL_NAME, _SYSTEM_PROMPT, effort="low")
+_overview_writer = LlmTask(_SYSTEM_PROMPT, BaseModel, effort="low")
+"""Every call passes its own `output_type`: which answers it asks for depends
+on the story."""
 
 
 async def generate_story_overview(
     prompt: str, output_type: type[BaseModel]
 ) -> BaseModel:
     """One Claude call. Kept apart so tests can mock it instead of the LLM."""
-    result = await _get_agent().run(prompt, output_type=output_type)
-    return result.output
+    return await _overview_writer.run(prompt, output_type=output_type)
 
 
 async def stories_needing_overview(story_ids: list[str], db: AsyncSession) -> list[str]:
