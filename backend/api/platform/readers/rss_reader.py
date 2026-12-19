@@ -8,7 +8,6 @@ from xml.etree import ElementTree as ET
 import httpx
 
 from api.platform.readers.dates import parse_pub_date
-from api.platform.readers.reader import Reader
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +43,7 @@ class RssNewsItem:
     summary: str | None = None
 
 
-class RssNewsReader(Reader):
+class RssNewsReader:
     _FETCH_TIMEOUT_SECONDS = 15.0
     # Some sources sit behind a CDN/WAF (e.g. europarl.europa.eu on
     # CloudFront) that answers httpx's default `python-httpx/x.y` User-Agent
