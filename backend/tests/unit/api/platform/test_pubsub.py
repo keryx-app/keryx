@@ -9,12 +9,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import anyio
 
 
-async def test_publish_top_stories_event_publishes_type_and_payload_on_its_channel():
-    from api.platform.pubsub import publish_top_stories_event
+async def test_publish_sends_type_and_payload_on_the_channel():
+    from api.platform.pubsub import EventChannel
 
     mock_client = AsyncMock()
     with patch("api.platform.pubsub.get_redis_client", return_value=mock_client):
-        await publish_top_stories_event("top_stories.updated", {"update_ids": ["a"]})
+        await EventChannel("top-stories:events").publish(
+            "top_stories.updated", {"update_ids": ["a"]}
+        )
 
     channel, message = mock_client.publish.call_args.args
     assert channel == "top-stories:events"
@@ -23,17 +25,19 @@ async def test_publish_top_stories_event_publishes_type_and_payload_on_its_chann
     )
 
 
-async def test_publish_top_stories_event_swallows_a_redis_failure():
-    from api.platform.pubsub import publish_top_stories_event
+async def test_publish_swallows_a_redis_failure():
+    from api.platform.pubsub import EventChannel
 
     mock_client = AsyncMock()
     mock_client.publish.side_effect = ConnectionError("redis unreachable")
     with patch("api.platform.pubsub.get_redis_client", return_value=mock_client):
-        await publish_top_stories_event("top_stories.updated", {"update_ids": []})
+        await EventChannel("top-stories:events").publish(
+            "top_stories.updated", {"update_ids": []}
+        )
 
 
-async def test_stream_top_stories_events_formats_named_events_and_keep_alives():
-    from api.platform.pubsub import stream_top_stories_events
+async def test_stream_formats_named_events_and_keep_alives():
+    from api.platform.pubsub import EventChannel
 
     async def fake_stream(channel):
         assert channel == "top-stories:events"
@@ -41,7 +45,8 @@ async def test_stream_top_stories_events_formats_named_events_and_keep_alives():
         yield None
 
     with patch("api.platform.pubsub.stream_channel", fake_stream):
-        chunks = [chunk async for chunk in stream_top_stories_events()]
+        channel = EventChannel("top-stories:events")
+        chunks = [chunk async for chunk in channel.stream()]
 
     assert chunks == [
         'event: top_stories.updated\ndata: {"update_ids": ["a"]}\n\n',
@@ -49,8 +54,8 @@ async def test_stream_top_stories_events_formats_named_events_and_keep_alives():
     ]
 
 
-async def test_stream_top_stories_events_skips_a_malformed_message():
-    from api.platform.pubsub import stream_top_stories_events
+async def test_stream_skips_a_malformed_message():
+    from api.platform.pubsub import EventChannel
 
     async def fake_stream(channel):
         yield "not json"
@@ -62,7 +67,7 @@ async def test_stream_top_stories_events_skips_a_malformed_message():
         patch("api.platform.pubsub.stream_channel", fake_stream),
         patch("api.platform.pubsub.logger") as logger,
     ):
-        chunks = [chunk async for chunk in stream_top_stories_events()]
+        chunks = [chunk async for chunk in EventChannel("c").stream()]
 
     assert chunks == ['event: top_stories.updated\ndata: {"update_ids": ["a"]}\n\n']
     assert logger.warning.call_count == 3
@@ -142,30 +147,8 @@ async def test_stream_channel_cleans_up_when_the_consumer_is_cancelled():
     assert pubsub.cleaned_up == ["unsubscribe:story:s:events", "aclose"]
 
 
-async def test_publish_story_event_publishes_on_the_storys_channel():
-    from api.platform.pubsub import publish_story_event
+def test_channels_with_the_same_name_are_equal():
+    from api.platform.pubsub import EventChannel
 
-    mock_client = AsyncMock()
-    with patch("api.platform.pubsub.get_redis_client", return_value=mock_client):
-        await publish_story_event("story-1", "story.updated", {"update_ids": ["u"]})
-
-    channel, message = mock_client.publish.call_args.args
-    assert channel == "story:story-1:events"
-    assert message == '{"type": "story.updated", "payload": {"update_ids": ["u"]}}'
-
-
-async def test_stream_story_events_formats_events_from_the_storys_channel():
-    from api.platform.pubsub import stream_story_events
-
-    async def fake_stream(channel):
-        assert channel == "story:story-1:events"
-        yield '{"type": "story.updated", "payload": {"update_ids": ["u"]}}'
-        yield None
-
-    with patch("api.platform.pubsub.stream_channel", fake_stream):
-        chunks = [chunk async for chunk in stream_story_events("story-1")]
-
-    assert chunks == [
-        'event: story.updated\ndata: {"update_ids": ["u"]}\n\n',
-        ": keep-alive\n\n",
-    ]
+    assert EventChannel("story:s:events") == EventChannel("story:s:events")
+    assert EventChannel("a") != EventChannel("b")
