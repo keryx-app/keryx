@@ -99,9 +99,13 @@ def _text(update) -> StoryTextRow:
     )
 
 
-def _region_chips(
-    entry_ids: list[str], subject_regions: dict[str, list[RegionChipRow]]
+def region_chips(
+    entry_ids: list[str],
+    subject_regions: dict[str, list[RegionChipRow]],
+    limit: int | None = MAX_REGION_CHIPS,
 ) -> list[StoryPageChip]:
+    """The subject regions of `entry_ids`, most articles first, then by
+    name; at most `limit` (`None` for all)."""
     counts: Counter[str] = Counter()
     names: dict[str, str] = {}
     for entry_id in entry_ids:
@@ -113,7 +117,7 @@ def _region_chips(
     )
     return [
         StoryPageChip(id=region_id, name=names[region_id])
-        for region_id in ranked[:MAX_REGION_CHIPS]
+        for region_id in ranked[:limit]
     ]
 
 
@@ -166,7 +170,7 @@ def assemble_story_page(
             publisher_count=len({a.publisher for a in articles}),
             latest_entry_at=max((a.date for a in articles), default=None),
             tags=list(tags.values()),
-            regions=_region_chips([a.id for a in articles], subject_regions or {}),
+            regions=region_chips([a.id for a in articles], subject_regions or {}),
             updates=updates,
             bookmarked=story_bookmarked,
         ),

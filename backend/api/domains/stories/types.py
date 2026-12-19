@@ -250,3 +250,47 @@ class BreakingCandidateItem(BaseModel):
     # Headlines of the story's earlier updates, newest first. Empty for a
     # new story.
     earlier_headlines: list[str]
+
+
+class ChatArticleFacts(BaseModel):
+    """What story chat needs beyond the story page about one article."""
+
+    has_text: bool
+    embedding: list[float] | None
+
+
+class StoryChatArticle(BaseModel):
+    id: str
+    title: str
+    url: str
+    date: datetime
+    publisher: str
+    is_paywalled: bool
+    # Whether extracted article text exists to read.
+    has_text: bool
+    # Headline + RSS summary embedding, when the article has one.
+    embedding: list[float] | None
+
+
+class StoryChatUpdate(BaseModel):
+    id: str
+    headline: str
+    summary: str | None
+    first_entry_at: datetime
+    # Newest first.
+    article_ids: list[str]
+
+
+class StoryChatContext(BaseModel):
+    """Everything Keryx knows about one story, for story chat."""
+
+    id: str
+    title: str | None
+    tldr: str | None
+    topics: list[str]
+    # Subject regions, most articles first.
+    regions: list[str]
+    # Oldest first.
+    updates: list[StoryChatUpdate]
+    # In update order, newest first within each update.
+    articles: list[StoryChatArticle]
