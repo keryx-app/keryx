@@ -59,6 +59,15 @@ What the app does today, in one list. How it works lives in
 - Share a story (from Top stories or the story page): the phone's share sheet, or on desktop a popover with the link and Copy link
 - Share links (`/s/:id`) show a preview card in messaging apps (title, the TLDR else the latest update, fixed image) and open the story; signed-out readers land on sign-in
 
+### Story chat
+
+- "Ask about this story" on a story page opens a chat: docked to the right on desktop, a bottom sheet on phones
+- Three starters ("What's the background?", "What changed most recently?", "Who are the key players?") or a question of your own; follow-ups keep the conversation
+- Answers stream in from Claude Haiku and use only Keryx's coverage of the story; facts carry numbered citation chips that open the article, and general background is marked and muted
+- 30 questions per reader per day (the count shows once fewer than 10 are left), 10 questions per chat (then "New chat")
+- Cut-off and failed answers can be retried; they don't count against the day's questions
+- Nothing is saved for the reader: closing the page ends the chat. Questions and answers are logged for quality review
+
 ### Bookmarks
 - Article bookmarks and a Bookmarked tab
 - Save a story (from Top stories or the story page); bookmarks follow the story through merges

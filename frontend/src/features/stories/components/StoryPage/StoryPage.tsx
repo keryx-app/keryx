@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ChevronLeft } from 'lucide-react'
 
@@ -13,13 +14,17 @@ import { useStoryPage } from './useStoryPage'
 export type StoryPageProps = {
   storyId: string
   timeZone?: string
+  /** More header actions beside Share and Save, shown once the story has
+   * loaded. The route fills it (story chat's "Ask about this story"), so
+   * this feature never imports another. */
+  actions?: ReactNode
 }
 
 const CHIP = 'rounded-full border border-border px-2.5 py-0.5'
 
 /** A story's landing page: its title, its TLDR when it has one (KER-285),
  * then every update newest first, so it reads as the story developed. */
-export const StoryPage = ({ storyId, timeZone }: StoryPageProps) => {
+export const StoryPage = ({ storyId, timeZone, actions }: StoryPageProps) => {
   const {
     story,
     isLoading,
@@ -76,7 +81,8 @@ export const StoryPage = ({ storyId, timeZone }: StoryPageProps) => {
             <h1 className="text-3xl leading-tight font-bold tracking-tight sm:text-4xl">
               {story.title}
             </h1>
-            <div className="mt-1.5 flex flex-none items-center gap-1 sm:mt-2.5">
+            <div className="mt-1.5 flex flex-none flex-wrap items-center justify-end gap-1 sm:mt-2.5">
+              {actions}
               <ShareButton
                 url={shareUrl}
                 title={story.title ?? 'A story on Keryx'}
