@@ -32,7 +32,7 @@ from api.domains.stories.service.grouping import (
     _embedding_text,
     join_matched_stories,
 )
-from api.platform.embeddings import generate_embeddings
+from api.platform.embeddings import get_embedding_client
 
 
 async def find_story_entries(db: AsyncSession) -> list[str]:
@@ -44,11 +44,11 @@ async def find_story_entries(db: AsyncSession) -> list[str]:
 
 async def reembed_news_entries(entry_ids: list[str], db: AsyncSession) -> None:
     """Rebuilds the embeddings of `entry_ids` from their headline and summary,
-    in one Voyage call. Keep batches small (see `generate_embeddings`)."""
+    in one Voyage call. Keep batches small (see `EmbeddingClient.embed_many`)."""
     texts = await select_embedding_texts(entry_ids, db)
     if not texts:
         return
-    embeddings = await generate_embeddings(
+    embeddings = await get_embedding_client().embed_many(
         [_embedding_text(text.title, text.summary) for text in texts]
     )
     await set_news_entry_embeddings(

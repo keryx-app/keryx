@@ -3,7 +3,7 @@ router, already wired in api/routers/auth/api.py).
 
 `UserManager.on_after_register` starts verification by calling
 `self.request_verify(...)`, and `on_after_request_verify` calls
-`api.platform.email.send_email` directly. These tests patch that call so no
+`get_email_sender().send(...)`. These tests swap in a `FakeEmailSender` so no
 real network call to Resend is made, and recover the verification token
 from the verification link embedded in the captured call's `html` argument
 (the real email would otherwise turn it into a clickable link for the
@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.main import app
 from infrastructure.models.user import Bookmark, User, selected_tags
+from tests.fakes import FakeEmailSender
 
 _password_helper = PasswordHelper()
 
@@ -79,9 +80,9 @@ async def post_verify(token: str) -> httpx.Response:
 
 
 def mock_send_email(monkeypatch) -> AsyncMock:
-    mock = AsyncMock()
-    monkeypatch.setattr("api.auth.send_email", mock)
-    return mock
+    sender = FakeEmailSender()
+    monkeypatch.setattr("api.platform.email._build_sender", lambda: sender)
+    return sender.send
 
 
 def token_from(mock: AsyncMock) -> str:
@@ -115,9 +116,7 @@ async def test_register_then_verify_round_trip(monkeypatch):
 
 
 async def test_register_succeeds_even_when_verification_email_fails(monkeypatch):
-    monkeypatch.setattr(
-        "api.auth.send_email", AsyncMock(side_effect=RuntimeError("boom"))
-    )
+    mock_send_email(monkeypatch).side_effect = RuntimeError("boom")
 
     response = await post_register("new-user@example.com", "s3cr3t-password")
 
