@@ -11,6 +11,7 @@ authenticates these requests with its own signing key
 import fastapi
 import inngest.fast_api
 
+from api.inngest.functions.chat_retention import prune_chat_messages
 from api.inngest.functions.entity_signals import learn_entity_signals
 from api.inngest.functions.feed_cache import refresh_user_feed_cache_on_login
 from api.inngest.functions.ingestion import process_ingested_entries
@@ -43,6 +44,7 @@ def mount_inngest(app: fastapi.FastAPI) -> None:
             deliver_newsletter,
             learn_entity_signals,
             resplit_recent_stories,
+            prune_chat_messages,
         ],
         serve_path="/inngest",
         public_path=public_path,

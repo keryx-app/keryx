@@ -732,3 +732,20 @@ async def test_resplit_recent_stories_replays_stories_in_small_steps():
     assert result == {"stories": 7, "updates_created": 12}
     calls = [call.args[0] for call in resplit_mock.await_args_list]
     assert calls.count("story-1") == 3
+
+
+async def test_prune_chat_messages_prunes_in_one_step_daily():
+    from api.inngest.functions.chat_retention import prune_chat_messages
+
+    ctx = _StubContext()
+    prune = AsyncMock(return_value=4)
+    with (
+        patch("api.inngest.functions.steps.SessionLocal", _AsyncSessionStub),
+        patch("api.inngest.functions.chat_retention.prune", prune),
+    ):
+        assert await prune_chat_messages._handler(ctx) == 4
+
+    assert ctx.step.ran == ["prune-chat-messages"]
+    prune.assert_awaited_once()
+    assert [c.limit for c in prune_chat_messages._opts.concurrency] == [1]
+    assert prune_chat_messages._triggers[0].cron == "0 4 * * *"

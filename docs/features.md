@@ -102,6 +102,7 @@ What the app does today, in one list. How it works lives in
 - Tagging health panel (classification status counts)
 - Email to `ADMIN_NOTIFICATION_EMAIL` whenever someone creates an account (Resend)
 - Manage feeds, tags and tag categories via the admin API
+- Story chat questions and answers are logged for quality review and deleted after 90 days (daily cron)
 
 ## Not supported
 

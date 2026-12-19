@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.domains.chat.types import ChatMessageRecord
@@ -25,3 +25,12 @@ async def count_chat_messages_since(
         .select_from(ChatMessage)
         .where(ChatMessage.user_id == user_id, ChatMessage.created_at >= since)
     )
+
+
+async def delete_chat_messages_before(cutoff: datetime, db: AsyncSession) -> int:
+    """Deletes every logged question asked before `cutoff`. Returns how many."""
+    result = await db.execute(
+        delete(ChatMessage).where(ChatMessage.created_at < cutoff)
+    )
+    await db.commit()
+    return result.rowcount
