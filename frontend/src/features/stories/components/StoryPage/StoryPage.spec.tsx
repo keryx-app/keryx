@@ -203,6 +203,28 @@ describe('StoryPage', () => {
     expect(toggleBookmark).toHaveBeenCalledWith('article-1', true)
   })
 
+  it('shows the actions it is given in the header', () => {
+    respond({ story: makeStory() })
+    render(
+      <StoryPage storyId="story-1" actions={<button>Extra action</button>} />,
+    )
+
+    expect(
+      screen.getByRole('button', { name: 'Extra action' }),
+    ).toBeInTheDocument()
+  })
+
+  it('hides the actions until the story loads', () => {
+    respond({ isLoading: true })
+    render(
+      <StoryPage storyId="story-1" actions={<button>Extra action</button>} />,
+    )
+
+    expect(
+      screen.queryByRole('button', { name: 'Extra action' }),
+    ).not.toBeInTheDocument()
+  })
+
   it('shows a loading state', () => {
     respond({ isLoading: true })
     render(<StoryPage storyId="story-1" />)
