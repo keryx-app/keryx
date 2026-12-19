@@ -23,6 +23,12 @@ class ChatLimitReached(TooManyRequestsError):
             f"Ask again after {resets_at.isoformat()}."
         )
 
+    def details(self) -> dict[str, object]:
+        return {
+            "daily_limit": self.daily_limit,
+            "resets_at": self.resets_at.isoformat(),
+        }
+
 
 class ChatConversationTooLong(ConflictError):
     """The conversation holds more questions than one chat may."""

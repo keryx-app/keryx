@@ -152,3 +152,25 @@ def test_channels_with_the_same_name_are_equal():
 
     assert EventChannel("story:s:events") == EventChannel("story:s:events")
     assert EventChannel("a") != EventChannel("b")
+
+
+def test_sse_event_formats_one_named_event():
+    from api.platform.pubsub import sse_event
+
+    assert (
+        sse_event("delta", '{"text": "Hi"}') == 'event: delta\ndata: {"text": "Hi"}\n\n'
+    )
+
+
+def test_event_stream_response_is_sse_with_no_caching():
+    from api.platform.pubsub import EventStreamResponse
+
+    async def body():
+        yield "event: x\ndata: {}\n\n"
+
+    response = EventStreamResponse(body())
+
+    assert response.media_type == "text/event-stream"
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-cache"
+    assert response.headers["x-accel-buffering"] == "no"

@@ -9,6 +9,7 @@ from api.platform.logger import configure_logging
 from api.platform.settings import get_app_settings
 from api.routers.admin import api as admin
 from api.routers.auth import api as auth
+from api.routers.chat import api as chat
 from api.routers.entities import api as entities
 from api.routers.inngest import mount_inngest
 from api.routers.news import api as news
@@ -57,14 +58,19 @@ app.add_middleware(CORSMiddleware, allow_origins=[])
 @app.exception_handler(DomainError)
 async def domain_error_handler(_: Request, exc: DomainError) -> JSONResponse:
     """Any domain error a route lets through becomes its base's status code,
-    with the same `{"detail": ...}` body an `HTTPException` sends."""
-    return JSONResponse(status_code=exc.status_code, content={"detail": str(exc)})
+    with the same `{"detail": ...}` body an `HTTPException` sends, plus the
+    error's own `details()`."""
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": str(exc), **exc.details()},
+    )
 
 
 app.include_router(admin.router, prefix="/admin")
 app.include_router(news_feeds.router, prefix="/news-feeds", tags=["News Feeds"])
 app.include_router(news.router, prefix="/news", tags=["News"])
 app.include_router(stories.router, prefix="/stories", tags=["Stories"])
+app.include_router(chat.router, prefix="/stories", tags=["Chat"])
 app.include_router(top_stories.router, prefix="/top-stories", tags=["Top Stories"])
 app.include_router(tags.router, prefix="/tags", tags=["Tags"])
 app.include_router(entities.router, prefix="/entities", tags=["Entities"])
