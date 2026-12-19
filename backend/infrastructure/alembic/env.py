@@ -6,6 +6,7 @@ from sqlalchemy import engine_from_config, pool
 from api.platform.settings import get_settings
 from infrastructure.base import Base
 from infrastructure.models import (  # noqa: F401
+    chat,
     news,
     newsletter,
     subscription,

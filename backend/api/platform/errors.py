@@ -41,3 +41,9 @@ class InvalidInputError(DomainError):
     an end date before the start date, filters that exclude each other."""
 
     status_code = 422
+
+
+class TooManyRequestsError(DomainError):
+    """The caller has used up an allowance (a daily cap) and has to wait."""
+
+    status_code = 429

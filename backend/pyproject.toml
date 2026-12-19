@@ -86,6 +86,7 @@ name = "Domain order: delivery -> domains (lowest last) -> platform"
 type = "layers"
 layers = [
     "api.routers : api.inngest",
+    "api.domains.chat",
     "api.domains.newsletters",
     "api.domains.ranking",
     "api.domains.engagement",
@@ -115,6 +116,7 @@ forbidden_modules = [
 name = "taxonomy crud and rules are private to it"
 type = "forbidden"
 source_modules = [
+    "api.domains.chat",
     "api.domains.newsletters",
     "api.domains.ranking",
     "api.domains.engagement",
@@ -149,6 +151,7 @@ forbidden_modules = [
 name = "users crud and rules are private to it"
 type = "forbidden"
 source_modules = [
+    "api.domains.chat",
     "api.domains.newsletters",
     "api.domains.ranking",
     "api.domains.engagement",
@@ -183,6 +186,7 @@ forbidden_modules = [
 name = "news crud and rules are private to it"
 type = "forbidden"
 source_modules = [
+    "api.domains.chat",
     "api.domains.newsletters",
     "api.domains.ranking",
     "api.domains.engagement",
@@ -217,6 +221,7 @@ forbidden_modules = [
 name = "stories crud and rules are private to it"
 type = "forbidden"
 source_modules = [
+    "api.domains.chat",
     "api.domains.newsletters",
     "api.domains.ranking",
     "api.domains.engagement",
@@ -252,6 +257,7 @@ forbidden_modules = [
 name = "engagement crud and rules are private to it"
 type = "forbidden"
 source_modules = [
+    "api.domains.chat",
     "api.domains.newsletters",
     "api.domains.ranking",
     "api.domains.stories",
@@ -287,6 +293,7 @@ forbidden_modules = [
 name = "ranking crud and rules are private to it"
 type = "forbidden"
 source_modules = [
+    "api.domains.chat",
     "api.domains.newsletters",
     "api.domains.engagement",
     "api.domains.stories",
@@ -322,6 +329,7 @@ forbidden_modules = [
 name = "newsletters crud is private to it"
 type = "forbidden"
 source_modules = [
+    "api.domains.chat",
     "api.domains.ranking",
     "api.domains.engagement",
     "api.domains.stories",
@@ -337,5 +345,41 @@ source_modules = [
 ]
 forbidden_modules = [
     "api.domains.newsletters.crud",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "chat imports only lower domains and api.platform"
+type = "forbidden"
+source_modules = ["api.domains.chat"]
+forbidden_modules = [
+    "api.routers",
+    "api.inngest",
+    "api.auth",
+    "api.dependencies",
+    "api.main",
+]
+
+[[tool.importlinter.contracts]]
+name = "chat crud and rules are private to it"
+type = "forbidden"
+source_modules = [
+    "api.domains.newsletters",
+    "api.domains.ranking",
+    "api.domains.engagement",
+    "api.domains.stories",
+    "api.domains.news",
+    "api.domains.users",
+    "api.domains.taxonomy",
+    "api.routers",
+    "api.inngest",
+    "api.platform",
+    "api.auth",
+    "api.dependencies",
+    "api.main",
+]
+forbidden_modules = [
+    "api.domains.chat.crud",
+    "api.domains.chat.rules",
 ]
 allow_indirect_imports = true
