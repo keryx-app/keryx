@@ -19,8 +19,9 @@ export type SettingsSidebarProps = {
 
 export const SettingsSidebar = ({ activeTab }: SettingsSidebarProps) => {
   return (
+    // A wrapping row of tabs on small screens, a sidebar from md up.
     <nav
-      className="flex w-48 shrink-0 flex-col gap-1"
+      className="flex flex-wrap gap-1 md:w-48 md:shrink-0 md:flex-col md:flex-nowrap"
       aria-label="Preferences sections"
     >
       {TABS.map(({ tab, label }) => (

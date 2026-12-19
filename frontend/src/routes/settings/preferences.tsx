@@ -89,7 +89,7 @@ function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
           : null
 
   return (
-    <div className="mx-auto max-w-6xl p-8">
+    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:p-8">
       <Link
         to="/news"
         className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
@@ -98,7 +98,7 @@ function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
         Back to news
       </Link>
 
-      <div className="mb-6 flex items-start justify-between gap-4">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold">Preferences</h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -124,7 +124,7 @@ function PreferencesPage({ activeTab }: { activeTab: PreferencesTab }) {
         )}
       </div>
 
-      <div className="flex gap-8">
+      <div className="flex flex-col gap-6 md:flex-row md:gap-8">
         <SettingsSidebar activeTab={activeTab} />
         <div className="min-w-0 flex-1">
           {activeTab === 'topics' && (
