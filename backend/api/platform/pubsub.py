@@ -17,6 +17,7 @@ from functools import lru_cache
 
 import anyio
 import redis.asyncio as redis
+from starlette.responses import StreamingResponse
 
 from api.platform.settings import get_pubsub_settings
 
@@ -28,6 +29,27 @@ keep-alive. Bounds how quickly the server notices a dropped connection; the
 client's EventSource reconnects by itself either way."""
 
 SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+
+
+class EventStreamResponse(StreamingResponse):
+    """A streamed `text/event-stream` response. As a route's
+    `response_class`, it also files the route's documented response models
+    under `text/event-stream` in the OpenAPI schema."""
+
+    media_type = "text/event-stream"
+
+    # `status_code` stays a named parameter: FastAPI reads its default to
+    # document the route's success status.
+    def __init__(self, content, status_code: int = 200, **kwargs) -> None:
+        kwargs.setdefault("headers", SSE_HEADERS)
+        super().__init__(content, status_code=status_code, **kwargs)
+
+
+def sse_event(event_type: str, data: str) -> str:
+    """One named server-sent event; `data` is a single line (JSON)."""
+    return f"event: {event_type}\ndata: {data}\n\n"
+
+
 """Response headers for the SSE routes: no caching, and no proxy buffering
 (nginx and friends honour `X-Accel-Buffering`), so each event goes out as
 soon as it's written."""
@@ -94,4 +116,4 @@ class EventChannel:
             except (ValueError, KeyError, TypeError):
                 logger.warning("Skipping malformed event on %s: %r", self.name, data)
                 continue
-            yield f"event: {event_type}\ndata: {payload}\n\n"
+            yield sse_event(event_type, payload)

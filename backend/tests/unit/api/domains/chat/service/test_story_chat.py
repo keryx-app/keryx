@@ -24,7 +24,7 @@ from api.domains.chat.service.errors import (
 from api.domains.chat.service.story_chat import answer_story_question, story_chat
 from api.domains.chat.types import ChatDelta, ChatDone
 from api.platform.llm import HAIKU_MODEL, ChatTurn
-from api.platform.settings import get_chat_settings
+from api.platform.settings import get_app_settings, get_chat_settings
 from tests.fakes import FakeEmbeddingClient, use_embedding_client
 from tests.unit.api.domains.chat.factories import article, context
 
@@ -39,12 +39,17 @@ async def _sessions():
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
+    """Claude, not the canned test answer: integration tests turn test
+    endpoints on, and CI runs both suites in one process."""
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-anthropic-key")
+    monkeypatch.delenv("ENABLE_TEST_ENDPOINTS", raising=False)
+    get_app_settings.cache_clear()
     get_chat_settings.cache_clear()
     story_chat.cache_clear()
     yield
     story_chat.cache_clear()
     get_chat_settings.cache_clear()
+    get_app_settings.cache_clear()
 
 
 def _story():

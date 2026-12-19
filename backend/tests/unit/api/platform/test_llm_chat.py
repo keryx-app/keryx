@@ -25,6 +25,7 @@ from pydantic_ai.models.function import (
 )
 
 from api.platform.llm import HAIKU_MODEL, ChatTurn, ChatUsage, LlmChat
+from api.platform.settings import get_app_settings
 
 
 @pytest.fixture(autouse=True)
@@ -206,3 +207,40 @@ def test_builds_its_agent_lazily_and_once(monkeypatch):
 
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-anthropic-key")
     assert chat.agent is chat.agent
+
+
+@pytest.fixture
+def test_endpoints(monkeypatch):
+    monkeypatch.setenv("ENABLE_TEST_ENDPOINTS", "true")
+    get_app_settings.cache_clear()
+    yield
+    get_app_settings.cache_clear()
+
+
+async def test_streams_the_canned_answer_in_test_mode(test_endpoints):
+    chat = _chat(canned_answer="Canned answer [a1].")
+
+    async with chat.stream("Q?", context="Doc") as answer:
+        chunks = [chunk async for chunk in answer]
+
+    assert chunks == ["Canned", " answer", " [a1]."]
+    assert answer.text == "Canned answer [a1]."
+    assert answer.usage is not None
+    assert chat.model_name == "canned"
+
+
+def test_uses_claude_when_test_endpoints_are_off(monkeypatch):
+    monkeypatch.delenv("ENABLE_TEST_ENDPOINTS", raising=False)
+    get_app_settings.cache_clear()
+    chat = _chat(canned_answer="Canned.")
+
+    assert chat.canned is False
+    assert chat.model_name == HAIKU_MODEL
+    get_app_settings.cache_clear()
+
+
+def test_a_chat_without_a_canned_answer_uses_claude_in_test_mode(test_endpoints):
+    chat = _chat()
+
+    assert chat.canned is False
+    assert chat.model_name == HAIKU_MODEL

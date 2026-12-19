@@ -15,6 +15,9 @@ first use, so importing a module never reads settings.
 A conversation (a reader asking follow-up questions about one document) is
 an `LlmChat` instead: plain-text answers streamed as they're written, tools
 the model may call, and a prompt-cache point after the shared context.
+While `AppSettings.enable_test_endpoints` is true, a chat with a
+`canned_answer` streams that instead of calling Claude, so e2e runs need no
+API key and cost nothing.
 
 A refusal (`stop_reason: "refusal"`) raises `pydantic_ai.exceptions.ContentFilterError`
 from `Agent.run`, like any other failed call; it never comes back as an
@@ -42,11 +45,13 @@ from pydantic_ai import (
     UserPromptPart,
 )
 from pydantic_ai.messages import ModelMessage
+from pydantic_ai.models import Model
 from pydantic_ai.models.anthropic import AnthropicModel, AnthropicModelSettings
+from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.providers.anthropic import AnthropicProvider
 from pydantic_ai.tools import ToolDefinition
 
-from api.platform.settings import get_anthropic_settings
+from api.platform.settings import get_anthropic_settings, get_app_settings
 
 HAIKU_MODEL = "claude-haiku-5-5"
 
@@ -186,6 +191,9 @@ class LlmChat[DepsT]:
     being discussed) is sent after the instructions, and a prompt-cache
     point after it makes follow-up questions on the same context cheap.
 
+    `model_name` is the model answers come from: `self.model`, or
+    `"canned"` in test mode.
+
     Tools take a `RunContext[DepsT]` first. Once `max_tool_calls` tool
     calls have run, the tools are no longer offered, so the model has to
     answer with what it has instead of the run failing."""
@@ -198,23 +206,48 @@ class LlmChat[DepsT]:
         max_tool_calls: int | None = None,
         model: str = HAIKU_MODEL,
         effort: Effort | None = None,
+        canned_answer: str | None = None,
     ) -> None:
         self.instructions = instructions
         self.tools = tuple(tools)
         self.max_tool_calls = max_tool_calls
         self.model = model
         self.effort = effort
+        self.canned_answer = canned_answer
+
+    @cached_property
+    def canned(self) -> bool:
+        """Whether answers are `canned_answer` (test mode, see the module
+        docstring) rather than Claude's."""
+        return (
+            self.canned_answer is not None and get_app_settings().enable_test_endpoints
+        )
+
+    def _build_model(self) -> Model:
+        if not self.canned:
+            return build_model(self.model, effort=self.effort, cache_instructions=True)
+        words = (self.canned_answer or "").split(" ")
+
+        async def stream(_: list[ModelMessage], __: AgentInfo) -> AsyncIterator[str]:
+            for i, word in enumerate(words):
+                yield word if i == 0 else f" {word}"
+
+        return FunctionModel(stream_function=stream, model_name="canned")
 
     @cached_property
     def agent(self) -> Agent[DepsT, str]:
         """Built on first use and then reused."""
         return Agent(
-            model=build_model(self.model, effort=self.effort, cache_instructions=True),
+            model=self._build_model(),
             instructions=self.instructions,
             tools=[
                 Tool(fn, takes_ctx=True, prepare=self._within_cap) for fn in self.tools
             ],
         )
+
+    @property
+    def model_name(self) -> str:
+        return "canned" if self.canned else self.model
 
     async def _within_cap(
         self, ctx: RunContext[DepsT], tool: ToolDefinition

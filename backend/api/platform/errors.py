@@ -2,7 +2,8 @@
 
 Each base carries the HTTP status it maps to, so routers don't catch domain
 errors just to re-raise them: the handler in `api/main.py` turns any
-`DomainError` into `{"detail": str(exc)}` with the error's `status_code`.
+`DomainError` into `{"detail": str(exc), **exc.details()}` with the error's
+`status_code`.
 A domain error subclasses the base that says what went wrong; it stays free
 of HTTP types, so services raise it the same way from a request or an
 Inngest step.
@@ -14,6 +15,11 @@ class DomainError(Exception):
     than this one."""
 
     status_code = 400
+
+    def details(self) -> dict[str, object]:
+        """Fields the response body carries beside `detail`, as JSON values
+        (a retry time, a limit). None by default."""
+        return {}
 
 
 class BadRequestError(DomainError):
