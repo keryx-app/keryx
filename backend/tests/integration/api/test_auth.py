@@ -1,7 +1,7 @@
 """Integration tests for `UserManager` hooks in api/auth.py that aren't
 about email verification (see routers/test_auth_verify.py for those).
 
-`send_email` is patched so registering never calls Resend."""
+The email sender is faked so registering never calls Resend."""
 
 import uuid
 from types import SimpleNamespace
@@ -18,6 +18,7 @@ from api.domains.users.crud.subscriptions import select_subscription_by_user_id
 from api.main import app
 from infrastructure.models.subscription import Plan
 from infrastructure.models.user import Bookmark, User, selected_tags
+from tests.fakes import FakeEmailSender
 
 
 @pytest.fixture(autouse=True)
@@ -32,7 +33,7 @@ async def _cleanup_users(db_session: AsyncSession):
 
 
 async def test_register_puts_the_new_user_on_the_free_plan(monkeypatch, db_session):
-    monkeypatch.setattr("api.auth.send_email", AsyncMock())
+    monkeypatch.setattr("api.platform.email._build_sender", lambda: FakeEmailSender())
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -50,7 +51,7 @@ async def test_register_puts_the_new_user_on_the_free_plan(monkeypatch, db_sessi
 
 
 async def test_register_notifies_the_admin_of_the_new_account(monkeypatch):
-    monkeypatch.setattr("api.auth.send_email", AsyncMock())
+    monkeypatch.setattr("api.platform.email._build_sender", lambda: FakeEmailSender())
     notify = AsyncMock()
     monkeypatch.setattr("api.auth.notify_admin_of_new_account", notify)
 
@@ -70,7 +71,7 @@ async def test_register_notifies_the_admin_of_the_new_account(monkeypatch):
 async def test_register_still_succeeds_when_the_admin_notification_fails(
     monkeypatch, db_session
 ):
-    monkeypatch.setattr("api.auth.send_email", AsyncMock())
+    monkeypatch.setattr("api.platform.email._build_sender", lambda: FakeEmailSender())
     monkeypatch.setattr(
         "api.auth.notify_admin_of_new_account",
         AsyncMock(side_effect=RuntimeError("Resend is down")),

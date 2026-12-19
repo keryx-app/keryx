@@ -14,6 +14,7 @@ from api.domains.stories.service.rematch import (
     rematch_news_entry,
 )
 from infrastructure.models.news import NewsEntryModel, StoryUpdate
+from tests.fakes import FakeEmbeddingClient, use_embedding_client
 from tests.integration.api.domains.stories.service.test_grouping import (
     _entries,
     _group,
@@ -104,9 +105,11 @@ async def test_reembed_stores_embeddings_built_from_headline_and_summary(
         .values(summary="The pilot was rescued.")
     )
     await db_session.commit()
-    embed = AsyncMock(return_value=[[0.5, 0.5, 0.0]])
+    embedder = FakeEmbeddingClient()
+    embedder.embed_many.return_value = [[0.5, 0.5, 0.0]]
+    embed = embedder.embed_many
 
-    with patch("api.domains.stories.service.rematch.generate_embeddings", embed):
+    with use_embedding_client(embedder):
         await reembed_news_entries([entry_id], db_session)
 
     embed.assert_awaited_once_with(["Headline a1\nThe pilot was rescued."])

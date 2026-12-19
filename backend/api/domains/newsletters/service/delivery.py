@@ -37,7 +37,7 @@ from api.domains.newsletters.service.summaries import (
     select_ranked_topic_candidates,
 )
 from api.domains.users.service.users import get_user
-from api.platform.email import send_email
+from api.platform.email import get_email_sender
 from api.platform.settings import get_email_settings
 from infrastructure.models.newsletter import (
     NewsletterDeliveryStatus,
@@ -263,7 +263,7 @@ async def send_newsletter(delivery_id: str, db: AsyncSession) -> None:
         manage_url=f"{frontend_url}/settings/preferences?tab=newsletter",
         app_url=frontend_url,
     )
-    resend_id = await send_email(
+    resend_id = await get_email_sender().send(
         to=user.email,
         subject=email.subject,
         html=email.html,

@@ -1,4 +1,4 @@
-"""Unit tests for the Voyage AI embedding wrapper (api/platform/embeddings.py).
+"""Unit tests for the Voyage AI embedding client (api/platform/embeddings.py).
 
 The Voyage client is mocked throughout -- exercising it for real means
 calling the live Voyage API, which unit tests must never do.
@@ -6,48 +6,43 @@ calling the live Voyage API, which unit tests must never do.
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from api.platform.embeddings import (
-    _EMBEDDING_MODEL,
-    generate_embedding,
-    generate_embeddings,
-)
+from api.platform.embeddings import _EMBEDDING_MODEL, EmbeddingClient
 
 
-async def test_generate_embedding_returns_the_first_vector():
-    fake_response = MagicMock()
-    fake_response.embeddings = [[0.1, 0.2, 0.3]]
-    fake_client = MagicMock()
-    fake_client.embed = AsyncMock(return_value=fake_response)
+def _voyage(embeddings=None) -> MagicMock:
+    response = MagicMock()
+    response.embeddings = embeddings
+    voyage = MagicMock()
+    voyage.embed = AsyncMock(return_value=response)
+    return voyage
 
-    with patch("api.platform.embeddings._get_client", return_value=fake_client):
-        result = await generate_embedding("EU offers Canada associate membership")
+
+async def test_embed_returns_the_first_vector():
+    voyage = _voyage([[0.1, 0.2, 0.3]])
+
+    with patch.object(EmbeddingClient, "_client", voyage):
+        result = await EmbeddingClient().embed("EU offers Canada associate membership")
 
     assert result == [0.1, 0.2, 0.3]
-    fake_client.embed.assert_awaited_once_with(
+    voyage.embed.assert_awaited_once_with(
         ["EU offers Canada associate membership"], model=_EMBEDDING_MODEL
     )
 
 
-async def test_generate_embeddings_returns_one_vector_per_text_in_one_call():
-    fake_response = MagicMock()
-    fake_response.embeddings = [[0.1, 0.2], [0.3, 0.4]]
-    fake_client = MagicMock()
-    fake_client.embed = AsyncMock(return_value=fake_response)
+async def test_embed_many_returns_one_vector_per_text_in_one_call():
+    voyage = _voyage([[0.1, 0.2], [0.3, 0.4]])
 
-    with patch("api.platform.embeddings._get_client", return_value=fake_client):
-        result = await generate_embeddings(["first", "second"])
+    with patch.object(EmbeddingClient, "_client", voyage):
+        result = await EmbeddingClient().embed_many(["first", "second"])
 
     assert result == [[0.1, 0.2], [0.3, 0.4]]
-    fake_client.embed.assert_awaited_once_with(
-        ["first", "second"], model=_EMBEDDING_MODEL
-    )
+    voyage.embed.assert_awaited_once_with(["first", "second"], model=_EMBEDDING_MODEL)
 
 
-async def test_generate_embeddings_of_nothing_calls_nothing():
-    fake_client = MagicMock()
-    fake_client.embed = AsyncMock()
+async def test_embed_many_of_nothing_calls_nothing():
+    voyage = _voyage()
 
-    with patch("api.platform.embeddings._get_client", return_value=fake_client):
-        assert await generate_embeddings([]) == []
+    with patch.object(EmbeddingClient, "_client", voyage):
+        assert await EmbeddingClient().embed_many([]) == []
 
-    fake_client.embed.assert_not_awaited()
+    voyage.embed.assert_not_awaited()
