@@ -9,7 +9,11 @@ A story is keyed by its story update (KER-219), the same key
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.domains.stories.types import RegionChipRow, StoryArticleRow
+from api.domains.stories.types import (
+    ChatArticleFacts,
+    RegionChipRow,
+    StoryArticleRow,
+)
 from infrastructure.models.news import (
     NewsEntryModel,
     NewsFeed,
@@ -102,3 +106,35 @@ async def select_subject_regions(
     for entry_id, region_id, name in result.all():
         regions.setdefault(entry_id, []).append(RegionChipRow(id=region_id, name=name))
     return regions
+
+
+async def select_chat_article_facts(
+    entry_ids: list[str], db: AsyncSession
+) -> dict[str, ChatArticleFacts]:
+    """For each article in `entry_ids`, whether it has extracted text and its
+    embedding. The text itself isn't loaded."""
+    if not entry_ids:
+        return {}
+    result = await db.execute(
+        select(
+            NewsEntryModel.id,
+            NewsEntryModel.content.is_not(None),
+            NewsEntryModel.embedding,
+        ).where(NewsEntryModel.id.in_(entry_ids))
+    )
+    return {
+        entry_id: ChatArticleFacts(has_text=has_text, embedding=embedding)
+        for entry_id, has_text, embedding in result.all()
+    }
+
+
+async def select_story_article_text(
+    story_id: str, entry_id: str, db: AsyncSession
+) -> str | None:
+    """The extracted text of `entry_id`, only if it belongs to `story_id`.
+    `None` when it doesn't, or has no text."""
+    return await db.scalar(
+        select(NewsEntryModel.content)
+        .join(StoryUpdate, StoryUpdate.id == NewsEntryModel.story_update_id)
+        .where(NewsEntryModel.id == entry_id, StoryUpdate.story_id == story_id)
+    )
