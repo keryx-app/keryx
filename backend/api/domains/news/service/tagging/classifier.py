@@ -2,15 +2,13 @@
 agent that tags a batch of article titles with one tag, entities and
 regions (`classify_titles`). `pipeline.py` drives it."""
 
-from functools import lru_cache
 from typing import Literal
 
 from pydantic import BaseModel
-from pydantic_ai import Agent
 
 from api.domains.news.types import NewsEntryItem
 from api.domains.taxonomy.types import RegionItem, TagItem
-from api.platform.llm import HAIKU_MODEL, build_agent
+from api.platform.llm import HAIKU_MODEL, LlmTask
 from infrastructure.models.news import RegionRole
 
 MODEL_NAME = HAIKU_MODEL
@@ -120,9 +118,11 @@ class ClassificationResult(BaseModel):
     articles: list[ArticleTag]
 
 
-@lru_cache
-def _get_agent() -> Agent:
-    return build_agent(MODEL_NAME, _SYSTEM_PROMPT, effort="low")
+_classifier = LlmTask(
+    _SYSTEM_PROMPT, ClassificationResult, model=MODEL_NAME, effort="low"
+)
+"""Each call passes its own `output_type`, built from the current tags and
+regions (`_build_output_type`)."""
 
 
 def _build_output_type(
@@ -225,7 +225,7 @@ async def classify_titles(
         [tag.title for tag in tags], [region.name for region in regions]
     )
     prompt = _build_prompt(entries, tags, category_name_by_id, known_entities, regions)
-    agent_result = await _get_agent().run(prompt, output_type=output_type)
+    output = await _classifier.run(prompt, output_type=output_type)
     return ClassificationResult(
-        articles=[article.model_dump() for article in agent_result.output.articles]
+        articles=[article.model_dump() for article in output.articles]
     )

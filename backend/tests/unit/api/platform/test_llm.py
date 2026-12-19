@@ -10,7 +10,7 @@ from pydantic_ai.exceptions import ContentFilterError
 from pydantic_ai.providers.anthropic import AnthropicProvider
 
 from api.platform import llm
-from api.platform.llm import HAIKU_MODEL, build_agent
+from api.platform.llm import HAIKU_MODEL, LlmTask, build_agent
 
 
 class Verdict(BaseModel):
@@ -100,3 +100,43 @@ async def test_a_refusal_raises_instead_of_returning_an_empty_answer(monkeypatch
 
     with pytest.raises(ContentFilterError):
         await agent.run("Something declined", output_type=Verdict)
+
+
+def test_llm_task_builds_its_agent_lazily_and_once(monkeypatch):
+    built: list[tuple] = []
+
+    def fake_build_agent(model, system_prompt, *, effort=None):
+        built.append((model, system_prompt, effort))
+        return object()
+
+    monkeypatch.setattr(llm, "build_agent", fake_build_agent)
+    task = LlmTask("Judge it.", Verdict, effort="low")
+
+    assert built == []
+    assert task.agent is task.agent
+    assert built == [(HAIKU_MODEL, "Judge it.", "low")]
+
+
+async def test_llm_task_run_returns_the_structured_answer(monkeypatch):
+    sent = _fake_api(
+        monkeypatch,
+        _message([{"type": "text", "text": '{"breaking": true}'}], "end_turn"),
+    )
+    task = LlmTask("Judge it.", Verdict, effort="low")
+
+    assert await task.run("An earthquake") == Verdict(breaking=True)
+    assert sent[0]["model"] == "claude-haiku-5-5"
+    assert sent[0]["output_config"]["effort"] == "low"
+
+
+async def test_llm_task_run_can_override_the_output_type(monkeypatch):
+    class Other(BaseModel):
+        label: str
+
+    _fake_api(
+        monkeypatch,
+        _message([{"type": "text", "text": '{"label": "keep"}'}], "end_turn"),
+    )
+    task = LlmTask("Judge it.", Verdict, model="claude-sonnet-5")
+
+    assert await task.run("Anything", output_type=Other) == Other(label="keep")
