@@ -21,33 +21,34 @@ from api.domains.taxonomy.crud.tags import (
     update_tag_category,
 )
 from api.domains.taxonomy.types import TagCategoryItem, TagItem, TagWithCategoryItem
+from api.platform.errors import ConflictError, NotFoundError
 
 
-class TagCategoryNotFoundError(ValueError):
+class TagCategoryNotFoundError(NotFoundError):
     def __init__(self, tag_category_id: str):
         self.tag_category_id = tag_category_id
         super().__init__(f"Unknown tag category id: {tag_category_id}")
 
 
-class DuplicateTagCategoryNameError(ValueError):
+class DuplicateTagCategoryNameError(ConflictError):
     def __init__(self, name: str):
         self.name = name
         super().__init__(f"Tag category name already exists: {name}")
 
 
-class TagCategoryInUseError(ValueError):
+class TagCategoryInUseError(ConflictError):
     def __init__(self, tag_category_id: str):
         self.tag_category_id = tag_category_id
         super().__init__(f"Tag category still has tags assigned: {tag_category_id}")
 
 
-class TagNotFoundError(ValueError):
+class TagNotFoundError(NotFoundError):
     def __init__(self, tag_id: str):
         self.tag_id = tag_id
         super().__init__(f"Unknown tag id: {tag_id}")
 
 
-class DuplicateTagTitleError(ValueError):
+class DuplicateTagTitleError(ConflictError):
     def __init__(self, title: str):
         self.title = title
         super().__init__(f"Tag title already exists: {title}")

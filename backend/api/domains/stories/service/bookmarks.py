@@ -26,9 +26,10 @@ from api.domains.stories.crud.bookmarks import (
 )
 from api.domains.stories.crud.views import story_exists
 from api.domains.stories.types import SavedStoryItem, StoryBookmarkItem
+from api.platform.errors import NotFoundError
 
 
-class StoryNotFoundError(ValueError):
+class StoryNotFoundError(NotFoundError):
     def __init__(self, story_id: str):
         self.story_id = story_id
         super().__init__(f"Story not found: {story_id}")

@@ -1,12 +1,9 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.domains.taxonomy.service.tags import (
-    DuplicateTagCategoryNameError,
-    TagCategoryInUseError,
-    TagCategoryNotFoundError,
     get_tag_category,
     list_tag_categories,
     modify_tag_category,
@@ -41,10 +38,7 @@ async def list_tag_categories_endpoint(db: AsyncSession = Depends(get_db)):
 async def get_tag_category_endpoint(
     tag_category_id: str, db: AsyncSession = Depends(get_db)
 ):
-    try:
-        return await get_tag_category(tag_category_id, db)
-    except TagCategoryNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return await get_tag_category(tag_category_id, db)
 
 
 @router.post(
@@ -56,10 +50,7 @@ async def get_tag_category_endpoint(
 async def create_tag_category(
     tag_category_in: TagCategoryIn, db: AsyncSession = Depends(get_db)
 ):
-    try:
-        return await register_tag_category(tag_category_in.name, db)
-    except DuplicateTagCategoryNameError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return await register_tag_category(tag_category_in.name, db)
 
 
 @router.put(
@@ -73,12 +64,7 @@ async def update_tag_category(
     tag_category_in: TagCategoryIn,
     db: AsyncSession = Depends(get_db),
 ):
-    try:
-        return await modify_tag_category(tag_category_id, tag_category_in.name, db)
-    except TagCategoryNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except DuplicateTagCategoryNameError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return await modify_tag_category(tag_category_id, tag_category_in.name, db)
 
 
 @router.delete(
@@ -87,9 +73,4 @@ async def update_tag_category(
     operation_id="adminDeleteTagCategory",
 )
 async def delete_tag_category(tag_category_id: str, db: AsyncSession = Depends(get_db)):
-    try:
-        await remove_tag_category(tag_category_id, db)
-    except TagCategoryNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except TagCategoryInUseError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    await remove_tag_category(tag_category_id, db)

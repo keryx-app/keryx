@@ -15,9 +15,10 @@ from api.domains.news.crud.entries import (
 )
 from api.domains.news.crud.entry_entities import select_entities_with_rules_for_entries
 from api.domains.news.types import NewsEntryItem
+from api.platform.errors import InvalidInputError
 
 
-class IncompatibleFilterError(ValueError):
+class IncompatibleFilterError(InvalidInputError):
     """Raised when a caller asks for uncategorized-only entries and a
     specific tag at the same time -- an uncategorized entry has no tag by
     definition (see infrastructure.models.news.ClassificationStatus), so

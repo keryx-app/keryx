@@ -15,18 +15,19 @@ from api.domains.users.crud.users import (
     update_user_last_seen_at,
 )
 from api.domains.users.types import TagPreferenceItem
+from api.platform.errors import BadRequestError
 from infrastructure.models.user import TagPreference, User
 
 logger = logging.getLogger(__name__)
 
 
-class UnknownTagsError(ValueError):
+class UnknownTagsError(BadRequestError):
     def __init__(self, unknown_ids: set[str]):
         self.unknown_ids = unknown_ids
         super().__init__(f"Unknown tag ids: {sorted(unknown_ids)}")
 
 
-class DuplicateTagIdsError(ValueError):
+class DuplicateTagIdsError(BadRequestError):
     def __init__(self, duplicate_ids: set[str]):
         self.duplicate_ids = duplicate_ids
         super().__init__(f"Duplicate tag ids: {sorted(duplicate_ids)}")

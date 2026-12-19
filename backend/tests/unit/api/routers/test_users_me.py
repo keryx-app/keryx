@@ -20,7 +20,6 @@ from types import SimpleNamespace  # noqa: E402
 from unittest.mock import AsyncMock, Mock, call, patch  # noqa: E402
 
 import pytest  # noqa: E402
-from fastapi import HTTPException  # noqa: E402
 
 from api.domains.users.service.entity_preferences import UnknownEntityError
 from api.domains.users.service.region_preferences import UnknownRegionsError
@@ -71,7 +70,7 @@ async def test_update_my_tags_does_not_refresh_on_invalid_tags(refresh):
             f"{MODULE}.set_tag_preferences",
             AsyncMock(side_effect=UnknownTagsError({"nope"})),
         ),
-        pytest.raises(HTTPException) as exc_info,
+        pytest.raises(UnknownTagsError) as exc_info,
     ):
         await api.update_my_tags(TagPreferencesIn(preferences=[]), USER, DB)
 
@@ -92,7 +91,7 @@ async def test_update_my_regions_does_not_refresh_on_invalid_regions(refresh):
             f"{MODULE}.set_region_preferences",
             AsyncMock(side_effect=UnknownRegionsError({"nope"})),
         ),
-        pytest.raises(HTTPException),
+        pytest.raises(UnknownRegionsError),
     ):
         await api.update_my_regions(RegionPreferencesIn(preferences=[]), USER, DB)
 
@@ -105,7 +104,7 @@ async def test_update_my_entity_does_not_refresh_for_an_unknown_entity(refresh):
             f"{MODULE}.set_entity_rule",
             AsyncMock(side_effect=UnknownEntityError("missing")),
         ),
-        pytest.raises(HTTPException) as exc_info,
+        pytest.raises(UnknownEntityError) as exc_info,
     ):
         await api.update_my_entity(
             "missing", EntityRuleIn(rule=EntityRule.MUTE), USER, DB

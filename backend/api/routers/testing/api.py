@@ -19,7 +19,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.auth import UserManager, get_user_manager
 from api.dependencies import verify_test_api_key
 from api.domains.stories.service.bookmarks import (
-    StoryNotFoundError,
     mark_saved_story_seen,
 )
 from api.domains.stories.service.breaking import record_breaking_verdicts
@@ -118,10 +117,7 @@ async def set_story_bookmark_seen(
         user = await user_manager.get_by_email(body.email)
     except exceptions.UserNotExists:
         raise HTTPException(status_code=404, detail="User not found")
-    try:
-        await mark_saved_story_seen(user.id, body.story_id, db, now=body.seen_at)
-    except StoryNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await mark_saved_story_seen(user.id, body.story_id, db, now=body.seen_at)
 
 
 class StoryTextIn(BaseModel):

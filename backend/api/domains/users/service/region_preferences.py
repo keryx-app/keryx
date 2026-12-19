@@ -20,17 +20,18 @@ from api.domains.users.crud.region_preferences import (
     select_region_preferences,
 )
 from api.domains.users.types import RegionPreferenceItem
+from api.platform.errors import BadRequestError
 from infrastructure.models.news import RegionKind
 from infrastructure.models.user import RegionPreference
 
 
-class UnknownRegionsError(ValueError):
+class UnknownRegionsError(BadRequestError):
     def __init__(self, unknown_ids: set[str]):
         self.unknown_ids = unknown_ids
         super().__init__(f"Unknown region ids: {sorted(unknown_ids)}")
 
 
-class DuplicateRegionIdsError(ValueError):
+class DuplicateRegionIdsError(BadRequestError):
     def __init__(self, duplicate_ids: set[str]):
         self.duplicate_ids = duplicate_ids
         super().__init__(f"Duplicate region ids: {sorted(duplicate_ids)}")
