@@ -1,8 +1,10 @@
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from api.platform.errors import DomainError
 from api.platform.logger import configure_logging
 from api.platform.settings import get_app_settings
 from api.routers.admin import api as admin
@@ -50,6 +52,14 @@ app = FastAPI(
 )
 app.add_middleware(ForwardedPrefixMiddleware)
 app.add_middleware(CORSMiddleware, allow_origins=[])
+
+
+@app.exception_handler(DomainError)
+async def domain_error_handler(_: Request, exc: DomainError) -> JSONResponse:
+    """Any domain error a route lets through becomes its base's status code,
+    with the same `{"detail": ...}` body an `HTTPException` sends."""
+    return JSONResponse(status_code=exc.status_code, content={"detail": str(exc)})
+
 
 app.include_router(admin.router, prefix="/admin")
 app.include_router(news_feeds.router, prefix="/news-feeds", tags=["News Feeds"])

@@ -10,11 +10,7 @@ from api.dependencies import (
     get_current_user_id_for_stream,
 )
 from api.domains.engagement.service.bookmarks import bookmarked_entry_ids
-from api.domains.engagement.service.errors import StoryUpdateNotFoundError
 from api.domains.engagement.service.reader_events import record_story_expand
-from api.domains.stories.service.bookmarks import (
-    StoryNotFoundError as StoryBookmarkNotFoundError,
-)
 from api.domains.stories.service.bookmarks import (
     list_saved_stories_for_user,
     mark_saved_story_seen,
@@ -50,10 +46,7 @@ async def create_story_expand(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    try:
-        await record_story_expand(user.id, item_id, body.source, db)
-    except StoryUpdateNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await record_story_expand(user.id, item_id, body.source, db)
 
 
 # Declared before `GET /{story_id}`, which would otherwise match it.
@@ -90,10 +83,7 @@ async def create_story_bookmark(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    try:
-        bookmark = await save_story(user.id, story_id, db)
-    except StoryBookmarkNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    bookmark = await save_story(user.id, story_id, db)
     return StoryBookmarkOut(story_id=bookmark.story_id)
 
 
@@ -107,10 +97,7 @@ async def delete_story_bookmark(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    try:
-        await unsave_story(user.id, story_id, db)
-    except StoryBookmarkNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await unsave_story(user.id, story_id, db)
 
 
 @router.post(
@@ -125,10 +112,7 @@ async def create_story_bookmark_seen(
 ):
     """Records that the reader opened a saved story, which clears its
     "new update" flag. Does nothing when they haven't saved it."""
-    try:
-        await mark_saved_story_seen(user.id, story_id, db)
-    except StoryBookmarkNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await mark_saved_story_seen(user.id, story_id, db)
 
 
 @router.get(
