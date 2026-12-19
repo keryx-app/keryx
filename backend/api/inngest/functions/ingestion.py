@@ -48,10 +48,11 @@ from api.domains.stories.service.updates import (
 from api.domains.users.service.users import list_active_user_ids
 from api.inngest.functions.steps import (
     attempt_entry,
+    in_session,
     raise_if_all_failed,
+    run_in_session,
     write_story_overviews,
 )
-from api.platform.database import SessionLocal
 from api.platform.inngest_client import get_inngest_client
 
 logger = logging.getLogger(__name__)
@@ -124,15 +125,13 @@ async def process_ingested_entries(ctx: inngest.Context) -> None:
 
 async def _extract_content(ctx: inngest.Context, entry_ids: list[str]) -> None:
     async def load_entries() -> list[dict[str, str]]:
-        async with SessionLocal() as db:
-            entries = await get_news_entries(entry_ids, db)
-            return [{"id": entry.id, "url": entry.url} for entry in entries]
+        entries = await in_session(get_news_entries, entry_ids)
+        return [{"id": entry.id, "url": entry.url} for entry in entries]
 
     entries = await ctx.step.run("load-entries", load_entries)
 
     async def extract_one(entry: dict[str, str]) -> None:
-        async with SessionLocal() as db:
-            await extract_content_for_entry(entry["id"], entry["url"], db)
+        await in_session(extract_content_for_entry, entry["id"], entry["url"])
 
     for index, chunk in enumerate(batched(entries, _ENTRIES_PER_STEP)):
 
@@ -152,25 +151,21 @@ async def _extract_content(ctx: inngest.Context, entry_ids: list[str]) -> None:
 
 
 async def _tag(ctx: inngest.Context, entry_ids: list[str]) -> None:
-    async def classify_and_tag() -> None:
-        async with SessionLocal() as db:
-            await classify_and_tag_news_entries(entry_ids, db)
-
-    await ctx.step.run("classify-and-tag", classify_and_tag)
+    await run_in_session(
+        ctx, "classify-and-tag", classify_and_tag_news_entries, entry_ids
+    )
 
 
 async def _group(ctx: inngest.Context, entry_ids: list[str]) -> None:
     async def group_one(entry_id: str, pool: CandidatePool) -> None:
-        async with SessionLocal() as db:
-            await group_news_entry(entry_id, db, pool)
+        await in_session(group_news_entry, entry_id, pool=pool)
 
     for index, chunk in enumerate(batched(entry_ids, _ENTRIES_PER_STEP)):
         # Sequential on purpose: two same-story entries grouped concurrently
         # could each miss the other and open two separate stories. The pool
         # of candidate embeddings is read once per step and shared.
         async def group_chunk(chunk: tuple[str, ...] = chunk) -> None:
-            async with SessionLocal() as db:
-                pool = await load_candidate_pool(db)
+            pool = await in_session(load_candidate_pool)
             succeeded = [
                 await attempt_entry(
                     lambda entry_id=entry_id: group_one(entry_id, pool),
@@ -190,8 +185,7 @@ async def _assign_story_updates(ctx: inngest.Context, entry_ids: list[str]) -> N
 
     async def find() -> dict[str, list[str]]:
         try:
-            async with SessionLocal() as db:
-                return await find_stories_to_assign(entry_ids, db)
+            return await in_session(find_stories_to_assign, entry_ids)
         except Exception:
             logger.exception("Failed to find stories to split into updates")
             return {}
@@ -199,8 +193,7 @@ async def _assign_story_updates(ctx: inngest.Context, entry_ids: list[str]) -> N
     stories = await ctx.step.run("find-stories-to-assign", find)
 
     async def assign_one(story_id: str, new_entry_ids: list[str]) -> None:
-        async with SessionLocal() as db:
-            await assign_story_updates(story_id, new_entry_ids, db)
+        await in_session(assign_story_updates, story_id, new_entry_ids)
 
     for index, chunk in enumerate(batched(sorted(stories), _STORIES_PER_STEP)):
 
@@ -225,8 +218,7 @@ async def _write_story_overviews(ctx: inngest.Context, entry_ids: list[str]) -> 
 
     async def find() -> list[str]:
         try:
-            async with SessionLocal() as db:
-                return await find_stories_needing_overview(entry_ids, db)
+            return await in_session(find_stories_needing_overview, entry_ids)
         except Exception:
             logger.exception("Failed to find stories needing an overview")
             return []
@@ -244,8 +236,7 @@ async def _flag_breaking_updates(ctx: inngest.Context) -> None:
 
     async def flag() -> int:
         try:
-            async with SessionLocal() as db:
-                return await flag_breaking_updates(datetime.now(UTC), db)
+            return await in_session(flag_breaking_updates, datetime.now(UTC))
         except Exception:
             logger.exception("Failed to flag breaking updates")
             return 0
@@ -258,8 +249,7 @@ async def _compute_top_story_candidates(ctx: inngest.Context) -> None:
         # A failed run leaves the previous sets in place, and Top stories
         # keeps serving them, so it must not stop the feed rebuilds.
         try:
-            async with SessionLocal() as db:
-                return await compute_top_story_candidates(datetime.now(UTC), db)
+            return await in_session(compute_top_story_candidates, datetime.now(UTC))
         except Exception:
             logger.exception(
                 "Failed to compute top story candidates; keeping the previous sets"
@@ -272,29 +262,21 @@ async def _compute_top_story_candidates(ctx: inngest.Context) -> None:
 async def _refresh_active_feed_caches(ctx: inngest.Context) -> list[str]:
     async def load_user_ids() -> list[str]:
         since = datetime.now(UTC) - timedelta(days=_ACTIVE_USER_WINDOW_DAYS)
-        async with SessionLocal() as db:
-            user_ids = await list_active_user_ids(since, db)
-            return [str(user_id) for user_id in user_ids]
+        user_ids = await in_session(list_active_user_ids, since)
+        return [str(user_id) for user_id in user_ids]
 
     user_ids = await ctx.step.run("load-active-user-ids", load_user_ids)
 
     for user_id in user_ids:
-
-        async def refresh(user_id: str = user_id) -> None:
-            async with SessionLocal() as db:
-                await refresh_feed_cache_for_user(user_id, db)
-
-        await ctx.step.run(f"refresh-{user_id}", refresh)
+        await run_in_session(
+            ctx, f"refresh-{user_id}", refresh_feed_cache_for_user, user_id
+        )
 
     return user_ids
 
 
 async def _request_story_texts(ctx: inngest.Context, user_ids: list[str]) -> None:
-    async def request() -> None:
-        async with SessionLocal() as db:
-            await request_story_texts(user_ids, db)
-
-    await ctx.step.run("request-story-texts", request)
+    await run_in_session(ctx, "request-story-texts", request_story_texts, user_ids)
 
 
 """Stories written per step. Their LLM calls run concurrently inside it."""
