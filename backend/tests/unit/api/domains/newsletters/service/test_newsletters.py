@@ -42,6 +42,7 @@ from infrastructure.models.newsletter import (
     Weekday,
 )
 from infrastructure.models.summary import SummaryKind, SummaryStatus
+from tests.fakes import FakeEmailSender, use_email_sender
 
 DAILY = NewsletterFrequency.DAILY
 WEEKLY = NewsletterFrequency.WEEKLY
@@ -457,7 +458,6 @@ def deps():
         "generate_summary_content",
         "select_summary_topics_with_sources",
         "select_summary_window",
-        "send_email",
     ]
     with ExitStack() as stack:
         mocks = {
@@ -492,7 +492,9 @@ def deps():
             SCHEDULED_FOR - timedelta(hours=24),
             SCHEDULED_FOR,
         )
-        mocks["send_email"].return_value = "re_123"
+        mocks["send_email"] = stack.enter_context(
+            use_email_sender(FakeEmailSender("re_123"))
+        ).send
         yield SimpleNamespace(**mocks)
 
 

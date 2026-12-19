@@ -23,7 +23,7 @@ from api.domains.newsletters.service.email_templates import (
 from api.domains.ranking.service.feed import request_login_refresh
 from api.domains.users.service.subscriptions import register_free_subscription
 from api.platform.database import AccessToken, User, get_access_token_db, get_user_db
-from api.platform.email import send_email
+from api.platform.email import get_email_sender
 from api.platform.settings import get_auth_settings, get_email_settings
 
 AUTH_TOKEN_LIFETIME_SECONDS = 60 * 60 * 24 * 7  # 7 days
@@ -77,7 +77,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 to=user.email,
                 reset_url=f"{frontend_url}/auth/reset-password?token={token}",
             )
-            await send_email(
+            await get_email_sender().send(
                 to=user.email,
                 subject=email.subject,
                 html=email.html,
@@ -99,7 +99,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 to=user.email,
                 verify_url=f"{frontend_url}/auth/verify?token={token}",
             )
-            await send_email(
+            await get_email_sender().send(
                 to=user.email,
                 subject=email.subject,
                 html=email.html,

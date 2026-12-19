@@ -1,9 +1,9 @@
 """Integration tests for the forgot-password / reset-password round trip
 (fastapi_users' built-in routers, wired in api/routers/auth/api.py).
 
-`UserManager.on_after_forgot_password` calls `api.platform.email.send_email`
-directly. These tests patch that call so no real network call to Resend is
-made, and recover the reset token from the reset link embedded in the
+`UserManager.on_after_forgot_password` sends through `get_email_sender()`.
+These tests swap in a `FakeEmailSender` so no real network call to Resend
+is made, and recover the reset token from the reset link embedded in the
 captured call's `html` argument (the real email would otherwise turn it
 into a clickable link for the user).
 """
@@ -16,6 +16,7 @@ from httpx import ASGITransport, AsyncClient
 
 from api.main import app
 from infrastructure.models.user import User
+from tests.fakes import FakeEmailSender
 
 
 async def post_forgot_password(email: str) -> httpx.Response:
@@ -33,9 +34,9 @@ async def post_reset_password(token: str, password: str) -> httpx.Response:
 
 
 def mock_send_email(monkeypatch) -> AsyncMock:
-    mock = AsyncMock()
-    monkeypatch.setattr("api.auth.send_email", mock)
-    return mock
+    sender = FakeEmailSender()
+    monkeypatch.setattr("api.platform.email._build_sender", lambda: sender)
+    return sender.send
 
 
 def token_from(mock: AsyncMock) -> str:
@@ -72,9 +73,7 @@ async def test_forgot_password_then_reset_password_round_trip(
 async def test_forgot_password_succeeds_even_when_send_email_fails(
     test_user: User, monkeypatch
 ):
-    monkeypatch.setattr(
-        "api.auth.send_email", AsyncMock(side_effect=RuntimeError("boom"))
-    )
+    mock_send_email(monkeypatch).side_effect = RuntimeError("boom")
 
     response = await post_forgot_password(test_user.email)
 
