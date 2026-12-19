@@ -196,6 +196,10 @@ class ChatSettings(BaseSettings):
         default=10,
         description="Questions one story chat conversation may hold",
     )
+    chat_max_tool_calls: int = Field(
+        default=2,
+        description="Articles story chat may read in full for one answer",
+    )
 
 
 @lru_cache
