@@ -239,7 +239,6 @@ def _pipeline_patches(
     about."""
     entries = [type("E", (), {"id": i, "url": f"https://x/{i}"})() for i in entry_ids]
     return {
-        "SessionLocal": _AsyncSessionStub,
         "get_news_entries": AsyncMock(return_value=entries),
         "extract_content_for_entry": extract or AsyncMock(),
         "classify_and_tag_news_entries": AsyncMock(),
@@ -320,9 +319,8 @@ async def test_process_ingested_entries_runs_every_stage_in_one_run():
     assert grouped == ids
     # One shared candidate pool per grouping step, passed to every entry.
     assert mocks["load_candidate_pool"].await_count == 3
-    assert {call.args[2] for call in mocks["group_news_entry"].await_args_list} == {
-        "pool"
-    }
+    pools = {call.kwargs["pool"] for call in mocks["group_news_entry"].await_args_list}
+    assert pools == {"pool"}
     assert mocks["request_story_texts"].await_args.args[0] == ["user-1", "user-2"]
 
 
@@ -421,7 +419,7 @@ async def test_generate_story_texts_writes_in_chunks_of_ten_then_notifies():
     ctx = _StubContext({"item_ids": ids, "key": "k"})
     write = AsyncMock(side_effect=lambda chunk, db: chunk[:1])
     with (
-        patch("api.inngest.functions.story_texts.SessionLocal", _AsyncSessionStub),
+        patch("api.inngest.functions.steps.SessionLocal", _AsyncSessionStub),
         patch("api.inngest.functions.story_texts.write_story_texts", write),
         patch(
             "api.inngest.functions.story_texts.notify_story_texts_ready", AsyncMock()
@@ -444,7 +442,7 @@ async def test_generate_story_texts_skips_notify_when_nothing_was_written():
 
     ctx = _StubContext({"item_ids": ["a"], "key": "k"})
     with (
-        patch("api.inngest.functions.story_texts.SessionLocal", _AsyncSessionStub),
+        patch("api.inngest.functions.steps.SessionLocal", _AsyncSessionStub),
         patch(
             "api.inngest.functions.story_texts.write_story_texts",
             AsyncMock(return_value=[]),
@@ -491,7 +489,7 @@ async def _run_learn_entity_signals(run, learn=None):
     learn = learn or AsyncMock(return_value=1)
     prune = AsyncMock(return_value=0)
     with (
-        patch("api.inngest.functions.entity_signals.SessionLocal", _AsyncSessionStub),
+        patch("api.inngest.functions.steps.SessionLocal", _AsyncSessionStub),
         patch(
             "api.inngest.functions.entity_signals.prepare_entity_signal_run",
             AsyncMock(return_value=run),
@@ -693,7 +691,6 @@ async def test_resplit_recent_stories_replays_stories_in_small_steps():
     ctx = _StubContext()
     resplit_mock = AsyncMock(side_effect=resplit)
     with (
-        patch("api.inngest.functions.resplit.SessionLocal", _AsyncSessionStub),
         patch(
             "api.inngest.functions.resplit.find_stories_to_resplit",
             AsyncMock(return_value=story_ids),
