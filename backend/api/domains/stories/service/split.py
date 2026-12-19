@@ -53,6 +53,7 @@ from api.domains.stories.service.grouping import (
 )
 from api.domains.stories.service.overview import write_story_overview
 from api.domains.stories.types import SplitUpdateItem
+from api.platform.embeddings import unit_vector
 
 logger = logging.getLogger(__name__)
 
@@ -92,13 +93,8 @@ class _Group:
 
 
 def _unit_vectors(update: SplitUpdateItem) -> list[np.ndarray]:
-    vectors = []
-    for embedding in update.embeddings:
-        vector = np.asarray(embedding, dtype=np.float32)
-        norm = float(np.linalg.norm(vector))
-        if norm:
-            vectors.append(vector / norm)
-    return vectors
+    vectors = [unit_vector(embedding) for embedding in update.embeddings]
+    return [vector for vector in vectors if vector is not None]
 
 
 async def find_stories_to_split(db: AsyncSession) -> list[str]:
