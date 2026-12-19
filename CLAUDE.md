@@ -77,6 +77,12 @@ Detailed rules live in `.claude/agents/clean-architect.md` and `.claude/agents/b
   the boundaries. Never silence it with `ignore_imports`; fix the structure instead. A new
   domain gets its own contracts and a place in the layers contract.
 - Async all the way from endpoint to DB. Never block the event loop.
+- **Reuse before you copy.** When the same setup appears a second time (an LLM call, an
+  external client, an error-to-status mapping, a pub/sub channel), make it one reusable class
+  in `api/platform/` and give each use its own instance or subclass. Don't paste the
+  boilerplate again. Keep plain functions for `rules`, `crud` and stateless services: a class
+  has to hold configuration or state, or stand behind an interface tests can fake. See
+  "Reusable classes" in `.claude/agents/clean-architect.md`.
 - ORM models live in `backend/infrastructure/models/`, migrations in `backend/infrastructure/alembic/`.
 - Tests: `tests/unit/` for logic (dependencies mocked) and `tests/integration/` for endpoints
   and DB access (real database). Both mirror the source tree (`tests/unit/api/platform/…`,
