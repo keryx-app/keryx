@@ -26,6 +26,7 @@ from api.routers.chat.schemas import (
     StoryChatDoneOut,
     StoryChatErrorOut,
     StoryChatEventsOut,
+    StoryChatEventType,
     StoryChatIn,
 )
 from infrastructure.models.user import User
@@ -36,9 +37,9 @@ router = APIRouter()
 def _event(event: ChatDelta | ChatDone) -> str:
     if isinstance(event, ChatDelta):
         out = StoryChatDeltaOut(text=event.text)
-        return sse_event("delta", out.model_dump_json())
+        return sse_event(StoryChatEventType.DELTA, out.model_dump_json())
     done = StoryChatDoneOut.model_validate(event.model_dump())
-    return sse_event("done", done.model_dump_json())
+    return sse_event(StoryChatEventType.DONE, done.model_dump_json())
 
 
 async def _stream(
@@ -50,7 +51,7 @@ async def _stream(
             yield _event(event)
     except ChatCutOff as exc:
         error = StoryChatErrorOut(code="cut_off", message=str(exc))
-        yield sse_event("error", error.model_dump_json())
+        yield sse_event(StoryChatEventType.ERROR, error.model_dump_json())
 
 
 @router.post(

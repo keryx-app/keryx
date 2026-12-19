@@ -1,5 +1,6 @@
 """HTTP contract of story chat (KER-305)."""
 
+from enum import StrEnum
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -9,6 +10,14 @@ from pydantic import BaseModel, Field
 MAX_MESSAGES = 40
 MAX_QUESTION_CHARS = 1_000
 MAX_MESSAGE_CHARS = 8_000
+
+
+class StoryChatEventType(StrEnum):
+    """The names of the server-sent events an answer streams."""
+
+    DELTA = "delta"
+    DONE = "done"
+    ERROR = "error"
 
 
 class StoryChatMessageIn(BaseModel):
