@@ -55,7 +55,10 @@ export const StoryChatPanel = ({
       <SheetContent
         side="bottom"
         showCloseButton={false}
-        className="h-[85dvh] gap-0 rounded-t-2xl bg-muted/40 p-0"
+        // Same data-[side=bottom] variant as the sheet's own h-auto, so
+        // tailwind-merge replaces it: a plain h-[85dvh] loses to it, the sheet
+        // grows with the conversation and the log never scrolls (KER-309).
+        className="gap-0 rounded-t-2xl bg-muted/40 p-0 data-[side=bottom]:h-[85dvh]"
       >
         <ChatBody
           panel={panel}
