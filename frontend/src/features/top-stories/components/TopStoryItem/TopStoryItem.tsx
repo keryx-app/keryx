@@ -72,33 +72,36 @@ export const TopStoryItem = ({
       data-breaking={item.is_breaking || undefined}
       className={cn('py-4', item.is_breaking && BREAKING_FRAME)}
     >
-      <div className="flex items-start gap-1.5">
+      {/* On phones the title gets the full width on its own line, under a
+       * meta row (rank, update count, chevron) with the actions pinned to
+       * its right (KER-312). From `sm` up everything sits on one row. */}
+      <div className="relative sm:flex sm:items-start sm:gap-1.5">
         <button
           type="button"
           aria-expanded={isOpen}
           onClick={toggle}
-          className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+          className="flex w-full min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 text-left sm:w-auto sm:flex-1 sm:flex-nowrap sm:items-start"
         >
-          <span className="mt-[0.4em] flex-none text-xs font-medium text-muted-foreground tabular-nums">
+          <span className="flex-none text-xs font-medium text-muted-foreground tabular-nums sm:mt-[0.4em]">
             {`#${item.rank}`}
           </span>
-          <span className="min-w-0 flex-1 text-lg leading-snug font-semibold tracking-tight text-foreground">
+          <span className="order-last min-w-0 basis-full text-lg leading-snug font-semibold tracking-tight text-foreground sm:order-none sm:flex-1 sm:basis-auto">
             {title}
           </span>
           {updateCountLabel && (
-            <span className="mt-[0.4em] flex-none text-xs font-medium whitespace-nowrap text-muted-foreground">
+            <span className="flex-none text-xs font-medium whitespace-nowrap text-muted-foreground sm:mt-[0.4em]">
               {updateCountLabel}
             </span>
           )}
           <ChevronDown
             aria-hidden="true"
             className={cn(
-              'mt-[0.3em] size-5 flex-none text-muted-foreground transition-transform',
+              'size-5 flex-none text-muted-foreground transition-transform sm:mt-[0.3em]',
               isOpen && 'rotate-180',
             )}
           />
         </button>
-        <div className="mt-[0.1em] flex flex-none items-center gap-0.5">
+        <div className="absolute -top-0.5 right-0 flex flex-none items-center gap-0.5 sm:static sm:mt-[0.1em]">
           <ShareButton url={shareUrl} title={title} label="Share story" />
           <BookmarkToggle
             pressed={isSaved}
