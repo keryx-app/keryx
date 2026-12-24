@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { parseAnswer } from './parseAnswer'
+import { parseAnswer, sourceNumber } from './parseAnswer'
 
 const reuters = {
   ref: 'a2',
@@ -18,58 +18,66 @@ const ft = {
 }
 
 describe('parseAnswer', () => {
-  it('numbers citations by their place in the citation list', () => {
-    const [paragraph] = parseAnswer('Agreed [a5]. Backed [a2][a5].', [
-      ft,
-      reuters,
-    ])
+  it('turns markers into source links numbered by the citation list', () => {
+    const [block] = parseAnswer('Agreed [a5]. Backed [a2][a5].', [ft, reuters])
 
-    expect(paragraph).toEqual({
+    expect(block).toEqual({
       kind: 'fact',
-      parts: [
-        { type: 'text', text: 'Agreed ' },
-        { type: 'cite', number: 1, citation: ft },
-        { type: 'text', text: '. Backed ' },
-        { type: 'cite', number: 2, citation: reuters },
-        { type: 'cite', number: 1, citation: ft },
-        { type: 'text', text: '.' },
-      ],
+      markdown: 'Agreed [1](#source-1). Backed [2](#source-2)[1](#source-1).',
     })
   })
 
   it('reads several refs in one marker and drops unknown ones', () => {
-    const [paragraph] = parseAnswer('Both [a2, a9, a5].', [reuters, ft])
+    const [block] = parseAnswer('Both [a2, a9, a5].', [reuters, ft])
 
-    expect(paragraph.parts).toEqual([
-      { type: 'text', text: 'Both ' },
-      { type: 'cite', number: 1, citation: reuters },
-      { type: 'cite', number: 2, citation: ft },
-      { type: 'text', text: '.' },
-    ])
+    expect(block.markdown).toBe('Both [1](#source-1)[2](#source-2).')
   })
 
   it('hides markers while streaming, including a half-written one', () => {
-    const [paragraph] = parseAnswer('Agreed [a2]. Then [a', [])
+    const [block] = parseAnswer('Agreed [a2]. Then [a', [])
 
-    expect(paragraph.parts).toEqual([
-      { type: 'text', text: 'Agreed ' },
-      { type: 'text', text: '. Then' },
-    ])
+    expect(block.markdown).toBe('Agreed . Then')
   })
 
-  it('splits paragraphs and marks background ones', () => {
-    const paragraphs = parseAnswer(
-      'Agreed [a2].\n\nBackground: Germany imports most gas.',
+  it('keeps markdown, such as lists, in one block', () => {
+    const [block, ...rest] = parseAnswer(
+      'Two things:\n\n- **Cap** agreed [a2]\n- Germany relents [a5]',
+      [reuters, ft],
+    )
+
+    expect(rest).toEqual([])
+    expect(block.markdown).toBe(
+      'Two things:\n\n- **Cap** agreed [1](#source-1)\n- Germany relents [2](#source-2)',
+    )
+  })
+
+  it('splits background paragraphs off and drops their prefix', () => {
+    const blocks = parseAnswer(
+      'Agreed [a2].\n\nMore [a2].\n\nBackground: Germany imports most gas.',
       [reuters],
     )
 
-    expect(paragraphs.map((p) => p.kind)).toEqual(['fact', 'background'])
-    expect(paragraphs[1].parts).toEqual([
-      { type: 'text', text: 'Germany imports most gas.' },
+    expect(blocks).toEqual([
+      {
+        kind: 'fact',
+        markdown: 'Agreed [1](#source-1).\n\nMore [1](#source-1).',
+      },
+      { kind: 'background', markdown: 'Germany imports most gas.' },
     ])
   })
 
   it('returns nothing for an empty answer', () => {
     expect(parseAnswer('', [])).toEqual([])
+  })
+})
+
+describe('sourceNumber', () => {
+  it('reads the number of a source link', () => {
+    expect(sourceNumber('#source-3')).toBe(3)
+  })
+
+  it('ignores other links', () => {
+    expect(sourceNumber('https://example.com')).toBeUndefined()
+    expect(sourceNumber(undefined)).toBeUndefined()
   })
 })
