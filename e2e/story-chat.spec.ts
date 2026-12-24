@@ -95,4 +95,40 @@ test.describe('story chat', () => {
       }),
     ).toBeVisible({ timeout: 15_000 });
   });
+
+  test('a long chat scrolls inside the bottom sheet', async ({ page }) => {
+    // KER-309: the sheet used to grow with the conversation, off the top of
+    // the screen, so the log never overflowed and couldn't be scrolled.
+    const viewport = { width: 390, height: 844 };
+    await page.setViewportSize(viewport);
+    await page.goto(`/stories/${await seededStoryId(page)}`);
+
+    await page
+      .getByRole('button', { name: 'Ask about this story' })
+      .click({ timeout: 15_000 });
+    const sheet = page.getByRole('dialog', { name: 'Ask about this story' });
+    const answers = sheet.getByRole('article', { name: 'Answer' });
+
+    for (let asked = 1; asked <= 4; asked++) {
+      await sheet
+        .getByRole('textbox', { name: 'Your question' })
+        .fill(`Question ${asked}?`);
+      await sheet.getByRole('button', { name: 'Send' }).click();
+      await expect(answers.nth(asked - 1)).toContainText(
+        'This is a canned test answer',
+        { timeout: 15_000 },
+      );
+    }
+
+    const box = await sheet.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.height).toBeLessThanOrEqual(viewport.height);
+
+    const log = sheet.getByRole('log', { name: 'Conversation' });
+    const first = sheet.getByText('Question 1?');
+    await expect(first).not.toBeInViewport();
+    await log.evaluate((el) => el.scrollTo({ top: 0 }));
+    await expect(first).toBeInViewport();
+  });
 });
