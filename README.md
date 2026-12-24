@@ -1,4 +1,4 @@
-# kerykes
+# Keryx
 
 ## License
 
