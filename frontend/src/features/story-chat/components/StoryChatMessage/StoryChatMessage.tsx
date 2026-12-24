@@ -1,6 +1,5 @@
-import { cn } from '@/lib/utils'
-
 import type { StoryChatMessage as ChatMessage } from '../../api/useStoryChat'
+import { AnswerMarkdown } from '../AnswerMarkdown'
 import { useStoryChatMessage } from './useStoryChatMessage'
 
 export type StoryChatMessageProps = {
@@ -9,17 +8,14 @@ export type StoryChatMessageProps = {
   streaming?: boolean
 }
 
-const CHIP =
-  'mx-0.5 inline-block min-w-[18px] rounded-md bg-amber-100 px-1.5 text-center align-baseline text-[11px] font-semibold text-amber-900 no-underline hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-100'
-
-/** One turn of a story chat: the reader's question as a bubble, or an
- * answer whose citation markers are numbered links to the articles, with
- * background passages muted and the cited sources listed underneath. */
+/** One turn of a story chat: the reader's question as a bubble, or a
+ * markdown answer whose citation markers are numbered links to the articles,
+ * with background passages muted and the cited sources listed underneath. */
 export const StoryChatMessage = ({
   message,
   streaming = false,
 }: StoryChatMessageProps) => {
-  const { paragraphs } = useStoryChatMessage(message)
+  const { blocks } = useStoryChatMessage(message)
 
   if (message.role === 'user') {
     return (
@@ -35,35 +31,25 @@ export const StoryChatMessage = ({
       aria-busy={streaming}
       className="flex flex-col gap-2.5 rounded-2xl border border-border bg-background px-4 py-3.5 text-sm leading-relaxed"
     >
-      {paragraphs.map((paragraph, index) => (
-        <p
-          key={index}
-          className={cn(
-            paragraph.kind === 'background' &&
-              'border-t border-dashed border-border pt-2.5 text-[13px] text-muted-foreground',
-          )}
-        >
-          {paragraph.kind === 'background' && (
-            <span className="font-semibold">Background · </span>
-          )}
-          {paragraph.parts.map((part, i) =>
-            part.type === 'text' ? (
-              <span key={i}>{part.text}</span>
-            ) : (
-              <a
-                key={i}
-                href={part.citation.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Source ${part.number}: ${part.citation.publisher}`}
-                className={CHIP}
-              >
-                {part.number}
-              </a>
-            ),
-          )}
-        </p>
-      ))}
+      {blocks.map((block, index) =>
+        block.kind === 'background' ? (
+          <div
+            key={index}
+            className="border-t border-dashed border-border pt-2.5 text-[13px] text-muted-foreground"
+          >
+            <AnswerMarkdown
+              markdown={`**Background ·** ${block.markdown}`}
+              citations={message.citations}
+            />
+          </div>
+        ) : (
+          <AnswerMarkdown
+            key={index}
+            markdown={block.markdown}
+            citations={message.citations}
+          />
+        ),
+      )}
       {streaming && (
         <span
           aria-hidden="true"

@@ -69,6 +69,34 @@ describe('StoryChatMessage', () => {
     expect(screen.getByText('Germany imports gas.')).toBeInTheDocument()
   })
 
+  it('renders markdown lists and emphasis instead of raw symbols', () => {
+    render(
+      <StoryChatMessage
+        message={answer('Two things:\n\n- **Cap** agreed [a2]\n- Talks go on')}
+      />,
+    )
+
+    const [answerList] = screen.getAllByRole('list')
+    const items = within(answerList).getAllByRole('listitem')
+    expect(items).toHaveLength(2)
+    expect(items[0]).toHaveTextContent('Cap agreed 1')
+    expect(within(items[0]).getByText('Cap').tagName).toBe('STRONG')
+    expect(
+      within(items[0]).getByRole('link', { name: 'Source 1: Reuters' }),
+    ).toHaveAttribute('href', 'https://example.com/a2')
+    expect(screen.queryByText(/\*\*/)).not.toBeInTheDocument()
+  })
+
+  it('opens other links in a new tab', () => {
+    render(
+      <StoryChatMessage message={answer('See [the EU](https://europa.eu).')} />,
+    )
+
+    const link = screen.getByRole('link', { name: 'the EU' })
+    expect(link).toHaveAttribute('href', 'https://europa.eu')
+    expect(link).toHaveAttribute('target', '_blank')
+  })
+
   it('shows a streaming answer without markers or sources', () => {
     render(
       <StoryChatMessage

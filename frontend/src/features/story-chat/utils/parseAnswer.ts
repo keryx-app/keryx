@@ -1,63 +1,63 @@
 import type { StoryChatCitationOut } from '@/api/openapi'
 
-export type AnswerPart =
-  | { type: 'text'; text: string }
-  | { type: 'cite'; number: number; citation: StoryChatCitationOut }
-
-export interface AnswerParagraph {
+export interface AnswerBlock {
   /** `background`: general context, not from the sources ("Background:"). */
   kind: 'fact' | 'background'
-  parts: AnswerPart[]
+  /** Markdown, with citation markers turned into `[n](#source-n)` links. */
+  markdown: string
 }
 
 const MARKER = /\[(a\d+(?:\s*,\s*a\d+)*)\]/g
 /** The start of a marker still being streamed at the end of the text. */
 const PARTIAL_MARKER = /\[(?:a\d*(?:\s*,\s*a?\d*)*)?$/
 const BACKGROUND = /^Background:\s*/
+const SOURCE_HREF = /^#source-(\d+)$/
+
+/** The source number a link made by `parseAnswer` points to, if it is one. */
+export const sourceNumber = (href: string | undefined): number | undefined => {
+  const match = href?.match(SOURCE_HREF)
+  return match ? Number(match[1]) : undefined
+}
 
 /**
- * Splits an answer into paragraphs, turning citation markers (`[a2]`,
- * `[a1, a3]`) into numbered parts. A citation's number is its place in
- * `citations` (the order the answer first cites them), so the chips match
- * the source list under the answer. Markers for articles not in
+ * Splits a markdown answer into blocks to render, turning citation markers
+ * (`[a2]`, `[a1, a3]`) into `[n](#source-n)` links. A citation's number is
+ * its place in `citations` (the order the answer first cites them), so the
+ * chips match the source list under the answer. Markers for articles not in
  * `citations` are dropped, which is also how markers look while the answer
  * streams (citations arrive with `done`). A paragraph that starts with
- * "Background:" is marked as background and loses the prefix.
+ * "Background:" becomes its own background block without the prefix; the
+ * paragraphs between them stay together so lists and the like keep their
+ * markdown.
  */
 export const parseAnswer = (
   text: string,
   citations: StoryChatCitationOut[],
-): AnswerParagraph[] => {
+): AnswerBlock[] => {
   const numbers = new Map(citations.map((c, i) => [c.ref, i + 1]))
-  return text
+  const linked = text
     .replace(PARTIAL_MARKER, '')
-    .split(/\n\s*\n/)
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean)
-    .map((paragraph) => {
-      const isBackground = BACKGROUND.test(paragraph)
-      const body = paragraph.replace(BACKGROUND, '')
-      const parts: AnswerPart[] = []
-      let last = 0
-      for (const match of body.matchAll(MARKER)) {
-        if (match.index > last) {
-          parts.push({ type: 'text', text: body.slice(last, match.index) })
-        }
-        for (const ref of match[1].split(',').map((r) => r.trim())) {
-          const number = numbers.get(ref)
-          if (number !== undefined) {
-            parts.push({
-              type: 'cite',
-              number,
-              citation: citations[number - 1],
-            })
-          }
-        }
-        last = match.index + match[0].length
-      }
-      if (last < body.length) {
-        parts.push({ type: 'text', text: body.slice(last) })
-      }
-      return { kind: isBackground ? 'background' : 'fact', parts }
-    })
+    .replace(MARKER, (_, refs: string) =>
+      refs
+        .split(',')
+        .map((ref) => numbers.get(ref.trim()))
+        .filter((number) => number !== undefined)
+        .map((number) => `[${number}](#source-${number})`)
+        .join(''),
+    )
+
+  const blocks: AnswerBlock[] = []
+  for (const raw of linked.split(/\n\s*\n/)) {
+    const paragraph = raw.trim()
+    if (!paragraph) continue
+    const kind = BACKGROUND.test(paragraph) ? 'background' : 'fact'
+    const markdown = paragraph.replace(BACKGROUND, '')
+    const previous = blocks.at(-1)
+    if (kind === 'fact' && previous?.kind === 'fact') {
+      previous.markdown += `\n\n${markdown}`
+    } else {
+      blocks.push({ kind, markdown })
+    }
+  }
+  return blocks
 }
