@@ -77,25 +77,30 @@ export const StoryPage = ({ storyId, timeZone, actions }: StoryPageProps) => {
           <p className="mt-6 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
             Story
           </p>
-          <div className="mt-2 flex items-start justify-between gap-3">
-            <h1 className="text-3xl leading-tight font-bold tracking-tight sm:text-4xl">
-              {story.title}
-            </h1>
-            <div className="mt-1.5 flex flex-none flex-wrap items-center justify-end gap-1 sm:mt-2.5">
-              {actions}
-              <ShareButton
-                url={shareUrl}
-                title={story.title ?? 'A story on Keryx'}
-                label="Share story"
-                variant="labelled"
-              />
-              <BookmarkToggle
-                pressed={isStorySaved}
-                onToggle={toggleStorySaved}
-                label={
-                  isStorySaved ? 'Remove story bookmark' : 'Bookmark story'
-                }
-              />
+          {/* The actions sit beside the title only when this column is wide
+           * enough, and under it otherwise (KER-313). A container query, as
+           * the docked chat narrows the column on wide screens too. */}
+          <div className="@container mt-2">
+            <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-start @2xl:justify-between">
+              <h1 className="text-3xl leading-tight font-bold tracking-tight sm:text-4xl">
+                {story.title}
+              </h1>
+              <div className="flex flex-none flex-wrap items-center gap-1 @2xl:mt-2.5 @2xl:justify-end">
+                {actions}
+                <ShareButton
+                  url={shareUrl}
+                  title={story.title ?? 'A story on Keryx'}
+                  label="Share story"
+                  variant="labelled"
+                />
+                <BookmarkToggle
+                  pressed={isStorySaved}
+                  onToggle={toggleStorySaved}
+                  label={
+                    isStorySaved ? 'Remove story bookmark' : 'Bookmark story'
+                  }
+                />
+              </div>
             </div>
           </div>
           <div className="mt-3.5 flex flex-wrap items-center gap-2 text-[13px]">

@@ -110,6 +110,25 @@ test.describe('story page', () => {
     await expect(tldr).toContainText(STORY_TLDR);
   });
 
+  test('gives the title the full width on a phone', async ({ page }) => {
+    // KER-313: the header actions used to sit beside the title, squeezing it
+    // into a narrow column and running off the right of the screen.
+    const viewport = { width: 390, height: 844 };
+    await page.setViewportSize(viewport);
+    await page.goto(`/stories/${await seededStoryId(page)}`);
+
+    const title = page.getByRole('heading', { level: 1, name: STORY_TITLE });
+    await expect(title).toBeVisible({ timeout: 15_000 });
+    const titleBox = await title.boundingBox();
+    expect(titleBox!.width).toBeGreaterThan(viewport.width * 0.8);
+
+    const saveBox = await page
+      .getByRole('button', { name: /^(Bookmark story|Remove story bookmark)$/ })
+      .boundingBox();
+    expect(saveBox!.y).toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height);
+    expect(saveBox!.x + saveBox!.width).toBeLessThanOrEqual(viewport.width);
+  });
+
   test('bookmarks an article and goes back to News', async ({ page }) => {
     await page.goto(`/stories/${await seededStoryId(page)}`);
 
